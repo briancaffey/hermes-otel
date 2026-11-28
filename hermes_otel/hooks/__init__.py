@@ -26,6 +26,8 @@ Modules:
 * ``usage``        — token-usage normalization, attributes and metrics
 * ``session``      — ``on_session_start`` / ``on_session_end`` (the turn root),
                      ``on_session_finalize`` / ``on_session_reset`` (session boundaries),
+                     ``post_compaction`` (a compaction that rotates the session id
+                     migrates the in-flight turn instead of letting it time out),
                      ``agent_loop_stopped`` / ``pre_verify``
 * ``tools``        — ``pre_tool_call`` / ``post_tool_call`` and skill spans
 * ``skills``       — which skill a tool call loaded (pure functions for ``tools``)
@@ -75,6 +77,7 @@ from .observers import (
 from .propagation import get_current_traceparent, on_mcp_request_headers
 from .session import (
     on_agent_loop_stopped,
+    on_post_compaction,
     on_pre_verify,
     on_session_end,
     on_session_finalize,
@@ -96,6 +99,9 @@ HOOKS: Tuple[Tuple[str, Callable[..., Any]], ...] = (
     ("on_session_end", on_session_end),
     ("on_session_finalize", on_session_finalize),
     ("on_session_reset", on_session_reset),
+    # Session rotation: a compaction that retires the session id mid-turn
+    # migrates the in-flight turn so its root survives instead of timing out.
+    ("post_compaction", on_post_compaction),
     ("pre_tool_call", on_pre_tool_call),
     ("post_tool_call", on_post_tool_call),
     ("pre_llm_call", on_pre_llm_call),

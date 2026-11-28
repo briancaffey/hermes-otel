@@ -33,6 +33,7 @@ provides_hooks:
   - on_session_end
   - on_session_finalize
   - on_session_reset
+  - post_compaction
   - pre_tool_call
   - post_tool_call
   - pre_llm_call
