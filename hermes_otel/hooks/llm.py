@@ -264,7 +264,9 @@ def on_post_llm_call(
         _mark_truncated(attributes, "output", original)
 
     # Pop parent — tool spans after this won't nest under this LLM call
-    tracer.spans.pop_parent(session_id=session_id)
+    parent_span = tracer.spans.get_span(key)
+    if parent_span is not None:
+        tracer.spans.pop_parent(session_id=session_id, span=parent_span)
 
     # Mark as OK — LLM call completed successfully
     tracer.end_span(key, attributes=attributes, status="ok")
@@ -275,6 +277,18 @@ def _query_source(tracer, session_id: Optional[str]) -> str:
     """``main`` or ``subagent``: which loop this session's API calls belong to (#389)."""
     ps = tracer.sessions.peek(session_id) if session_id else None
     return query_source_for(ps is not None and ps.is_subagent)
+
+
+def _api_span_key(task_id, kwargs):
+    """Hermes can reuse a task for overlapping/retried provider requests.
+
+    Keying on the task alone lets the retry overwrite the first request's
+    registry entry, so that span is never ended and its children point at a
+    parent that never reaches the backend. ``api_request_id`` names the
+    request; fall back to the task for payloads that don't carry it.
+    """
+    request_id = kwargs.get("api_request_id") or task_id
+    return f"api:{request_id}" if request_id else None
 
 
 @_fail_open
@@ -303,7 +317,7 @@ def on_pre_api_request(
 
     tracer.sweep_expired_turns()
 
-    key = f"api:{task_id}"
+    key = _api_span_key(task_id, kwargs)
 
     if session_id:
         start_fork_root(tracer, session_id, kwargs.get("turn_id"), model, platform, kwargs)
@@ -361,7 +375,7 @@ def on_post_api_request(
     if not tracer.is_enabled:
         return
 
-    key = f"api:{task_id}"
+    key = _api_span_key(task_id, kwargs)
     debug_log(f"  ending span: key={key}, usage={usage}")
     payload = HookPayload(kwargs)
 
@@ -445,7 +459,9 @@ def on_post_api_request(
         )
 
     # Pop parent
-    tracer.spans.pop_parent(session_id=session_id)
+    parent_span = tracer.spans.get_span(key)
+    if parent_span is not None:
+        tracer.spans.pop_parent(session_id=session_id, span=parent_span)
 
     # Mark as OK
     tracer.end_span(key, attributes=attributes, status="ok")
@@ -545,7 +561,7 @@ def on_api_request_error(
 
     # The in-flight api span, or a short-lived one when the error came before
     # pre_api_request (or the span was already swept) so the failure stays visible.
-    key = f"api:{task_id}" if task_id else None
+    key = _api_span_key(task_id, kwargs)
     fallback_key = key or f"api.error:{kwargs.get('api_request_id') or session_id or 'unknown'}"
     span, created_fallback = ensure_span(
         tracer,
@@ -563,7 +579,7 @@ def on_api_request_error(
     # The in-flight api span was pushed as the parent in on_pre_api_request;
     # balance the stack (the fallback span was never pushed).
     if not created_fallback:
-        tracer.spans.pop_parent(session_id=session_id)
+        tracer.spans.pop_parent(session_id=session_id, span=span)
 
     tracer.end_span(
         key,

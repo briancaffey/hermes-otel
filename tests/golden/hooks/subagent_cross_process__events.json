@@ -102,7 +102,7 @@
    "event_name": "hermes.turn.end",
    "severity": "INFO",
    "span": "S4",
-   "trace": "T1"
+   "trace": "T2"
   },
   {
    "attributes": {
@@ -119,7 +119,7 @@
    "event_name": "hermes.turn.start",
    "severity": "INFO",
    "span": "S4",
-   "trace": "T1"
+   "trace": "T2"
   },
   {
    "attributes": {
@@ -144,7 +144,7 @@
    "event_name": "gen_ai.client.inference.operation.details",
    "severity": "INFO",
    "span": "S6",
-   "trace": "T1"
+   "trace": "T2"
   }
  ],
  "metrics": [
@@ -545,12 +545,12 @@
     }
    ],
    "name": "agent",
-   "parent": "S2",
+   "parent": null,
    "span": "S4",
    "status": {
     "code": "OK"
    },
-   "trace": "T1"
+   "trace": "T2"
   },
   {
    "attributes": {
@@ -582,7 +582,7 @@
    "status": {
     "code": "OK"
    },
-   "trace": "T1"
+   "trace": "T2"
   },
   {
    "attributes": {
@@ -626,7 +626,7 @@
    "status": {
     "code": "OK"
    },
-   "trace": "T1"
+   "trace": "T2"
   }
  ]
 }

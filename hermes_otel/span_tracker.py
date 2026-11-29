@@ -190,28 +190,51 @@ class SpanTracker:
         session-keyed stack so hooks on a different thread / task for
         the same session still see it.
         """
-        self._parent_stack().append(span)
+        # Context copies are shallow: mutating the stored list would mutate
+        # the caller's stack too when Hermes dispatches a hook on a worker.
+        _PARENT_STACK.set([*self._parent_stack(), span])
         if session_id:
             with self._lock:
                 self._session_parent_stacks.setdefault(session_id, []).append(span)
 
-    def pop_parent(self, session_id: Optional[str] = None) -> None:
+    def pop_parent(self, session_id: Optional[str] = None, *, span=None) -> None:
         """Remove the current parent span.
 
         Pops both the ContextVar stack (best-effort — may be empty if
         the pop lands on a different thread than the push) and the
-        session-keyed stack when a ``session_id`` is given.
+        session-keyed stack when a ``session_id`` is given. ``span``
+        names the span the caller is closing: hooks complete out of
+        order (a retried request, a cancelled tool), so popping the top
+        of the stack would remove somebody else's parent.
         """
         stack = self._parent_stack()
-        if stack:
-            stack.pop()
         if session_id:
             with self._lock:
                 s = self._session_parent_stacks.get(session_id)
                 if s:
-                    s.pop()
-                    if not s:
-                        self._session_parent_stacks.pop(session_id, None)
+                    target = span if span is not None else s[-1]
+                    remaining = [parent for parent in s if parent is not target]
+                    if remaining:
+                        self._session_parent_stacks[session_id] = remaining
+                    else:
+                        del self._session_parent_stacks[session_id]
+                else:
+                    target = span
+        else:
+            target = span if span is not None else (stack[-1] if stack else None)
+        if target is not None:
+            _PARENT_STACK.set([parent for parent in stack if parent is not target])
+
+    def _forget_parent(self, span) -> None:
+        """Swept spans must not survive as parents on any session's stack."""
+        with self._lock:
+            for session_id, stack in list(self._session_parent_stacks.items()):
+                remaining = [parent for parent in stack if parent is not span]
+                if remaining:
+                    self._session_parent_stacks[session_id] = remaining
+                else:
+                    del self._session_parent_stacks[session_id]
+        _PARENT_STACK.set([parent for parent in self._parent_stack() if parent is not span])
 
     def get_session_root(self, session_id: Optional[str] = None):
         """Return the session's *root* span (bottom of the stack), or None.
@@ -232,13 +255,14 @@ class SpanTracker:
 
         Prefers the session-keyed stack (survives thread boundaries).
         Falls back to the ContextVar stack for callers that don't know
-        the ``session_id``.
+        the ``session_id``. A *known* session with an empty stack has no
+        parent: borrowing this context's stack would hand a new turn the
+        ended root of whichever turn last ran here.
         """
         if session_id:
             with self._lock:
                 s = self._session_parent_stacks.get(session_id)
-                if s:
-                    return s[-1]
+                return s[-1] if s else None
         stack = self._parent_stack()
         return stack[-1] if stack else None
 
@@ -273,7 +297,8 @@ class SpanTracker:
         if dropped:
             stack = _PARENT_STACK.get()
             if stack:
-                stack[:] = [sp for sp in stack if not any(sp is d for d in dropped)]
+                # Replace, never mutate: a copied context shares the list.
+                _PARENT_STACK.set([sp for sp in stack if not any(sp is d for d in dropped)])
 
     # ── Skill spans ──────────────────────────────────────────────────────
 
@@ -474,6 +499,8 @@ class SpanTracker:
         if not span:
             return
 
+        self._forget_parent(span)
+
         if attributes:
             for k, v in attributes.items():
                 span.set_attribute(k, v)
@@ -510,6 +537,5 @@ class SpanTracker:
             self._tool_output_chars.clear()
             self._subagent_registry.clear()
             self._delegation_started_at.clear()
-        stack = _PARENT_STACK.get()
-        if stack is not None:
-            stack.clear()
+        # Replace, never clear: a copied context shares the list.
+        _PARENT_STACK.set(None)

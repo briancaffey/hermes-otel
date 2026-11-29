@@ -386,12 +386,12 @@
     }
    ],
    "name": "agent",
-   "parent": "S2",
+   "parent": null,
    "span": "S4",
    "status": {
     "code": "OK"
    },
-   "trace": "T1"
+   "trace": "T2"
   },
   {
    "attributes": {
@@ -419,7 +419,7 @@
    "status": {
     "code": "OK"
    },
-   "trace": "T1"
+   "trace": "T2"
   },
   {
    "attributes": {
@@ -463,7 +463,7 @@
    "status": {
     "code": "OK"
    },
-   "trace": "T1"
+   "trace": "T2"
   }
  ]
 }

@@ -670,6 +670,8 @@ class TestOnPreLlmCall:
 
 class TestOnPostLlmCall:
     def test_pops_parent_and_ends_span(self, mock_tracer):
+        span = MagicMock()
+        mock_tracer.spans._active_spans["llm:s1"] = span
         on_post_llm_call(
             session_id="s1",
             user_message="hello",
@@ -678,7 +680,7 @@ class TestOnPostLlmCall:
             model="gpt-4",
             platform="cli",
         )
-        mock_tracer.spans.pop_parent.assert_called_once()
+        mock_tracer.spans.pop_parent.assert_called_once_with(session_id="s1", span=span)
         mock_tracer.end_span.assert_called_once()
         assert mock_tracer.end_span.call_args[0][0] == "llm:s1"
 
@@ -955,8 +957,10 @@ class TestOnPostApiRequest:
         on_post_api_request(**defaults)
 
     def test_pops_parent_and_ends_span(self, mock_tracer):
+        span = MagicMock()
+        mock_tracer.spans._active_spans["api:t1"] = span
         self._call_post_api(mock_tracer)
-        mock_tracer.spans.pop_parent.assert_called_once()
+        mock_tracer.spans.pop_parent.assert_called_once_with(session_id="s1", span=span)
         mock_tracer.end_span.assert_called_once()
         assert mock_tracer.end_span.call_args[0][0] == "api:t1"
 

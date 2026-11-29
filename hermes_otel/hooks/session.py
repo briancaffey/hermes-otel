@@ -460,7 +460,7 @@ def on_session_end(
         # A fork's root is not the session's last turn: a late auxiliary call
         # and a replacing session link to the live turn's root.
         _remember_root(tracer, session_id)
-    tracer.spans.pop_parent(session_id=session_id)
+    tracer.spans.pop_parent(session_id=session_id, span=root_span)
     tracer.end_span(key, attributes=attributes, status=status, end_time=ended_ns)
     tracer.unregister_turn(session_id)
 
@@ -511,7 +511,7 @@ def _finalize_session(tracer, session_id: str, platform: str, reason: str, *, ev
         attributes, status, error_message = ps.api_failure_close(_FINAL_STATUS[event])
         attributes[_REASON_KEY[event]] = truncate_string(reason, 120)
         _remember_root(tracer, session_id)
-        tracer.spans.pop_parent(session_id=session_id)
+        tracer.spans.pop_parent(session_id=session_id, span=tracer.spans.get_span(key))
         tracer.end_span(key, attributes=attributes, status=status, error_message=error_message)
 
     known = tracer.sessions.drop_session(session_id)
