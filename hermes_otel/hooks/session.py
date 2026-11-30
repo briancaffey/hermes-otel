@@ -220,6 +220,22 @@ def _start_session_span(
                 Link(prev_ctx, attributes={"hermes.link": "previous_session"})
             ]
 
+    # A turn can start while the previous turn of this session is still in
+    # flight (a second message steers the agent). That previous turn keeps its
+    # own trace: hijacking its root key would leak the root and nest this turn
+    # under whatever span happened to be open, so two turns share one trace.
+    previous_root = tracer.spans.get_span(key)
+    superseded_turn = previous_root is not None
+    if superseded_turn:
+        tracer.end_leftover_children(session_id, "turn_end")
+        tracer.spans.end_span(
+            key,
+            attributes={"hermes.turn.superseded": True},
+            status="error",
+            error_message="superseded by the next turn of the same session",
+        )
+        tracer.unregister_turn(session_id)
+
     span = tracer.start_span(
         name=span_name,
         key=key,
@@ -228,6 +244,7 @@ def _start_session_span(
         session_id=session_id,
         parent=parent_override,
         links=links,
+        as_root=superseded_turn,
     )
     tracer.spans.push_parent(span, session_id=session_id)
     tracer.register_turn(session_id)

@@ -279,6 +279,26 @@ def _query_source(tracer, session_id: Optional[str]) -> str:
     return query_source_for(ps is not None and ps.is_subagent)
 
 
+def _close_superseded_attempt(tracer, key):
+    """End the earlier attempt of the same request that no hook will close.
+
+    Hermes fires ``pre_api_request`` per physical attempt but the terminal hook
+    once. When a retry supersedes an attempt, the retry's terminal hook closes
+    the older span here so it is exported (status error, marked superseded)
+    instead of leaking and orphaning everything it parented.
+    """
+    superseded = tracer.spans.take_superseded(key)
+    if not superseded:
+        return
+    debug_log(f"  superseded attempt {superseded} closed by {key}")
+    tracer.end_span(
+        superseded,
+        attributes={"hermes.api.superseded": True},
+        status="error",
+        error_message="superseded by a retry of the same request",
+    )
+
+
 def _api_span_key(task_id, kwargs):
     """Hermes can reuse a task for overlapping/retried provider requests.
 
@@ -318,6 +338,12 @@ def on_pre_api_request(
     tracer.sweep_expired_turns()
 
     key = _api_span_key(task_id, kwargs)
+
+    # A retry is a new physical attempt. Hermes fires this hook per attempt but
+    # the terminal hook once, so this one remembers the attempt it replaces and
+    # its terminal hook closes that one too: an attempt nobody ends is never
+    # exported, and everything it parented is orphaned in the backend.
+    tracer.spans.remember_api_span(task_id, key)
 
     if session_id:
         start_fork_root(tracer, session_id, kwargs.get("turn_id"), model, platform, kwargs)
@@ -376,6 +402,7 @@ def on_post_api_request(
         return
 
     key = _api_span_key(task_id, kwargs)
+    _close_superseded_attempt(tracer, key)
     debug_log(f"  ending span: key={key}, usage={usage}")
     payload = HookPayload(kwargs)
 
@@ -562,6 +589,7 @@ def on_api_request_error(
     # The in-flight api span, or a short-lived one when the error came before
     # pre_api_request (or the span was already swept) so the failure stays visible.
     key = _api_span_key(task_id, kwargs)
+    _close_superseded_attempt(tracer, key)
     fallback_key = key or f"api.error:{kwargs.get('api_request_id') or session_id or 'unknown'}"
     span, created_fallback = ensure_span(
         tracer,

@@ -135,6 +135,92 @@ def test_requests_complete_out_of_order_without_losing_parent(inmemory_otel_setu
     assert_complete_trees(spans)
 
 
+def test_retry_ends_the_superseded_attempt(inmemory_otel_setup):
+    """A retried request is a new physical attempt: the first one's span must be
+    closed (and exported) when the retry starts, not left on the parent stack."""
+    exporter, _ = inmemory_otel_setup
+    on_session_start(session_id="s", model="test-model", platform="cli")
+    start_turn(True)
+    start_request("attempt-1")
+    start_request("attempt-2")
+    finish_request("attempt-2")
+    finish_turn()
+    spans = exporter.get_finished_spans()
+    apis = sorted((s for s in spans if s.name == "api.test-model"), key=lambda s: s.start_time)
+    assert len(apis) == 2, "the superseded attempt was never exported"
+    assert apis[0].status.status_code.name == "ERROR"
+    assert apis[0].attributes.get("hermes.api.superseded") is True
+    assert apis[1].attributes.get("hermes.api.superseded") is not True
+    assert_complete_trees(spans)
+
+
+def test_turn_started_while_the_previous_turn_runs_gets_its_own_trace(inmemory_otel_setup):
+    """A second message can start a turn while the first is still in flight; the
+    new turn must be a root of its own trace instead of nesting in the old one."""
+    exporter, plugin = inmemory_otel_setup
+    on_session_start(session_id="s", model="test-model", platform="cli")
+    start_turn(True)
+    start_request("turn-one-request")
+    on_session_start(session_id="s", model="test-model", platform="cli")
+    start_turn(False)
+    start_request("turn-two-request")
+    finish_request("turn-two-request")
+    finish_request("turn-one-request")
+    finish_turn()
+    spans = exporter.get_finished_spans()
+    agents = [s for s in spans if s.name == "agent"]
+    assert len(agents) == 2
+    assert all(s.parent is None for s in agents), "a turn root inherited another turn's span"
+    assert len({s.context.trace_id for s in agents}) == 2
+    assert_complete_trees(spans)
+
+
+def test_replayed_gateway_trace_keeps_one_root_per_turn(inmemory_otel_setup):
+    """Structural replay of the live pa-hermes trace tr-95e7319e1 (2026-11-30 00:53 local).
+
+    Turn 6 ran its tool loop, its first API request was retried, and turn 8
+    started while turn 6 was still in flight. Live, that produced one trace with
+    turns 6 and 8, ten spans parented to an attempt that was never exported, and
+    a blank turn. The same sequence must now give one root per turn, both
+    attempts exported, and no missing parent.
+    """
+    exporter, _ = inmemory_otel_setup
+    on_session_start(session_id="s", model="test-model", platform="cli")
+    start_turn(True)
+    # turn 6: first attempt is retried before it finishes
+    start_request("turn6-attempt-1")
+    start_request("turn6-attempt-2")
+    finish_request("turn6-attempt-2")
+    # tool loop continues while the turn is still running
+    start_request("turn6-attempt-3")
+    finish_request("turn6-attempt-3")
+    # the next user message starts turn 8 while turn 6 is still in flight
+    on_session_start(session_id="s", model="test-model", platform="cli")
+    start_turn(False)
+    start_request("turn8-attempt-1")
+    finish_request("turn8-attempt-1")
+    # both turns come to an end, turn 6 last
+    start_request("turn6-attempt-4")
+    finish_request("turn6-attempt-4")
+    finish_turn()
+    finish_turn()
+    spans = exporter.get_finished_spans()
+    agents = [s for s in spans if s.name == "agent"]
+    assert len(agents) == 2
+    assert all(s.parent is None for s in agents), "a turn root inherited another turn's span"
+    assert len({s.context.trace_id for s in agents}) == 2, "two turns share one trace"
+    apis = sorted((s for s in spans if s.name == "api.test-model"), key=lambda s: s.start_time)
+    assert len(apis) == 5, "an attempt was dropped"
+    assert [s.attributes.get("hermes.api.superseded") is True for s in apis] == [
+        True,
+        False,
+        False,
+        False,
+        False,
+    ]
+    assert_complete_trees(spans)
+
+
 def test_request_error_closes_matching_request_not_sibling(inmemory_otel_setup):
     exporter, plugin = inmemory_otel_setup
     on_session_start(session_id="s", model="test-model", platform="cli")

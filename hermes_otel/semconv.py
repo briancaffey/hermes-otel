@@ -382,6 +382,13 @@ ROWS: Tuple[Row, ...] = (
         "`completed` · `interrupted` · `failed` · `incomplete` · `timed_out` · `finalized` · `reset` — from Hermes' `completed` / `interrupted` / `failed` flags (`timed_out` from the orphan sweep; `finalized` / `reset` when a session boundary closed the root; `failed` also when the turn's last API attempt failed and Hermes never ended it, #467). On a `hermes.turn.fork` root Hermes reports no outcome and the plugin infers it: `completed` or `interrupted`",
     ),
     Row(
+        ("hermes.turn.superseded",),
+        "agent / cron: end",
+        "turn",
+        "bool",
+        "`true` when a later turn of the same session started while this one was still in flight: its still-open root is closed (status error) so each turn stays a trace of its own",
+    ),
+    Row(
         ("hermes.session.failed",),
         "agent / cron: end",
         "session",
@@ -713,6 +720,13 @@ ROWS: Tuple[Row, ...] = (
     ),
     Row(("llm.response.finish_reason",), "api.*: end", "model", "string", "Same, scalar"),
     Row(("llm.response.duration_ms",), "api.*: end", "model", "float", "Wall-clock of the request"),
+    Row(
+        ("hermes.api.superseded",),
+        "api.*: end",
+        "api",
+        "bool",
+        "`true` on an attempt a retry replaced: Hermes fires `pre_api_request` per physical attempt but the terminal hook once, so the attempt nothing would close is ended (status error) when the retry's terminal hook arrives",
+    ),
     Row(
         ("hermes.api.ttfc_ms",),
         "api.*: end",

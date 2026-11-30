@@ -33,6 +33,7 @@ def build_mock_tracer(enabled: bool = True) -> MagicMock:
     tracer.spans.single_active_session = lambda: None
     tracer.spans.get_subagent = lambda sid: None
     tracer.spans.pop_subagent = lambda sid: None
+    tracer.spans.take_superseded = lambda key=None: None
     timing = SpanTracker()
     for name in (
         "mark_started",

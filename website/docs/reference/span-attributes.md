@@ -100,6 +100,7 @@ Set at **end** (turn summary; empty/zero aggregators are omitted):
 |---|---|---|---|
 | `hermes.session.completed`, `hermes.session.interrupted` | hermes | bool | Hook payload flags |
 | `hermes.turn.final_status` | hermes | string | `completed` · `interrupted` · `failed` · `incomplete` · `timed_out` · `finalized` · `reset` — from Hermes' `completed` / `interrupted` / `failed` flags (`timed_out` from the orphan sweep; `finalized` / `reset` when a session boundary closed the root; `failed` also when the turn's last API attempt failed and Hermes never ended it, #467). On a `hermes.turn.fork` root Hermes reports no outcome and the plugin infers it: `completed` or `interrupted` |
+| `hermes.turn.superseded` | hermes | bool | `true` when a later turn of the same session started while this one was still in flight: its still-open root is closed (status error) so each turn stays a trace of its own |
 | `hermes.session.failed` | hermes | bool | Hermes' `failed` flag on `on_session_end` |
 | `hermes.turn.exit_reason` | hermes | string | Hermes' `turn_exit_reason` (`interrupted_by_user`, `guardrail_halt`, `context_compression_timeout`, `max_iterations_reached(n/m)` …), when reported. On a `hermes.turn.fork` root, where Hermes reports none, the plugin's own `fork_final_reply` · `fork_no_reply` · `fork_superseded` (how the root was closed, not why the fork's loop stopped) |
 | `hermes.turn.tool_count`, `hermes.turn.tools` | hermes | int / string | Distinct tool names (sorted CSV, ≤500 chars) |
@@ -184,6 +185,7 @@ Set at **end** (success):
 | `gen_ai.response.finish_reasons` | gen_ai | string[] | `["stop"]`, `["tool_use"]`, … |
 | `llm.response.finish_reason` | hermes | string | Same, scalar |
 | `llm.response.duration_ms` | hermes | float | Wall-clock of the request |
+| `hermes.api.superseded` | hermes | bool | `true` on an attempt a retry replaced: Hermes fires `pre_api_request` per physical attempt but the terminal hook once, so the attempt nothing would close is ended (status error) when the retry's terminal hook arrives |
 | `hermes.api.ttfc_ms` | hermes | float | Streaming calls: milliseconds from the call's start (retries included) to the first response chunk, from Hermes's `started_at` / `first_chunk_at`; absent for a non-streamed call |
 | `llm.response.output_chars`, `llm.response.tool_calls` | hermes | int | Assistant content length / tool-call count (optional) |
 | `output.value`, `output.mime_type`, `gen_ai.output.messages` | both | string (JSON) | **Full** response: the text and, inside the one assistant message, its tool calls (`tool_call` parts in `gen_ai.output.messages`) — `content_capture: full` (the default) |

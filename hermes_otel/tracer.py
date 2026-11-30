@@ -524,6 +524,7 @@ class HermesOTelPlugin:
         links: Optional[list] = None,
         sweep_with_turn: bool = True,
         family: Optional[str] = None,
+        as_root: bool = False,
     ):
         """Create and track a new span.
 
@@ -551,6 +552,10 @@ class HermesOTelPlugin:
                    attach at span creation (links can't be added later). Used
                    as the cross-process fallback for sub-agent correlation when
                    a live parent span isn't available to nest under.
+            as_root: Create the span as a trace root even when this context's
+                   parent stack is non-empty. Used when a turn starts while an
+                   earlier turn of the same session is still in flight: the new
+                   turn must not join that turn's trace.
         """
         pipeline = self.pipeline
         if pipeline is None:
@@ -574,7 +579,9 @@ class HermesOTelPlugin:
             # delegation), otherwise prefer the session-keyed stack so nesting
             # survives hermes' cross-thread hook dispatch.
             effective_parent = (
-                parent if parent is not None else self.spans.get_current_parent(session_id)
+                None
+                if as_root
+                else (parent if parent is not None else self.spans.get_current_parent(session_id))
             )
             span_ctx = None
             if effective_parent is not None and hasattr(effective_parent, "get_span_context"):

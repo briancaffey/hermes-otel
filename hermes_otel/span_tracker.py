@@ -133,6 +133,14 @@ class SpanTracker:
         # session_id -> (perf_counter, epoch ns) of the last span that ended
         # under the session's open turn; dropped with the turn's keys.
         self._last_span_end: Dict[str, tuple] = {}
+        # task_id -> the open api span key that task's *current* attempt owns.
+        # Hermes retries a request as a new physical attempt under a new
+        # ``api_request_id``; the superseded attempt is closed when the retry
+        # registers here, so it cannot swallow the rest of the turn.
+        self._api_task_keys: "OrderedDict[str, str]" = OrderedDict()
+        # retry's span key -> the superseded attempt's key, consumed by the
+        # retry's terminal hook (post_api_request / api_request_error).
+        self._api_superseded: "OrderedDict[str, str]" = OrderedDict()
 
     # Per-session tables keyed by a session id Hermes may never close: the
     # same cap SessionState uses for its own.
@@ -235,6 +243,41 @@ class SpanTracker:
                 else:
                     del self._session_parent_stacks[session_id]
         _PARENT_STACK.set([parent for parent in self._parent_stack() if parent is not span])
+
+    def remember_api_span(self, task_id: Optional[str], key: Optional[str]) -> Optional[str]:
+        """Record ``key`` as the open attempt for ``task_id``.
+
+        Returns the key it supersedes — an earlier attempt of the same logical
+        request — or ``None``. Hermes fires ``pre_api_request`` per physical
+        attempt but the terminal hook once, so the superseded attempt is not
+        closed here (a late ``api_request_error`` for it must still land on its
+        own span): :meth:`take_superseded` hands it to the retry's terminal
+        hook, which ends it. Without that the first attempt's span leaks: it
+        never ends, is never exported, and its children point at a span the
+        backend never receives.
+        """
+        if not task_id or not key:
+            return None
+        with self._lock:
+            previous = self._api_task_keys.pop(task_id, None)
+            self._remember(self._api_task_keys, task_id, key)
+            if previous and previous != key:
+                self._remember(self._api_superseded, key, previous)
+        return previous if previous and previous != key else None
+
+    def take_superseded(self, key: str) -> Optional[str]:
+        """The earlier attempt ``key`` replaced, for its terminal hook to close."""
+        with self._lock:
+            return self._api_superseded.pop(key, None)
+
+    def forget_api_span(self, key: str) -> None:
+        """Drop the task entry that points at ``key`` (the span ended)."""
+        with self._lock:
+            for task_id, open_key in list(self._api_task_keys.items()):
+                if open_key == key:
+                    # task_id comes from this table, so the entry exists.
+                    del self._api_task_keys[task_id]
+            self._api_superseded.pop(key, None)
 
     def get_session_root(self, session_id: Optional[str] = None):
         """Return the session's *root* span (bottom of the stack), or None.
@@ -500,6 +543,7 @@ class SpanTracker:
             return
 
         self._forget_parent(span)
+        self.forget_api_span(key)
 
         if attributes:
             for k, v in attributes.items():
@@ -537,5 +581,7 @@ class SpanTracker:
             self._tool_output_chars.clear()
             self._subagent_registry.clear()
             self._delegation_started_at.clear()
+            self._api_task_keys.clear()
+            self._api_superseded.clear()
         # Replace, never clear: a copied context shares the list.
         _PARENT_STACK.set(None)
