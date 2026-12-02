@@ -29,7 +29,7 @@ class TestHookTable:
     def test_table_is_the_manifest(self):
         declared = _manifest_hooks()
         assert [name for name, _ in hooks.HOOKS] == declared  # same rows, manifest order
-        assert len(hooks.HOOKS) == len(set(declared)) == 34
+        assert len(hooks.HOOKS) == len(set(declared)) == 35
         assert "mcp_request_headers" not in {name for name, _ in hooks.HOOKS}  # #130
 
     def test_every_row_is_the_packages_callback(self):

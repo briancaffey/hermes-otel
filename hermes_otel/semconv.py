@@ -319,6 +319,33 @@ ROWS: Tuple[Row, ...] = (
         "The session this one replaced (`/new`, `/reset`); the root also carries a span link (`hermes.link=previous_session`) to that session's last root (optional)",
     ),
     Row(
+        ("hermes.session.rotated",),
+        "agent / cron: start",
+        "session",
+        "bool",
+        "`true` on a root whose session id was retired mid-turn by a compaction rotation (`post_compaction`): the in-flight turn's state was migrated to the successor id, so the turn closes as `completed` instead of the old root timing out (optional)",
+    ),
+    Row(
+        ("hermes.session.rotated_from",),
+        "agent / cron: start",
+        "session",
+        "string",
+        "The retired session id this root was originally opened under (optional)",
+    ),
+    Row(
+        (
+            "hermes.compaction.kind",
+            "hermes.compaction.reason",
+            "hermes.compaction.before_tokens",
+            "hermes.compaction.after_tokens",
+            "hermes.compaction.messages_removed",
+        ),
+        "agent / cron: start",
+        "session",
+        "string / int",
+        "Compaction facts from `post_compaction` on a rotated root: `kind` (`summarize` / `provider_native`), `reason`, and the token counts and message delta at commit (optional)",
+    ),
+    Row(
         ("hermes.session.finalize_reason", "hermes.session.reset_reason"),
         "agent / cron: start",
         "session",

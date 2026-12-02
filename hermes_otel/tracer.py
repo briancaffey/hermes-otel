@@ -673,6 +673,25 @@ class HermesOTelPlugin:
         self.unregister_turn(session_id)
         return True
 
+    def migrate_session(self, old_id: str, new_id: str) -> bool:
+        """Move a retired session's in-flight turn to its successor.
+
+        Called from the ``post_compaction`` hook: Hermes commits a compaction
+        by rotating the session id mid-turn and names both ids. Everything
+        still in flight — the turn's root span, parent stacks, turn registry,
+        aggregator, counters — is re-keyed to the successor instead of being
+        left under the retired id for the TTL sweep to finalize as
+        ``timed_out`` (with the successor's own spans orphaned, because the
+        root that would have parented them vanished). The same root span
+        closes the turn, as ``completed``, when the turn ends. Returns True
+        when anything was moved.
+        """
+        moved = self.spans.migrate_session(old_id, new_id)
+        moved = self.sessions.migrate(old_id, new_id) or moved
+        if moved:
+            debug_log(f"session {old_id} rotated to {new_id}; in-flight turn state migrated")
+        return moved
+
     def end_leftover_children(self, session_id: str, reason: str) -> int:
         """End every child span still open under ``session_id`` and say why (#477).
 

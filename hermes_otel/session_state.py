@@ -593,6 +593,69 @@ class SessionState:
         with self._lock:
             return self._previous_session.get(session_id)
 
+    def migrate(self, old_id: str, new_id: str) -> bool:
+        """Move everything known about a retired session id to its successor
+        (a compaction that rotated the session mid-turn) and chain them.
+
+        Companion to ``SpanTracker.migrate_session``: the aggregator
+        (usage, previews, subagent totals, fork state), turn counter,
+        first-seen time, last root context, latest turn id, delegation
+        totals and the gateway key mapping all follow the id, and
+        ``previous_session(new) = old`` is recorded the same way a ``/reset``
+        would record it, so the successor's next synthesized root (if it
+        ever needs one) links back to this turn's root. The turn counter
+        moves too, so the continuation keeps counting instead of restarting
+        at 1.
+
+        The successor must have no state of its own here (the core rotates
+        into a fresh id); when it does, nothing moves and the legacy
+        behavior stands (fail open). Returns True when anything was under
+        the old id.
+        """
+        if not old_id or not new_id or old_id == new_id:
+            return False
+        with self._lock:
+            if new_id in self._sessions or new_id in self._turn_counters:
+                return False
+            moved = False
+            ps = self._sessions.pop(old_id, None)
+            if ps is not None:
+                self._sessions[new_id] = ps
+                moved = True
+            counter = self._turn_counters.pop(old_id, None)
+            if counter is not None:
+                self._remember(self._turn_counters, new_id, counter)
+                moved = True
+            first = self._first_seen.pop(old_id, None)
+            if first is not None:
+                self._remember(self._first_seen, new_id, first)
+                moved = True
+            ctx = self._last_root_context.pop(old_id, None)
+            if ctx is not None:
+                self._remember(self._last_root_context, new_id, ctx)
+                moved = True
+            turn_id = self._last_turn_id.pop(old_id, None)
+            if turn_id is not None:
+                self._remember(self._last_turn_id, new_id, turn_id)
+                moved = True
+            totals = self._delegations.pop(old_id, None)
+            if totals is not None:
+                self._delegations[new_id] = totals
+                moved = True
+            for key, sid in list(self._session_keys.items()):
+                if sid == old_id:
+                    self._remember(self._session_keys, key, new_id)
+                    moved = True
+            counted = self._counted.pop(old_id, None)
+            if counted:
+                self._remember(self._counted, new_id, True)
+                moved = True
+        # Only claim the chain when state actually moved: a no-op rotation
+        # (the plugin never tracked the retired id) records nothing.
+        if moved:
+            self.set_previous(new_id, old_id)
+        return moved
+
     def drop_session(self, session_id: str) -> Dict[str, Any]:
         """Forget everything about ``session_id`` and return what was known.
 
