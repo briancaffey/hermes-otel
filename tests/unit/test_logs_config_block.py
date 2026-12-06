@@ -234,8 +234,9 @@ class TestRules:
 
 def _two_backend_pipeline():
     """One provider, two capturing backends with different rules, like the real wiring."""
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-    from opentelemetry.sdk._logs.export import InMemoryLogExporter, SimpleLogRecordProcessor
+    from helpers.otel_logs import InMemoryLogExporter, logging_handler
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
     from opentelemetry.sdk.resources import Resource
 
     strict, lax = InMemoryLogExporter(), InMemoryLogExporter()
@@ -251,7 +252,7 @@ def _two_backend_pipeline():
     provider.add_log_record_processor(
         lh.BackendLogFilter(SimpleLogRecordProcessor(lax), lh.LogRules(), "lax")
     )
-    handler = LoggingHandler(level=logging.DEBUG, logger_provider=provider)
+    handler = logging_handler(level=logging.DEBUG, logger_provider=provider)
     return provider, handler, strict, lax
 
 
@@ -388,12 +389,45 @@ class TestSeveritySpelling:
 
 
 class TestSdkHandlerGuard:
-    """D8 (#240): the SDK deprecated LoggingHandler; this is where it is imported from."""
+    """D8 (#240): the SDK deprecated LoggingHandler in 1.40 and removed it in 1.46,
+    after which it comes from opentelemetry-instrumentation-logging."""
 
     def test_handler_import_path_still_resolves(self):
-        from opentelemetry.sdk._logs import LoggingHandler
+        try:
+            from opentelemetry.sdk._logs import LoggingHandler
+        except ImportError:  # opentelemetry-sdk >= 1.46
+            from opentelemetry.instrumentation.logging.handler import LoggingHandler
 
         assert lh._LOGS_AVAILABLE and lh.LoggingHandler is LoggingHandler
+
+    def test_installed_handler_exports_a_line_with_its_code_location(self):
+        from helpers.otel_logs import InMemoryLogExporter
+        from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
+        from opentelemetry.sdk.resources import Resource
+
+        exporter = InMemoryLogExporter()
+        backend = be._ResolvedBackend(type="otlp", endpoint="x", supports_logs=True)
+        name = "hermes_otel_test_handler_guard"
+        lh.install_handler(
+            resource=Resource.create({}),
+            processors=[(SimpleLogRecordProcessor(exporter), backend)],
+            level=logging.INFO,
+            attach_logger=name,
+        )
+        try:
+            logging.getLogger(name).warning("guarded line")
+        finally:
+            lh.uninstall_handler(name)
+
+        (record,) = [r.log_record for r in exporter.get_finished_logs()]
+        assert record.body == "guarded line"
+        assert record.severity_text == "WARN"
+        # The SDK handler always recorded where the line was logged; keep that.
+        assert record.attributes["code.file.path"] == __file__
+        assert record.attributes["code.function.name"] == (
+            "test_installed_handler_exports_a_line_with_its_code_location"
+        )
+        assert isinstance(record.attributes["code.line.number"], int)
 
 
 class TestEffectiveYamlBlock:

@@ -40,7 +40,8 @@ def _api_kwargs(session_id, task):
 @pytest.fixture()
 def turn(inmemory_otel_setup, monkeypatch):
     """A live plugin whose logs pipeline exports to an in-memory log exporter."""
-    from opentelemetry.sdk._logs.export import InMemoryLogExporter, SimpleLogRecordProcessor
+    from helpers.otel_logs import InMemoryLogExporter
+    from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
     from opentelemetry.sdk.resources import Resource
 
     from hermes_otel import redaction

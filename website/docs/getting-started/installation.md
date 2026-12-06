@@ -15,7 +15,7 @@ Since Hermes 0.21 the second part is automatic. `hermes plugins install` and `he
 
 ## What leaves your machine
 
-Span data, including prompts, tool arguments and tool output, goes only to the OTLP backends you configure. By default the content is complete and unclipped (`content_capture: full`); `content_capture: preview` clips it to 1200 characters and `content_capture: "off"` sends none, keeping only the structure ([Privacy mode](/configuration/privacy)). With no backend configured, the plugin keeps a local SQLite store under `$HERMES_HOME` for the dashboard and sends nothing. The catalog entry's description says the same. The only packages installed into the Hermes venv are `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `opentelemetry-exporter-otlp-proto-grpc` and PyYAML.
+Span data, including prompts, tool arguments and tool output, goes only to the OTLP backends you configure. By default the content is complete and unclipped (`content_capture: full`); `content_capture: preview` clips it to 1200 characters and `content_capture: "off"` sends none, keeping only the structure ([Privacy mode](/configuration/privacy)). With no backend configured, the plugin keeps a local SQLite store under `$HERMES_HOME` for the dashboard and sends nothing. The catalog entry's description says the same. The only packages installed into the Hermes venv are `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `opentelemetry-exporter-otlp-proto-grpc`, `opentelemetry-instrumentation-logging` (with its `opentelemetry-instrumentation` base) and PyYAML.
 
 ## From the plugin catalog
 
@@ -189,7 +189,8 @@ hermes plugins remove hermes_otel
 # Optionally remove the OTel packages (if nothing else uses them)
 ~/git/hermes-agent/venv/bin/pip uninstall \
   opentelemetry-api opentelemetry-sdk \
-  opentelemetry-exporter-otlp-proto-http opentelemetry-exporter-otlp-proto-grpc
+  opentelemetry-exporter-otlp-proto-http opentelemetry-exporter-otlp-proto-grpc \
+  opentelemetry-instrumentation-logging opentelemetry-instrumentation
 ```
 
 Or leave the plugin in place and disable it with `hermes plugins disable hermes_otel` or `HERMES_OTEL_ENABLED=false`.
