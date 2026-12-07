@@ -42,21 +42,40 @@ from .redaction import redact_attributes, redact_text
 from .severity import otel_severity, python_level, severity_number
 
 try:
-    # opentelemetry-sdk emits a DeprecationWarning on LoggingHandler import
-    # pointing users at opentelemetry-instrumentation-logging. That package
-    # is a higher-level auto-instrumentation layer; we use the SDK handler
-    # directly because it gives explicit control over which logger the
-    # handler attaches to and lets us fan out to multiple providers. Revisit
-    # if the SDK handler is actually removed (not just deprecated).
     from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler, LogRecordProcessor
-    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogExportResult
+    from opentelemetry.sdk._logs import LoggerProvider, LogRecordProcessor
+    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.trace import set_span_in_context
+
+    try:
+        # The 1.35 floor spells it LogExportResult; 1.46 removed that name.
+        from opentelemetry.sdk._logs.export import LogRecordExportResult as LogExportResult
+    except ImportError:  # pragma: no cover - opentelemetry-sdk < 1.39
+        from opentelemetry.sdk._logs.export import LogExportResult  # type: ignore[no-redef]
+
+    try:
+        # opentelemetry-sdk 1.40 deprecated its LoggingHandler (a DeprecationWarning
+        # on import) in favour of opentelemetry-instrumentation-logging. We keep the
+        # SDK handler while it exists: it attaches to the one logger we choose and
+        # feeds the provider every sink shares.
+        from opentelemetry.sdk._logs import LoggingHandler
+
+        _HANDLER_KWARGS: Dict[str, Any] = {}
+    except ImportError:  # pragma: no cover - opentelemetry-sdk >= 1.46
+        # 1.46 removed it. The instrumentation package's handler takes the same
+        # arguments; the SDK one always recorded code.file.path, code.function.name
+        # and code.line.number, this one only when asked.
+        from opentelemetry.instrumentation.logging.handler import (  # type: ignore[no-redef]
+            LoggingHandler,
+        )
+
+        _HANDLER_KWARGS = {"log_code_attributes": True}
 
     _LOGS_AVAILABLE = True
 except ImportError:  # pragma: no cover - exercised only when SDK missing
     _LOGS_AVAILABLE = False
+    _HANDLER_KWARGS = {}
     OTLPLogExporter = None  # type: ignore[assignment]
     LoggerProvider = None  # type: ignore[assignment]
     LoggingHandler = None  # type: ignore[assignment]
@@ -321,7 +340,8 @@ class BackendLogFilter(LogRecordProcessor):  # type: ignore[misc]
         wrapper.log_record = new_rec
         return wrapper
 
-    def shutdown(self) -> None:
+    def shutdown(self, timeout_millis: float = 30_000, **_kwargs: Any) -> None:
+        # opentelemetry-sdk 1.46 passes ``timeout_millis``; older processors take no argument.
         self._inner.shutdown()
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
@@ -533,7 +553,8 @@ class HermesLogProcessor(LogRecordProcessor):  # type: ignore[misc]
         except Exception:  # pragma: no cover — logging must never raise
             pass
 
-    def shutdown(self) -> None:
+    def shutdown(self, timeout_millis: float = 30_000, **_kwargs: Any) -> None:
+        # opentelemetry-sdk 1.46 passes ``timeout_millis`` to every processor in turn.
         return None
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
@@ -617,7 +638,8 @@ class LiveLogProcessor(LogRecordProcessor):  # type: ignore[misc]
         except Exception:  # pragma: no cover — logging must never raise
             pass
 
-    def shutdown(self) -> None:
+    def shutdown(self, timeout_millis: float = 30_000, **_kwargs: Any) -> None:
+        # opentelemetry-sdk 1.46 passes ``timeout_millis`` to every processor in turn.
         return None
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
@@ -782,7 +804,7 @@ def install_handler(
         debug_log(f"log_handler: provider only (events), backends={len(processors)}")
         return provider
 
-    handler = LoggingHandler(level=level, logger_provider=provider)
+    handler = LoggingHandler(level=level, logger_provider=provider, **_HANDLER_KWARGS)
     handler.addFilter(_LoggerRulesFilter(rules))
     setattr(handler, _HANDLER_MARKER, True)
     target.addHandler(handler)

@@ -629,7 +629,8 @@ class TestMetricsAndEvents:
     def test_event_per_attempt(self, inmemory_otel_setup, monkeypatch):
         from unittest.mock import patch
 
-        from opentelemetry.sdk._logs.export import InMemoryLogExporter, SimpleLogRecordProcessor
+        from helpers.otel_logs import InMemoryLogExporter
+        from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
         from opentelemetry.sdk.resources import Resource
 
         from hermes_otel import log_handler as lh

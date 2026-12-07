@@ -978,8 +978,10 @@ def init_logs_pipeline(
 
     if not log_handler._LOGS_AVAILABLE:
         logger.warning(
-            "[hermes-otel] ⚠ logs.capture / logs.events are on but opentelemetry.sdk._logs "
-            "is unavailable; upgrade opentelemetry-sdk to enable logs"
+            "[hermes-otel] ⚠ logs.capture / logs.events are on but the OTel logs SDK or its "
+            "logging handler is unavailable; install the plugin's requirements.txt (from "
+            "opentelemetry-sdk 1.46 the handler comes from opentelemetry-instrumentation-logging) "
+            "to enable logs"
         )
         return
 

@@ -201,7 +201,8 @@ class TestLogAttribution:
         """One record through the real provider: enricher first, then the live sink."""
         import logging
 
-        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+        from helpers.otel_logs import logging_handler
+        from opentelemetry.sdk._logs import LoggerProvider
         from opentelemetry.sdk.resources import Resource
 
         from hermes_otel.log_handler import HermesLogProcessor, LiveLogProcessor
@@ -216,7 +217,7 @@ class TestLogAttribution:
         provider = LoggerProvider(resource=Resource.create({}))
         provider.add_log_record_processor(HermesLogProcessor(resolve=resolve, tracker=tracker))
         provider.add_log_record_processor(LiveLogProcessor(store))
-        handler = LoggingHandler(level=logging.INFO, logger_provider=provider)
+        handler = logging_handler(level=logging.INFO, logger_provider=provider)
         lg = logging.getLogger(f"test.live.{logger_name}")
         previous = (lg.propagate, lg.level)
         lg.propagate = False

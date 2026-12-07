@@ -286,6 +286,40 @@ class TestInstallHandler:
         # We only LOWER the effective level — never raise it.
         assert clean_root_logger.level == logging.DEBUG
 
+    def test_provider_shutdown_flushes_every_backend(self, tmp_path):
+        """opentelemetry-sdk 1.46 calls ``shutdown(timeout_millis=...)`` on each processor in
+        turn; one that cannot take it stops the loop before the backends' batchers flush."""
+        from helpers.otel_logs import InMemoryLogExporter
+        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+
+        from hermes_otel.live_store import LiveStore
+
+        first, second = InMemoryLogExporter(), InMemoryLogExporter()
+        backend = _ResolvedBackend(type="otlp", endpoint="x", supports_logs=True)
+        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        name = "hermes_otel_test_shutdown"
+        # The enricher and the live sink run first; each backend's batcher holds the
+        # line until the provider shuts down.
+        provider = log_handler.install_handler(
+            resource=self._resource(),
+            processors=[
+                (BatchLogRecordProcessor(exporter, schedule_delay_millis=60_000), backend)
+                for exporter in (first, second)
+            ],
+            level=logging.INFO,
+            attach_logger=name,
+            live_store=store,
+        )
+        try:
+            logging.getLogger(name).warning("queued line")
+            provider.shutdown()
+        finally:
+            log_handler.uninstall_handler(name)
+            store.close()
+
+        for exporter in (first, second):
+            assert [r.log_record.body for r in exporter.get_finished_logs()] == ["queued line"]
+
 
 # ── OTel-internal filter ────────────────────────────────────────────────────
 
@@ -711,8 +745,9 @@ def _fake(prefix: str, body: str) -> str:
 
 def _pipeline(resolve=None, tracker=None, live_store=None, redact=True):
     """A real provider: enricher, optional live sink, in-memory exporter; one scoped logger."""
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-    from opentelemetry.sdk._logs.export import InMemoryLogExporter, SimpleLogRecordProcessor
+    from helpers.otel_logs import InMemoryLogExporter, logging_handler
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
     from opentelemetry.sdk.resources import Resource
 
     exporter = InMemoryLogExporter()
@@ -723,7 +758,7 @@ def _pipeline(resolve=None, tracker=None, live_store=None, redact=True):
     if live_store is not None:
         provider.add_log_record_processor(log_handler.LiveLogProcessor(live_store))
     provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
-    handler = LoggingHandler(level=logging.INFO, logger_provider=provider)
+    handler = logging_handler(level=logging.INFO, logger_provider=provider)
     lg = logging.getLogger("test.enricher")
     lg.setLevel(logging.INFO)
     lg.propagate = False

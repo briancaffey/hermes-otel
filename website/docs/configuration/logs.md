@@ -66,7 +66,7 @@ The live store and every backend use the OTel display spellings (`WARN`, `FATAL`
 
 ### The SDK handler
 
-The plugin bridges stdlib `logging` with the OTel SDK's `LoggingHandler`, which opentelemetry-python deprecated in 1.40 in favour of `opentelemetry-instrumentation-logging`. The SDK handler is still the right tool here (it attaches to one chosen logger and feeds one provider that several sinks share), and a test pins its import path. When the SDK removes it, the fallback is the instrumentation package's handler behind the same `install_handler` seam; nothing in this page changes.
+The plugin bridges stdlib `logging` with the OTel SDK's `LoggingHandler`, which opentelemetry-python deprecated in 1.40 in favour of `opentelemetry-instrumentation-logging`. The SDK handler is still the right tool here (it attaches to one chosen logger and feeds one provider that several sinks share), and a test pins its import path. opentelemetry-sdk 1.46 removed it, so on 1.46 and later the plugin uses the instrumentation package's handler (a declared dependency) behind the same `install_handler` seam, with the code location (`code.file.path`, `code.function.name`, `code.line.number`) the SDK handler recorded; nothing else in this page changes.
 
 ## Events
 

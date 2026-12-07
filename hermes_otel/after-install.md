@@ -2,8 +2,9 @@
 
 Hermes 0.21+ has already installed the OpenTelemetry packages this plugin
 imports (`opentelemetry-api`, `-sdk`, `-exporter-otlp-proto-http` and
-`-exporter-otlp-proto-grpc`, 1.35 or newer, below 2) into its own virtualenv
-and will re-apply them after `hermes update`.
+`-exporter-otlp-proto-grpc`, 1.35 or newer, below 2, and
+`opentelemetry-instrumentation-logging`) into its own virtualenv and will
+re-apply them after `hermes update`.
 Enable the plugin if you have not (`hermes plugins enable hermes_otel`) and
 restart the gateway if one is running.
 

@@ -260,14 +260,15 @@ class TestLiveStore:
     def test_live_log_processor_feeds_store(self, store):
         import logging
 
-        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+        from helpers.otel_logs import logging_handler
+        from opentelemetry.sdk._logs import LoggerProvider
         from opentelemetry.sdk.resources import Resource
 
         from hermes_otel.log_handler import LiveLogProcessor
 
         provider = LoggerProvider(resource=Resource.create({}))
         provider.add_log_record_processor(LiveLogProcessor(store))
-        handler = LoggingHandler(level=logging.DEBUG, logger_provider=provider)
+        handler = logging_handler(level=logging.DEBUG, logger_provider=provider)
         lg = logging.getLogger("my.logger")
         lg.propagate = False
         lg.setLevel(logging.DEBUG)

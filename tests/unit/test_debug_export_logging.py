@@ -106,7 +106,7 @@ class TestExportResultLines:
 
     def test_log_batches_are_reported_too(self, debug_log_file):
         pytest.importorskip("opentelemetry.sdk._logs")
-        from opentelemetry.sdk._logs.export import LogExportResult
+        from helpers.otel_logs import LogExportResult
 
         from hermes_otel.pipeline import _LoggingExporter
 

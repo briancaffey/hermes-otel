@@ -62,7 +62,8 @@ def _post_api_kwargs(session_id, task, **extra):
 @pytest.fixture()
 def events(inmemory_otel_setup, monkeypatch):
     """A live plugin whose log pipeline exports to an in-memory log exporter, events on, stdlib bridge off."""
-    from opentelemetry.sdk._logs.export import InMemoryLogExporter, SimpleLogRecordProcessor
+    from helpers.otel_logs import InMemoryLogExporter
+    from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
     from opentelemetry.sdk.resources import Resource
 
     from hermes_otel import redaction
@@ -519,8 +520,9 @@ class TestContentGating:
 
 class TestPerBackendNarrowing:
     def _provider(self, global_mode, strict_rules):
+        from helpers.otel_logs import InMemoryLogExporter
         from opentelemetry.sdk._logs import LoggerProvider
-        from opentelemetry.sdk._logs.export import InMemoryLogExporter, SimpleLogRecordProcessor
+        from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
         from opentelemetry.sdk.resources import Resource
 
         full, strict = InMemoryLogExporter(), InMemoryLogExporter()
