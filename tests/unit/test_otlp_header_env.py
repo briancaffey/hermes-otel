@@ -12,6 +12,7 @@ import os
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from _helpers import clear_backend_env
 
 from hermes_otel import log_handler
@@ -60,15 +61,64 @@ class TestContextManager:
             assert name not in os.environ
 
 
+class _RecordingSession(requests.Session):
+    """Answers every export with a 200 and keeps the headers it went out with.
+
+    What reaches the wire is the behaviour that matters, and it does not depend
+    on where the exporter keeps its headers (on its session up to exporter 1.44,
+    on each request from 1.45)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sent: list = []
+
+    def send(self, request, **kwargs):
+        self.sent.append({k.lower(): v for k, v in request.headers.items()})
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b""
+        response.request = request
+        return response
+
+
+def _export_once(signal, exporter, session):
+    if signal == "traces":
+        from opentelemetry.sdk.trace import TracerProvider
+
+        span = TracerProvider().get_tracer("t").start_span("s")
+        span.end()
+        exporter.export([span])
+    elif signal == "metrics":
+        from opentelemetry.sdk.metrics.export import MetricsData
+
+        exporter.export(MetricsData(resource_metrics=[]))
+    else:
+        exporter.export([])
+    (sent,) = session.sent
+    return sent
+
+
+def _span_headers(headers, guarded=False):
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+    session = _RecordingSession()
+    if guarded:
+        with without_otlp_header_env():
+            exporter = OTLPSpanExporter(
+                endpoint="http://x/v1/traces", headers=headers, session=session
+            )
+    else:
+        exporter = OTLPSpanExporter(endpoint="http://x/v1/traces", headers=headers, session=session)
+    return _export_once("traces", exporter, session)
+
+
 class TestRealSdkExporters:
     """The SDK's own fallback, and that hiding the variables defeats it."""
 
     def test_sdk_falls_back_to_env_without_the_guard(self, leaked_env):
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-
         # The bug: ``headers=None`` *and* ``headers={}`` both read the shell.
-        assert OTLPSpanExporter(endpoint="http://x/v1/traces", headers=None)._headers
-        assert OTLPSpanExporter(endpoint="http://x/v1/traces", headers={})._headers
+        assert _span_headers(None)["x-leak-token"] == "from-the-shell"
+        assert _span_headers({})["x-leak-token"] == "from-the-shell"
 
     @pytest.mark.parametrize("headers", [None, {}])
     def test_guarded_exporters_carry_no_env_headers(self, leaked_env, headers):
@@ -76,20 +126,28 @@ class TestRealSdkExporters:
         from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
+        built = []
         with without_otlp_header_env():
-            span = OTLPSpanExporter(endpoint="http://x/v1/traces", headers=headers)
-            metric = OTLPMetricExporter(endpoint="http://x/v1/metrics", headers=headers)
-            log = OTLPLogExporter(endpoint="http://x/v1/logs", headers=headers)
-        for exporter in (span, metric, log):
-            assert not exporter._headers
-            assert "x-leak-token" not in {k.lower() for k in exporter._session.headers}
+            for signal, cls, path in (
+                ("traces", OTLPSpanExporter, "/v1/traces"),
+                ("metrics", OTLPMetricExporter, "/v1/metrics"),
+                ("logs", OTLPLogExporter, "/v1/logs"),
+            ):
+                session = _RecordingSession()
+                built.append(
+                    (
+                        signal,
+                        cls(endpoint="http://x" + path, headers=headers, session=session),
+                        session,
+                    )
+                )
+        for signal, exporter, session in built:
+            assert "x-leak-token" not in _export_once(signal, exporter, session), signal
 
     def test_configured_headers_still_apply(self, leaked_env):
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-
-        with without_otlp_header_env():
-            exporter = OTLPSpanExporter(endpoint="http://x/v1/traces", headers={"x-a": "1"})
-        assert exporter._headers == {"x-a": "1"}
+        sent = _span_headers({"x-a": "1"}, guarded=True)
+        assert sent["x-a"] == "1"
+        assert "x-leak-token" not in sent
 
 
 def _env_at_construction(seen: dict):
