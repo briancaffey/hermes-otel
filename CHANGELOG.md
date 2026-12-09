@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.33.4](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.33.3...hermes-otel-v1.33.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **config:** read hermes_otel.yaml with ruamel.yaml when PyYAML is missing ([b846e1e](https://github.com/briancaffey/hermes-otel/commit/b846e1ed6cfcc4660ce3c4b680f3a7f9aa4c6fde))
+* **headers:** send the refreshed headers on every batch with exporter 1.45+ ([#704](https://github.com/briancaffey/hermes-otel/issues/704)) ([5301687](https://github.com/briancaffey/hermes-otel/commit/530168740d8d6df6f561eb25ba1cd02035028790))
+* **hooks:** end an idle fork root at its last span and keep late auxiliary links ([f1b311b](https://github.com/briancaffey/hermes-otel/commit/f1b311b0ea6f3fae625342dc53d95f91300f768d))
+* **hooks:** export a provider attempt Hermes retried without a terminal hook ([#706](https://github.com/briancaffey/hermes-otel/issues/706)) ([16e3c88](https://github.com/briancaffey/hermes-otel/commit/16e3c88fd89927db78fd8771218a98171685dea3)), closes [#701](https://github.com/briancaffey/hermes-otel/issues/701)
+* **hooks:** root the background review fork's spans in one agent trace ([e4c1087](https://github.com/briancaffey/hermes-otel/commit/e4c10878a35527eda2715ac77047fb68592f7fe9)), closes [#695](https://github.com/briancaffey/hermes-otel/issues/695)
+* **logs:** keep exporting logs on opentelemetry-sdk 1.46 ([#703](https://github.com/briancaffey/hermes-otel/issues/703)) ([45b79a6](https://github.com/briancaffey/hermes-otel/commit/45b79a65f0a4d95039e66225a9830f6e8b25596a))
+* **sessions:** keep an in-flight turn whole when a compaction rotates the session id ([#702](https://github.com/briancaffey/hermes-otel/issues/702)) ([31faead](https://github.com/briancaffey/hermes-otel/commit/31faeadcc7b593d0783edf9432af566e9e8116f0))
+* **usage:** price calls whose cache-write buckets are tuples and resolve the endpoint key ([3165ea3](https://github.com/briancaffey/hermes-otel/commit/3165ea30b5b74ca41ce7c7a9b618a5e66065680a))
+
+
+### Documentation
+
+* **cost:** say that a keyed endpoint is priced with its own key ([ead5009](https://github.com/briancaffey/hermes-otel/commit/ead500947cffdfc8307ec55fb150d9fbc720e781))
+
 ## [1.33.3](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.33.2...hermes-otel-v1.33.3) (2026-11-22)
 
 
