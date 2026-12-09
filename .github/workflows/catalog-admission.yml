@@ -51,7 +51,19 @@ jobs:
       - name: hermes plugins validate --install-deps (the catalog gate)
         run: hermes plugins validate --install-deps ./hermes_otel
       - name: hermes plugins doctor --ci
-        run: hermes plugins doctor ./hermes_otel --ci
+        # Since hermes-agent 3473d6e0 (2026-11-30) doctor reports a declared
+        # requirement the runtime lacks as an error, not a warning, and the
+        # runtime is the dependency environment Hermes builds for enabled
+        # plugins, not the interpreter `hermes` was installed into. So the
+        # checkout is enabled in the scratch home first, which is what the
+        # error itself asks for. The catalog gate above still runs on a home
+        # with no plugin in it.
+        run: |
+          set -euo pipefail
+          mkdir -p "$HERMES_HOME/plugins"
+          cp -R hermes_otel "$HERMES_HOME/plugins/hermes_otel"
+          hermes plugins enable hermes_otel --no-allow-tool-override </dev/null
+          hermes plugins doctor ./hermes_otel --ci
       - name: Render the catalog entry and run the upstream structural validator
         run: |
           set -euo pipefail
