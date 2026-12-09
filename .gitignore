@@ -257,3 +257,7 @@ scripts/fleet_demo/out/
 
 # refactor-check reports (scripts/refactor_check/refactor_check.py)
 scripts/refactor_check/out/
+
+# Throwaway venvs of `make ci-floor` / `make ci-newest`
+.venv-floor/
+.venv-newest/

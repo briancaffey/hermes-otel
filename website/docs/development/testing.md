@@ -194,12 +194,13 @@ See `tests/unit/test_backends_<type>.py` (for example `test_backends_honeycomb.p
 | `plugin-scan` | `scripts/scan_plugin_artifact.py`: the Hermes plugin security scanner on the install artifact and the repo |
 | `test` | unit + integration with the 85% coverage gate on Python 3.9, 3.11 and 3.13, then the per-module coverage floors; coverage is uploaded as an artifact |
 | `test-otel-floor` | the suite with the OpenTelemetry packages pinned to the declared floor (1.35) |
+| `test-otel-newest` | the suite in a fresh venv without `uv.lock`, so the OpenTelemetry packages resolve to the newest release the `<2` pins allow; it fails on a pull request that did not cause it when upstream ships a release the plugin has to follow |
 | `e2e-hermes` | the credential-free e2e tier against a pinned Hermes (`make ci-e2e`) |
 | `dashboard-dist` | the committed dashboard bundle matches a fresh build; tsc, eslint, prettier and vitest |
 | `website-build` | the docs site builds |
 | `package` | the wheel builds and contains the plugin files |
 
-`make ci` runs the same checks locally except the Python version matrix, the OpenTelemetry floor (`make ci-floor`) and the e2e tier (`make ci-e2e`). Other workflows: `e2e-hermes-main.yml` (weekly, against hermes-agent main), `catalog-admission.yml` (the plugin-catalog gates, on push to `main`, weekly and on dispatch), `plugin-scan-upstream.yml` (the scanner from hermes-agent's tip, on a schedule), `pr-title.yml` (conventional-commit PR titles), `release-please.yml` and `deploy-site.yml`.
+`make ci` runs the same checks locally except the Python version matrix, the OpenTelemetry floor (`make ci-floor`), the newest OpenTelemetry release (`make ci-newest`) and the e2e tier (`make ci-e2e`). Other workflows: `e2e-hermes-main.yml` (weekly, against hermes-agent main), `catalog-admission.yml` (the plugin-catalog gates, on push to `main`, weekly and on dispatch), `plugin-scan-upstream.yml` (the scanner from hermes-agent's tip, on a schedule), `pr-title.yml` (conventional-commit PR titles), `release-please.yml` and `deploy-site.yml`.
 
 The Docker E2E and smoke tiers are not in CI; they need Docker or a running Hermes, and maintainers run them locally before releases.
 
