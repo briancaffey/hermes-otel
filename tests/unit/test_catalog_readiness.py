@@ -51,14 +51,16 @@ class TestManifestV2:
         # when it is missing. Measured across the 22 catalog entries carrying
         # one on 2026-09-20: summary 61-365 chars, whole description 199-597.
         # Ours is the wording the maintainer wrote into the merged entry
-        # (hermes-agent e759ba25, 2026-10-04): 687 chars. The renderer copies
-        # it verbatim so a sha-bump PR never rewrites the reviewed text.
+        # (hermes-agent e759ba25, 2026-10-04): 687 chars, plus the sixth
+        # requirement named in the 1.33.4 bump (hermes-agent #167127): 745.
+        # The renderer copies it verbatim so a sha-bump PR never rewrites the
+        # reviewed text.
         desc = " ".join(_manifest()["description"].split())
         assert desc.startswith("OpenTelemetry for Hermes Agent")
         assert desc.count("Disclosure — ") == 1, desc
         summary = desc.split("Disclosure — ")[0]
         assert len(summary) <= 200, len(summary)
-        assert len(desc) <= 700, len(desc)
+        assert len(desc) <= 750, len(desc)
         assert desc.endswith("."), desc
 
     def test_disclosure_states_what_leaves_the_machine(self):
