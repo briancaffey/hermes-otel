@@ -103,6 +103,36 @@ class TestSpanTrackerParentStack:
         assert tracker.get_current_parent() is None
 
 
+class TestRemoveParent:
+    """A span ended out of order leaves the stacks by identity (#701)."""
+
+    def test_removes_a_span_below_the_top(self):
+        tracker = SpanTracker()
+        root, stale, current = MagicMock(), MagicMock(), MagicMock()
+        for span in (root, stale, current):
+            tracker.push_parent(span, session_id="s1")
+        tracker.remove_parent(stale)
+        assert tracker.get_current_parent("s1") is current
+        tracker.pop_parent(session_id="s1")
+        assert tracker.get_current_parent("s1") is root
+        assert tracker.get_current_parent() is root
+
+    def test_emptied_session_stack_is_dropped(self):
+        tracker = SpanTracker()
+        span = MagicMock()
+        tracker.push_parent(span, session_id="s1")
+        tracker.remove_parent(span)
+        assert tracker.get_current_parent("s1") is None
+        assert tracker.single_active_session() is None
+
+    def test_unknown_span_is_a_noop(self):
+        tracker = SpanTracker()
+        root = MagicMock()
+        tracker.push_parent(root, session_id="s1")
+        tracker.remove_parent(MagicMock())
+        assert tracker.get_current_parent("s1") is root
+
+
 class TestSpanTrackerEndAll:
     def test_end_all_ends_and_clears(self):
         tracker = SpanTracker()

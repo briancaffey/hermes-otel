@@ -66,6 +66,18 @@ A root's children can outlive their own end hook: a tool whose `post_tool_call` 
 
 Each swept span adds one to `hermes.span.swept.count` (labels `span_kind` = the key prefix, `tool` / `api` / `llm` / `approval` / `skill`, and `reason`), so a fleet dashboard can alert when turns start leaving work behind. A span that ended normally carries neither attribute. Delegation spans (`subagent.*`) are not children of the turn for this purpose; see below.
 
+## An attempt Hermes retried without telling the plugin (#701)
+
+Hermes normally closes a failed provider attempt with `api_request_error` before it retries. A few retries fire no terminal hook for the attempt they give up on: a recovery that runs before the error is classified (a prompt re-sent after Unicode sanitising, a request re-sent without images or without fast mode) and a truncated tool call that is asked for again. `pre_api_request` then fires a second time for the same request.
+
+Before 1.33.4 the second span replaced the first in the plugin's registry. The first was never ended, so it was never exported, yet it stayed the current parent: the retry and every later span of the turn named a parent no backend had received, and the turn rendered as orphans. Now the open attempt is ended the moment its key is started again, and taken off the parent stack, so the retry is its sibling:
+
+| Attribute | Value |
+|---|---|
+| `hermes.span.ended_by` | `superseded` |
+
+The span has no `hermes.span.sweep_reason` and no status (`UNSET`): the plugin was not told whether the attempt failed or how. Its end time is the start of the retry, so its duration includes any wait before the retry. It is not counted in `hermes.span.swept.count`.
+
 ## What it's NOT
 
 - **Not a liveness check.** The sweep only triggers when another turn fires a hook. If Hermes is completely idle, a stale span stays open until the next user interaction wakes the sweeper.

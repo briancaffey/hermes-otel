@@ -55,7 +55,7 @@ from .pipeline import _OTEL_AVAILABLE, Pipeline, build_pipeline
 from .plugin_config import SHORT_FINGERPRINT_CHARS, HermesOtelConfig, load_config
 from .session_state import PerSession, SessionState
 from .severity import severity_number
-from .span_tracker import SpanTracker, sweep_attributes
+from .span_tracker import SpanTracker, superseded_attributes, sweep_attributes
 
 try:
     from opentelemetry.trace import (
@@ -556,6 +556,8 @@ class HermesOTelPlugin:
         if pipeline is None:
             return INVALID_SPAN
 
+        self._end_superseded(key)
+
         if session_id and sweep_with_turn:
             self.spans.link_key(session_id, key)
 
@@ -597,6 +599,26 @@ class HermesOTelPlugin:
         except Exception as e:
             debug_log(f"Error starting span '{name}': {e}")
             return INVALID_SPAN
+
+    def _end_superseded(self, key: str) -> None:
+        """End the span still open under ``key`` before the key is reused (#701).
+
+        Hermes retries some provider requests without a terminal hook for the
+        attempt it gave up on (a recovery that runs before the error is
+        classified, a truncated tool call), so ``pre_api_request`` fires again
+        under the same key. The registry would drop the first span unended:
+        never exported, yet still on the parent stack, so the retry and every
+        later span of the turn would name a parent no backend received. It is
+        ended here instead, marked ``hermes.span.ended_by=superseded`` with no
+        status (the plugin was not told how the attempt went), and taken off
+        the parent stacks so the new span nests where the old one did.
+        """
+        stale = self.spans.get_span(key)
+        if stale is None:
+            return
+        self.spans.remove_parent(stale)
+        self.end_span(key, attributes=superseded_attributes())
+        debug_log(f"start_span: key={key} was still open; ended as superseded")
 
     def end_span(
         self,

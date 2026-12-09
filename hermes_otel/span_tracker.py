@@ -82,6 +82,13 @@ def sweep_attributes(reason: str) -> dict:
     return {"hermes.span.ended_by": "sweep", "hermes.span.sweep_reason": reason}
 
 
+def superseded_attributes() -> dict:
+    """The marker set on a span that was still open when its key was started
+    again (#701): a provider attempt Hermes retried without firing
+    ``post_api_request`` or ``api_request_error`` for it."""
+    return {"hermes.span.ended_by": "superseded"}
+
+
 class SpanTracker:
     """Active-span registry + parent-span stack. See module docstring.
 
@@ -212,6 +219,23 @@ class SpanTracker:
                     s.pop()
                     if not s:
                         self._session_parent_stacks.pop(session_id, None)
+
+    def remove_parent(self, span) -> None:
+        """Take ``span`` off the parent stacks wherever it sits (by identity).
+
+        For a span that is ended out of order: ``pop_parent`` only removes the
+        top entry, so a span left lower in a stack would keep parenting every
+        later span of the session after it is gone (#701).
+        """
+        stack = _PARENT_STACK.get()
+        if stack:
+            stack[:] = [sp for sp in stack if sp is not span]
+        with self._lock:
+            for sid, session_stack in list(self._session_parent_stacks.items()):
+                if any(sp is span for sp in session_stack):
+                    session_stack[:] = [sp for sp in session_stack if sp is not span]
+                    if not session_stack:
+                        self._session_parent_stacks.pop(sid, None)
 
     def get_session_root(self, session_id: Optional[str] = None):
         """Return the session's *root* span (bottom of the stack), or None.
