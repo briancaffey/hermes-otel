@@ -43,10 +43,17 @@ class Receiver:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length)
                 auth = self.headers.get("Authorization") or ""
+                static = self.headers.get("x-static")
                 ok = auth == f"Bearer {receiver.accepted}"
                 with receiver._lock:
                     receiver.requests.append(
-                        {"path": self.path, "auth": auth, "ok": ok, "bytes": len(body)}
+                        {
+                            "path": self.path,
+                            "auth": auth,
+                            "static": static,
+                            "ok": ok,
+                            "bytes": len(body),
+                        }
                     )
                 self.send_response(200 if ok else receiver.status_when_refused)
                 self.send_header("Content-Length", "0")
@@ -110,17 +117,19 @@ def _backend(receiver: Receiver, helper_command: str, **fields: Any):
 
 
 def _one_span_exporter(rb):
-    """A real ``OTLPSpanExporter`` built the way the pipeline builds it, and a
-    provider that exports synchronously through it."""
+    """A real ``OTLPSpanExporter`` built the way the pipeline builds it, a
+    provider that exports synchronously through it, and the exporter's session
+    (kept from the kwargs: exporter 1.45 moved it off ``exporter._session``)."""
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 
     target = rb.target("traces")
-    exporter = OTLPSpanExporter(**exporter_kwargs(target, "test"))
+    kwargs = exporter_kwargs(target, "test")
+    exporter = OTLPSpanExporter(**kwargs)
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
-    return exporter, provider
+    return exporter, provider, kwargs["session"]
 
 
 def _rotate(receiver: Receiver, token_file: Path, new: str) -> None:
@@ -133,8 +142,7 @@ class TestRefreshOnce:
         self, receiver, token_file, helper_command
     ):
         rb = _backend(receiver, helper_command)
-        exporter, provider = _one_span_exporter(rb)
-        session = exporter._session
+        _, provider, session = _one_span_exporter(rb)
         assert isinstance(session, RefreshingSession)
 
         provider.get_tracer("t").start_span("before-rotation").end()
@@ -152,13 +160,14 @@ class TestRefreshOnce:
         assert session.refreshes == 1 and session.retries == 1
         # The retry carried the same batch and the static headers.
         assert receiver.requests[1]["bytes"] == receiver.requests[2]["bytes"] > 0
-        assert session.headers["x-static"] == "kept"
+        assert receiver.requests[2]["static"] == "kept"
 
         # Later batches go straight through with the new credential.
         provider.get_tracer("t").start_span("steady").end()
         assert receiver.requests[-1] == {
             "path": "/v1/traces",
             "auth": "Bearer second",
+            "static": "kept",
             "ok": True,
             "bytes": receiver.requests[-1]["bytes"],
         }
@@ -168,11 +177,11 @@ class TestRefreshOnce:
     def test_403_takes_the_same_path(self, receiver, token_file, helper_command):
         receiver.status_when_refused = 403
         rb = _backend(receiver, helper_command)
-        exporter, provider = _one_span_exporter(rb)
+        _, provider, session = _one_span_exporter(rb)
         _rotate(receiver, token_file, "second")
         provider.get_tracer("t").start_span("s").end()
         assert [r["ok"] for r in receiver.requests] == [False, True]
-        assert exporter._session.refreshes == 1
+        assert session.refreshes == 1
         provider.shutdown()
 
     def test_permanent_401_drops_the_batch_after_one_retry(
@@ -181,7 +190,7 @@ class TestRefreshOnce:
         from opentelemetry.sdk.trace.export import SpanExportResult
 
         rb = _backend(receiver, helper_command)
-        exporter, provider = _one_span_exporter(rb)
+        exporter, provider, session = _one_span_exporter(rb)
         receiver.accepted = "never"  # the helper keeps printing "first"
         tracer = provider.get_tracer("t")
         span = tracer.start_span("s")
@@ -194,7 +203,7 @@ class TestRefreshOnce:
         # Two attempts per batch: the refused one and the single retry.
         assert [r["ok"] for r in receiver.requests] == [False, False, False, False]
         assert rb.headers_helper.runs == 3  # the first mint + one refresh per batch
-        assert exporter._session.retries == 2
+        assert session.retries == 2
         assert "401" in caplog.text
         provider.shutdown()
 
@@ -204,14 +213,14 @@ class TestRefreshOnce:
         from opentelemetry.sdk.trace.export import SpanExportResult
 
         rb = _backend(receiver, helper_command)
-        exporter, provider = _one_span_exporter(rb)
+        exporter, provider, session = _one_span_exporter(rb)
         receiver.accepted = "never"
         (tmp_path / "mint.py").write_text("import sys\nsys.exit(7)\n", encoding="utf-8")
         span = provider.get_tracer("t").start_span("s")
         span.end()
         assert exporter.export([span]) is SpanExportResult.FAILURE
         assert [r["ok"] for r in receiver.requests] == [False, False]  # no retry either time
-        assert exporter._session.refreshes == 0 and exporter._session.retries == 0
+        assert session.refreshes == 0 and session.retries == 0
         provider.shutdown()
 
 

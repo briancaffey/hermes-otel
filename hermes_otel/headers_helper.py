@@ -9,9 +9,10 @@ and parses its stdout as a JSON object or ``Name=value`` lines; the result is
 merged over the entry's static headers on every signal's exporter and cached.
 
 :class:`RefreshingSession` is the ``requests.Session`` the pipeline hands the
-OTLP/HTTP exporters when an entry has a helper. The exporters post through
-``self._session`` on every release from the 1.35 floor to today and treat a 401
-or 403 as final (``_is_retryable`` is 408 and 5xx), so the session is the one
+OTLP/HTTP exporters when an entry has a helper. Every exporter release from the
+1.35 floor to today sends through that session (from 1.45 via its requests
+transport, with the headers passed on each request) and treats a 401 or 403 as
+final (``_is_retryable`` is 408 and 5xx), so the session is the one
 place that sees the status before the batch is dropped: on a 401/403 it runs
 the helper once more, puts the new headers on the session and on the very same
 prepared request, and sends that request once more. A second 401/403, or a
@@ -320,6 +321,9 @@ if requests is not None:
             # so a header the helper stops printing is removed, not kept stale;
             # and its generation, to tell a newer set from this one.
             self._generation, self._minted = helper.snapshot()
+            # From exporter 1.45 the headers ride on each request instead of on
+            # the session, so every request still carries this first set.
+            self._built_with = dict(self._minted)
             self._sync = threading.Lock()
             self.refreshes = 0
             self.retries = 0
@@ -339,6 +343,18 @@ if requests is not None:
                             headers.pop(name, None)
                     headers.update(minted)
 
+        def _current_onto(self, request: Any) -> None:
+            """Give ``request`` the current set. Up to exporter 1.44 the
+            exporter keeps its headers on this session, so the request has
+            them already; from 1.45 it passes the set it was built with on
+            every request, which would otherwise outlive a refresh."""
+            with self._sync:
+                minted = self._minted
+                for name in self._built_with:
+                    if name not in minted:
+                        request.headers.pop(name, None)
+                request.headers.update(minted)
+
         def send(self, request: Any, **kwargs: Any) -> Any:
             latest = self._helper.current()
             if latest is not None and latest[0] > self._generation:
@@ -346,6 +362,7 @@ if requests is not None:
                 # send with that set instead of collecting our own refusal.
                 self._apply(latest[0], latest[1], request)
                 self.adopted += 1
+            self._current_onto(request)
             sent_with = self._generation
             response = super().send(request, **kwargs)
             if response.status_code not in AUTH_STATUSES:
