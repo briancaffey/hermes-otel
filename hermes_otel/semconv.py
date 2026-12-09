@@ -177,7 +177,7 @@ ROWS: Tuple[Row, ...] = (
         "Every span",
         "turn",
         "string",
-        "On a child span (`tool.*` / `api.*` / `llm.*` / `approval.*` / `skill.*`) the plugin ended on the operation's behalf because the operation's own end hook never came: `ended_by` is `sweep` and `sweep_reason` says why, `turn_end` (still open at `on_session_end`) · `session_end` (at finalize / reset) · `turn_failed` (every API attempt of the turn failed and the next turn closed it) · `ttl` (the [orphan sweep](/architecture/orphan-sweep), `root_span_ttl_ms`) · `shutdown`. Absent on a normally ended span (#477)",
+        "On a child span (`tool.*` / `api.*` / `llm.*` / `approval.*` / `skill.*`) the plugin ended on the operation's behalf because the operation's own end hook never came: `ended_by` is `sweep` and `sweep_reason` says why, `turn_end` (still open at `on_session_end`) · `session_end` (at finalize / reset) · `turn_failed` (every API attempt of the turn failed and the next turn closed it) · `ttl` (the [orphan sweep](/architecture/orphan-sweep), `root_span_ttl_ms`) · `shutdown`. `ended_by` is `superseded`, with no `sweep_reason` and no status, on an `api.*` span whose request Hermes retried without firing `post_api_request` or `api_request_error` for it: the span ends when the retry starts (#701). Absent on a normally ended span (#477)",
     ),
     Row(
         ("user.id", "hermes.sender.id"),

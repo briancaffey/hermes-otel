@@ -187,6 +187,102 @@ class TestRetryThenSuccess:
         assert len({s.context.trace_id for s in api_spans}) == 1
 
 
+def _open_turn():
+    on_session_start(session_id="s1", model="gpt-4", platform="cli")
+    on_pre_llm_call(
+        session_id="s1",
+        user_message="hi",
+        conversation_history=[],
+        is_first_turn=True,
+        model="gpt-4",
+        platform="cli",
+    )
+
+
+def _close_turn():
+    on_post_llm_call(
+        session_id="s1",
+        user_message="hi",
+        assistant_response="ok",
+        conversation_history=[],
+        model="gpt-4",
+        platform="cli",
+    )
+    on_session_end(
+        session_id="s1", completed=True, interrupted=False, model="gpt-4", platform="cli"
+    )
+
+
+def _missing_parents(spans):
+    exported = {s.context.span_id for s in spans}
+    return [s.name for s in spans if s.parent and s.parent.span_id not in exported]
+
+
+class TestRetryWithoutATerminalHook:
+    """Hermes retries some requests with neither ``post_api_request`` nor
+    ``api_request_error`` for the attempt it gave up on, so ``pre_api_request``
+    fires again under the same key (#701)."""
+
+    def test_the_superseded_attempt_is_exported_and_marked(self, inmemory_otel_setup):
+        exporter, plugin = inmemory_otel_setup
+
+        _open_turn()
+        _pre_api()
+        _pre_api()
+        _post_api_ok()
+        _close_turn()
+
+        spans = exporter.get_finished_spans()
+        api_spans = _spans_by_name(spans, "api.gpt-4")
+        assert len(api_spans) == 2
+        superseded = [s for s in api_spans if s.attributes.get("hermes.span.ended_by")]
+        assert [s.attributes["hermes.span.ended_by"] for s in superseded] == ["superseded"]
+        # The plugin was not told how the attempt went: no status either way.
+        assert superseded[0].status.status_code is StatusCode.UNSET
+        assert "hermes.span.sweep_reason" not in superseded[0].attributes
+        answered = next(s for s in api_spans if s is not superseded[0])
+        assert answered.status.status_code is StatusCode.OK
+        assert "hermes.span.ended_by" not in answered.attributes
+        assert plugin.spans.active_count() == 0
+
+    def test_no_exported_span_names_a_parent_that_was_not_exported(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+
+        _open_turn()
+        _pre_api()
+        _pre_api()
+        _post_api_ok()
+        # A later request of the same turn used to nest under the lost span too.
+        _pre_api()
+        _post_api_ok()
+        _close_turn()
+
+        spans = exporter.get_finished_spans()
+        assert _missing_parents(spans) == []
+        api_spans = _spans_by_name(spans, "api.gpt-4")
+        assert len(api_spans) == 3
+        llm = _span_by_name(spans, "llm.gpt-4")
+        # Every attempt is a sibling under the turn's llm span, not under another attempt.
+        assert {s.parent.span_id for s in api_spans} == {llm.context.span_id}
+
+    def test_several_attempts_in_a_row(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+
+        _open_turn()
+        _pre_api()
+        _pre_api()
+        _pre_api()
+        _post_api_ok()
+        _close_turn()
+
+        spans = exporter.get_finished_spans()
+        api_spans = _spans_by_name(spans, "api.gpt-4")
+        assert len(api_spans) == 3
+        marks = [s.attributes.get("hermes.span.ended_by") for s in api_spans]
+        assert marks.count("superseded") == 2
+        assert _missing_parents(spans) == []
+
+
 class TestFatalErrorPropagatesToRoot:
     def test_root_agent_span_carries_error_type(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
