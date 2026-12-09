@@ -330,7 +330,14 @@ ROWS: Tuple[Row, ...] = (
         "agent / cron: start",
         "session",
         "string",
-        "The retired session id this root was originally opened under (optional)",
+        "The retired session id this root was opened under; the first one when the turn rotated more than once (optional)",
+    ),
+    Row(
+        ("hermes.session.rotation_count",),
+        "agent / cron: start",
+        "session",
+        "int",
+        "How many times a compaction rotated the session id during this turn (optional)",
     ),
     Row(
         (
@@ -343,7 +350,7 @@ ROWS: Tuple[Row, ...] = (
         "agent / cron: start",
         "session",
         "string / int",
-        "Compaction facts from `post_compaction` on a rotated root: `kind` (`summarize` / `provider_native`), `reason`, and the token counts and message delta at commit (optional)",
+        "Compaction facts from `post_compaction` on a rotated root, of the latest rotation when there were several: `kind` (`summarize`), `reason` (`pre_api`, `post_tool`, `overflow`, ...), and the token counts and message delta at commit (optional)",
     ),
     Row(
         ("hermes.session.finalize_reason", "hermes.session.reset_reason"),

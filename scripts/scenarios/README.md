@@ -119,7 +119,7 @@ failed. A cell reads `spans/tools/logs`; `–` means the source serves no logs.
 
 ## Hook coverage
 
-The plugin subscribes to 34 hooks (`hermes_otel/plugin.yaml`). **Asserted** means
+The plugin subscribes to 35 hooks (`hermes_otel/plugin.yaml`). **Asserted** means
 a scenario's expectations fail if the hook stops producing its telemetry;
 **fires** means the scenarios drive it but check nothing specific to it.
 
@@ -129,6 +129,7 @@ a scenario's expectations fail if the hook stops producing its telemetry;
 | `on_session_end` | every scenario | asserted: the root ends with its status and turn summary (`hermes.turn.final_status` in `api-error-fatal`) |
 | `on_session_finalize` | every cli turn (process exit), each gateway stop | fires |
 | `on_session_reset` | none | not covered: needs `/new` or `/reset` on a messaging platform |
+| `post_compaction` | none | not covered: needs `compression.in_place: false` and a turn long enough to compact; unit tests in `tests/unit/test_post_compaction_rotation.py` |
 | `pre_llm_call` / `post_llm_call` | every scenario | asserted: `hermes.turn.number` (`resume-three-turns`, `gateway-five-sessions`), the `llm.*` span |
 | `pre_api_request` / `post_api_request` | every scenario | asserted: `api.*` spans (`llm_calls_min`), content modes (`content-*`) |
 | `api_request_error` | `api-error-fatal` | asserted: root status `error` |

@@ -6,9 +6,9 @@ description: "The Hermes lifecycle hooks this plugin subscribes to, and the span
 
 # Hooks reference
 
-A hook is a named point in Hermes's agent loop where a plugin can run a callback. hermes-otel declares 34 hooks in `plugin.yaml` (`provides_hooks`) and turns each one into a span, a span attribute, a metric point or an event. The table that ties each hook to its callback is `HOOKS` in `hermes_otel/hooks/__init__.py`.
+A hook is a named point in Hermes's agent loop where a plugin can run a callback. hermes-otel declares 35 hooks in `plugin.yaml` (`provides_hooks`) and turns each one into a span, a span attribute, a metric point or an event. The table that ties each hook to its callback is `HOOKS` in `hermes_otel/hooks/__init__.py`.
 
-`register()` subscribes the hooks one at a time. If the running Hermes lacks one, the plugin writes a debug line and moves on, so an older Hermes simply registers fewer. The startup log line `Registered N hooks` gives the count. `mcp_request_headers` is implemented but is not one of the 34: no Hermes release has that hook (see [below](#mcp_request_headers-pending-upstream)).
+`register()` subscribes the hooks one at a time. If the running Hermes lacks one, the plugin writes a debug line and moves on, so an older Hermes simply registers fewer. The startup log line `Registered N hooks` gives the count. `mcp_request_headers` is implemented but is not one of the 35: no Hermes release has that hook (see [below](#mcp_request_headers-pending-upstream)).
 
 Every callback returns `None`, so the plugin only observes. It never changes or blocks what Hermes does.
 
@@ -124,6 +124,17 @@ Fires when a new session replaces an old one (`/new`, `/reset`). The gateway pas
 - **Span op:** the old session, when still known, is finalized as above with `hermes.session.reset_reason` on any open root. The new session's first root carries `hermes.session.previous_id` and an OTel span **link** (attribute `hermes.link=previous_session`) to the old session's last root, so `/new` chains are discoverable from either end in backends that render links.
 - **Fallback:** with no old id and no previously finalized session in this process, only the new session is noted; nothing is emitted.
 
+### `post_compaction`
+
+Fires once after Hermes commits a compaction of the conversation. Payload: `session_id` (the session that holds the transcript now), `old_session_id` (the session the compaction started in when it rotated to a new one, `""` when it compacted in place), `kind`, `reason`, `before_tokens`, `after_tokens`, `messages_removed`.
+
+Hermes compacts in place by default, which keeps the session id, and the plugin records nothing for those. With `compression.in_place: false` a compaction retires the session id in the middle of a turn and the turn goes on under a new one; that is the case this hook handles.
+
+- **Span op:** none of its own. The turn's open `agent` / `cron` root, its `llm.*` span, open skill spans and a pending approval are re-keyed to the new id, with the turn's parent stack, aggregator, turn counter and sweep deadline, so the same root closes the turn as `completed` and every later span of the turn nests under it. Without this the root would stay under the retired id until the orphan sweep closed it as `timed_out`.
+- **Attributes set on the root:** the session identity attributes (`session.id`, `hermes.session_id`) move to the new id; `hermes.session.rotated=true`, `hermes.session.rotated_from` (the id the root was opened under), `hermes.session.rotation_count` (a long turn can rotate several times), and `hermes.compaction.kind` / `reason` / `before_tokens` / `after_tokens` / `messages_removed` of the latest rotation. Spans that ended before a rotation keep the id they ran under.
+- **Side effects:** the retired id is remembered as an alias of its successor, because Hermes keeps naming the id the turn started under on the summarizer's `pre_auxiliary_call` / `post_auxiliary_call`; those calls are counted in the rotated turn's `hermes.turn.auxiliary.*` totals. `hermes.session.previous_id` on the successor's next root names the retired id.
+- **When it does nothing:** an in-place compaction, a rotation of a session this process has no open turn for, and a successor id that already has a turn of its own (nothing is moved).
+
 ### `subagent_start`
 
 Fires when a parent agent delegates work to a child agent (the `delegate_task` tool). Dispatched in the parent's process, on the parent thread.
@@ -166,7 +177,7 @@ Fires when the human answers (or the prompt times out).
 
 ### `mcp_request_headers` (pending upstream)
 
-Not a hook in any Hermes release, so it is **not** declared in `plugin.yaml` and is not one of the 34 hooks above. The plugin side is implemented: `register()` subscribes only when the running Hermes lists the hook in `hermes_cli.plugins.VALID_HOOKS`, and stays unregistered when that registry cannot be inspected, so the plugin catalog's declared-vs-registered check never sees an undeclared hook. The upstream proposal ([hermes-agent#52211](https://github.com/NousResearch/hermes-agent/issues/52211)) was closed because the MCP SDK 2.x propagates trace context in-protocol; the remaining gap is parenting on Hermes' MCP loop thread. See [MCP trace propagation](/configuration/mcp-trace-propagation) for the status.
+Not a hook in any Hermes release, so it is **not** declared in `plugin.yaml` and is not one of the 35 hooks above. The plugin side is implemented: `register()` subscribes only when the running Hermes lists the hook in `hermes_cli.plugins.VALID_HOOKS`, and stays unregistered when that registry cannot be inspected, so the plugin catalog's declared-vs-registered check never sees an undeclared hook. The upstream proposal ([hermes-agent#52211](https://github.com/NousResearch/hermes-agent/issues/52211)) was closed because the MCP SDK 2.x propagates trace context in-protocol; the remaining gap is parenting on Hermes' MCP loop thread. See [MCP trace propagation](/configuration/mcp-trace-propagation) for the status.
 
 ## Observers on transform hooks
 
@@ -320,6 +331,7 @@ post_approval_response   close approval.{pattern} + choice + wait duration + met
 on_session_end           close agent/cron        + turn summary + force-flush   (per turn)
 on_session_finalize      close agent/cron if open + session turns/duration metrics + drop state + background flush
 on_session_reset         finalize old session    + previous_id and link on the new session's first root
+post_compaction          (no span) a rotated session id: re-key the open turn + rotated/compaction attrs on the root
 mcp_request_headers      (pending upstream; no span) would return traceparent/tracestate for the outbound MCP call
 ```
 

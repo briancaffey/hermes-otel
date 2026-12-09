@@ -289,12 +289,16 @@ class SpanTracker:
 
         The turn's TTL start is preserved, not reset: a turn rotating near
         the TTL boundary gets no extra grace, matching a same-session turn of
-        the same age. Session-scoped span keys follow the id — the root
-        (``session:{old}``), an in-flight LLM call (``llm:{old}``) and any
-        open skill spans (``skill:{old}:…``) are renamed, together with the
-        skill→key mapping, so the successor's ``end_span`` lookups — which
-        build keys from the id they were fired with — still find them.
-        Tool and api spans are keyed by tool call / task id, not session.
+        the same age. Span keys that embed the session id follow it: the root
+        (``session:{old}``), an in-flight LLM call (``llm:{old}``), open
+        skill spans (``skill:{old}:…``) and a pending approval
+        (``approval:{old}:…``) are renamed everywhere a key is stored (the
+        active spans, their start times, the skill→key mapping and the
+        turn's active-key set), so the successor's ``end_span`` lookups,
+        which build keys from the id they were fired with, still find them,
+        and the orphan sweep, which walks the active-key set, still ends
+        them. Tool and api spans are keyed by tool call / task id, not
+        session, and keep their keys.
 
         The successor must have no in-flight state of its own (the core
         rotates into a fresh id); when it does, nothing is moved and the
@@ -303,6 +307,17 @@ class SpanTracker:
         """
         if not old_id or not new_id or old_id == new_id:
             return False
+
+        def rekeyed(key: str) -> str:
+            for family in ("session", "llm"):
+                if key == f"{family}:{old_id}":
+                    return f"{family}:{new_id}"
+            for family in ("skill", "approval"):
+                prefix = f"{family}:{old_id}:"
+                if key.startswith(prefix):
+                    return f"{family}:{new_id}:{key[len(prefix):]}"
+            return key
+
         with self._lock:
             if (
                 self._session_parent_stacks.get(new_id)
@@ -311,52 +326,34 @@ class SpanTracker:
             ):
                 return False
             moved = False
-            stack = self._session_parent_stacks.pop(old_id, None)
-            if stack:
-                self._session_parent_stacks[new_id] = stack
-                moved = True
-            started = self._turn_started_at.pop(old_id, None)
-            if started is not None:
-                self._turn_started_at[new_id] = started
-                moved = True
+            for table in (self._active_spans, self._started_at):
+                for key in [k for k in table if rekeyed(k) != k]:
+                    table[rekeyed(key)] = table.pop(key)
+                    moved = True
+            # Per-session tables: the value moves as it is.
+            for per_session in (
+                self._session_parent_stacks,
+                self._turn_started_at,
+                self._last_span_end,
+                # The rotated session itself is a delegated child: the
+                # parent's rejoin record follows it so subagent_stop still
+                # finds it.
+                self._subagent_registry,
+                self._delegation_started_at,
+            ):
+                value = per_session.pop(old_id, None)
+                if value is not None:
+                    per_session[new_id] = value
+                    moved = True
             keys = self._session_keys.pop(old_id, None)
             if keys is not None:
-                self._session_keys[new_id] = keys
+                self._session_keys[new_id] = {rekeyed(k) for k in keys}
                 moved = True
-            if hasattr(self, "_last_span_end"):  # added after 1.33.1; follow it when present
-                ended = self._last_span_end.pop(old_id, None)
-                if ended is not None:
-                    self._last_span_end[new_id] = ended
-                    moved = True
             skills = self._session_skill_spans.pop(old_id, None)
             if skills:
-                rekeyed_skills: Dict[str, str] = {}
-                for skill, key in skills.items():
-                    new_key = key.replace(f"skill:{old_id}:", f"skill:{new_id}:", 1)
-                    if new_key != key:
-                        span = self._active_spans.pop(key, None)
-                        if span is not None:
-                            self._active_spans[new_key] = span
-                            moved = True
-                    rekeyed_skills[skill] = new_key
-                self._session_skill_spans[new_id] = rekeyed_skills
-                moved = True
-            for prefix in (f"session:{old_id}", f"llm:{old_id}"):
-                span = self._active_spans.get(prefix)
-                if span is not None:
-                    new_key = prefix.replace(f":{old_id}", f":{new_id}", 1)
-                    self._active_spans.pop(prefix)
-                    self._active_spans[new_key] = span
-                    moved = True
-            # The rotated session itself is a delegated child: the parent's
-            # rejoin record follows it so subagent_stop still finds it.
-            record = self._subagent_registry.pop(old_id, None)
-            if record is not None:
-                self._subagent_registry[new_id] = record
-                moved = True
-            delegated = self._delegation_started_at.pop(old_id, None)
-            if delegated is not None:
-                self._delegation_started_at[new_id] = delegated
+                self._session_skill_spans[new_id] = {
+                    skill: rekeyed(key) for skill, key in skills.items()
+                }
                 moved = True
             return moved
 

@@ -659,9 +659,14 @@ def on_post_compaction(
     root = tracer.spans.get_session_root(new_id)
     if root is None:
         return
+    # A long turn can rotate more than once: the root keeps the id it was
+    # opened under and counts the hops; the compaction facts are the latest.
+    ps = tracer.sessions.get_or_create(new_id)
+    ps.note_rotation(old_id)
     attrs: Dict[str, Any] = dict(_session_identity_attributes(new_id, root=True))
     attrs["hermes.session.rotated"] = True
-    attrs["hermes.session.rotated_from"] = truncate_string(old_id, _ID_MAX)
+    attrs["hermes.session.rotated_from"] = truncate_string(ps.rotated_from, _ID_MAX)
+    attrs["hermes.session.rotation_count"] = ps.rotation_count
     for attr, value in (
         ("hermes.compaction.kind", kind),
         ("hermes.compaction.reason", reason),

@@ -10,7 +10,7 @@ Hermes fires lifecycle hooks (callbacks at fixed points of a turn); this plugin 
 
 ## Hermes hooks → OTel spans
 
-Hermes fires lifecycle events as it works through a turn. hermes-otel subscribes to 34 of them (the list is `provides_hooks` in `plugin.yaml`; see the [hooks reference](/reference/hooks)). These eight build the core span tree:
+Hermes fires lifecycle events as it works through a turn. hermes-otel subscribes to 35 of them (the list is `provides_hooks` in `plugin.yaml`; see the [hooks reference](/reference/hooks)). These eight build the core span tree:
 
 | Hook | When it fires | Span it creates / ends |
 |---|---|---|

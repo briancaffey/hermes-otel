@@ -301,6 +301,7 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "hermes.session.previous_id",
   "hermes.session.rotated",
   "hermes.session.rotated_from",
+  "hermes.session.rotation_count",
   "hermes.compaction.kind",
   "hermes.compaction.reason",
   "hermes.compaction.before_tokens",

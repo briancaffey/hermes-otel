@@ -192,6 +192,10 @@ class PerSession:
     aux_error_count: int = 0
     aux_cost_statuses: List[str] = field(default_factory=list)
     aux_cost_usd: float = 0.0
+    # Compaction rotations of this turn's session id (``post_compaction``):
+    # the id the turn's root was opened under, and how many times it changed.
+    rotated_from: str = ""
+    rotation_count: int = 0
 
     def capture_input(self, preview: Optional[str]) -> None:
         """Keep the session's first LLM input; later turns do not overwrite it."""
@@ -207,6 +211,12 @@ class PerSession:
     def set_sender(self, sender_id: str, user_id: str) -> None:
         self.sender_id = sender_id
         self.user_id = user_id
+
+    def note_rotation(self, old_session_id: str) -> None:
+        """The turn's session id was retired; the first one is the origin."""
+        if not self.rotated_from:
+            self.rotated_from = old_session_id
+        self.rotation_count += 1
 
     def note_stop(self, reason: str) -> None:
         self.stop_reason = reason
@@ -425,6 +435,11 @@ class SessionState:
         # ``hermes.session.count`` (#473): outlives the per-turn PerSession so
         # continuation turns (synthesised roots) count nothing.
         self._counted: "OrderedDict[str, bool]" = OrderedDict()
+        # Retired session id -> the id a compaction rotated it into
+        # (``migrate``). Hermes keeps naming the id a turn started under in
+        # some hooks after the rotation (the summarizer's auxiliary calls),
+        # so those are resolved to the id that holds the turn's state now.
+        self._rotated_to: "OrderedDict[str, str]" = OrderedDict()
 
     def remember_session_key(self, session_key: str, session_id: str) -> None:
         with self._lock:
@@ -593,6 +608,18 @@ class SessionState:
         with self._lock:
             return self._previous_session.get(session_id)
 
+    def current_id(self, session_id: str) -> str:
+        """The id that holds ``session_id``'s state now: the last successor
+        of a session a compaction retired, else ``session_id`` itself."""
+        with self._lock:
+            seen = {session_id}
+            while True:
+                successor = self._rotated_to.get(session_id)
+                if not successor or successor in seen:
+                    return session_id
+                seen.add(successor)
+                session_id = successor
+
     def migrate(self, old_id: str, new_id: str) -> bool:
         """Move everything known about a retired session id to its successor
         (a compaction that rotated the session mid-turn) and chain them.
@@ -650,8 +677,11 @@ class SessionState:
             if counted:
                 self._remember(self._counted, new_id, True)
                 moved = True
-        # Only claim the chain when state actually moved: a no-op rotation
-        # (the plugin never tracked the retired id) records nothing.
+            # Only claim the chain when state actually moved: a no-op
+            # rotation (the plugin never tracked the retired id) records
+            # nothing.
+            if moved:
+                self._remember(self._rotated_to, old_id, new_id)
         if moved:
             self.set_previous(new_id, old_id)
         return moved
@@ -671,6 +701,9 @@ class SessionState:
             first_seen = self._first_seen.pop(session_id, None)
             self._previous_session.pop(session_id, None)
             self._counted.pop(session_id, None)
+            for retired in [r for r, to in self._rotated_to.items() if to == session_id]:
+                self._rotated_to.pop(retired, None)
+            self._rotated_to.pop(session_id, None)
             return {"turns": turns, "first_seen": first_seen, "had_state": ps is not None}
 
     def turn_number(self, session_id: str) -> int:
@@ -694,4 +727,5 @@ class SessionState:
             self._previous_session.clear()
             self._last_turn_id.clear()
             self._seen_turns.clear()
+            self._rotated_to.clear()
             self.last_finalized = None

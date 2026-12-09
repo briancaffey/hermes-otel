@@ -68,7 +68,7 @@ The plugin prints a connection banner on startup:
 [hermes-otel] ✓ content_capture=full — complete prompts and responses on every api.* span (set content_capture: preview or off to reduce)
 [hermes-otel] ✓ Live dashboard store active
 [hermes-otel] ✓ Phoenix reachable at localhost:6006 (<n> ms)
-[hermes-otel] Registered 34 hooks
+[hermes-otel] Registered 35 hooks
 ```
 
 If the third-from-last line says `⚠ Phoenix unreachable`, the container is not up yet. The hook count depends on the Hermes version; see [Installation](/getting-started/installation#verifying-the-install).

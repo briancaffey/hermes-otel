@@ -170,10 +170,10 @@ When Hermes starts up, the plugin prints a startup banner:
 [hermes-otel] ✓ content_capture=full — complete prompts and responses on every api.* span (set content_capture: preview or off to reduce)
 [hermes-otel] ✓ Live dashboard store active
 [hermes-otel] ✓ Phoenix reachable at localhost:6006 (<n> ms)
-[hermes-otel] Registered 34 hooks
+[hermes-otel] Registered 35 hooks
 ```
 
-The reachability line comes from a background thread, so it can appear later. 34 is every hook `plugin.yaml` declares; a Hermes build that rejects a hook name it does not know registers fewer.
+The reachability line comes from a background thread, so it can appear later. 35 is every hook `plugin.yaml` declares; a Hermes build that rejects a hook name it does not know registers fewer.
 
 If you see `Registered 0 hooks` or no banner at all:
 
