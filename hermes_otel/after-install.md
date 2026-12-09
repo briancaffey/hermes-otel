@@ -81,7 +81,7 @@ lower on an older Hermes that lacks some hooks):
 
 ```text
 [hermes-otel] ✓ Phoenix at http://localhost:6006/v1/traces (traces only)
-[hermes-otel] Registered 34 hooks
+[hermes-otel] Registered 35 hooks
 ```
 
 Nothing showing up? `export HERMES_OTEL_DEBUG=true` writes a per-span log to

@@ -614,6 +614,75 @@ def on_session_reset(
         tracer.sessions.set_previous(new_id, old_id)
 
 
+# ── Session rotation (compaction) ────────────────────────────────────────
+#
+# A full compaction may retire the session id mid-turn: the context is
+# rebuilt, the conversation continues under a new id, and the core fires
+# post_compaction once per committed compaction naming both ids
+# (``old_session_id`` is ``""`` when the id was kept). Without handling it,
+# the turn's root span and turn-registry entry stay under the retired id:
+# the TTL sweep finalizes the root as ``timed_out`` and the successor's
+# first LLM call synthesizes a second root instead of continuing the first.
+# We re-key the in-flight state so the same root closes the turn and the
+# continuation nests under it.
+
+
+@_fail_open
+def on_post_compaction(
+    session_id: Optional[str] = None,
+    old_session_id: Optional[str] = None,
+    kind: Any = None,
+    reason: Any = None,
+    before_tokens: Any = None,
+    after_tokens: Any = None,
+    messages_removed: Any = None,
+    **kwargs: Any,
+) -> None:
+    """A compaction committed: rotate the in-flight turn to the new session id."""
+    new_id = str(session_id or "").strip()
+    old_id = str(old_session_id or "").strip()
+    debug_log(
+        f"on_post_compaction fired: new={new_id or '?'}, old={old_id or '?'}, "
+        f"kind={kind or '?'}, reason={reason or '?'}"
+    )
+    if not new_id or not old_id or old_id == new_id:
+        return  # Compaction kept the session id: nothing to migrate.
+    tracer = get_tracer()
+    if not tracer.is_enabled:
+        return
+    if not tracer.migrate_session(old_id, new_id):
+        debug_log("  no in-flight state under the old id; nothing to migrate")
+        return
+    # The re-keyed root was created under the old id: rewrite its identity
+    # and mark the rotation, so backends and evaluators read the turn as one
+    # continuation instead of a timed-out root plus a fresh one.
+    root = tracer.spans.get_session_root(new_id)
+    if root is None:
+        return
+    # A long turn can rotate more than once: the root keeps the id it was
+    # opened under and counts the hops; the compaction facts are the latest.
+    ps = tracer.sessions.get_or_create(new_id)
+    ps.note_rotation(old_id)
+    attrs: Dict[str, Any] = dict(_session_identity_attributes(new_id, root=True))
+    attrs["hermes.session.rotated"] = True
+    attrs["hermes.session.rotated_from"] = truncate_string(ps.rotated_from, _ID_MAX)
+    attrs["hermes.session.rotation_count"] = ps.rotation_count
+    for attr, value in (
+        ("hermes.compaction.kind", kind),
+        ("hermes.compaction.reason", reason),
+    ):
+        if value is not None:
+            attrs[attr] = truncate_string(str(value), 120)
+    for attr, value in (
+        ("hermes.compaction.before_tokens", before_tokens),
+        ("hermes.compaction.after_tokens", after_tokens),
+        ("hermes.compaction.messages_removed", messages_removed),
+    ):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            attrs[attr] = int(value)
+    set_span_attributes(root, attrs)
+
+
 # ── Interruption and verification (#396) ─────────────────────────────────
 
 

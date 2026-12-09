@@ -85,10 +85,15 @@ def auxiliary_task_name(aux_task: Any) -> str:
     return truncate_string(text, 80) if text else "unknown"
 
 
-def _owning_session(session_id: Any) -> Optional[str]:
-    """The main turn's session id, or None for a turn-less auxiliary call."""
+def _owning_session(tracer, session_id: Any) -> Optional[str]:
+    """The main turn's session id, or None for a turn-less auxiliary call.
+
+    Hermes names the id the turn started under for the whole turn, also after
+    a compaction rotated the session (the summarizer's own calls), so a
+    retired id is resolved to the one that holds the turn now.
+    """
     text = str(session_id or "").strip()
-    return text or None
+    return tracer.sessions.current_id(text) if text else None
 
 
 def _span_name(model: Any) -> str:
@@ -142,7 +147,7 @@ def on_pre_auxiliary_call(
 
     tracer.sweep_expired_turns()
 
-    owner = _owning_session(session_id)
+    owner = _owning_session(tracer, session_id)
     key = auxiliary_span_key(api_request_id, task, started_at)
 
     attributes = request_attributes(
@@ -211,7 +216,7 @@ def on_post_auxiliary_call(
     if not tracer.is_enabled:
         return
 
-    owner = _owning_session(session_id)
+    owner = _owning_session(tracer, session_id)
     key = auxiliary_span_key(api_request_id, task, started_at)
     failed = error is not None or bool(error_type)
     err_type = truncate_string(error_type, _ID_MAX) if error_type else ("error" if failed else "")

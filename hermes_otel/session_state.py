@@ -192,6 +192,10 @@ class PerSession:
     aux_error_count: int = 0
     aux_cost_statuses: List[str] = field(default_factory=list)
     aux_cost_usd: float = 0.0
+    # Compaction rotations of this turn's session id (``post_compaction``):
+    # the id the turn's root was opened under, and how many times it changed.
+    rotated_from: str = ""
+    rotation_count: int = 0
 
     def capture_input(self, preview: Optional[str]) -> None:
         """Keep the session's first LLM input; later turns do not overwrite it."""
@@ -207,6 +211,12 @@ class PerSession:
     def set_sender(self, sender_id: str, user_id: str) -> None:
         self.sender_id = sender_id
         self.user_id = user_id
+
+    def note_rotation(self, old_session_id: str) -> None:
+        """The turn's session id was retired; the first one is the origin."""
+        if not self.rotated_from:
+            self.rotated_from = old_session_id
+        self.rotation_count += 1
 
     def note_stop(self, reason: str) -> None:
         self.stop_reason = reason
@@ -425,6 +435,11 @@ class SessionState:
         # ``hermes.session.count`` (#473): outlives the per-turn PerSession so
         # continuation turns (synthesised roots) count nothing.
         self._counted: "OrderedDict[str, bool]" = OrderedDict()
+        # Retired session id -> the id a compaction rotated it into
+        # (``migrate``). Hermes keeps naming the id a turn started under in
+        # some hooks after the rotation (the summarizer's auxiliary calls),
+        # so those are resolved to the id that holds the turn's state now.
+        self._rotated_to: "OrderedDict[str, str]" = OrderedDict()
 
     def remember_session_key(self, session_key: str, session_id: str) -> None:
         with self._lock:
@@ -593,6 +608,84 @@ class SessionState:
         with self._lock:
             return self._previous_session.get(session_id)
 
+    def current_id(self, session_id: str) -> str:
+        """The id that holds ``session_id``'s state now: the last successor
+        of a session a compaction retired, else ``session_id`` itself."""
+        with self._lock:
+            seen = {session_id}
+            while True:
+                successor = self._rotated_to.get(session_id)
+                if not successor or successor in seen:
+                    return session_id
+                seen.add(successor)
+                session_id = successor
+
+    def migrate(self, old_id: str, new_id: str) -> bool:
+        """Move everything known about a retired session id to its successor
+        (a compaction that rotated the session mid-turn) and chain them.
+
+        Companion to ``SpanTracker.migrate_session``: the aggregator
+        (usage, previews, subagent totals, fork state), turn counter,
+        first-seen time, last root context, latest turn id, delegation
+        totals and the gateway key mapping all follow the id, and
+        ``previous_session(new) = old`` is recorded the same way a ``/reset``
+        would record it, so the successor's next synthesized root (if it
+        ever needs one) links back to this turn's root. The turn counter
+        moves too, so the continuation keeps counting instead of restarting
+        at 1.
+
+        The successor must have no state of its own here (the core rotates
+        into a fresh id); when it does, nothing moves and the legacy
+        behavior stands (fail open). Returns True when anything was under
+        the old id.
+        """
+        if not old_id or not new_id or old_id == new_id:
+            return False
+        with self._lock:
+            if new_id in self._sessions or new_id in self._turn_counters:
+                return False
+            moved = False
+            ps = self._sessions.pop(old_id, None)
+            if ps is not None:
+                self._sessions[new_id] = ps
+                moved = True
+            counter = self._turn_counters.pop(old_id, None)
+            if counter is not None:
+                self._remember(self._turn_counters, new_id, counter)
+                moved = True
+            first = self._first_seen.pop(old_id, None)
+            if first is not None:
+                self._remember(self._first_seen, new_id, first)
+                moved = True
+            ctx = self._last_root_context.pop(old_id, None)
+            if ctx is not None:
+                self._remember(self._last_root_context, new_id, ctx)
+                moved = True
+            turn_id = self._last_turn_id.pop(old_id, None)
+            if turn_id is not None:
+                self._remember(self._last_turn_id, new_id, turn_id)
+                moved = True
+            totals = self._delegations.pop(old_id, None)
+            if totals is not None:
+                self._delegations[new_id] = totals
+                moved = True
+            for key, sid in list(self._session_keys.items()):
+                if sid == old_id:
+                    self._remember(self._session_keys, key, new_id)
+                    moved = True
+            counted = self._counted.pop(old_id, None)
+            if counted:
+                self._remember(self._counted, new_id, True)
+                moved = True
+            # Only claim the chain when state actually moved: a no-op
+            # rotation (the plugin never tracked the retired id) records
+            # nothing.
+            if moved:
+                self._remember(self._rotated_to, old_id, new_id)
+        if moved:
+            self.set_previous(new_id, old_id)
+        return moved
+
     def drop_session(self, session_id: str) -> Dict[str, Any]:
         """Forget everything about ``session_id`` and return what was known.
 
@@ -608,6 +701,9 @@ class SessionState:
             first_seen = self._first_seen.pop(session_id, None)
             self._previous_session.pop(session_id, None)
             self._counted.pop(session_id, None)
+            for retired in [r for r, to in self._rotated_to.items() if to == session_id]:
+                self._rotated_to.pop(retired, None)
+            self._rotated_to.pop(session_id, None)
             return {"turns": turns, "first_seen": first_seen, "had_state": ps is not None}
 
     def turn_number(self, session_id: str) -> int:
@@ -631,4 +727,5 @@ class SessionState:
             self._previous_session.clear()
             self._last_turn_id.clear()
             self._seen_turns.clear()
+            self._rotated_to.clear()
             self.last_finalized = None

@@ -275,6 +275,88 @@ class SpanTracker:
             if stack:
                 stack[:] = [sp for sp in stack if not any(sp is d for d in dropped)]
 
+    def migrate_session(self, old_id: str, new_id: str) -> bool:
+        """Re-key this process's in-flight state from a retired session id to
+        its successor (a compaction that rotated the session mid-turn).
+
+        Hermes commits such a compaction between the turn's last LLM call and
+        the successor's first hook and fires ``post_compaction`` naming both
+        ids. Without the move, the turn's root span and TTL record stay under
+        the retired id: the sweep finalizes the root as ``timed_out`` and the
+        successor's spans have no root to nest under (orphan api/tool spans).
+        The parent stack moves intact, so nesting survives and the same root
+        span — not a new one — closes the turn.
+
+        The turn's TTL start is preserved, not reset: a turn rotating near
+        the TTL boundary gets no extra grace, matching a same-session turn of
+        the same age. Span keys that embed the session id follow it: the root
+        (``session:{old}``), an in-flight LLM call (``llm:{old}``), open
+        skill spans (``skill:{old}:…``) and a pending approval
+        (``approval:{old}:…``) are renamed everywhere a key is stored (the
+        active spans, their start times, the skill→key mapping and the
+        turn's active-key set), so the successor's ``end_span`` lookups,
+        which build keys from the id they were fired with, still find them,
+        and the orphan sweep, which walks the active-key set, still ends
+        them. Tool and api spans are keyed by tool call / task id, not
+        session, and keep their keys.
+
+        The successor must have no in-flight state of its own (the core
+        rotates into a fresh id); when it does, nothing is moved and the
+        legacy behavior stands (fail open). Returns True when anything was
+        under the old id.
+        """
+        if not old_id or not new_id or old_id == new_id:
+            return False
+
+        def rekeyed(key: str) -> str:
+            for family in ("session", "llm"):
+                if key == f"{family}:{old_id}":
+                    return f"{family}:{new_id}"
+            for family in ("skill", "approval"):
+                prefix = f"{family}:{old_id}:"
+                if key.startswith(prefix):
+                    return f"{family}:{new_id}:{key[len(prefix):]}"
+            return key
+
+        with self._lock:
+            if (
+                self._session_parent_stacks.get(new_id)
+                or self._turn_started_at.get(new_id)
+                or self._active_spans.get(f"session:{new_id}") is not None
+            ):
+                return False
+            moved = False
+            for table in (self._active_spans, self._started_at):
+                for key in [k for k in table if rekeyed(k) != k]:
+                    table[rekeyed(key)] = table.pop(key)
+                    moved = True
+            # Per-session tables: the value moves as it is.
+            for per_session in (
+                self._session_parent_stacks,
+                self._turn_started_at,
+                self._last_span_end,
+                # The rotated session itself is a delegated child: the
+                # parent's rejoin record follows it so subagent_stop still
+                # finds it.
+                self._subagent_registry,
+                self._delegation_started_at,
+            ):
+                value = per_session.pop(old_id, None)
+                if value is not None:
+                    per_session[new_id] = value
+                    moved = True
+            keys = self._session_keys.pop(old_id, None)
+            if keys is not None:
+                self._session_keys[new_id] = {rekeyed(k) for k in keys}
+                moved = True
+            skills = self._session_skill_spans.pop(old_id, None)
+            if skills:
+                self._session_skill_spans[new_id] = {
+                    skill: rekeyed(key) for skill, key in skills.items()
+                }
+                moved = True
+            return moved
+
     # ── Skill spans ──────────────────────────────────────────────────────
 
     def has_skill_span(self, session_id: str, skill: str) -> bool:

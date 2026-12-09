@@ -154,7 +154,7 @@ The `extra` suite holds the costlier fleet shapes (#399):
 
 ## Hook coverage
 
-`scripts/scenarios/README.md` lists each of the plugin's 34 hooks, the scenario that drives it, and whether a failure there would fail a scenario. The ones no scenario drives:
+`scripts/scenarios/README.md` lists each of the plugin's 35 hooks, the scenario that drives it, and whether a failure there would fail a scenario. The ones no scenario drives:
 
 - `on_session_reset`, `pre_command`, `agent_loop_stopped`: these need a messaging platform's slash commands or `/stop`.
 - `on_human_input_request` / `on_human_input_resolved`: these need a human answering `clarify`.
