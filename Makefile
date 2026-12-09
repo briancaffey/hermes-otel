@@ -84,10 +84,11 @@ ci-e2e:
 # matrix (this runs the current venv's interpreter only), the suite on
 # Windows (test.yml, test-windows), `make ci-floor`
 # (the suite against the OpenTelemetry 1.35 floor, a fresh venv), `make
+# ci-newest` (the same against the newest OpenTelemetry release), `make
 # ci-e2e` (the real `hermes` binary through the plugin, below), and the
 # catalog-admission workflow (installs hermes-agent main; push to main,
 # weekly, or dispatch).
-.PHONY: ci ci-fast ci-lint ci-scan ci-semconv ci-test ci-floor ci-dashboard ci-docs ci-wheel
+.PHONY: ci ci-fast ci-lint ci-scan ci-semconv ci-test ci-floor ci-newest ci-dashboard ci-docs ci-wheel
 ci: ci-lint ci-scan ci-semconv ci-test ci-dashboard ci-docs ci-wheel
 	@echo "✓ ci: every check that GitHub Actions runs passed locally"
 
@@ -123,6 +124,15 @@ ci-floor:
 	  "opentelemetry-exporter-otlp-proto-grpc==$(OTEL_FLOOR)"
 	.venv-floor/bin/python -c 'import sys, opentelemetry.sdk.version as v; assert v.__version__ == sys.argv[1], v.__version__; print("opentelemetry-sdk", v.__version__)' "$(OTEL_FLOOR)"
 	.venv-floor/bin/python -m pytest --tb=short -q
+
+# The newest OpenTelemetry release the <2 pins allow, in a fresh venv without
+# the lock (what the test-otel-newest job runs). Run it when touching the
+# exporters, the logs handler or headers_helper.
+ci-newest:
+	uv venv --quiet --python 3.13 .venv-newest
+	uv pip install --quiet --python .venv-newest/bin/python --upgrade -e ".[dev]"
+	.venv-newest/bin/python scripts/otel_versions.py --newer-than-lock
+	.venv-newest/bin/python -m pytest --tb=short -q
 
 # CI compares the committed bundle with a fresh build. Locally the bundle
 # may be rebuilt but not yet committed, so compare the working tree's bundle

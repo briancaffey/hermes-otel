@@ -152,6 +152,34 @@ jobs:
       - name: Run unit and integration tests on the floor
         run: .venv-floor/bin/python -m pytest --tb=short -q
 
+  test-otel-newest:
+    # The other end of the range: uv.lock holds the OpenTelemetry packages at
+    # the version Hermes ships, so the matrix above never sees a newer one.
+    # 1.45 moved the HTTP exporter's headers off its session and 1.46 removed
+    # the SDK's LoggingHandler; both broke the plugin for anyone whose
+    # install resolved past the lock, and nothing here ran on them (#703,
+    # #704). A fresh venv without the lock resolves to the newest release the
+    # ``<2`` pins allow, then the full suite. The version is not pinned on
+    # purpose: a red run on a pull request that did not touch the pipeline
+    # means upstream released something the plugin needs to follow.
+    name: Tests on the newest OpenTelemetry
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
+        # No cache: the point is whatever PyPI has now.
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.13"
+      - name: Install the project with the newest OTel packages the pins allow
+        run: >
+          uv venv --python 3.13 .venv-newest &&
+          uv pip install --python .venv-newest/bin/python --upgrade --no-cache -e ".[dev]"
+      - name: Say which versions run, and that they are newer than the lock
+        run: .venv-newest/bin/python scripts/otel_versions.py --newer-than-lock
+      - name: Run unit and integration tests on the newest release
+        run: .venv-newest/bin/python -m pytest --tb=short -q
+
   e2e-hermes:
     # The real `hermes` binary, at the version the maintainer runs, driven
     # through this checkout's plugin: a one-shot turn, a tool-call turn and a
