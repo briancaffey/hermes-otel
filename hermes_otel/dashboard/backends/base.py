@@ -27,6 +27,7 @@ No side effects at import time.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -39,6 +40,7 @@ from urllib import request as _urlrequest
 
 from hermes_otel.backend_specs import spec_for
 from hermes_otel.backends import choose_secret
+from hermes_otel.headers_helper import HeadersHelper, HeadersHelperError, headers_helper_for
 from hermes_otel.severity import severity_number
 
 from .shapes import to_int
@@ -230,12 +232,44 @@ def bearer(token: Optional[str]) -> Dict[str, str]:
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 
+class MissingCredential(ConfigError):
+    """The entry has no static credential (:func:`require_credential`). An
+    entry with a ``headers_helper`` needs none: the helper's headers stand in
+    for it (#600)."""
+
+
 def require_credential(value: Optional[str], detail: str) -> str:
     """``value``, or the ``config`` error ``detail`` (what is missing and how
     to set it) when the entry has none: nothing is sent to the backend."""
     if not value:
-        raise ConfigError(detail)
+        raise MissingCredential(detail)
     return value
+
+
+def _with_helper_headers(own: Callable[[Any], Dict[str, str]]) -> Callable[[Any], Dict[str, str]]:
+    """An adapter's ``_headers`` with the entry's ``headers_helper`` merged
+    over it, the way the exporter merges it over the static headers (#600).
+    With a helper, a missing static credential is not an error."""
+
+    @functools.wraps(own)
+    def _headers(self: "BackendAdapter") -> Dict[str, str]:
+        helper = self.headers_helper
+        if helper is None:
+            return own(self)
+        try:
+            static = own(self)
+        except MissingCredential:
+            static = {}
+        return {**static, **_minted(helper)}
+
+    return _headers
+
+
+def _minted(helper: HeadersHelper) -> Dict[str, str]:
+    try:
+        return helper.headers()
+    except HeadersHelperError as e:
+        raise ConfigError(str(e)) from None
 
 
 # ── Probe caches (#403) ────────────────────────────────────────────────
@@ -484,6 +518,17 @@ def validate_label_name(label: Optional[str]) -> Optional[str]:
 # ── Adapter base ───────────────────────────────────────────────────────
 
 
+class _EntryView:
+    """A backend entry dict read through the attribute names
+    :func:`headers_helper_for` takes from a ``BackendConfig``."""
+
+    def __init__(self, cfg: Dict[str, Any]) -> None:
+        self.headers_helper = cfg.get("headers_helper")
+        self.headers_helper_timeout_ms = to_int(cfg.get("headers_helper_timeout_ms")) or None
+        self.name = cfg.get("name")
+        self.type = cfg.get("type")
+
+
 class BackendAdapter:
     """Abstract base for a trace-query backend.
 
@@ -506,6 +551,20 @@ class BackendAdapter:
 
     def __init__(self, cfg: Dict[str, Any]):
         self.cfg = cfg
+        # The entry's ``headers_helper`` (#600): its headers go on every read,
+        # as they go on every export. Run on the first read, not here.
+        self.headers_helper: Optional[HeadersHelper] = headers_helper_for(_EntryView(cfg))
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        own = cls.__dict__.get("_headers")
+        if own is not None:
+            cls._headers = _with_helper_headers(own)  # type: ignore[method-assign]
+
+    def credential_from_helper(self) -> bool:
+        """Whether a ``headers_helper`` supplies the credential, so a missing
+        static one is not "auth required" in ``/status``."""
+        return self.headers_helper is not None
 
     # Reported in /status so the frontend can label the raw input and
     # show the active backend URL.
@@ -546,8 +605,9 @@ class BackendAdapter:
     def _headers(self) -> Dict[str, str]:
         """The HTTP headers every read carries (auth, mostly): none by default.
         An adapter with credentials overrides this; the shared readers
-        (``_prometheus``, ``_loki``) call it."""
-        return {}
+        (``_prometheus``, ``_loki``) call it. The entry's ``headers_helper``
+        is merged over every adapter's set (``__init_subclass__``)."""
+        return _minted(self.headers_helper) if self.headers_helper is not None else {}
 
     # ── metrics (same shapes as the live store's endpoints) ───────────
     def metric_names(self, start_s: int, end_s: int) -> List[Dict[str, Any]]:

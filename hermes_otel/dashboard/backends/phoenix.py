@@ -189,6 +189,9 @@ class PhoenixAdapter(BackendAdapter):
         self.resolved_project_name: Optional[str] = None
         self.project_fallback: bool = False
 
+    def _headers(self) -> Dict[str, str]:
+        return bearer(self.api_key)
+
     def status(self) -> Dict[str, Any]:
         base = super().status()
         base["project_name"] = self.project_name
@@ -202,7 +205,7 @@ class PhoenixAdapter(BackendAdapter):
         body = {"query": query}
         if variables is not None:
             body["variables"] = variables
-        resp = http_post_json(self.graphql_url, body, headers=bearer(self.api_key), timeout=15.0)
+        resp = http_post_json(self.graphql_url, body, headers=self._headers(), timeout=15.0)
         if not isinstance(resp, dict):
             raise BackendError(502, "Phoenix returned non-object")
         if resp.get("errors"):

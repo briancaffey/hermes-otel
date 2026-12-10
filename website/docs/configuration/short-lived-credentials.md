@@ -120,11 +120,9 @@ backends:
 capture_logs: true
 ```
 
-The entry needs no `user` / `password` for exporting: the helper's
-`Authorization` is the only one sent. The dashboard's OpenObserve tab queries
-with the entry's own `user` / `password` (or `*_env`), so set them as well if
-you read the backend from the dashboard; the helper's header still wins on
-export.
+The entry needs no `user` / `password`: the helper's `Authorization` is the
+only one sent, on export and on the dashboard tab's reads alike. When the entry
+also sets static credentials, the helper's header wins over them in both places.
 
 Change the user's password in the OpenObserve UI, write the new one to
 `~/.hermes/oo-password`, and the next batch goes: a 401, one helper run, one

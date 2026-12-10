@@ -268,7 +268,10 @@ class TempoAdapter(PrometheusMetrics, LokiLogs, BackendAdapter):
         def fetch(with_select: bool) -> Any:
             q = self._build_traceql(f, with_select=with_select)
             params = self._search_params(f, start_s, end_s, limit, q)
-            return http_get_json(f"{self.query_url}/api/search?{_urlparse.urlencode(params)}")
+            return http_get_json(
+                f"{self.query_url}/api/search?{_urlparse.urlencode(params)}",
+                headers=self._headers(),
+            )
 
         # Older Tempo builds reject the ``| select()`` pipeline with a 4xx; the
         # same predicates are retried without it (#296).
@@ -352,7 +355,7 @@ class TempoAdapter(PrometheusMetrics, LokiLogs, BackendAdapter):
 
     def get_trace(self, trace_id: str) -> Dict[str, Any]:
         url = f"{self.query_url}/api/traces/{trace_id}"
-        data = dedupe_spans(http_get_json(url, timeout=20.0))
+        data = dedupe_spans(http_get_json(url, headers=self._headers(), timeout=20.0))
         if not isinstance(data, dict):
             raise not_found(trace_id, "Tempo")
         n = span_count_of(data.get("batches") or [])
