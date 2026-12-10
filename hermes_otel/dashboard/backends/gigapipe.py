@@ -290,7 +290,7 @@ class GigapipeAdapter(TempoAdapter):
     def get_trace(self, trace_id: str) -> Dict[str, Any]:
         url = f"{self.query_url}/api/traces/{trace_id}"
         try:
-            raw = http_get_json(url, timeout=20.0)
+            raw = http_get_json(url, headers=self._headers(), timeout=20.0)
         except BackendError as exc:
             if exc.kind == "not_found":
                 raise not_found(trace_id, "Gigapipe")
@@ -345,7 +345,7 @@ class GigapipeAdapter(TempoAdapter):
             "direction": "backward",
         }
         url = f"{self._loki()}/loki/api/v1/query_range?{_urlparse.urlencode(params)}"
-        data = http_get_json(url, timeout=30.0)
+        data = http_get_json(url, headers=self._headers(), timeout=30.0)
         out: List[Dict[str, Any]] = []
         for stream in ((data.get("data") or {}).get("result")) if isinstance(data, dict) else []:
             labels = stream.get("stream") or {}

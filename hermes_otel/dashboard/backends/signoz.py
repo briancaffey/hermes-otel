@@ -207,7 +207,7 @@ class SigNozAdapter(BackendAdapter):
 
     def status(self) -> Dict[str, Any]:
         base = super().status()
-        base["auth_required"] = self.api_key is None
+        base["auth_required"] = self.api_key is None and not self.credential_from_helper()
         if self.api_key is None:
             base["auth_hint"] = (
                 "SigNoz OSS requires authentication. Add api_key or "

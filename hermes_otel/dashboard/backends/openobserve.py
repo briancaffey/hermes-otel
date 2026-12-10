@@ -146,7 +146,9 @@ class OpenObserveAdapter(BackendAdapter):
         base = super().status()
         base["org"] = self.org
         base["stream"] = self.stream
-        base["auth_required"] = not (self.user and self.password)
+        base["auth_required"] = (
+            not (self.user and self.password) and not self.credential_from_helper()
+        )
         return base
 
     def _headers(self) -> Dict[str, str]:

@@ -747,7 +747,9 @@ class LangfuseAdapter(BackendAdapter):
     def status(self) -> Dict[str, Any]:
         base = super().status()
         base["query_api"] = self._known_api() or "auto"
-        base["auth_required"] = not (self.public_key and self.secret_key)
+        base["auth_required"] = (
+            not (self.public_key and self.secret_key) and not self.credential_from_helper()
+        )
         if base["auth_required"]:
             base["auth_hint"] = (
                 "Langfuse requires public_key + secret_key on the "

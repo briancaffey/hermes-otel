@@ -42,6 +42,7 @@ from ._attrs import oo_col as _underscored
 from .base import (
     BackendAdapter,
     BackendError,
+    ConfigError,
     HTTPException,
     LogColumns,
     LogFilter,
@@ -278,7 +279,7 @@ class UptraceAdapter(BackendAdapter):
         base["query_url"] = self.query_url  # reported even when empty: it says what is missing
         base["project_id"] = self.project_id
         base["service_name"] = self.service_name
-        base["auth_required"] = self.token is None
+        base["auth_required"] = self.token is None and not self.credential_from_helper()
         if self.query_url in _DIALECT_CACHE:
             base["api_dialect"] = _DIALECT_CACHE[self.query_url]
         if self.token is None:
@@ -295,10 +296,10 @@ class UptraceAdapter(BackendAdapter):
     # ── HTTP ──────────────────────────────────────────────────────────
 
     def _headers(self) -> Dict[str, str]:
-        require_credential(
-            self.query_url,
-            "The uptrace backend entry names no server: set endpoint (or dsn / dsn_env).",
-        )
+        if not self.query_url:
+            raise ConfigError(
+                "The uptrace backend entry names no server: set endpoint (or dsn / dsn_env)."
+            )
         token = require_credential(
             self.token, "Uptrace requires a user token. Set user_token or user_token_env."
         )
