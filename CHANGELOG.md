@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.33.5](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.33.4...hermes-otel-v1.33.5) (2026-12-11)
+
+
+### Bug Fixes
+
+* **dashboard:** a helper that mints only an ingest header is not a query credential ([1eeb05c](https://github.com/briancaffey/hermes-otel/commit/1eeb05c62259b29f229df28e9e7cb4c76a46d5e3)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+* **dashboard:** re-mint a headers_helper's headers when a read is refused ([46ad26a](https://github.com/briancaffey/hermes-otel/commit/46ad26a2761d4b5b75f0108d2c3a46ec4cf49c1b)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+* **dashboard:** read a headers_helper backend with the helper's headers ([1c339b2](https://github.com/briancaffey/hermes-otel/commit/1c339b2869c00d4a0d6fbdc352f47271e83b0054)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+* **dashboard:** remember a failed headers_helper run for 10 seconds ([1324530](https://github.com/briancaffey/hermes-otel/commit/1324530e5494020e4168323cc5f7c9129a65bb2a)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+
 ## [1.33.4](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.33.3...hermes-otel-v1.33.4) (2026-12-09)
 
 
