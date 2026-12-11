@@ -290,3 +290,69 @@ class TestRefusedRead:
         stage.write_text("2", encoding="utf-8")
         adapter.search(StructuredFilter(), 0, 60, 10)
         assert seen == [("Bearer old", "1"), ("Bearer new", None)]
+
+
+class TestIngestOnlyHelper:
+    """Uptrace and SigNoz take one credential on ingest and another on their
+    query API. A helper that mints only the ingest one does not stand in for
+    the query credential: the entry is told what it lacks, nothing is sent."""
+
+    CASES = [
+        ("uptrace", "uptrace-dsn=http://project1_secret@localhost:14318?grpc=14317", "user token"),
+        ("signoz", "signoz-ingestion-key=abc", "api_key"),
+    ]
+
+    def _entry(self, backend: str, tmp_path: Path, *lines: str) -> dict:
+        return {
+            "type": backend,
+            "endpoint": "http://localhost:14318",
+            "headers_helper_timeout_ms": SLOW_START_MS,
+            "headers_helper": _helper(tmp_path, *lines),
+        }
+
+    @pytest.mark.parametrize("backend, line, missing", CASES)
+    def test_the_missing_query_credential_is_still_reported(
+        self, monkeypatch, tmp_path, backend, line, missing
+    ):
+        adapter = dash._instantiate(self._entry(backend, tmp_path, line))
+        statuses = _backend(monkeypatch, lambda req: True)
+        # Not known before the helper has run: /status never runs it.
+        assert adapter.status()["auth_required"] is False
+        assert adapter.headers_helper.runs == 0
+
+        with pytest.raises(ConfigError) as exc:
+            adapter.search(StructuredFilter(), 0, 60, 10)
+        assert exc.value.kind == "config"
+        assert missing in exc.value.detail
+        assert line.partition("=")[0] in exc.value.detail  # names what the helper printed
+        assert "secret" not in exc.value.detail and "abc" not in exc.value.detail
+        assert statuses == []
+
+        status = adapter.status()
+        assert status["auth_required"] is True and status["auth_hint"]
+
+    @pytest.mark.parametrize("backend, line, missing", CASES)
+    def test_a_helper_that_mints_the_query_credential_reads(
+        self, monkeypatch, tmp_path, backend, line, missing
+    ):
+        adapter = dash._instantiate(
+            self._entry(backend, tmp_path, line, "authorization=Bearer user-token")
+        )
+        assert adapter._headers()["authorization"] == "Bearer user-token"
+        status = adapter.status()
+        assert status["auth_required"] is False and "auth_hint" not in status
+
+    def test_signoz_reads_with_a_minted_api_key_header(self, tmp_path):
+        adapter = dash._instantiate(self._entry("signoz", tmp_path, "SIGNOZ-API-KEY=minted"))
+        assert adapter._headers() == {"SIGNOZ-API-KEY": "minted"}
+
+    @pytest.mark.parametrize("backend, line, missing", CASES)
+    def test_a_static_query_credential_is_sent_with_the_helpers_headers(
+        self, tmp_path, backend, line, missing
+    ):
+        key = {"uptrace": "user_token", "signoz": "api_key"}[backend]
+        adapter = dash._instantiate({**self._entry(backend, tmp_path, line), key: "static"})
+        headers = adapter._headers()
+        assert headers["Authorization"] == "Bearer static"
+        assert line.partition("=")[0] in headers
+        assert adapter.status()["auth_required"] is False
