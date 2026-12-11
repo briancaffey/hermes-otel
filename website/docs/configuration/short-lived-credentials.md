@@ -141,6 +141,11 @@ headers, so a token that expires while the dashboard is open costs one retry. If
 the new headers are refused too, the tab shows the backend's refusal, and the
 helper is not run again for 10 seconds however often the page polls.
 
+A helper that fails (a non-zero exit, a timeout, output that is not a header
+set) shows as a configuration error on the tab with the helper's own message.
+The failure is kept for 10 seconds, so the routes the page polls do not each
+start the helper again; the next read after that tries it once more.
+
 Uptrace and SigNoz authenticate their query API with a different credential than
 ingest: a user token (`Authorization: Bearer ...`) instead of the DSN, an API key
 (`SIGNOZ-API-KEY`) instead of the ingestion key. A helper that prints only the

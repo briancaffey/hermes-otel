@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import shlex
 import sys
+import threading
 from pathlib import Path
 from urllib import error as urlerror
 
@@ -356,3 +357,67 @@ class TestIngestOnlyHelper:
         assert headers["Authorization"] == "Bearer static"
         assert line.partition("=")[0] in headers
         assert adapter.status()["auth_required"] is False
+
+
+class TestFailingHelper:
+    """A helper that fails is not run again for every read the page polls."""
+
+    def _failing(
+        self, tmp_path: Path, body: str = "import sys; sys.exit(3)"
+    ) -> "tuple[dict, Path]":
+        runs, script = tmp_path / "runs", tmp_path / "bad.py"
+        runs.write_text("", encoding="utf-8")
+        script.write_text(f"open({str(runs)!r}, 'a').write('x')\n{body}\n", encoding="utf-8")
+        return _tempo(f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}"), runs
+
+    def test_a_failure_is_remembered_then_the_helper_is_tried_again(self, monkeypatch, tmp_path):
+        entry, runs = self._failing(tmp_path)
+        adapter = dash._instantiate(entry)
+        details = set()
+        for _ in range(5):
+            with pytest.raises(ConfigError) as exc:
+                adapter._headers()
+            details.add(exc.value.detail)
+        assert runs.read_text() == "x"
+        assert len(details) == 1 and "exited 3" in details.pop()
+
+        monkeypatch.setattr(base, "HELPER_FAILURE_TTL_S", 0.0)
+        with pytest.raises(ConfigError):
+            adapter._headers()
+        assert runs.read_text() == "xx"
+
+    def test_a_helper_that_recovers_is_used_after_the_window(self, monkeypatch, tmp_path):
+        entry, runs = self._failing(tmp_path)
+        adapter = dash._instantiate(entry)
+        with pytest.raises(ConfigError):
+            adapter._headers()
+        (tmp_path / "bad.py").write_text("print('Authorization=Bearer ok')\n", encoding="utf-8")
+        with pytest.raises(ConfigError):
+            adapter._headers()  # still inside the window
+        monkeypatch.setattr(base, "HELPER_FAILURE_TTL_S", 0.0)
+        assert adapter._headers() == {"Authorization": "Bearer ok"}
+
+    def test_reads_waiting_on_a_failing_run_do_not_each_run_it(self, tmp_path):
+        entry, runs = self._failing(tmp_path, "import sys, time; time.sleep(0.5); sys.exit(3)")
+        adapter = dash._instantiate(entry)
+        errors = []
+
+        def read():
+            try:
+                adapter._headers()
+            except ConfigError as e:
+                errors.append(e.detail)
+
+        threads = [threading.Thread(target=read) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert len(errors) == 4 and runs.read_text() == "x"
+
+
+class TestHelperTimeout:
+    @pytest.mark.parametrize("value, expected", [(-5, 5000), (0, 5000), ("abc", 5000), (250, 250)])
+    def test_only_a_positive_integer_replaces_the_default(self, tmp_path, value, expected):
+        entry = {**_tempo(_helper(tmp_path, "X-Scope-OrgID=t")), "headers_helper_timeout_ms": value}
+        assert dash._instantiate(entry).headers_helper.timeout_ms == expected

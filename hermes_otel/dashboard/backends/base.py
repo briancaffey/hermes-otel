@@ -281,6 +281,11 @@ def _with_helper_headers(own: Callable[[Any], Dict[str, str]]) -> Callable[[Any]
 #: dashboard polls several routes every few seconds; a credential the backend
 #: keeps refusing must not become a helper run per poll.
 REMINT_MIN_INTERVAL_S = 10.0
+#: Seconds a failed helper run (a non-zero exit, a timeout, output that is not
+#: a header set) is remembered. Reads in that window get the same ``config``
+#: error without another run, and a read that waited on the failing run does
+#: not start its own: a broken helper is not spawned once per polled route.
+HELPER_FAILURE_TTL_S = 10.0
 
 # The set the calling thread last put on a request (:meth:`_HelperReads.headers`),
 # so :func:`_execute` can tell that a refused request carried it.
@@ -302,14 +307,23 @@ class _HelperReads:
         self.helper = helper
         self._lock = threading.Lock()
         self._reminted_at: Optional[float] = None
+        self._failed: Optional[Tuple[float, str]] = None
 
     def headers(self) -> Dict[str, str]:
         """The current set (the helper runs on the first call only), noted as
-        the one this thread is about to send."""
-        try:
-            generation, headers = self.helper.snapshot()
-        except HeadersHelperError as e:
-            raise ConfigError(str(e)) from None
+        the one this thread is about to send. A failed run is the ``config``
+        error for :data:`HELPER_FAILURE_TTL_S` before the helper is tried
+        again."""
+        with self._lock:
+            if self._failed is not None:
+                if time.monotonic() - self._failed[0] < HELPER_FAILURE_TTL_S:
+                    raise ConfigError(self._failed[1])
+                self._failed = None
+            try:
+                generation, headers = self.helper.snapshot()
+            except HeadersHelperError as e:
+                self._failed = (time.monotonic(), str(e))
+                raise ConfigError(str(e)) from None
         _SENT.mint = (self, generation, headers)
         return headers
 
@@ -612,7 +626,10 @@ class _EntryView:
 
     def __init__(self, cfg: Dict[str, Any]) -> None:
         self.headers_helper = cfg.get("headers_helper")
-        self.headers_helper_timeout_ms = to_int(cfg.get("headers_helper_timeout_ms")) or None
+        # A value that is not a positive integer means the default, as it does
+        # for the exporter (``backend_config``).
+        timeout_ms = to_int(cfg.get("headers_helper_timeout_ms"))
+        self.headers_helper_timeout_ms = timeout_ms if timeout_ms > 0 else None
         self.name = cfg.get("name")
         self.type = cfg.get("type")
 
