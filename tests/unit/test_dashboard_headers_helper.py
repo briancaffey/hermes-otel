@@ -4,15 +4,17 @@ read, and a missing static credential is no longer "auth required"."""
 
 from __future__ import annotations
 
+import io
 import shlex
 import sys
 from pathlib import Path
+from urllib import error as urlerror
 
 import pytest
 from _helpers import clear_backend_env
 
 from hermes_otel.dashboard import backends as dash
-from hermes_otel.dashboard.backends import openobserve, tempo
+from hermes_otel.dashboard.backends import base, openobserve, tempo
 from hermes_otel.dashboard.backends.base import ConfigError, StructuredFilter
 
 
@@ -141,3 +143,150 @@ class TestHelperOnlyEntry:
         adapter.query_url = ""
         with pytest.raises(ConfigError, match="names no server"):
             adapter._headers()
+
+
+def _minting_helper(tmp_path: Path, name: str = "Authorization") -> "tuple[str, Path, Path]":
+    """A helper that prints ``name=Bearer <token file>`` and appends a mark to
+    a runs file each time: ``(command, token file, runs file)``."""
+    token, runs, script = tmp_path / "token", tmp_path / "runs", tmp_path / "mint.py"
+    token.write_text("t1", encoding="utf-8")
+    runs.write_text("", encoding="utf-8")
+    script.write_text(
+        f"open({str(runs)!r}, 'a').write('x')\n"
+        f"print({name + '=Bearer '!r} + open({str(token)!r}).read())\n",
+        encoding="utf-8",
+    )
+    return f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}", token, runs
+
+
+def _backend(monkeypatch, accepts, answer=b'{"traces": []}'):
+    """Stand in for the backend at ``urlopen``: 200 with ``answer`` when
+    ``accepts(request)``, else 401. Returns the status of every request."""
+    statuses = []
+
+    class _Answer(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def urlopen(req, timeout=None):
+        ok = accepts(req)
+        statuses.append(200 if ok else 401)
+        if ok:
+            return _Answer(answer)
+        raise urlerror.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(b"expired"))
+
+    monkeypatch.setattr(base._urlrequest, "urlopen", urlopen)
+    return statuses
+
+
+def _tempo(command: str) -> dict:
+    return {
+        "type": "tempo",
+        "endpoint": "http://localhost:3200",
+        "headers_helper_timeout_ms": SLOW_START_MS,
+        "headers_helper": command,
+    }
+
+
+class TestRefusedRead:
+    """A read the backend refuses re-mints once and is sent once more, as an
+    export is: a cached adapter must outlive the token it first minted."""
+
+    def test_an_expired_token_is_reminted_and_the_read_retried(self, monkeypatch, tmp_path):
+        command, token, runs = _minting_helper(tmp_path)
+        adapter = dash._instantiate(_tempo(command))
+        statuses = _backend(
+            monkeypatch,
+            lambda req: req.get_header("Authorization") == "Bearer " + token.read_text(),
+        )
+        adapter.search(StructuredFilter(), 0, 60, 10)
+        assert (statuses, runs.read_text()) == ([200], "x")
+
+        token.write_text("t2", encoding="utf-8")  # the backend now wants a new token
+        adapter.search(StructuredFilter(), 0, 60, 10)
+        assert statuses == [200, 401, 200]
+        assert runs.read_text() == "xx"
+
+        adapter.search(StructuredFilter(), 0, 60, 10)  # the new set is the cached one
+        assert statuses == [200, 401, 200, 200]
+        assert runs.read_text() == "xx"
+
+    def test_a_credential_still_refused_is_an_auth_error_after_one_retry(
+        self, monkeypatch, tmp_path
+    ):
+        command, token, runs = _minting_helper(tmp_path)
+        adapter = dash._instantiate(_tempo(command))
+        statuses = _backend(monkeypatch, lambda req: False)
+        token.write_text("t2", encoding="utf-8")
+        with pytest.raises(base.BackendError) as exc:
+            adapter.get_trace("abc")
+        assert exc.value.kind == "auth"
+        # run 1 minted t2 already, the re-mint printed t2 again: nothing new to send
+        assert statuses == [401]
+        assert runs.read_text() == "xx"
+
+    def test_a_refusal_does_not_rerun_the_helper_on_every_read(self, monkeypatch, tmp_path):
+        command, _token, runs = _minting_helper(tmp_path)
+        adapter = dash._instantiate(_tempo(command))
+        _backend(monkeypatch, lambda req: False)
+        for _ in range(5):
+            with pytest.raises(base.BackendError):
+                adapter.get_trace("abc")
+        assert runs.read_text() == "xx"  # the first mint and one re-mint, not one per read
+
+        monkeypatch.setattr(base, "REMINT_MIN_INTERVAL_S", 0.0)
+        with pytest.raises(base.BackendError):
+            adapter.get_trace("abc")
+        assert runs.read_text() == "xxx"
+
+    def test_a_static_credential_that_is_refused_runs_nothing(self, monkeypatch):
+        adapter = dash._instantiate(
+            {"type": "jaeger", "endpoint": "http://localhost:16686", "api_key": "static"}
+        )
+        statuses = _backend(monkeypatch, lambda req: False)
+        with pytest.raises(base.BackendError) as exc:
+            adapter.get_trace("abc")
+        assert exc.value.kind == "auth" and statuses == [401]
+
+    def test_another_entrys_refusal_does_not_remint_this_helper(self, monkeypatch, tmp_path):
+        command, _token, runs = _minting_helper(tmp_path)
+        helped = dash._instantiate(_tempo(command))
+        static = dash._instantiate(
+            {"type": "jaeger", "endpoint": "http://localhost:16686", "api_key": "static"}
+        )
+        statuses = _backend(
+            monkeypatch, lambda req: "t1" in (req.get_header("Authorization") or "")
+        )
+        helped.search(StructuredFilter(), 0, 60, 10)
+        with pytest.raises(base.BackendError):
+            static.get_trace("abc")  # same thread, right after the helper's set was sent
+        assert statuses == [200, 401]
+        assert runs.read_text() == "x"
+
+    def test_a_header_the_helper_stops_printing_is_dropped_from_the_retry(
+        self, monkeypatch, tmp_path
+    ):
+        script, stage = tmp_path / "h.py", tmp_path / "stage"
+        stage.write_text("1", encoding="utf-8")
+        script.write_text(
+            f"new = open({str(stage)!r}).read() == '2'\n"
+            "print('Authorization=Bearer new' if new else 'Authorization=Bearer old')\n"
+            "print('' if new else 'X-Old=1')\n",
+            encoding="utf-8",
+        )
+        command = f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}"
+        adapter = dash._instantiate(_tempo(command))
+        seen = []
+
+        def accepts(req):
+            seen.append((req.get_header("Authorization"), req.get_header("X-old")))
+            return req.get_header("Authorization") == "Bearer new"
+
+        _backend(monkeypatch, accepts)
+        adapter._headers()  # the first set is minted, then the helper changes its answer
+        stage.write_text("2", encoding="utf-8")
+        adapter.search(StructuredFilter(), 0, 60, 10)
+        assert seen == [("Bearer old", "1"), ("Bearer new", None)]

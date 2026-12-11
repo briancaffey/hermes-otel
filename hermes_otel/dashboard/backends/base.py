@@ -31,6 +31,8 @@ import functools
 import json
 import os
 import re
+import threading
+import time
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple, Union
@@ -40,6 +42,7 @@ from urllib import request as _urlrequest
 
 from hermes_otel.backend_specs import spec_for
 from hermes_otel.backends import choose_secret
+from hermes_otel.debug_utils import debug_log
 from hermes_otel.headers_helper import HeadersHelper, HeadersHelperError, headers_helper_for
 from hermes_otel.severity import severity_number
 
@@ -260,16 +263,92 @@ def _with_helper_headers(own: Callable[[Any], Dict[str, str]]) -> Callable[[Any]
             static = own(self)
         except MissingCredential:
             static = {}
-        return {**static, **_minted(helper)}
+        return {**static, **self._helper_reads.headers()}
 
     return _headers
 
 
-def _minted(helper: HeadersHelper) -> Dict[str, str]:
-    try:
-        return helper.headers()
-    except HeadersHelperError as e:
-        raise ConfigError(str(e)) from None
+#: Seconds between two helper runs that a refused read may ask for. The
+#: dashboard polls several routes every few seconds; a credential the backend
+#: keeps refusing must not become a helper run per poll.
+REMINT_MIN_INTERVAL_S = 10.0
+
+# The set the calling thread last put on a request (:meth:`_HelperReads.headers`),
+# so :func:`_execute` can tell that a refused request carried it.
+_SENT = threading.local()
+
+
+class _HelperReads:
+    """The dashboard's use of one entry's :class:`HeadersHelper`.
+
+    The exporter re-mints on a 401/403 in its session (``RefreshingSession``);
+    the adapters send with ``urllib``, so the same rule lives here and in
+    :func:`_execute`: a read the backend refuses re-runs the helper once and
+    is sent once more with the new set. Adapters are cached for as long as the
+    config file is unchanged, so without it a token that expired would fail
+    every read until the dashboard restarted.
+    """
+
+    def __init__(self, helper: HeadersHelper) -> None:
+        self.helper = helper
+        self._lock = threading.Lock()
+        self._reminted_at: Optional[float] = None
+
+    def headers(self) -> Dict[str, str]:
+        """The current set (the helper runs on the first call only), noted as
+        the one this thread is about to send."""
+        try:
+            generation, headers = self.helper.snapshot()
+        except HeadersHelperError as e:
+            raise ConfigError(str(e)) from None
+        _SENT.mint = (self, generation, headers)
+        return headers
+
+    def remint(self, generation: int) -> Optional[Tuple[int, Dict[str, str]]]:
+        """``(generation, headers)`` newer than the refused ``generation``, or
+        ``None`` when there is none to retry with: the helper failed, or it
+        ran less than :data:`REMINT_MIN_INTERVAL_S` ago. A set another read
+        already re-minted is taken without a second run."""
+        with self._lock:
+            current = self.helper.current()
+            if current is not None and current[0] != generation:
+                return current
+            now = time.monotonic()
+            if self._reminted_at is not None and now - self._reminted_at < REMINT_MIN_INTERVAL_S:
+                return None
+            self._reminted_at = now
+            try:
+                minted = self.helper.refresh_after(generation)
+            except HeadersHelperError as e:
+                debug_log(f"[dashboard] headers_helper {self.helper.label}: re-mint failed: {e}")
+                return None
+            return minted.generation, minted.headers
+
+
+def _swap_reminted(req: _urlrequest.Request) -> bool:
+    """Replace the helper's headers on a refused ``req`` with a newer set.
+
+    True when ``req`` now carries a different set and is worth sending once
+    more. False when the request did not carry this thread's minted set (no
+    helper, or an adapter that built its headers some other way), when no
+    newer set could be had, or when the helper printed the same set again.
+    """
+    mint = getattr(_SENT, "mint", None)
+    if mint is None:
+        return False
+    reads, generation, sent = mint
+    if any(req.get_header(name.capitalize()) != value for name, value in sent.items()):
+        return False
+    newer = reads.remint(generation)
+    if newer is None or newer[1] == sent:
+        return False
+    for name in sent:
+        req.remove_header(name.capitalize())
+    for name, value in newer[1].items():
+        req.add_header(name, value)
+    _SENT.mint = (reads, newer[0], newer[1])
+    debug_log(f"[dashboard] headers_helper {reads.helper.label}: read refused; retrying once")
+    return True
 
 
 # ── Probe caches (#403) ────────────────────────────────────────────────
@@ -554,6 +633,7 @@ class BackendAdapter:
         # The entry's ``headers_helper`` (#600): its headers go on every read,
         # as they go on every export. Run on the first read, not here.
         self.headers_helper: Optional[HeadersHelper] = headers_helper_for(_EntryView(cfg))
+        self._helper_reads = _HelperReads(self.headers_helper) if self.headers_helper else None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -607,7 +687,7 @@ class BackendAdapter:
         An adapter with credentials overrides this; the shared readers
         (``_prometheus``, ``_loki``) call it. The entry's ``headers_helper``
         is merged over every adapter's set (``__init_subclass__``)."""
-        return _minted(self.headers_helper) if self.headers_helper is not None else {}
+        return self._helper_reads.headers() if self._helper_reads is not None else {}
 
     # ── metrics (same shapes as the live store's endpoints) ───────────
     def metric_names(self, start_s: int, end_s: int) -> List[Dict[str, Any]]:
@@ -837,6 +917,7 @@ def _execute(
     label: str = "Backend",
     auth_codes: Tuple[int, ...] = (401, 403),
     not_found_is_backend: bool = False,
+    remint: bool = True,
 ) -> Any:
     """Send one request; every failure is a :class:`BackendError` with a kind.
 
@@ -846,6 +927,10 @@ def _execute(
     or a non-JSON body → ``backend``; an HTTP answer's status is on the error
     as ``http_status``. ``raw`` returns the body as bytes instead of parsed
     JSON (VictoriaLogs' NDJSON); ``label`` names the backend in the messages.
+
+    A request refused with one of the ``auth_codes`` while carrying headers a
+    ``headers_helper`` minted is sent once more with a re-minted set
+    (:func:`_swap_reminted`); a second refusal is the ``auth`` error.
     """
     try:
         with _urlrequest.urlopen(req, timeout=timeout) as resp:
@@ -860,6 +945,16 @@ def _execute(
         if e.code == 404 and not not_found_is_backend:
             raise BackendError(404, f"{label} returned 404: {excerpt}", "not_found", e.code)
         if e.code in auth_codes:
+            if remint and _swap_reminted(req):
+                return _execute(
+                    req,
+                    timeout,
+                    raw=raw,
+                    label=label,
+                    auth_codes=auth_codes,
+                    not_found_is_backend=not_found_is_backend,
+                    remint=False,
+                )
             raise BackendError(
                 503, f"{label} rejected the credentials ({e.code}): {excerpt}", "auth", e.code
             )

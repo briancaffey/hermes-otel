@@ -129,6 +129,18 @@ Change the user's password in the OpenObserve UI, write the new one to
 retry that lands. `debug.log` shows the sequence; in OpenObserve the stream keeps
 filling with no gap beyond that one batch's retry.
 
+## The dashboard tab
+
+The dashboard's backend tab reads with the same helper. It runs on the first
+read, not when the page loads, and its headers go on every query merged over the
+entry's static ones.
+
+A read the backend answers with 401 or 403 is handled the way a refused batch
+is: the helper runs once more and that read is sent once more with the new
+headers, so a token that expires while the dashboard is open costs one retry. If
+the new headers are refused too, the tab shows the backend's refusal, and the
+helper is not run again for 10 seconds however often the page polls.
+
 ## When to use the Collector instead
 
 The helper mints headers; it cannot sign a request. Backends that want a
