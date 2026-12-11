@@ -208,7 +208,7 @@ class SigNozAdapter(BackendAdapter):
     def status(self) -> Dict[str, Any]:
         base = super().status()
         base["auth_required"] = self.api_key is None and not self.credential_from_helper()
-        if self.api_key is None:
+        if base["auth_required"]:
             base["auth_hint"] = (
                 "SigNoz OSS requires authentication. Add api_key or "
                 "api_key_env to the signoz backend entry — generate a "
@@ -217,6 +217,9 @@ class SigNozAdapter(BackendAdapter):
         return base
 
     # ── HTTP helpers ─────────────────────────────────────────────────
+
+    # ``signoz-ingestion-key`` is for ingest; the query API reads these.
+    query_credential_headers = ("SIGNOZ-API-KEY", "Authorization")
 
     def _headers(self) -> Dict[str, str]:
         key = require_credential(

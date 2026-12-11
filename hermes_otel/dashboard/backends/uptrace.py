@@ -282,7 +282,7 @@ class UptraceAdapter(BackendAdapter):
         base["auth_required"] = self.token is None and not self.credential_from_helper()
         if self.query_url in _DIALECT_CACHE:
             base["api_dialect"] = _DIALECT_CACHE[self.query_url]
-        if self.token is None:
+        if base["auth_required"]:
             base["auth_hint"] = (
                 "Uptrace's query API needs a user token (Settings → API tokens, or the "
                 "seeded user_tokens entry), not the DSN's project token. Set user_token "
@@ -294,6 +294,9 @@ class UptraceAdapter(BackendAdapter):
         return f"{self.query_url}/traces/{trace_id}" if self.query_url else None
 
     # ── HTTP ──────────────────────────────────────────────────────────
+
+    # The DSN's project token is for ingest; the query API reads a user token.
+    query_credential_headers = ("Authorization",)
 
     def _headers(self) -> Dict[str, str]:
         if not self.query_url:

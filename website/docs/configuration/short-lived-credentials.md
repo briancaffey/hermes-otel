@@ -141,6 +141,14 @@ headers, so a token that expires while the dashboard is open costs one retry. If
 the new headers are refused too, the tab shows the backend's refusal, and the
 helper is not run again for 10 seconds however often the page polls.
 
+Uptrace and SigNoz authenticate their query API with a different credential than
+ingest: a user token (`Authorization: Bearer ...`) instead of the DSN, an API key
+(`SIGNOZ-API-KEY`) instead of the ingestion key. A helper that prints only the
+ingest header does not replace `user_token` / `api_key` for the tab: either keep
+that static key on the entry, or have the helper print the query header as well.
+Until one of the two is there, the tab names the key that is missing instead of
+sending a request the backend would refuse.
+
 ## When to use the Collector instead
 
 The helper mints headers; it cannot sign a request. Backends that want a

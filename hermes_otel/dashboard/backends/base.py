@@ -261,8 +261,17 @@ def _with_helper_headers(own: Callable[[Any], Dict[str, str]]) -> Callable[[Any]
             return own(self)
         try:
             static = own(self)
-        except MissingCredential:
-            static = {}
+        except MissingCredential as missing:
+            minted = self._helper_reads.headers()
+            if not self._mints_query_credential(minted):
+                # The helper mints what the backend's ingest wants, not what
+                # its query API reads: the entry still lacks that credential.
+                raise MissingCredential(
+                    f"{missing.detail} The entry's headers_helper prints "
+                    f"{', '.join(sorted(minted))}, which the query API does not read "
+                    f"(it reads {' or '.join(self.query_credential_headers)})."
+                ) from None
+            return minted
         return {**static, **self._helper_reads.headers()}
 
     return _headers
@@ -627,6 +636,11 @@ class BackendAdapter:
     # the returned rows (``client``) or are dropped (``none``); see
     # ``FILTER_KEYS``. ``/status`` publishes it so the UI can grey fields out.
     filter_support: Dict[str, str] = {}
+    # The header(s) the query API authenticates with, for a backend whose
+    # ingest credential is a different one (Uptrace's DSN, SigNoz's ingestion
+    # key). A ``headers_helper`` stands in for the missing static credential
+    # only when it prints one of them; empty means any helper output does.
+    query_credential_headers: Tuple[str, ...] = ()
 
     def __init__(self, cfg: Dict[str, Any]):
         self.cfg = cfg
@@ -641,10 +655,20 @@ class BackendAdapter:
         if own is not None:
             cls._headers = _with_helper_headers(own)  # type: ignore[method-assign]
 
+    def _mints_query_credential(self, minted: Dict[str, str]) -> bool:
+        wanted = {name.lower() for name in self.query_credential_headers}
+        return not wanted or any(name.lower() in wanted for name in minted)
+
     def credential_from_helper(self) -> bool:
         """Whether a ``headers_helper`` supplies the credential, so a missing
-        static one is not "auth required" in ``/status``."""
-        return self.headers_helper is not None
+        static one is not "auth required" in ``/status``. ``/status`` never
+        runs the helper: before the first read a helper counts, afterwards
+        only if what it printed is a credential the query API reads
+        (``query_credential_headers``)."""
+        if self.headers_helper is None:
+            return False
+        minted = self.headers_helper.current()
+        return minted is None or self._mints_query_credential(minted[1])
 
     # Reported in /status so the frontend can label the raw input and
     # show the active backend URL.
