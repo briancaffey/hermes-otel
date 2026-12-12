@@ -45,7 +45,13 @@
   "type": "agenta"
  },
  "settings_card": {
-  "credentials": [],
+  "credentials": [
+   {
+    "field": "credential",
+    "set": true,
+    "source": "minted by headers_helper (in place of api_key)"
+   }
+  ],
   "display_type": "Agenta",
   "docs_path": "/backends/agenta",
   "fields": {

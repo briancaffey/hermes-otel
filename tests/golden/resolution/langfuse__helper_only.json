@@ -47,7 +47,13 @@
   "type": "langfuse"
  },
  "settings_card": {
-  "credentials": [],
+  "credentials": [
+   {
+    "field": "credential",
+    "set": true,
+    "source": "minted by headers_helper (in place of public_key / secret_key)"
+   }
+  ],
   "display_type": "Langfuse",
   "docs_path": "/backends/langfuse",
   "fields": {

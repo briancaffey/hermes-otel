@@ -57,7 +57,13 @@
   "type": "openobserve"
  },
  "settings_card": {
-  "credentials": [],
+  "credentials": [
+   {
+    "field": "credential",
+    "set": true,
+    "source": "minted by headers_helper (in place of user / password)"
+   }
+  ],
   "display_type": "OpenObserve",
   "docs_path": "/backends/openobserve",
   "fields": {

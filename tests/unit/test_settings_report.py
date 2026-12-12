@@ -716,3 +716,55 @@ class TestLoaderProvenance:
         assert card["signals"]["traces"]["exported"] is True
         assert card["signals"]["metrics"]["exported"] is False
         assert card["signals"]["logs"]["exported"] is False
+
+
+class TestHeadersHelperCredential:
+    """A ``headers_helper`` that stands in for the type's credential is shown
+    as the entry's credential on the card (#600), not as no credential at all."""
+
+    HELPER = "/usr/local/bin/mint-headers"
+
+    @pytest.fixture(autouse=True)
+    def _no_vendor_env(self, monkeypatch):
+        from _helpers import clear_backend_env
+
+        clear_backend_env(monkeypatch)
+
+    def _card(self, **kw):
+        return settings_report._backend_summary(
+            BackendConfig(endpoint="http://localhost:5080", **kw), {}, reveal=False
+        )
+
+    def test_helper_only_entry_shows_the_helper_as_its_credential(self):
+        card = self._card(type="openobserve", headers_helper=self.HELPER)
+        assert card["credentials"] == [
+            {
+                "field": "credential",
+                "set": True,
+                "source": "minted by headers_helper (in place of user / password)",
+            }
+        ]
+        assert card["fields"]["headers_helper"] == self.HELPER
+
+    def test_a_project_is_not_the_credential(self):
+        card = self._card(type="latitude", headers_helper=self.HELPER, project="p1")
+        rows = {c["field"]: c for c in card["credentials"]}
+        assert rows["project"]["value"] == "p1"
+        assert rows["credential"]["source"] == "minted by headers_helper (in place of api_key)"
+
+    def test_static_credential_set_adds_no_helper_row(self):
+        card = self._card(type="openobserve", headers_helper=self.HELPER, user="u", password="p")
+        assert [c["field"] for c in card["credentials"]] == ["user", "password"]
+
+    def test_no_helper_no_row(self):
+        assert self._card(type="openobserve")["credentials"] == []
+
+    def test_type_without_credentials_gets_no_row(self):
+        card = self._card(type="jaeger", headers_helper=self.HELPER)
+        assert card["credentials"] == []
+
+    def test_the_row_stays_out_of_the_effective_yaml(self):
+        card = self._card(type="openobserve", headers_helper=self.HELPER)
+        as_yaml = settings_report._backend_as_yaml(card)
+        assert "credential" not in as_yaml
+        assert as_yaml["headers_helper"] == self.HELPER
