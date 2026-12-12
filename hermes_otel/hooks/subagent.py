@@ -9,6 +9,7 @@ from ..debug_utils import debug_log
 from ..helpers import truncate_string
 from ._common import _emit_event, _fail_open, _preview_for, get_tracer, span_context_of
 from .attributes import _ID_MAX, _session_identity_attributes, correlation_attributes
+from .session import resume_swept_turn
 
 # child_status values hermes-agent reports on subagent_stop that indicate a
 # clean finish. Anything explicitly failure-like maps to an error span; unknown
@@ -126,6 +127,8 @@ def on_subagent_start(
         attributes["hermes.subagent.goal"] = goal_preview
         attributes["input.value"] = goal_preview
     attributes.update(correlation_attributes(tracer, parent_session_id, kwargs))
+
+    resume_swept_turn(tracer, parent_session_id)
 
     # Nest under the parent session's in-flight span (api/llm/session). The
     # delegation span is NOT pushed as a parent — the parent session keeps

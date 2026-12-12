@@ -536,8 +536,9 @@ class HermesOTelPlugin:
         Args:
             session_id: When provided, the span key is linked to this session
                         so the orphan sweep can finalize it if the session
-                        exceeds root_span_ttl_ms. ``session_id`` still picks
-                        the parent to nest under.
+                        goes quiet for root_span_ttl_ms, and the start counts
+                        as activity for that session. ``session_id`` still
+                        picks the parent to nest under.
             sweep_with_turn: ``False`` keeps the span out of the session's
                         turn sweep: a delegation span outlives the turn that
                         opened it and has its own TTL (#392).
@@ -558,8 +559,11 @@ class HermesOTelPlugin:
 
         self._end_superseded(key)
 
-        if session_id and sweep_with_turn:
-            self.spans.link_key(session_id, key)
+        if session_id:
+            # Activity for the sweep's idle TTL, whatever the span's family.
+            self.spans.touch_session(session_id)
+            if sweep_with_turn:
+                self.spans.link_key(session_id, key)
 
         if not pipeline.tracer:
             return INVALID_SPAN
@@ -655,9 +659,12 @@ class HermesOTelPlugin:
         self.spans.unregister_turn(session_id)
 
     def sweep_expired_turns(self) -> list:
-        """Finalize any sessions whose start time exceeds root_span_ttl_ms.
+        """Finalize every open turn that has been idle for root_span_ttl_ms.
 
-        Returns the list of finalized session_ids (useful for tests).
+        Idle means no span started or ended for the session (or for a child
+        it delegated to) in that time; how long the turn has been running does
+        not matter. Returns the list of finalized session_ids (useful for
+        tests).
         """
         expired = self.spans.expired_turns(self.config.root_span_ttl_ms / 1000.0)
         for sid in expired:
@@ -666,8 +673,9 @@ class HermesOTelPlugin:
         return expired
 
     def sweep_expired_delegations(self) -> list:
-        """Close delegation spans whose ``subagent_stop`` never arrived within
-        ``subagent_span_ttl_ms``; returns their child session ids."""
+        """Close delegation spans whose ``subagent_stop`` never arrived and
+        whose child has been silent for ``subagent_span_ttl_ms``; returns
+        their child session ids."""
         expired = self.spans.expired_delegations(self.config.subagent_span_ttl_ms / 1000.0)
         for child in expired:
             self.spans.pop_subagent(child)
@@ -790,6 +798,10 @@ class HermesOTelPlugin:
             self.end_span(
                 session_key, attributes=attributes, status=status, error_message=error_message
             )
+            if reason == "ttl":
+                # The turn may only have been quiet (one operation longer than
+                # the TTL): a span that still arrives for it reopens a root.
+                self.spans.mark_swept(session_id, ps.model, ps.platform)
         # Drop the expired session's parent stack, skill spans, delegation
         # record and aggregator — the sweep is a safety net and later hooks
         # rebuild state. The ContextVar stack is deliberately untouched: it

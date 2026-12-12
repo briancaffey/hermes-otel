@@ -46,7 +46,12 @@ from .attributes import (
     _turn_attributes,
     correlation_attributes,
 )
-from .session import _start_session_span, end_fork_turn, start_fork_root
+from .session import (
+    _start_session_span,
+    end_fork_turn,
+    resume_swept_turn,
+    start_fork_root,
+)
 from .usage import genai_metric_dims
 
 
@@ -306,6 +311,7 @@ def on_pre_api_request(
     key = f"api:{task_id}"
 
     if session_id:
+        resume_swept_turn(tracer, session_id)
         start_fork_root(tracer, session_id, kwargs.get("turn_id"), model, platform, kwargs)
         tracer.sessions.get_or_create(session_id).turn_summary.add_api_call()
 

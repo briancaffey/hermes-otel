@@ -358,7 +358,7 @@ class HermesOtelConfig:
     )
     root_span_ttl_ms: int = _field(
         600_000,
-        "Orphan-sweep TTL: a turn root older than this with no end hook is closed",
+        "Orphan-sweep TTL: a turn root with no end hook and no span started or ended for this long is closed",
         "Export and batching",
         bounds=(1, None),
     )
@@ -367,7 +367,7 @@ class HermesOtelConfig:
     # child timeout by default, hence a day.
     subagent_span_ttl_ms: int = _field(
         86_400_000,
-        "Delegation-span TTL: a `subagent.*` span whose `subagent_stop` never arrives is closed after this (it outlives the parent's turn by design)",
+        "Delegation-span TTL: a `subagent.*` span whose `subagent_stop` never arrives is closed once its child session has been silent this long (it outlives the parent's turn by design)",
         "Export and batching",
         bounds=(1, None),
     )
