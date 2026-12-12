@@ -55,6 +55,31 @@ export function timeScale(all: TreeSpan[], running: boolean, nowNs: number): Sca
   return { t0, totalNs: end - t0 || 1 };
 }
 
+/**
+ * Work that went on after the turn ended: a sub-agent dispatched in the
+ * background outlives the root span, so the trace runs longer than the turn.
+ * `atPct` is where the turn ended on the scale; null when nothing ran on
+ * (or the trace has no single finished root to measure from).
+ */
+export type Overrun = { atPct: number; turnMs: number; afterMs: number; spans: number; subagent: boolean };
+
+export function overrun(roots: TreeSpan[], all: TreeSpan[], scale: Scale): Overrun | null {
+  const root = roots.length === 1 ? roots[0] : null;
+  if (!root || isOpenSpan(root)) return null;
+  const late = all.filter((s) => s !== root && (s.endNs || s.startNs) > root.endNs);
+  const lastNs = Math.max(root.endNs, ...late.map((s) => s.endNs || s.startNs));
+  const afterMs = (lastNs - root.endNs) / 1e6;
+  // Under 50 ms is clock skew between threads, not work.
+  if (afterMs < 50) return null;
+  return {
+    atPct: Math.max(0, Math.min(100, ((root.endNs - scale.t0) / scale.totalNs) * 100)),
+    turnMs: (root.endNs - root.startNs) / 1e6,
+    afterMs,
+    spans: late.length,
+    subagent: late.some((s) => s.name.startsWith("subagent.")),
+  };
+}
+
 /** A span's bar as percentages of the scale; an open span runs to the scale's end. */
 export function barOf(s: TreeSpan, scale: Scale): { left: number; width: number; open: boolean } {
   const open = isOpenSpan(s);

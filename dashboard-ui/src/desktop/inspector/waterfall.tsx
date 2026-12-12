@@ -9,7 +9,7 @@ import { axisTicks } from "../../core/charts";
 import { KIND_COLOR, flatten, fmtDurationMs, kindOf, type TreeSpan } from "../../core/lib";
 
 import { IconButton } from "../ui";
-import { barOf, isErrorSpan, timeScale, visibleRows, type Scale, type WfRow } from "./tree";
+import { barOf, isErrorSpan, overrun, timeScale, visibleRows, type Scale, type WfRow } from "./tree";
 
 function Row({
   row,
@@ -19,6 +19,7 @@ function Row({
   onSelect,
   onFold,
   folded,
+  turnEndPct,
 }: {
   row: WfRow;
   scale: Scale;
@@ -27,6 +28,8 @@ function Row({
   onSelect: () => void;
   onFold: () => void;
   folded: boolean;
+  /** Where the turn ended on the scale, when spans ran on after it. */
+  turnEndPct: number | null;
 }) {
   const { span, depth, hasKids, match } = row;
   const kind = kindOf(span.name, span._attrs);
@@ -57,6 +60,7 @@ function Row({
         {error ? <span className="ho-state-dot ho-state-error" role="img" aria-label="error" /> : null}
       </span>
       <span className="ho-wf-time">
+        {turnEndPct != null ? <span className="ho-wf-mark" style={{ left: `${turnEndPct}%` }} aria-hidden="true" /> : null}
         <span
           className={cn("ho-wf-bar", error && "ho-wf-bar-error", bar.open && "ho-wf-bar-open")}
           style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: KIND_COLOR[kind] }}
@@ -108,7 +112,7 @@ export function Waterfall({
   running: boolean;
   /** The section's element, for the divider under it. */
   rootRef?: React.Ref<HTMLElement>;
-  /** A height in px the reader chose by dragging; without one the rows set it. */
+  /** The most height in px the reader allows it, set by dragging; the rows never get more than they need. */
   height?: number | null;
 }) {
   const [folded, setFolded] = React.useState<Set<string>>(() => new Set());
@@ -118,6 +122,7 @@ export function Waterfall({
   const flat = React.useMemo(() => flatten(roots), [roots]);
   const rows = React.useMemo(() => visibleRows(flat, folded, { text, errorsOnly }), [flat, folded, text, errorsOnly]);
   const scale = timeScale(all, running, Date.now() * 1e6);
+  const after = overrun(roots, all, scale);
   const errors = React.useMemo(() => all.filter(isErrorSpan).length, [all]);
   // Tab lands on the selected row, or on the first one while the selection is filtered out.
   const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
@@ -177,6 +182,14 @@ export function Waterfall({
         <IconButton codicon="expand-all" label="Expand all" onClick={() => setFolded(new Set())} />
         <IconButton codicon="collapse-all" label="Collapse all" onClick={() => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId)))} />
       </div>
+      {after ? (
+        <p className="ho-wf-note">
+          <span className="ho-wf-mark-key" aria-hidden="true" />
+          The turn ended at {fmtDurationMs(after.turnMs)}.{" "}
+          {after.subagent ? "A sub-agent it started in the background" : `${after.spans} span${after.spans === 1 ? "" : "s"}`} ran on for{" "}
+          {fmtDurationMs(after.afterMs)} more.
+        </p>
+      ) : null}
       <Axis scale={scale} />
       <div className="ho-wf-rows" role="tree" aria-label="Span tree" ref={listRef} onKeyDown={onKeyDown}>
         {rows.length === 0 ? (
@@ -190,6 +203,7 @@ export function Waterfall({
               selected={r.span.spanId === selectedId}
               focusable={r.span.spanId === focusId}
               folded={folded.has(r.span.spanId)}
+              turnEndPct={after ? after.atPct : null}
               onSelect={() => onSelect(r.span.spanId)}
               onFold={() => fold(r.span.spanId)}
             />

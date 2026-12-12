@@ -208,6 +208,24 @@ describe("TraceInspector waterfall", () => {
   });
 });
 
+describe("TraceInspector background work", () => {
+  it("marks where the turn ended when a background sub-agent ran on after it", async () => {
+    const sub = span("sub", "root", "subagent.leaf", 3000, 9000, { "hermes.subagent.role": "leaf" });
+    const child = span("subroot", "sub", "agent", 3200, 8800, {});
+    await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub, child] } });
+    expect(view!.el.querySelector(".ho-wf-note")?.textContent).toBe("The turn ended at 4.00s. A sub-agent it started in the background ran on for 5.00s more.");
+    const marks = [...view!.el.querySelectorAll<HTMLElement>(".ho-wf-mark")];
+    expect(marks.length).toBe(view!.el.querySelectorAll("[role=treeitem]").length);
+    expect(parseFloat(marks[0].style.left)).toBeCloseTo((4000 / 9000) * 100, 1);
+  });
+
+  it("says nothing when every span ended within the turn", async () => {
+    await open();
+    expect(view!.el.querySelector(".ho-wf-note")).toBeNull();
+    expect(view!.el.querySelector(".ho-wf-mark")).toBeNull();
+  });
+});
+
 describe("TraceInspector layout", () => {
   it("puts the waterfall away, leaving the span's path and a way to step through the spans", async () => {
     await open();

@@ -44,6 +44,16 @@ Opening a turn in Live, Traces or Sessions shows it beside the list:
 - **Waterfall**: the span tree against a timeline, coloured by span kind, with errors marked. Filter spans by name, show only errors, fold subtrees, and move with the arrow keys.
 - **Selected span**: a summary written for the span's kind (the conversation of a model call, the arguments and result of a tool call, the outcome of an approval), every attribute grouped by namespace, the log lines recorded during the span, and the raw record.
 
+Arguments, results and other rich values have three readings, chosen from a switch on the value and remembered for every value:
+
+- **Structured**: the value broken into fields that fold. Each field is drawn by what it holds: Markdown as Markdown, a diff with its added and removed lines, file content with its line numbers, a web address as a link, and JSON carried inside a string opened into fields of its own.
+- **JSON**: the value pretty-printed and coloured.
+- **Raw**: the text exactly as the plugin recorded it.
+
+A long tool result is recorded as a preview of its first characters (see [content capture](/configuration/privacy)), so it can stop in the middle of its JSON. The page still reads what was recorded, ends the cut-off field with `…`, and says the value was cut.
+
+When a turn starts a sub-agent in the background, the sub-agent's spans run on after the turn's own span has ended. The waterfall marks where the turn ended with a dashed line and says how much longer the background work ran.
+
 The selected span gets most of the room. The waterfall is only as tall as its spans, and the lines between the list, the waterfall and the span drag to resize them (double-click a line to reset it). The arrow in the header puts the list away; the chevron on the span puts the waterfall away, leaving the span's path from the root and previous/next buttons. The layout is remembered.
 
 ![The Metrics view in Hermes Desktop](/img/desktop/desktop-metrics.png)
