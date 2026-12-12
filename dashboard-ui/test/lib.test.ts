@@ -3,7 +3,7 @@
 // (13989 + 14268 + 14381 = 42,638 tokens), two tool calls, one llm span and
 // the agent root that carries the turn total.
 import { describe, expect, it } from "vitest";
-import { groupLiveTraces, traceTotals, traceSpanCount, LiveSpan, metricOtlpName } from "../src/lib";
+import { groupLiveTraces, traceTotals, traceSpanCount, LiveSpan, metricOtlpName } from "../src/core/lib";
 
 const T = "daaf7828a1b2c3d4e5f60718293a4b5c";
 function span(name: string, id: string, parent: string | null, attrs: Record<string, any> = {}, start = 0, end = 1): LiveSpan {

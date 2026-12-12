@@ -3,7 +3,7 @@
 // file raw and as an effective YAML; and the environment variables the plugin
 // honours. Read-only: the file is edited outside the dashboard.
 import { React, useState, useEffect, useCallback, useMemo, api, Button, Input, Badge, cn } from "./sdk";
-import { fmtAbsTime, fmtTimeAgo } from "./lib";
+import { fmtAbsTime, fmtTimeAgo } from "./core/lib";
 import { MiniLabel, ErrorBanner, Stat, CopyButton, Segmented } from "./atoms";
 import { IconRefresh, IconExternal } from "./icons";
 import { useSource } from "./source";
@@ -24,7 +24,7 @@ import {
   envCounts,
   pathSourceLabel,
   sourceNote,
-} from "./settings-lib";
+} from "./core/settings-lib";
 
 type View = "structured" | "raw" | "env";
 const VIEWS: { id: View; label: string }[] = [

@@ -15,7 +15,7 @@ import {
   signalPill,
   queryCapabilityLine,
   showTypeBadge,
-} from "../src/settings-lib";
+} from "../src/core/settings-lib";
 
 const field = (over: Partial<SettingField>): SettingField => ({
   key: "k",

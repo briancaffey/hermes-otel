@@ -1,6 +1,6 @@
 // What an attribute value is, and the per-key rules (src/values.ts).
 import { describe, expect, it } from "vitest";
-import { classify, fmtCount, looksLikeMarkdown, parseChat, parsePyRepr, parseToolCalls, splitList, splitToolResult, turnTools } from "../src/values";
+import { classify, fmtCount, looksLikeMarkdown, parseChat, parsePyRepr, parseToolCalls, splitList, splitToolResult, turnTools } from "../src/core/values";
 
 const MESSAGES = JSON.stringify([
   { role: "system", content: "You are Hermes." },

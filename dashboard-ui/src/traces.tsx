@@ -4,7 +4,18 @@
 // the same page shape (contract §3) and the cards are built from one
 // normalised row (lib.TraceRow).
 import { React, useState, useEffect, useRef, useCallback, useMemo, api, Card, CardHeader, CardContent, Badge, Button, cn } from "./sdk";
-import { buildSpanTree, liveTreeFromSpans, LiveSpan, LiveTrace, TraceRow, rowFromLive, rowFromBackend, isMcpKeepalivePing, traceAttrs, findRoot } from "./lib";
+import {
+  buildSpanTree,
+  liveTreeFromSpans,
+  LiveSpan,
+  LiveTrace,
+  TraceRow,
+  rowFromLive,
+  rowFromBackend,
+  isMcpKeepalivePing,
+  traceAttrs,
+  findRoot,
+} from "./core/lib";
 import { MiniLabel, ErrorBanner, Pager, Segmented, Empty, Toggle } from "./atoms";
 import { IconPause, IconPlay } from "./icons";
 import { SpanTreeView, TraceCard, LiveTraceDetail } from "./spantree";
@@ -12,7 +23,7 @@ import { usePolling } from "./poll";
 import { useSource, withBackend } from "./source";
 import { SourceSelect } from "./sourceselect";
 import { FilterBar, TraceFilters, DEFAULT_FILTERS, liveParams, backendParams, isDefaultFilters } from "./filters";
-import { traceFiltersFromNav, navFromTraceFilters, cursorsFromNav, navFromCursors, lookbackLabel } from "./params";
+import { traceFiltersFromNav, navFromTraceFilters, cursorsFromNav, navFromCursors, lookbackLabel } from "./core/params";
 import { LiveSessions, BackendSessions } from "./sessions";
 import { TraceHeader, TraceTabs } from "./detail";
 import { readNav, writeNav, NAV_EVENT, NavState } from "./nav";

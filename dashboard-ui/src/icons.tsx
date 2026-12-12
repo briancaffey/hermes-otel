@@ -1,7 +1,7 @@
 // Inline lucide-style SVG icons (the host doesn't expose lucide to plugins).
 // Stroke-width + shapes match Hermes' shadcn-aligned visuals.
 import { React } from "./sdk";
-import { Kind } from "./lib";
+import { Kind } from "./core/lib";
 
 function svg(size: number | undefined, className: string | undefined, children: any) {
   return (

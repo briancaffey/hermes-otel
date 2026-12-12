@@ -1,7 +1,9 @@
 // Shared atoms. Styling uses the host's theme tokens (--color-*) through the
 // plugin's own classes in dist/style.css (#180), never custom rounding.
 import { React, useState, useRef, cn } from "./sdk";
-import { ApiError, describeError } from "./errors";
+import { ApiError, describeError } from "./core/errors";
+import { yTicks } from "./core/charts";
+export { yTicks };
 import { IconAlert, IconCopy, IconCheck, IconSkipBack, IconArrowLeft, IconArrowRight } from "./icons";
 
 export function MiniLabel(props: { children: any }) {
@@ -166,20 +168,6 @@ export function Sparkline({ values, height = 30, color, label }: { values: numbe
 }
 
 export type Series = { label: string; color: string; points: (number | null)[] };
-
-/** Nice tick values for a 0..max axis. */
-export function yTicks(max: number, n = 3): number[] {
-  if (!(max > 0)) return [0];
-  const raw = max / n;
-  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) || raw;
-  const out: number[] = [];
-  for (let v = 0; ; v += step) {
-    out.push(Number(v.toFixed(10)));
-    if (v >= max - 1e-9) break;
-  }
-  return out;
-}
 
 // Multi-series line chart (SVG). A null point is a gap, not a zero (#284):
 // the line breaks there. Hovering shows the nearest bucket's values; y ticks

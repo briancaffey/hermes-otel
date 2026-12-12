@@ -15,7 +15,7 @@ import {
   liveTreeFromSpans,
   statusCode,
   traceAttrs,
-} from "../src/lib";
+} from "../src/core/lib";
 
 describe("OTLP attribute decoding", () => {
   it("decodes every value type the adapters emit", () => {

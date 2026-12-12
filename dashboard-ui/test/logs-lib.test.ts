@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { severityCounts, timeBuckets, groupLogAttributes, codeLocation, contextWindow, attributionHint, severityOf } from "../src/logs-lib";
-import { logParams, logFiltersFromNav, navFromLogFilters, DEFAULT_LOG_FILTERS } from "../src/params";
+import { severityCounts, timeBuckets, groupLogAttributes, codeLocation, contextWindow, attributionHint, severityOf } from "../src/core/logs-lib";
+import { logParams, logFiltersFromNav, navFromLogFilters, DEFAULT_LOG_FILTERS } from "../src/core/params";
 import { readNav, navSearch } from "../src/nav";
 
 const rows = [

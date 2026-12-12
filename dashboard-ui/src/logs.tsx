@@ -10,7 +10,7 @@
 // cursor stack live in the URL, so refresh, back and a pasted link land on
 // the same page with the same page number.
 import { React, useState, useEffect, useCallback, useMemo, useRef, api, Button, Input, Select, SelectOption, Checkbox, cn } from "./sdk";
-import { fmtTimeAgo, fmtAbsTime } from "./lib";
+import { fmtTimeAgo, fmtAbsTime } from "./core/lib";
 import { usePolling } from "./poll";
 import { useSource } from "./source";
 import { SourceSelect } from "./sourceselect";
@@ -28,27 +28,16 @@ import {
   cursorsFromNav,
   navFromCursors,
   withBackend,
-} from "./params";
+} from "./core/params";
 import { ErrorBanner, CopyButton, Pager, Empty, Toggle, Clickable } from "./atoms";
 import { IconPause, IconPlay } from "./icons";
 import { ValueView } from "./render";
-import { severityCounts, timeBuckets, groupLogAttributes, codeLocation, attributionHint, severityOf, type Bucket } from "./logs-lib";
+import { severityCounts, timeBuckets, groupLogAttributes, codeLocation, attributionHint, severityOf, type Bucket } from "./core/logs-lib";
 import { useActive } from "./index";
+import { dedupe, type LogRec } from "./core/logs-lib";
+export { dedupe };
+export type { LogRec };
 
-export type LogRec = {
-  seq?: number;
-  id?: string;
-  time_unix_nano?: number;
-  level?: string;
-  severity_number?: number | null;
-  logger?: string;
-  body?: string;
-  trace_id?: string | null;
-  span_id?: string | null;
-  session_id?: string | null;
-  event_name?: string | null;
-  attributes?: Record<string, unknown> | null;
-};
 const POLL_MS = 3000;
 
 const LEVEL_CLASS: Record<string, string> = {
@@ -632,19 +621,4 @@ export function LogsPage() {
       )}
     </div>
   );
-}
-
-/** Backends that bound time coarser than a nanosecond can hand back a row the
- *  cursor was taken from; drop exact repeats within a page defensively. A row
- *  with its own id is never merged with another. */
-export function dedupe(rows: LogRec[]): LogRec[] {
-  const seen = new Set<string>();
-  const out: LogRec[] = [];
-  for (const r of rows) {
-    const k = r.id != null ? `id:${r.id}` : r.seq != null ? `seq:${r.seq}` : `${r.time_unix_nano || 0}|${r.logger || ""}|${r.body || ""}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(r);
-  }
-  return out;
 }

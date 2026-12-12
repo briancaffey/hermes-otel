@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import React from "react";
 import "./sdk-shim";
 import { SpanSummary } from "../src/detail";
-import type { TreeSpan } from "../src/lib";
+import type { TreeSpan } from "../src/core/lib";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
