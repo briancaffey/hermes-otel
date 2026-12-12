@@ -58,6 +58,11 @@ export function TurnRow({ row, selected, onOpen, compact }: { row: TraceRow; sel
               {row.toolName}
             </Badge>
           ) : null}
+          {row.background ? (
+            <Badge variant="muted" size="xs" title="A turn Hermes ran on its own, such as the background memory and skill review">
+              background
+            </Badge>
+          ) : null}
           {row.partial ? (
             <Badge variant="default" size="xs">
               in progress

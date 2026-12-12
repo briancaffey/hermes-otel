@@ -379,6 +379,8 @@ export type LiveTrace = {
   platform?: string | null;
   /** contract §4/§8: the root span has not finished yet */
   partial?: boolean;
+  /** a turn Hermes ran on its own, such as the background memory and skill review */
+  fork?: boolean;
   /** the turn's top-level delegations (#447); set only when the root carries the turn's own totals */
   subagents?: SubagentTotals | null;
   /** the start of the root span's input and output, when content capture recorded them */
@@ -405,6 +407,8 @@ export type TraceRow = {
   error: boolean;
   session: string | null;
   partial: boolean;
+  /** a turn Hermes ran on its own (live rows only) */
+  background?: boolean;
   toolName: string | null;
   inPreview: string | null;
   outPreview: string | null;
@@ -430,6 +434,7 @@ export function rowFromLive(t: LiveTrace): TraceRow {
     error: !!t.error,
     session: t.session,
     partial: !!t.partial,
+    background: !!t.fork,
     toolName: null,
     inPreview: clip(t.input != null ? extractInputPreview({ "input.value": t.input }) : null, 140),
     outPreview: clip(t.output, 140),

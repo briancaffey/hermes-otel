@@ -111,6 +111,10 @@ class TestHelpers:
         )
         assert s["input"] == "hello" and s["output"] == "x" * 240
 
+    def test_summarize_trace_marks_a_turn_hermes_ran_on_its_own(self):
+        assert summarize_trace([_span("t", "agent", "r", None, {"hermes.turn.fork": True})])["fork"]
+        assert not summarize_trace([_span("t", "agent", "r", None, {})])["fork"]
+
     def test_summarize_trace_has_no_preview_without_content(self):
         s = summarize_trace([_span("t", "agent", "r", None, {"input.value": "  "})])
         assert s["input"] is None and s["output"] is None
