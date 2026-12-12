@@ -41,6 +41,18 @@ export function unusableReason(b: { supported: boolean; metrics: boolean; logs: 
   return null;
 }
 
+/** Whether a source can be searched for logs: the live store, or a backend whose adapter serves them. */
+export function servesLogs(status: SourceStatus | null | undefined, source: string, isLive: boolean): boolean {
+  if (isLive) return true;
+  const entry = (status?.available || []).find((b) => b.name === source) || null;
+  return !!(entry?.logs || (status?.active === source && status?.logs));
+}
+
+/** The configured backends that serve logs, by name. */
+export function logSources(status: SourceStatus | null | undefined): string[] {
+  return (status?.available || []).filter((b) => b.logs).map((b) => b.name);
+}
+
 /** The live store filters everything server-side except service, raw and roots-only. */
 export const LIVE_FILTERS: FilterSupport = {
   service: "none",

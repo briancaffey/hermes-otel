@@ -137,12 +137,15 @@ ci-newest:
 # CI compares the committed bundle with a fresh build. Locally the bundle
 # may be rebuilt but not yet committed, so compare the working tree's bundle
 # with what a fresh build produces: a change means it was stale.
+# The committed build output of dashboard-ui/src: the dashboard tab and the
+# Hermes Desktop plugin.
+UI_BUNDLES = hermes_otel/dashboard/dist/index.js hermes_otel/dashboard/dist/style.css hermes_otel/desktop/plugin.js
 ci-dashboard:
-	@before=$$(cat hermes_otel/dashboard/dist/index.js hermes_otel/dashboard/dist/style.css | shasum); \
+	@before=$$(cat $(UI_BUNDLES) | shasum); \
 	(cd dashboard-ui && npm ci --silent && npm run build --silent) || exit 1; \
-	after=$$(cat hermes_otel/dashboard/dist/index.js hermes_otel/dashboard/dist/style.css | shasum); \
-	if [ "$$before" != "$$after" ]; then echo "dashboard bundle was stale and has been rebuilt: commit hermes_otel/dashboard/dist and rerun"; exit 1; fi; \
-	echo "✓ dashboard bundle is up to date"
+	after=$$(cat $(UI_BUNDLES) | shasum); \
+	if [ "$$before" != "$$after" ]; then echo "a UI bundle was stale and has been rebuilt: commit hermes_otel/dashboard/dist and hermes_otel/desktop and rerun"; exit 1; fi; \
+	echo "✓ dashboard and Desktop bundles are up to date"
 	cd dashboard-ui && npm run check --silent && npm test --silent
 
 ci-docs:
@@ -151,7 +154,7 @@ ci-docs:
 ci-wheel:
 	rm -rf dist && uv build --quiet
 	@listing=$$(unzip -l dist/*.whl); \
-	for f in hermes_otel/plugin.yaml hermes_otel/dashboard/dist/index.js hermes_otel/skills/observability/SKILL.md hermes_otel/hooks/__init__.py hermes_otel/hooks/tools.py; do \
+	for f in hermes_otel/plugin.yaml hermes_otel/dashboard/dist/index.js hermes_otel/desktop/plugin.js hermes_otel/skills/observability/SKILL.md hermes_otel/hooks/__init__.py hermes_otel/hooks/tools.py; do \
 	  echo "$$listing" | grep -q "$$f" || { echo "missing from wheel: $$f"; exit 1; }; \
 	done; echo "✓ wheel contains the plugin files"
 	@unzip -p dist/*.whl '*.dist-info/entry_points.txt' | grep -A1 -x '\[hermes_agent.plugins\]' | grep -qx 'hermes_otel = hermes_otel:register' \

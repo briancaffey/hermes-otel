@@ -14,6 +14,7 @@ const sidebars: SidebarsConfig = {
       ],
     },
     'dashboard',
+    'desktop',
     'skill',
     {
       type: 'category',

@@ -2,10 +2,24 @@
 "use strict";
 (() => {
   // src/core/semconv.generated.ts
-  var CARD_SESSION_KEYS = ["hermes.session_id", "langfuse.sessionId", "session.id", "session_id"];
-  var MODEL_KEYS = ["gen_ai.request.model", "llm.model_name", "gen_ai.response.model"];
-  var TOTAL_TOKEN_KEYS = ["gen_ai.usage.total_tokens", "llm.token_count.total"];
-  var COST_KEYS = ["hermes.cost.usage"];
+  var CARD_SESSION_KEYS = [
+    "hermes.session_id",
+    "langfuse.sessionId",
+    "session.id",
+    "session_id"
+  ];
+  var MODEL_KEYS = [
+    "gen_ai.request.model",
+    "llm.model_name",
+    "gen_ai.response.model"
+  ];
+  var TOTAL_TOKEN_KEYS = [
+    "gen_ai.usage.total_tokens",
+    "llm.token_count.total"
+  ];
+  var COST_KEYS = [
+    "hermes.cost.usage"
+  ];
   var TURN_TOTAL_KEYS = [
     "gen_ai.usage.total_tokens",
     "gen_ai.usage.input_tokens",
@@ -16,57 +30,83 @@
     "hermes.cost.usage"
   ];
   var KIND_OVERRIDE_ATTR = "hermes.span_kind";
-  var KIND_OVERRIDES = ["skill", "approval", "human_input"];
+  var KIND_OVERRIDES = [
+    "skill",
+    "approval",
+    "human_input"
+  ];
   var KIND_RULES = [
     {
-      kind: "agent",
-      prefixes: ["agent."],
-      exact: ["agent"]
+      "kind": "agent",
+      "prefixes": [
+        "agent."
+      ],
+      "exact": [
+        "agent"
+      ]
     },
     {
-      kind: "cron",
-      prefixes: ["cron"],
-      exact: []
+      "kind": "cron",
+      "prefixes": [
+        "cron"
+      ],
+      "exact": []
     },
     {
-      kind: "session",
-      prefixes: ["session"],
-      exact: []
+      "kind": "session",
+      "prefixes": [
+        "session"
+      ],
+      "exact": []
     },
     {
-      kind: "skill",
-      prefixes: ["skill."],
-      exact: []
+      "kind": "skill",
+      "prefixes": [
+        "skill."
+      ],
+      "exact": []
     },
     {
-      kind: "approval",
-      prefixes: ["approval"],
-      exact: []
+      "kind": "approval",
+      "prefixes": [
+        "approval"
+      ],
+      "exact": []
     },
     {
-      kind: "human_input",
-      prefixes: ["human_input."],
-      exact: []
+      "kind": "human_input",
+      "prefixes": [
+        "human_input."
+      ],
+      "exact": []
     },
     {
-      kind: "subagent",
-      prefixes: ["subagent"],
-      exact: []
+      "kind": "subagent",
+      "prefixes": [
+        "subagent"
+      ],
+      "exact": []
     },
     {
-      kind: "llm",
-      prefixes: ["llm."],
-      exact: []
+      "kind": "llm",
+      "prefixes": [
+        "llm."
+      ],
+      "exact": []
     },
     {
-      kind: "api",
-      prefixes: ["api."],
-      exact: []
+      "kind": "api",
+      "prefixes": [
+        "api."
+      ],
+      "exact": []
     },
     {
-      kind: "tool",
-      prefixes: ["tool."],
-      exact: []
+      "kind": "tool",
+      "prefixes": [
+        "tool."
+      ],
+      "exact": []
     }
   ];
 
@@ -87,13 +127,13 @@
     for (const a of attrs || []) if (a && a.key) out[a.key] = decodeAttrValue(a.value);
     return out;
   }
-  function fmtDurationMs(ms) {
-    if (ms == null) return "\u2014";
-    if (ms < 1) return `${(ms * 1e3).toFixed(0)}\xB5s`;
-    if (ms < 1e3) return `${ms.toFixed(ms < 10 ? 1 : 0)}ms`;
-    if (ms < 6e4) return `${(ms / 1e3).toFixed(2)}s`;
-    const m = Math.floor(ms / 6e4);
-    return `${m}m ${Math.round(ms % 6e4 / 1e3)}s`;
+  function fmtDurationMs(ms2) {
+    if (ms2 == null) return "\u2014";
+    if (ms2 < 1) return `${(ms2 * 1e3).toFixed(0)}\xB5s`;
+    if (ms2 < 1e3) return `${ms2.toFixed(ms2 < 10 ? 1 : 0)}ms`;
+    if (ms2 < 6e4) return `${(ms2 / 1e3).toFixed(2)}s`;
+    const m = Math.floor(ms2 / 6e4);
+    return `${m}m ${Math.round(ms2 % 6e4 / 1e3)}s`;
   }
   var TIME_FMT = {
     year: "numeric",
@@ -316,12 +356,12 @@
     roots.forEach((r) => walk(r, 0));
     return out;
   }
-  function statusCode(status) {
+  function statusCode(status2) {
     var _a;
-    if (!status) return null;
-    const code = (_a = status.code) != null ? _a : status.statusCode;
-    if (code === 2 || code === "STATUS_CODE_ERROR" || status === "ERROR") return "error";
-    if (code === 1 || code === "STATUS_CODE_OK" || status === "OK") return "ok";
+    if (!status2) return null;
+    const code = (_a = status2.code) != null ? _a : status2.statusCode;
+    if (code === 2 || code === "STATUS_CODE_ERROR" || status2 === "ERROR") return "error";
+    if (code === 1 || code === "STATUS_CODE_OK" || status2 === "OK") return "ok";
     return null;
   }
   function firstAttr(a, keys) {
@@ -367,8 +407,8 @@
       session: t.session,
       partial: !!t.partial,
       toolName: null,
-      inPreview: null,
-      outPreview: null,
+      inPreview: clip(t.input != null ? extractInputPreview({ "input.value": t.input }) : null, 140),
+      outPreview: clip(t.output, 140),
       raw: t,
       subagents: t.subagents || null
     };
@@ -489,10 +529,10 @@
     const folded = /* @__PURE__ */ new Set();
     const alias = {};
     for (const grp of DUPLICATE_GROUPS) {
-      const present = grp.filter((k) => attrs[k] !== void 0 && attrs[k] !== null && attrs[k] !== "");
-      if (present.length > 1) {
-        alias[present[0]] = present.slice(1);
-        present.slice(1).forEach((k) => folded.add(k));
+      const present2 = grp.filter((k) => attrs[k] !== void 0 && attrs[k] !== null && attrs[k] !== "");
+      if (present2.length > 1) {
+        alias[present2[0]] = present2.slice(1);
+        present2.slice(1).forEach((k) => folded.add(k));
       }
     }
     const groups = {};
@@ -631,6 +671,22 @@
   function severityOf(level) {
     return SEVERITY_OF[String(level || "").toUpperCase()] || "OTHER";
   }
+  function levelName(level) {
+    return String(level || "").toUpperCase();
+  }
+  function logKey(l, index) {
+    var _a, _b;
+    return String((_b = (_a = l.id) != null ? _a : l.seq) != null ? _b : `${l.time_unix_nano || 0}:${l.logger || ""}:${index}`);
+  }
+  function logsSpan(rows) {
+    if (!rows.length) return null;
+    return { oldestNs: rows[rows.length - 1].time_unix_nano || 0, newestNs: rows[0].time_unix_nano || 0 };
+  }
+  function logPageNote(page, paused) {
+    const parts2 = page > 1 ? [`page ${page}`] : [];
+    parts2.push(page > 1 ? "older page, not following" : paused ? "paused" : "following");
+    return parts2.join(" \xB7 ");
+  }
   function severityCounts(rows) {
     const bySeverity = { ERROR: 0, WARN: 0, INFO: 0, DEBUG: 0, OTHER: 0 };
     let events = 0;
@@ -670,17 +726,19 @@
     }
     return out;
   }
-  var GROUP_ORDER = ["event", "hermes", "gen_ai", "exception", "code", "other"];
+  var GROUP_ORDER = ["event", "hermes", "gen_ai", "exception", "code", "resource", "other"];
   var GROUP_LABEL = {
     event: "Event",
     hermes: "Hermes",
     gen_ai: "GenAI",
     exception: "Exception",
     code: "Code location",
+    resource: "Resource",
     other: "Other"
   };
-  function groupLogAttributes(attrs) {
-    const buckets = { event: [], hermes: [], gen_ai: [], exception: [], code: [], other: [] };
+  var RESOURCE_KEY = /^(service|host|process|os|telemetry|deployment|container|k8s|cloud)\./;
+  function groupLogAttributes(attrs, opts = {}) {
+    const buckets = { event: [], hermes: [], gen_ai: [], exception: [], code: [], resource: [], other: [] };
     let stacktrace = null;
     for (const [k, v] of Object.entries(attrs || {}).sort(([a], [b]) => a.localeCompare(b))) {
       if (k === "exception.stacktrace") {
@@ -692,12 +750,17 @@
       else if (k.startsWith("exception.")) buckets.exception.push([k, v]);
       else if (k.startsWith("code.")) buckets.code.push([k, v]);
       else if (k === "event.name" || k === "event_name") buckets.event.push([k, v]);
+      else if (opts.resource && RESOURCE_KEY.test(k)) buckets.resource.push([k, v]);
       else buckets.other.push([k, v]);
     }
     return {
       groups: GROUP_ORDER.filter((g) => buckets[g].length).map((g) => ({ label: GROUP_LABEL[g], entries: buckets[g] })),
       stacktrace
     };
+  }
+  var RICH_KEY = /^(gen_ai\.(input|output)\.messages|gen_ai\.(prompt|completion)|gen_ai\.tool\.call\.(arguments|result)|input\.value|output\.value|hermes\.tool\.(command|output)|exception\.message)$/;
+  function isRichLogValue(key, value2) {
+    return RICH_KEY.test(key) || typeof value2 === "string" && value2.length > 200;
   }
   function codeLocation(attrs) {
     var _a;
@@ -756,6 +819,9 @@
   };
   function isDefaultFilters(f) {
     return Object.keys(DEFAULT_FILTERS).every((k) => DEFAULT_FILTERS[k] === f[k]);
+  }
+  function clearedFilters(f) {
+    return { ...DEFAULT_FILTERS, lookback: f.lookback, rootsOnly: f.rootsOnly };
   }
   var LOOKBACKS = [
     { label: "15m", hours: 0.25 },
@@ -817,10 +883,10 @@
   }
   function traceFiltersFromNav(nav) {
     const lookback = Number(nav.lookback);
-    const status = nav.status === "ok" || nav.status === "error" ? nav.status : "";
+    const status2 = nav.status === "ok" || nav.status === "error" ? nav.status : "";
     return {
       lookback: lookback > 0 ? lookback : nav.session || nav.trace ? 168 : DEFAULT_FILTERS.lookback,
-      status,
+      status: status2,
       kind: nav.kind && KINDS.includes(nav.kind) ? nav.kind : "",
       tool: nav.tool || "",
       model: nav.model || "",
@@ -891,6 +957,18 @@
     { value: "30", label: "WARN+ (sev 13)", otel: 13 },
     { value: "40", label: "ERROR+ (sev 17)", otel: 17 }
   ];
+  function logFiltersForSession(session, lookback) {
+    return { ...DEFAULT_LOG_FILTERS, session, lookback };
+  }
+  function logFiltersAround(timeUnixNano, lookback, windowS = DEFAULT_LOG_FILTERS.windowS) {
+    return { ...DEFAULT_LOG_FILTERS, centerNs: String(timeUnixNano || ""), windowS, lookback };
+  }
+  function logFiltersForEvent(f, eventName) {
+    return { ...f, eventName, eventsOnly: true };
+  }
+  function withoutLogContext(f) {
+    return { ...f, centerNs: "" };
+  }
   function logParams(f, source, limit, beforeNs) {
     const p = withBackend(new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) }), source);
     if (Number(f.minLevel) > 0) p.set("min_level", f.minLevel);
@@ -947,6 +1025,18 @@
   }
   function navFromCursors(cursors) {
     return cursors.join(",");
+  }
+  function cursorOf(cursors) {
+    return cursors.length ? cursors[cursors.length - 1] : null;
+  }
+  function olderCursors(cursors, next) {
+    return next ? [...cursors, next] : cursors;
+  }
+  function newerCursors(cursors) {
+    return cursors.slice(0, -1);
+  }
+  function sessionLookback(startNs, now = Date.now()) {
+    return Math.min(720, Math.max(1, Math.ceil((now - startNs / 1e6) / 36e5) + 1));
   }
   var RANGES = [
     { label: "15m", hours: 0.25, bucket: 15 },
@@ -1139,20 +1229,20 @@
   function parts(e) {
     var _a, _b;
     const msg = String((_b = (_a = e == null ? void 0 : e.message) != null ? _a : e) != null ? _b : "").trim();
-    const status = e == null ? void 0 : e.status;
+    const status2 = e == null ? void 0 : e.status;
     const body = e == null ? void 0 : e.body;
-    if (typeof status === "number" && Number.isFinite(status)) {
-      return { status, body: typeof body === "string" ? body : null, msg };
+    if (typeof status2 === "number" && Number.isFinite(status2)) {
+      return { status: status2, body: typeof body === "string" ? body : null, msg };
     }
     const m = /^(\d{3}):\s*([\s\S]*)$/.exec(msg);
     if (m) return { status: Number(m[1]), body: m[2].trim(), msg: m[2].trim() };
     return { status: null, body: null, msg };
   }
   function describeError(e) {
-    const { status, body, msg } = parts(e);
+    const { status: status2, body, msg } = parts(e);
     let detail = msg;
     let kind = "unknown";
-    if (status !== null && status !== 0) {
+    if (status2 !== null && status2 !== 0) {
       try {
         const parsed = JSON.parse(body != null ? body : "");
         if (parsed && typeof parsed === "object") {
@@ -1164,17 +1254,17 @@
       } catch {
       }
       if (kind === "unknown") {
-        if (status === 404) kind = "not_found";
-        else if (status === 401 || status === 403) kind = "auth";
-        else if (status === 422 || status === 400) kind = "validation";
-        else if (status === 503) kind = "config";
-        else if (status === 502 || status === 504) kind = "backend";
+        if (status2 === 404) kind = "not_found";
+        else if (status2 === 401 || status2 === 403) kind = "auth";
+        else if (status2 === 422 || status2 === 400) kind = "validation";
+        else if (status2 === 503) kind = "config";
+        else if (status2 === 502 || status2 === 504) kind = "backend";
       }
-    } else if (status === 0 || NETWORK_RE.test(msg)) {
+    } else if (status2 === 0 || NETWORK_RE.test(msg)) {
       kind = "network";
     }
     const hint = kind === "auth" ? "Check the credential on the backend entry in the Settings tab." : kind === "config" ? "Check the backend entry in the Settings tab." : kind === "backend" ? "The Live source needs no backend and always works." : kind === "network" ? "Is the Hermes dashboard still running?" : null;
-    return { status, kind, detail, text: KIND_TEXT[kind], hint };
+    return { status: status2, kind, detail, text: KIND_TEXT[kind], hint };
   }
 
   // src/core/charts.ts
@@ -1195,6 +1285,58 @@
     const out = [];
     for (let i = 0; i <= n; i++) out.push({ pct: i / n * 100, label: fmtDurationMs(totalMs * i / n) });
     return out;
+  }
+  var SERIES_LIMIT = 8;
+  function chartSeries(b, limit = SERIES_LIMIT) {
+    const all = Object.keys(b.series);
+    return { series: all.slice(0, limit).map((key) => ({ key, label: key === "_" ? b.name : key, points: b.series[key] })), total: all.length };
+  }
+  function bucketAxisLabels(b) {
+    const n = b.buckets.length;
+    if (!n) return [];
+    const withDate = b.bucketS >= 3600;
+    return [0, Math.floor(n / 2), n - 1].map((i) => withDate ? fmtAbsTime(b.buckets[i]).slice(5, 16) : fmtClock(b.buckets[i]));
+  }
+  function bucketTimes(b) {
+    return b.buckets.map((t) => fmtAbsTime(t));
+  }
+  function yScale(series) {
+    let raw = 0;
+    for (const s of series) for (const v of s) if (v != null && v > raw) raw = v;
+    const ticks = yTicks(raw);
+    return { ticks, max: Math.max(ticks[ticks.length - 1] || 0, raw) || 1 };
+  }
+  function fmtAxis(v) {
+    if (v >= 1e3) return `${(v / 1e3).toFixed(v >= 1e4 ? 0 : 1)}k`;
+    return v.toFixed(v < 10 && v !== Math.round(v) ? 2 : 0);
+  }
+  function linePath(points, x, y) {
+    let d = "";
+    let pen = false;
+    points.forEach((v, i) => {
+      if (v == null) {
+        pen = false;
+        return;
+      }
+      d += `${pen ? "L" : "M"} ${x(i).toFixed(2)} ${y(v).toFixed(2)} `;
+      pen = true;
+    });
+    return d.trim();
+  }
+  function isolatedPoints(points) {
+    const out = [];
+    points.forEach((v, i) => {
+      if (v != null && points[i - 1] == null && points[i + 1] == null) out.push(i);
+    });
+    return out;
+  }
+  function nearestIndex(fraction, n) {
+    if (n <= 1) return 0;
+    return Math.max(0, Math.min(n - 1, Math.round(fraction * (n - 1))));
+  }
+  function shares(values) {
+    const max = Math.max(0, ...values);
+    return values.map((v) => max > 0 && v > 0 ? v / max : 0);
   }
 
   // src/icons.tsx
@@ -1396,25 +1538,25 @@
   }
   function Stat({
     label,
-    value,
+    value: value2,
     sub,
     accent,
     unknownText
   }) {
-    const unknown = value == null;
+    const unknown = value2 == null;
     const valColor = unknown ? "text-muted-foreground" : accent === "cost" ? "otel-c-cost" : accent === "error" ? "text-destructive" : "text-foreground";
-    return /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg border border-border px-3 py-2.5" }, /* @__PURE__ */ React.createElement("div", { className: cn("text-xl font-semibold tabular-nums tracking-tight", valColor) }, unknown ? "\u2014" : value), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] uppercase tracking-wide text-muted-foreground" }, label), unknown && unknownText ? /* @__PURE__ */ React.createElement("div", { className: "mt-0.5 text-[11px] text-muted-foreground" }, unknownText) : sub != null ? /* @__PURE__ */ React.createElement("div", { className: "mt-0.5 text-[11px] text-muted-foreground" }, sub) : null);
+    return /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg border border-border px-3 py-2.5" }, /* @__PURE__ */ React.createElement("div", { className: cn("text-xl font-semibold tabular-nums tracking-tight", valColor) }, unknown ? "\u2014" : value2), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] uppercase tracking-wide text-muted-foreground" }, label), unknown && unknownText ? /* @__PURE__ */ React.createElement("div", { className: "mt-0.5 text-[11px] text-muted-foreground" }, unknownText) : sub != null ? /* @__PURE__ */ React.createElement("div", { className: "mt-0.5 text-[11px] text-muted-foreground" }, sub) : null);
   }
   function Pulse({ active }) {
     return /* @__PURE__ */ React.createElement("span", { className: cn("inline-block h-2.5 w-2.5 rounded-full", active ? "otel-pulse-dot otel-pulse" : "bg-muted-foreground/40"), "aria-hidden": true });
   }
   function Sparkline({ values, height = 30, color, label }) {
-    const max = Math.max(1, ...values);
+    const share = shares(values);
     const w = values.length || 1;
     const bw = 100 / w;
     const fill = color || "var(--otel-kind-agent)";
-    return /* @__PURE__ */ React.createElement("svg", { viewBox: `0 0 100 ${height}`, preserveAspectRatio: "none", style: { width: "100%", height }, role: "img", "aria-label": label || "activity over time" }, values.map((v, i) => {
-      const h = v / max * (height - 2);
+    return /* @__PURE__ */ React.createElement("svg", { viewBox: `0 0 100 ${height}`, preserveAspectRatio: "none", style: { width: "100%", height }, role: "img", "aria-label": label || "activity over time" }, share.map((f, i) => {
+      const h = f * (height - 2);
       return /* @__PURE__ */ React.createElement("rect", { key: i, x: i * bw + 0.25, y: height - h, width: Math.max(0.5, bw - 0.5), height: h || 0.5, fill, opacity: 0.3 + 0.7 * (i / w) });
     }));
   }
@@ -1429,34 +1571,17 @@
     const [hover, setHover] = useState(null);
     const box = useRef(null);
     const n = Math.max(1, ...series.map((s) => s.points.length));
-    const vals = series.flatMap((s) => s.points.filter((v) => v != null));
-    const rawMax = vals.length ? Math.max(...vals, 0) : 0;
-    const ticks = yTicks(rawMax);
-    const max = Math.max(ticks[ticks.length - 1] || 0, rawMax) || 1;
-    const fmtY = (v) => fmt ? fmt(v) : v >= 1e3 ? `${(v / 1e3).toFixed(v >= 1e4 ? 0 : 1)}k` : v.toFixed(v < 10 && v !== Math.round(v) ? 2 : 0);
+    const { ticks, max } = yScale(series.map((s) => s.points));
+    const fmtY = fmt || fmtAxis;
     const W = 100;
     const PAD = 3;
     const x = (i) => i / Math.max(1, n - 1) * W;
     const y = (v) => height - v / max * (height - 2 * PAD) - PAD;
-    const path = (pts) => {
-      let d = "";
-      let pen = false;
-      pts.forEach((v, i) => {
-        if (v == null) {
-          pen = false;
-          return;
-        }
-        d += `${pen ? "L" : "M"} ${x(i).toFixed(2)} ${y(v).toFixed(2)} `;
-        pen = true;
-      });
-      return d;
-    };
     const onMove = (e) => {
       var _a2, _b;
       const r = (_b = (_a2 = box.current) == null ? void 0 : _a2.getBoundingClientRect) == null ? void 0 : _b.call(_a2);
       if (!r || !r.width) return;
-      const i = Math.round((e.clientX - r.left) / r.width * (n - 1));
-      setHover(Math.max(0, Math.min(n - 1, i)));
+      setHover(nearestIndex((e.clientX - r.left) / r.width, n));
     };
     return /* @__PURE__ */ React.createElement("div", { className: "otel-chart" }, /* @__PURE__ */ React.createElement("div", { className: "otel-chart-y", "aria-hidden": true }, ticks.slice().reverse().map((t) => /* @__PURE__ */ React.createElement("span", { key: t, style: { top: `${(max - t) / max * 100}%` } }, fmtY(t)))), /* @__PURE__ */ React.createElement("div", { className: "otel-chart-plot", ref: box, onMouseMove: onMove, onMouseLeave: () => setHover(null) }, /* @__PURE__ */ React.createElement(
       "svg",
@@ -1468,11 +1593,9 @@
         "aria-label": `${series.map((s) => s.label).join(", ")} over time`
       },
       ticks.map((t) => /* @__PURE__ */ React.createElement("line", { key: t, x1: 0, x2: W, y1: y(t), y2: y(t), stroke: "var(--color-border)", strokeWidth: 0.3, vectorEffect: "non-scaling-stroke" })),
-      series.map((s) => /* @__PURE__ */ React.createElement("path", { key: s.label, d: path(s.points), fill: "none", stroke: s.color, strokeWidth: 1.2, vectorEffect: "non-scaling-stroke" })),
+      series.map((s) => /* @__PURE__ */ React.createElement("path", { key: s.label, d: linePath(s.points, x, y), fill: "none", stroke: s.color, strokeWidth: 1.2, vectorEffect: "non-scaling-stroke" })),
       series.map(
-        (s) => s.points.map(
-          (v, i) => v != null && s.points[i - 1] == null && s.points[i + 1] == null ? /* @__PURE__ */ React.createElement("circle", { key: `${s.label}-${i}`, cx: x(i), cy: y(v), r: 1.2, fill: s.color }) : null
-        )
+        (s) => isolatedPoints(s.points).map((i) => /* @__PURE__ */ React.createElement("circle", { key: `${s.label}-${i}`, cx: x(i), cy: y(s.points[i]), r: 1.2, fill: s.color }))
       ),
       hover != null ? /* @__PURE__ */ React.createElement(
         "line",
@@ -1504,7 +1627,7 @@
     return /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", null, range || ""), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "tabular-nums" }, "page ", page), /* @__PURE__ */ React.createElement("button", { type: "button", className: "otel-btn", onClick: onNewest, disabled: first2, title: "newest page" }, /* @__PURE__ */ React.createElement(IconSkipBack, { size: 12 }), " Newest"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "otel-btn", onClick: onNewer, disabled: first2, title: "newer page" }, /* @__PURE__ */ React.createElement(IconArrowLeft, { size: 12 }), " Newer"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "otel-btn", onClick: onOlder, disabled: !hasMore, title: hasMore ? "older page" : "no older rows" }, "Older ", /* @__PURE__ */ React.createElement(IconArrowRight, { size: 12 }))));
   }
   function Segmented({
-    value,
+    value: value2,
     options,
     onChange,
     label
@@ -1514,11 +1637,11 @@
       {
         key: o.id,
         type: "button",
-        "aria-pressed": value === o.id,
+        "aria-pressed": value2 === o.id,
         onClick: () => onChange(o.id),
         className: cn(
           "otel-toggle px-3 py-1 text-xs font-medium transition-colors",
-          value === o.id ? "otel-toggle-active text-foreground" : "text-muted-foreground hover:text-foreground"
+          value2 === o.id ? "otel-toggle-active text-foreground" : "text-muted-foreground hover:text-foreground"
         )
       },
       o.label
@@ -1806,8 +1929,8 @@
       const tcs = (_d = m.tool_calls) != null ? _d : m["message.tool_calls"];
       if (Array.isArray(tcs)) {
         for (const tc of tcs) {
-          const call = toolCallOf(tc);
-          if (call) parts2.push({ type: "tool_call", ...call });
+          const call2 = toolCallOf(tc);
+          if (call2) parts2.push({ type: "tool_call", ...call2 });
         }
       }
       out.push({
@@ -1863,13 +1986,13 @@
     "hermes.approval.pattern_keys": ",",
     "gen_ai.request.stop_sequences": ","
   };
-  function splitList(key, value) {
-    if (typeof value !== "string") return Array.isArray(value) ? value.map(String) : null;
+  function splitList(key, value2) {
+    if (typeof value2 !== "string") return Array.isArray(value2) ? value2.map(String) : null;
     const sep = LIST_KEYS[key];
-    const py = parsePyRepr(value);
+    const py = parsePyRepr(value2);
     if (Array.isArray(py)) return py.map(String);
     if (!sep) return null;
-    return value.split(sep).map((s) => s.trim()).filter(Boolean);
+    return value2.split(sep).map((s) => s.trim()).filter(Boolean);
   }
   function textParts(raw) {
     const v = parseJsonish(raw);
@@ -1942,6 +2065,36 @@
       targets: splitList("hermes.turn.tool_targets", a["hermes.turn.tool_targets"]) || []
     };
   }
+  var CLAMP_CHARS = 1600;
+  var HUGE_CHARS = 2e5;
+  var SYSTEM_CLAMP_CHARS = 400;
+  function isRich(kind) {
+    return kind === "messages" || kind === "tool_calls" || kind === "json" || kind === "markdown";
+  }
+  function isBadStatus(value2) {
+    return /error|fail|denied|timed?_?out|cancel/.test(String(value2).toLowerCase());
+  }
+  var ROLE_LABEL = { system: "system", user: "user", assistant: "assistant", tool: "tool result", developer: "developer" };
+  function roleLabel(role) {
+    return ROLE_LABEL[role] || role;
+  }
+  function messageText(m) {
+    return m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+  }
+  function messageTextView(role, text) {
+    if (role === "tool") return "tool_result";
+    return looksLikeMarkdown(text) || role === "assistant" ? "markdown" : "prose";
+  }
+  function toolResultView(raw) {
+    const v = parseJsonish(raw);
+    if (Array.isArray(v)) return { t: "list", value: v };
+    if (v && typeof v === "object") {
+      const { output, rest } = splitToolResult(raw);
+      return { t: "fields", output, markdown: output != null && looksLikeMarkdown(output), rest };
+    }
+    const text = String(v != null ? v : "");
+    return { t: "text", text, markdown: looksLikeMarkdown(text) && !looksLikeCode(text) };
+  }
   var MODE_KEY = "hermes_otel.attr_view";
   function readViewMode() {
     try {
@@ -1958,8 +2111,6 @@
   }
 
   // src/render.tsx
-  var CLAMP_CHARS = 1600;
-  var HUGE_CHARS = 2e5;
   var ViewModeContext = createContext ? createContext(null) : null;
   function useViewMode() {
     const ctx = ViewModeContext && useContext ? useContext(ViewModeContext) : null;
@@ -1984,34 +2135,34 @@
     const mono = typeof v !== "string";
     return /* @__PURE__ */ React.createElement("span", { className: mono ? "font-mono" : "" }, String(v));
   }
-  function KvTable({ value }) {
-    const entries = Object.entries(value || {});
+  function KvTable({ value: value2 }) {
+    const entries = Object.entries(value2 || {});
     if (!entries.length) return /* @__PURE__ */ React.createElement("span", { className: "otel-unset" }, "empty");
     return /* @__PURE__ */ React.createElement("dl", { className: "otel-attr-table otel-kv-table text-xs" }, entries.map(([k, v]) => /* @__PURE__ */ React.createElement(React.Fragment, { key: k }, /* @__PURE__ */ React.createElement("dt", { className: "text-muted-foreground" }, k), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words" }, v && typeof v === "object" ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-pre-inline" }, JSON.stringify(v, null, 2)) : typeof v === "string" && v.includes("\n") ? /* @__PURE__ */ React.createElement(LongText, { text: v, mono: true }) : /* @__PURE__ */ React.createElement(Scalar, { v })))));
   }
   function Chips({ items, mono }) {
     return /* @__PURE__ */ React.createElement("span", { className: "otel-chips" }, items.map((s, i) => /* @__PURE__ */ React.createElement("span", { key: i, className: cn("otel-chip", mono ? "font-mono" : "") }, s)));
   }
-  function ToolCallCard({ call }) {
-    const args = call.args;
-    return /* @__PURE__ */ React.createElement("div", { className: "otel-toolcall" }, /* @__PURE__ */ React.createElement("div", { className: "otel-toolcall-head" }, /* @__PURE__ */ React.createElement("span", { className: "otel-chip otel-chip-tool font-mono" }, call.name), call.id ? /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] text-muted-foreground", title: "tool call id" }, call.id) : null), args && typeof args === "object" && !Array.isArray(args) ? /* @__PURE__ */ React.createElement(KvTable, { value: args }) : args != null ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-pre-inline" }, typeof args === "string" ? args : JSON.stringify(args, null, 2)) : null);
+  function ToolCallCard({ call: call2 }) {
+    const args = call2.args;
+    return /* @__PURE__ */ React.createElement("div", { className: "otel-toolcall" }, /* @__PURE__ */ React.createElement("div", { className: "otel-toolcall-head" }, /* @__PURE__ */ React.createElement("span", { className: "otel-chip otel-chip-tool font-mono" }, call2.name), call2.id ? /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] text-muted-foreground", title: "tool call id" }, call2.id) : null), args && typeof args === "object" && !Array.isArray(args) ? /* @__PURE__ */ React.createElement(KvTable, { value: args }) : args != null ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-pre-inline" }, typeof args === "string" ? args : JSON.stringify(args, null, 2)) : null);
   }
   function ToolCalls({ calls }) {
     return /* @__PURE__ */ React.createElement("div", { className: "otel-toolcalls" }, calls.map((c, i) => /* @__PURE__ */ React.createElement(ToolCallCard, { key: c.id || i, call: c })));
   }
-  var ROLE_LABEL = { system: "system", user: "user", assistant: "assistant", tool: "tool result", developer: "developer" };
   function Chat({ messages }) {
     const [openSystem, setOpenSystem] = useState(false);
     return /* @__PURE__ */ React.createElement("div", { className: "otel-chat" }, messages.map((m, i) => {
       const role = m.role.toLowerCase();
-      const text = m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+      const text = messageText(m);
       const isSystem = role === "system" || role === "developer";
-      const collapsed = isSystem && !openSystem && text.length > 400;
-      return /* @__PURE__ */ React.createElement("div", { key: i, className: cn("otel-msg", `otel-msg-${role}`) }, /* @__PURE__ */ React.createElement("div", { className: "otel-msg-head" }, /* @__PURE__ */ React.createElement("span", { className: cn("otel-role", `otel-role-${role}`) }, ROLE_LABEL[role] || role), m.name ? /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] text-muted-foreground" }, m.name) : null, m.toolCallId ? /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] text-muted-foreground", title: "answers this tool call" }, "\u21B3 ", m.toolCallId) : null, collapsed ? /* @__PURE__ */ React.createElement("button", { type: "button", className: "otel-link text-[10px]", onClick: () => setOpenSystem(true) }, "show all (", fmtCount(text.length), " chars)") : null), m.parts.map((p, j) => {
+      const collapsed = isSystem && !openSystem && text.length > SYSTEM_CLAMP_CHARS;
+      return /* @__PURE__ */ React.createElement("div", { key: i, className: cn("otel-msg", `otel-msg-${role}`) }, /* @__PURE__ */ React.createElement("div", { className: "otel-msg-head" }, /* @__PURE__ */ React.createElement("span", { className: cn("otel-role", `otel-role-${role}`) }, roleLabel(role)), m.name ? /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] text-muted-foreground" }, m.name) : null, m.toolCallId ? /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] text-muted-foreground", title: "answers this tool call" }, "\u21B3 ", m.toolCallId) : null, collapsed ? /* @__PURE__ */ React.createElement("button", { type: "button", className: "otel-link text-[10px]", onClick: () => setOpenSystem(true) }, "show all (", fmtCount(text.length), " chars)") : null), m.parts.map((p, j) => {
         if (p.type === "text") {
-          const body = collapsed ? p.text.slice(0, 400) + " \u2026" : p.text;
-          if (role === "tool") return /* @__PURE__ */ React.createElement(ToolResultBody, { key: j, raw: body });
-          return looksLikeMarkdown(body) || role === "assistant" ? /* @__PURE__ */ React.createElement(Markdown, { key: j, text: body }) : /* @__PURE__ */ React.createElement("pre", { key: j, className: "otel-pre otel-prose" }, body);
+          const body = collapsed ? p.text.slice(0, SYSTEM_CLAMP_CHARS) + " \u2026" : p.text;
+          const view = messageTextView(role, body);
+          if (view === "tool_result") return /* @__PURE__ */ React.createElement(ToolResultBody, { key: j, raw: body });
+          return view === "markdown" ? /* @__PURE__ */ React.createElement(Markdown, { key: j, text: body }) : /* @__PURE__ */ React.createElement("pre", { key: j, className: "otel-pre otel-prose" }, body);
         }
         if (p.type === "tool_call") return /* @__PURE__ */ React.createElement(ToolCallCard, { key: j, call: p });
         return /* @__PURE__ */ React.createElement("div", { key: j, className: "text-[11px] text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", { className: "otel-chip" }, p.label), /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-pre-inline" }, JSON.stringify(p.value, null, 2)));
@@ -2019,15 +2170,12 @@
     }));
   }
   function ToolResultBody({ raw }) {
-    const v = parseJsonish(raw);
-    if (Array.isArray(v)) return /* @__PURE__ */ React.createElement("pre", { className: "otel-pre" }, JSON.stringify(v, null, 2));
-    const { output, rest } = splitToolResult(raw);
-    if (v && typeof v === "object") {
-      return /* @__PURE__ */ React.createElement("div", { className: "otel-toolresult" }, output != null ? /* @__PURE__ */ React.createElement(LongText, { text: output, mono: !looksLikeMarkdown(output), markdown: looksLikeMarkdown(output) }) : null, rest ? /* @__PURE__ */ React.createElement(KvTable, { value: rest }) : null);
+    const v = toolResultView(raw);
+    if (v.t === "list") return /* @__PURE__ */ React.createElement("pre", { className: "otel-pre" }, JSON.stringify(v.value, null, 2));
+    if (v.t === "fields") {
+      return /* @__PURE__ */ React.createElement("div", { className: "otel-toolresult" }, v.output != null ? /* @__PURE__ */ React.createElement(LongText, { text: v.output, mono: !v.markdown, markdown: v.markdown }) : null, v.rest ? /* @__PURE__ */ React.createElement(KvTable, { value: v.rest }) : null);
     }
-    const text = String(v != null ? v : "");
-    const md = looksLikeMarkdown(text) && !looksLikeCode(text);
-    return /* @__PURE__ */ React.createElement(LongText, { text, mono: !md, markdown: md });
+    return /* @__PURE__ */ React.createElement(LongText, { text: v.text, mono: !v.markdown, markdown: v.markdown });
   }
   function ModeToggle({ mode, onChange }) {
     const Btn = ({ id, label }) => /* @__PURE__ */ React.createElement(
@@ -2042,13 +2190,13 @@
     );
     return /* @__PURE__ */ React.createElement("span", { className: "otel-mode", role: "group", "aria-label": "structured or raw" }, /* @__PURE__ */ React.createElement(Btn, { id: "structured", label: "structured" }), /* @__PURE__ */ React.createElement(Btn, { id: "raw", label: "raw" }));
   }
-  function ValueView({ attrKey, value, label, onSessionClick }) {
+  function ValueView({ attrKey, value: value2, label, onSessionClick }) {
     const [mode, change] = useViewMode();
-    const c = classify(attrKey, value);
-    const rich = c.kind === "messages" || c.kind === "tool_calls" || c.kind === "json" || c.kind === "markdown";
+    const c = classify(attrKey, value2);
+    const rich = isRich(c.kind);
     const head = label || rich ? /* @__PURE__ */ React.createElement("div", { className: "otel-value-head" }, label ? /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-medium uppercase tracking-wide text-muted-foreground" }, label) : null, rich ? /* @__PURE__ */ React.createElement(ModeToggle, { mode, onChange: change }) : null) : null;
     let body;
-    if (rich && mode === "raw") body = /* @__PURE__ */ React.createElement(LongText, { text: pretty(value), mono: true });
+    if (rich && mode === "raw") body = /* @__PURE__ */ React.createElement(LongText, { text: pretty(value2), mono: true });
     else
       switch (c.kind) {
         case "empty":
@@ -2104,11 +2252,244 @@
     if (!shown.length) return null;
     return /* @__PURE__ */ React.createElement("div", { className: "otel-factrow" }, shown.map((f, i) => /* @__PURE__ */ React.createElement("span", { key: i, className: "otel-fact" }, /* @__PURE__ */ React.createElement("span", { className: "otel-fact-label" }, f.label), /* @__PURE__ */ React.createElement("span", { className: cn("otel-fact-value", f.mono ? "font-mono" : "", f.tone ? `otel-tone-${f.tone}` : "") }, String(f.value)))));
   }
-  function StatusBadge({ value }) {
-    if (value == null || value === "") return null;
-    const s = String(value).toLowerCase();
-    const bad = /error|fail|denied|timed?_?out|cancel/.test(s);
-    return /* @__PURE__ */ React.createElement(Badge, { variant: bad ? "destructive" : "secondary", className: "text-[10px]" }, String(value));
+  function StatusBadge({ value: value2 }) {
+    if (value2 == null || value2 === "") return null;
+    const bad = isBadStatus(value2);
+    return /* @__PURE__ */ React.createElement(Badge, { variant: bad ? "destructive" : "secondary", className: "text-[10px]" }, String(value2));
+  }
+
+  // src/core/span-model.ts
+  var SUMMARY_CONTENT_KEYS = /* @__PURE__ */ new Set([
+    "input.value",
+    "output.value",
+    "gen_ai.input.messages",
+    "gen_ai.output.messages",
+    "llm.input_messages",
+    "llm.output.content",
+    "gen_ai.tool.call.arguments",
+    "gen_ai.tool.call.result",
+    "gen_ai.system_instructions",
+    "hermes.conversation.history"
+  ]);
+  var present = (v) => v != null && v !== "";
+  var isTrue = (v) => String(v) === "true";
+  function first(a, ...keys) {
+    for (const k of keys) if (present(a[k])) return a[k];
+    return null;
+  }
+  function facts(items) {
+    const shown = items.filter((f) => f.value != null && f.value !== "" && f.value !== false).map((f) => ({ ...f, value: String(f.value) }));
+    return shown.length ? { t: "facts", items: shown } : null;
+  }
+  function badge(text, extra = {}) {
+    return { text: String(text), ...extra };
+  }
+  function status(value2) {
+    return present(value2) ? badge(value2, isBadStatus(value2) ? { tone: "bad" } : {}) : null;
+  }
+  function badges(items) {
+    return { t: "badges", items: items.filter((b) => !!b) };
+  }
+  function value(a, label, keys, links) {
+    const key = keys.find((k) => present(a[k]));
+    if (!key) return null;
+    return { t: "value", label, key, value: a[key], view: classify(key, a[key]), ...links ? { links } : {} };
+  }
+  function errorBlock(a) {
+    var _a;
+    const err = (_a = a["error.message"]) != null ? _a : a["exception.message"];
+    if (!err) return null;
+    const stack = a["exception.stacktrace"];
+    return {
+      t: "error",
+      label: a["error.type"] ? `error \xB7 ${a["error.type"]}` : "error",
+      key: "error.message",
+      value: err,
+      view: classify("error.message", err),
+      stack: present(stack) ? String(stack) : null
+    };
+  }
+  var ms = (v) => v != null ? fmtDurationMs(Number(v)) : null;
+  var pair = (avg, peak) => avg != null ? `${avg} / ${peak != null ? peak : "?"}` : null;
+  function turnTokensText(f) {
+    var _a, _b;
+    if (f.totalTokens == null) return null;
+    if (f.inputTokens == null && f.outputTokens == null) return `${fmtTokens(f.totalTokens)}`;
+    const parts2 = [`in ${fmtTokens((_a = f.inputTokens) != null ? _a : 0)}`, `out ${fmtTokens((_b = f.outputTokens) != null ? _b : 0)}`];
+    if (f.reasoningTokens) parts2.push(`reasoning ${fmtTokens(f.reasoningTokens)}`);
+    if (f.cacheReadTokens) parts2.push(`cache read ${fmtTokens(f.cacheReadTokens)}`);
+    return `${fmtTokens(f.totalTokens)} (${parts2.join(" \xB7 ")})`;
+  }
+  function callTokensText(f) {
+    var _a;
+    if (f.totalTokens == null) return null;
+    if (f.inputTokens == null) return `${fmtTokens(f.totalTokens)}`;
+    const parts2 = [`in ${fmtTokens(f.inputTokens)}`, `out ${fmtTokens((_a = f.outputTokens) != null ? _a : 0)}`];
+    if (f.reasoningTokens) parts2.push(`reasoning ${fmtTokens(f.reasoningTokens)}`);
+    if (f.cacheReadTokens) parts2.push(`cache ${fmtTokens(f.cacheReadTokens)}`);
+    return `${fmtTokens(f.totalTokens)} (${parts2.join(" \xB7 ")})`;
+  }
+  function outcomeText(f) {
+    const parts2 = [f.finalStatus, f.exitReason].filter(Boolean);
+    return parts2.length ? parts2.join(" \xB7 ") : null;
+  }
+  var tool = (a) => {
+    const truncated = isTrue(a["hermes.preview.output.truncated"]);
+    const origChars = Number(a["hermes.preview.output.original_chars"]);
+    const name = first(a, "tool.name", "gen_ai.tool.name");
+    return [
+      badges([
+        !!name && badge(name, { mono: true }),
+        status(a["hermes.tool.outcome"] || a["status"]),
+        !!a["hermes.tool.blocked_by"] && badge(`blocked by ${a["hermes.tool.blocked_by"]}`, { tone: "bad" }),
+        !!a["hermes.tool.decided_by"] && badge(`decided by ${a["hermes.tool.decided_by"]}`, { note: true })
+      ]),
+      facts([
+        { label: "target", value: a["hermes.tool.target"], mono: true },
+        { label: "call id", value: a["gen_ai.tool.call.id"], mono: true },
+        { label: "cpu avg / peak", value: pair(a["hermes.tool.cpu.utilization.avg"], a["hermes.tool.cpu.utilization.peak"]) },
+        { label: "gpu avg / peak", value: pair(a["hermes.tool.gpu.utilization.avg"], a["hermes.tool.gpu.utilization.peak"]) }
+      ]),
+      errorBlock(a),
+      value(a, "command", ["hermes.tool.command"]),
+      value(a, "arguments", ["input.value", "gen_ai.tool.call.arguments"]),
+      value(a, truncated ? `result \xB7 preview of ${Number.isFinite(origChars) ? fmtCount(origChars) : "?"} chars` : "result", [
+        "output.value",
+        "gen_ai.tool.call.result"
+      ])
+    ];
+  };
+  var call = (kind) => (a) => {
+    const f = headerFacts(a);
+    const http = first(a, "http.response.status_code", "gen_ai.response.status_code");
+    const retries = a["hermes.retry.count"];
+    return [
+      facts([
+        { label: "model", value: f.requestModel, mono: true },
+        { label: "served by", value: f.responseModel, mono: true },
+        { label: "tokens", value: callTokensText(f) },
+        { label: "cost", value: f.cost != null ? fmtCostExact(f.cost) : null },
+        { label: "finish", value: first(a, "llm.response.finish_reason", "gen_ai.response.finish_reasons") },
+        { label: "latency", value: ms(a["llm.response.duration_ms"]) },
+        { label: "messages", value: a["llm.request.message_count"] },
+        { label: "mode", value: a["llm.api_mode"] },
+        { label: "tool calls", value: a["llm.response.tool_calls"] },
+        { label: "http", value: http, tone: http != null && Number(http) >= 400 ? "bad" : void 0 },
+        { label: "retries", value: retries != null ? `${retries}${a["hermes.max_retries"] != null ? ` of ${a["hermes.max_retries"]}` : ""}` : null }
+      ]),
+      errorBlock(a),
+      value(a, kind === "llm" ? "input" : "prompt", ["llm.input_messages", "input.value", "gen_ai.input.messages"]),
+      value(a, "response", ["llm.output.content", "output.value", "gen_ai.output.messages"]),
+      a["gen_ai.system_instructions"] && !a["input.value"] ? value(a, "system instructions", ["gen_ai.system_instructions"]) : null
+    ];
+  };
+  var turn = (a) => {
+    const f = headerFacts(a);
+    const tools = turnTools(a);
+    const skills = splitList("hermes.turn.skills", a["hermes.turn.skills"]);
+    return [
+      badges([
+        status(a["hermes.turn.final_status"]),
+        !!a["hermes.session.kind"] && badge(a["hermes.session.kind"]),
+        isTrue(a["hermes.session.is_subagent"]) && badge("sub-agent"),
+        isTrue(a["hermes.session.interrupted"]) && badge("interrupted", { tone: "bad" }),
+        isTrue(a["hermes.session.failed"]) && badge("failed", { tone: "bad" }),
+        isTrue(a["hermes.session.synthesized"]) && badge("synthesized", { hint: "root recreated by the plugin after a restart" })
+      ]),
+      facts([
+        { label: "exit", value: a["hermes.turn.exit_reason"] },
+        { label: "api calls", value: a["hermes.turn.api_call_count"] },
+        { label: "tokens", value: f.totalTokens != null ? fmtTokens(f.totalTokens) : null },
+        { label: "cost", value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? "no pricing data" : null },
+        { label: "platform", value: a["hermes.platform"] },
+        { label: "profile", value: a["hermes.profile"] },
+        { label: "turn", value: a["hermes.turn.number"] },
+        { label: "previous session", value: a["hermes.session.previous_id"], mono: true }
+      ]),
+      errorBlock(a),
+      value(a, "user message", ["input.value", "gen_ai.input.messages"], true),
+      value(a, "final response", ["output.value", "gen_ai.output.messages"]),
+      tools.tools.length || tools.commands.length || tools.targets.length ? { t: "tools", label: tools.tools.length ? `tools \xB7 ${tools.tools.length}` : "tools", tools } : null,
+      skills && skills.length ? { t: "chips", label: "skills", items: skills, mono: true } : null
+    ];
+  };
+  var skill = (a) => {
+    const name = first(a, "hermes.skill.name", "gen_ai.skill.name");
+    return [
+      badges([
+        !!name && badge(name, { mono: true }),
+        status(a["hermes.skill.result_status"]),
+        !!a["hermes.skill.source"] && badge(`loaded via ${a["hermes.skill.source"]}`, { note: true })
+      ]),
+      facts([{ label: "path", value: a["hermes.skill.path"], mono: true }]),
+      errorBlock(a)
+    ];
+  };
+  var approval = (a) => {
+    const granted = a["hermes.approval.granted"];
+    return [
+      badges([
+        !!a["hermes.approval.choice"] && badge(`choice: ${a["hermes.approval.choice"]}`),
+        granted != null && (isTrue(granted) ? badge("granted") : badge("denied", { tone: "bad" })),
+        isTrue(a["hermes.approval.timed_out"]) && badge("timed out", { tone: "bad" })
+      ]),
+      facts([
+        { label: "decided by", value: a["hermes.approval.decided_by"] },
+        { label: "surface", value: a["hermes.approval.surface"] },
+        { label: "waited", value: ms(a["hermes.approval.duration_ms"]) },
+        { label: "pattern", value: first(a, "hermes.approval.pattern_key", "hermes.approval.pattern_keys"), mono: true }
+      ]),
+      value(a, "command", ["hermes.approval.command"]),
+      value(a, "description", ["hermes.approval.description"])
+    ];
+  };
+  var subagent = (a) => [
+    badges([!!a["hermes.subagent.role"] && badge(a["hermes.subagent.role"]), status(a["hermes.subagent.status"])]),
+    facts([
+      { label: "duration", value: ms(a["hermes.subagent.duration_ms"]) },
+      { label: "child session", value: first(a, "hermes.subagent.child_session_id", "hermes.subagent.child_id"), mono: true },
+      { label: "parent session", value: first(a, "hermes.subagent.parent_session_id", "hermes.subagent.parent_id"), mono: true }
+    ]),
+    errorBlock(a),
+    value(a, "goal", ["hermes.subagent.goal", "input.value"]),
+    value(a, "summary", ["hermes.subagent.summary", "output.value"])
+  ];
+  var cron = (a) => [
+    facts([{ label: "job", value: a["hermes.cron.job_id"], mono: true }]),
+    errorBlock(a),
+    value(a, "input", ["input.value"]),
+    value(a, "output", ["output.value"])
+  ];
+  var generic = (a, span) => {
+    var _a, _b;
+    return [
+      facts([
+        { label: "span", value: span.name, mono: true },
+        { label: "duration", value: fmtDurationMs(span.durationMs) },
+        { label: "status", value: ((_a = span.status) == null ? void 0 : _a.code) === 2 ? "error" : ((_b = span.status) == null ? void 0 : _b.code) === 1 ? "ok" : null },
+        { label: "kind", value: a["openinference.span.kind"] || a["hermes.span_kind"] || null }
+      ]),
+      errorBlock(a),
+      value(a, "input", ["input.value"]),
+      value(a, "output", ["output.value"])
+    ];
+  };
+  var BUILDERS = {
+    tool,
+    llm: call("llm"),
+    api: call("api"),
+    agent: turn,
+    session: turn,
+    skill,
+    approval,
+    subagent,
+    cron
+  };
+  function spanSummary(span) {
+    const a = span._attrs || {};
+    const kind = kindOf(span.name, a);
+    const build = BUILDERS[kind] || generic;
+    return { kind, blocks: build(a, span).filter((b) => b !== null) };
   }
 
   // src/nav.ts
@@ -2166,13 +2547,13 @@
   }
 
   // src/poll.ts
-  function usePolling(fn, ms, enabled) {
+  function usePolling(fn, ms2, enabled) {
     useEffect(() => {
       if (!enabled) return;
       const tick = () => {
         if (!document.hidden) fn();
       };
-      const id = setInterval(tick, ms);
+      const id = setInterval(tick, ms2);
       const onVisible = () => {
         if (!document.hidden) fn();
       };
@@ -2181,7 +2562,7 @@
         clearInterval(id);
         document.removeEventListener("visibilitychange", onVisible);
       };
-    }, [fn, ms, enabled]);
+    }, [fn, ms2, enabled]);
   }
 
   // src/core/sources.ts
@@ -2196,6 +2577,14 @@
     if (need === "metrics" && !b.metrics) return "does not serve metrics to the tab";
     if (need === "logs" && !b.logs) return "does not serve logs to the tab";
     return null;
+  }
+  function servesLogs(status2, source, isLive) {
+    if (isLive) return true;
+    const entry = ((status2 == null ? void 0 : status2.available) || []).find((b) => b.name === source) || null;
+    return !!((entry == null ? void 0 : entry.logs) || (status2 == null ? void 0 : status2.active) === source && (status2 == null ? void 0 : status2.logs));
+  }
+  function logSources(status2) {
+    return ((status2 == null ? void 0 : status2.available) || []).filter((b) => b.logs).map((b) => b.name);
   }
   var LIVE_FILTERS = {
     service: "none",
@@ -2235,7 +2624,7 @@
   function useSourceState(enabled = true) {
     var _a;
     const [source, setSourceState] = useState(readSource());
-    const [status, setStatus] = useState(null);
+    const [status2, setStatus] = useState(null);
     const refresh = useCallback(() => {
       client.status(source).then((st) => {
         setStatus(st);
@@ -2259,14 +2648,14 @@
       setSourceState(s);
     }, []);
     const isLive = source === LIVE;
-    const entry = ((_a = status == null ? void 0 : status.available) == null ? void 0 : _a.find((b) => b.name === source)) || null;
-    const filters = isLive ? LIVE_FILTERS : (entry == null ? void 0 : entry.filters) || (status == null ? void 0 : status.filters) || null;
-    return { source, setSource, status, refresh, isLive, filters };
+    const entry = ((_a = status2 == null ? void 0 : status2.available) == null ? void 0 : _a.find((b) => b.name === source)) || null;
+    const filters = isLive ? LIVE_FILTERS : (entry == null ? void 0 : entry.filters) || (status2 == null ? void 0 : status2.filters) || null;
+    return { source, setSource, status: status2, refresh, isLive, filters };
   }
   function SourceProvider({ children }) {
-    const value = useSourceState();
+    const value2 = useSourceState();
     if (!SourceContext) return children;
-    return React.createElement(SourceContext.Provider, { value }, children);
+    return React.createElement(SourceContext.Provider, { value: value2 }, children);
   }
   function useSource() {
     const ctx = SourceContext && useContext ? useContext(SourceContext) : null;
@@ -2278,11 +2667,11 @@
   function SourceSelect({
     source,
     onChange,
-    status,
+    status: status2,
     need,
     className
   }) {
-    const backends = (status == null ? void 0 : status.available) || [];
+    const backends = (status2 == null ? void 0 : status2.available) || [];
     const usable = backends.filter((b) => backendUsable(b, need));
     const unusable = backends.filter((b) => !backendUsable(b, need));
     const isLive = source === LIVE;
@@ -2298,7 +2687,6 @@
     DEBUG: "otel-level-debug",
     OTHER: "text-muted-foreground"
   };
-  var RICH_KEY = /^(gen_ai\.(input|output)\.messages|gen_ai\.(prompt|completion)|gen_ai\.tool\.call\.(arguments|result)|input\.value|output\.value|hermes\.tool\.(command|output)|exception\.message)$/;
   function LogRow({
     l,
     absolute,
@@ -2307,7 +2695,7 @@
     onToggle,
     actions
   }) {
-    const lvl = (l.level || "INFO").toUpperCase();
+    const lvl = levelName(l.level) || "INFO";
     const sev = severityOf(lvl);
     const ts = l.time_unix_nano || 0;
     const attrs = l.attributes || {};
@@ -2372,7 +2760,7 @@
     } }, "trace ", String(l.trace_id)) : null, l.span_id ? /* @__PURE__ */ React.createElement("span", { title: "span id" }, "span ", l.span_id) : null, /* @__PURE__ */ React.createElement("span", { className: "ml-auto flex items-center gap-2" }, ts && (actions == null ? void 0 : actions.onContext) ? /* @__PURE__ */ React.createElement("button", { type: "button", className: "otel-link", title: "show every line within 30 s of this one", onClick: () => {
       var _a;
       return (_a = actions.onContext) == null ? void 0 : _a.call(actions, l);
-    } }, "\xB130 s around this line") : null, /* @__PURE__ */ React.createElement(CopyButton, { text: JSON.stringify(l, null, 2), label: "copy JSON" }))), l.body ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-raw whitespace-pre-wrap break-words" }, l.body) : null, groups.length ? /* @__PURE__ */ React.createElement("div", { className: "grid gap-x-4 gap-y-1 sm:grid-cols-2" }, groups.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.label, className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "mb-1 text-muted-foreground" }, g.label), /* @__PURE__ */ React.createElement("table", { className: "otel-kv-table w-full" }, /* @__PURE__ */ React.createElement("tbody", null, g.entries.map(([k, v]) => /* @__PURE__ */ React.createElement("tr", { key: k }, /* @__PURE__ */ React.createElement("td", { className: "otel-kv text-muted-foreground" }, k), /* @__PURE__ */ React.createElement("td", { className: "break-all text-foreground/90" }, RICH_KEY.test(k) || typeof v === "string" && v.length > 200 ? /* @__PURE__ */ React.createElement(ValueView, { attrKey: k, value: v }) : typeof v === "string" ? v : JSON.stringify(v))))))))) : /* @__PURE__ */ React.createElement("div", { className: "text-muted-foreground" }, "No attributes on this record."), stacktrace ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-raw max-h-80 overflow-auto whitespace-pre-wrap break-words" }, stacktrace) : null);
+    } }, "\xB130 s around this line") : null, /* @__PURE__ */ React.createElement(CopyButton, { text: JSON.stringify(l, null, 2), label: "copy JSON" }))), l.body ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-raw whitespace-pre-wrap break-words" }, l.body) : null, groups.length ? /* @__PURE__ */ React.createElement("div", { className: "grid gap-x-4 gap-y-1 sm:grid-cols-2" }, groups.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.label, className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "mb-1 text-muted-foreground" }, g.label), /* @__PURE__ */ React.createElement("table", { className: "otel-kv-table w-full" }, /* @__PURE__ */ React.createElement("tbody", null, g.entries.map(([k, v]) => /* @__PURE__ */ React.createElement("tr", { key: k }, /* @__PURE__ */ React.createElement("td", { className: "otel-kv text-muted-foreground" }, k), /* @__PURE__ */ React.createElement("td", { className: "break-all text-foreground/90" }, isRichLogValue(k, v) ? /* @__PURE__ */ React.createElement(ValueView, { attrKey: k, value: v }) : typeof v === "string" ? v : JSON.stringify(v))))))))) : /* @__PURE__ */ React.createElement("div", { className: "text-muted-foreground" }, "No attributes on this record."), stacktrace ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-raw max-h-80 overflow-auto whitespace-pre-wrap break-words" }, stacktrace) : null);
   }
   function SeveritySummary({ rows, buckets }) {
     const c = severityCounts(rows);
@@ -2407,7 +2795,7 @@
     })) : null);
   }
   function LogsPage() {
-    const { source, setSource, status, isLive } = useSource();
+    const { source, setSource, status: status2, isLive } = useSource();
     const active = useActive();
     const initialNav = readNav();
     const [filters, setFilters] = useState(() => logFiltersFromNav(initialNav));
@@ -2432,8 +2820,7 @@
     const inflight = useRef(false);
     const before = cursors.length ? cursors[cursors.length - 1] : null;
     const onNewestPage = cursors.length === 0;
-    const entry = ((status == null ? void 0 : status.available) || []).find((b) => b.name === source) || null;
-    const canQuery = isLive || !!((entry == null ? void 0 : entry.logs) || (status == null ? void 0 : status.active) === source && (status == null ? void 0 : status.logs));
+    const canQuery = servesLogs(status2, source, isLive);
     useEffect(() => {
       if (active) writeNav({ ...navFromLogFilters(applied), size: pageSize !== 200 ? String(pageSize) : "", before: navFromCursors(cursors) });
     }, [applied, pageSize, cursors, active]);
@@ -2491,25 +2878,21 @@
     const newest = () => setCursors([]);
     const openTrace = (id) => navigate({ tab: "traces", source, trace: id, view: "turns" });
     const showSession = (id) => {
-      const f = { ...DEFAULT_LOG_FILTERS, session: id, lookback: applied.lookback };
+      const f = logFiltersForSession(id, applied.lookback);
       setFilters(f);
       apply(f);
     };
     const showContext = (l) => {
-      const f = { ...DEFAULT_LOG_FILTERS, centerNs: String(l.time_unix_nano || ""), windowS: 30, lookback: applied.lookback };
+      const f = logFiltersAround(l.time_unix_nano, applied.lookback, 30);
       setFilters(f);
       apply(f);
     };
     const showEvent = (name) => {
-      const f = { ...filters, eventName: name, eventsOnly: true };
+      const f = logFiltersForEvent(filters, name);
       setFilters(f);
       apply(f);
     };
     const actions = { onTrace: openTrace, onSession: showSession, onContext: showContext, onEvent: showEvent };
-    const rowKey = (l, i) => {
-      var _a, _b;
-      return String((_b = (_a = l.id) != null ? _a : l.seq) != null ? _b : `${l.time_unix_nano || 0}:${l.logger || ""}:${i}`);
-    };
     const ordered = useMemo(() => follow ? [...logs].reverse() : logs, [logs, follow]);
     const buckets = useMemo(() => timeBuckets(logs, 24), [logs]);
     useEffect(() => {
@@ -2527,9 +2910,8 @@
       return () => window.removeEventListener("scroll", onScroll);
     }, [follow]);
     const permalink = typeof window !== "undefined" ? window.location.href : "";
-    const oldestShown = logs.length ? logs[logs.length - 1].time_unix_nano || 0 : 0;
-    const newestShown = logs.length ? logs[0].time_unix_nano || 0 : 0;
-    const header = /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(SourceSelect, { source, onChange: setSource, status, need: "logs" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, logs.length, " line", logs.length === 1 ? "" : "s", cursors.length ? ` \xB7 page ${cursors.length + 1}` : "", onNewestPage ? paused ? " \xB7 paused" : " \xB7 following" : " \xB7 older page, not following")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(Toggle, { checked: absolute, onChange: setAbsolute, label: "absolute times", Switch: Checkbox }), /* @__PURE__ */ React.createElement(
+    const span = logsSpan(logs);
+    const header = /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(SourceSelect, { source, onChange: setSource, status: status2, need: "logs" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, logs.length, " line", logs.length === 1 ? "" : "s", ` \xB7 ${logPageNote(cursors.length + 1, paused)}`)), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(Toggle, { checked: absolute, onChange: setAbsolute, label: "absolute times", Switch: Checkbox }), /* @__PURE__ */ React.createElement(
       Toggle,
       {
         checked: follow,
@@ -2562,7 +2944,7 @@
       paused ? /* @__PURE__ */ React.createElement(IconPlay, { size: 12 }) : /* @__PURE__ */ React.createElement(IconPause, { size: 12 }),
       /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, paused ? "Resume" : "Pause")
     )));
-    const availableSources = ((status == null ? void 0 : status.available) || []).filter((b) => b.logs).map((b) => b.name);
+    const availableSources = logSources(status2);
     if (!canQuery)
       return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, /* @__PURE__ */ React.createElement(Empty, { title: "This source does not serve logs" }, "Pick the Live source", availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves logs", "."));
     const pager = /* @__PURE__ */ React.createElement(
@@ -2573,7 +2955,7 @@
         onNewest: newest,
         onNewer: newer,
         onOlder: older,
-        range: logs.length ? `${fmtAbsTime(oldestShown)} \u2192 ${fmtAbsTime(newestShown)}` : ""
+        range: span ? `${fmtAbsTime(span.oldestNs)} \u2192 ${fmtAbsTime(span.newestNs)}` : ""
       }
     );
     return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, /* @__PURE__ */ React.createElement(
@@ -2637,14 +3019,14 @@
         type: "button",
         className: "otel-link",
         onClick: () => {
-          const f = { ...applied, centerNs: "" };
+          const f = withoutLogContext(applied);
           setFilters(f);
           apply(f);
         }
       },
       "clear"
     )) : null), pager, /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg overflow-hidden border border-border font-mono text-xs", ref: listBox }, ordered.map((l, i) => {
-      const k = rowKey(l, i);
+      const k = logKey(l, i);
       return /* @__PURE__ */ React.createElement(
         LogRow,
         {
@@ -2705,11 +3087,10 @@
     source,
     onBack
   }) {
-    var _a, _b;
     const f = headerFacts(rootAttrs, spans || []);
-    const breakdown = useMemo(() => agentBreakdown(rootAttrs, spans || []), [rootAttrs, spans]);
-    const tokens = f.totalTokens != null ? `${fmtTokens(f.totalTokens)}${f.inputTokens != null || f.outputTokens != null ? ` (in ${fmtTokens((_a = f.inputTokens) != null ? _a : 0)} \xB7 out ${fmtTokens((_b = f.outputTokens) != null ? _b : 0)}${f.reasoningTokens ? ` \xB7 reasoning ${fmtTokens(f.reasoningTokens)}` : ""}${f.cacheReadTokens ? ` \xB7 cache read ${fmtTokens(f.cacheReadTokens)}` : ""})` : ""}` : null;
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-lg font-semibold uppercase tracking-tight" }, title), error ? /* @__PURE__ */ React.createElement(Badge, { variant: "destructive", className: "text-[10px]" }, "error") : null, partial ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]", title: "the root span has not finished yet; totals are provisional" }, "in progress") : null, truncated ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]", title: `the backend returned the first spans only${spanCount ? ` of ${spanCount}` : ""}` }, "truncated") : null, f.platform ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]" }, f.platform) : null, f.turn != null ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]" }, "turn ", f.turn) : null), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs text-muted-foreground" }, service ? /* @__PURE__ */ React.createElement("span", null, service) : null, /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, traceId), /* @__PURE__ */ React.createElement(CopyButton, { text: traceId, label: "copy id" }), uiUrl ? /* @__PURE__ */ React.createElement("a", { className: "otel-link", href: uiUrl, target: "_blank", rel: "noreferrer" }, "open in ", uiLabel || "backend", " \u2197") : null)), /* @__PURE__ */ React.createElement(Button, { variant: "ghost", size: "sm", onClick: onBack }, "\u2190 Back")), /* @__PURE__ */ React.createElement("div", { className: "otel-facts-grid" }, /* @__PURE__ */ React.createElement(Fact, { label: "duration" }, fmtDurationMs(durationMs)), /* @__PURE__ */ React.createElement(Fact, { label: "model" }, f.requestModel ? /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, f.requestModel) : null, f.responseModel ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-xs text-muted-foreground", title: "the model named in the response, when it differs from the request" }, "(served: ", f.responseModel, ")") : null), /* @__PURE__ */ React.createElement(Fact, { label: breakdown ? "tokens (main)" : "tokens" }, tokens), /* @__PURE__ */ React.createElement(Fact, { label: breakdown ? "cost (main)" : "cost" }, f.cost != null ? /* @__PURE__ */ React.createElement("span", { className: "otel-c-cost" }, fmtCostExact(f.cost)) : /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground" }, "no pricing data")), /* @__PURE__ */ React.createElement(Fact, { label: "tools" }, f.tools.length ? f.tools.join(", ") : null), /* @__PURE__ */ React.createElement(Fact, { label: "outcome" }, f.finalStatus || f.exitReason ? `${f.finalStatus || ""}${f.finalStatus && f.exitReason ? " \xB7 " : ""}${f.exitReason || ""}` : null), /* @__PURE__ */ React.createElement(Fact, { label: "session" }, f.session ? /* @__PURE__ */ React.createElement(
+    const breakdown2 = useMemo(() => agentBreakdown(rootAttrs, spans || []), [rootAttrs, spans]);
+    const tokens = turnTokensText(f);
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-lg font-semibold uppercase tracking-tight" }, title), error ? /* @__PURE__ */ React.createElement(Badge, { variant: "destructive", className: "text-[10px]" }, "error") : null, partial ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]", title: "the root span has not finished yet; totals are provisional" }, "in progress") : null, truncated ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]", title: `the backend returned the first spans only${spanCount ? ` of ${spanCount}` : ""}` }, "truncated") : null, f.platform ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]" }, f.platform) : null, f.turn != null ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]" }, "turn ", f.turn) : null), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs text-muted-foreground" }, service ? /* @__PURE__ */ React.createElement("span", null, service) : null, /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, traceId), /* @__PURE__ */ React.createElement(CopyButton, { text: traceId, label: "copy id" }), uiUrl ? /* @__PURE__ */ React.createElement("a", { className: "otel-link", href: uiUrl, target: "_blank", rel: "noreferrer" }, "open in ", uiLabel || "backend", " \u2197") : null)), /* @__PURE__ */ React.createElement(Button, { variant: "ghost", size: "sm", onClick: onBack }, "\u2190 Back")), /* @__PURE__ */ React.createElement("div", { className: "otel-facts-grid" }, /* @__PURE__ */ React.createElement(Fact, { label: "duration" }, fmtDurationMs(durationMs)), /* @__PURE__ */ React.createElement(Fact, { label: "model" }, f.requestModel ? /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, f.requestModel) : null, f.responseModel ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-xs text-muted-foreground", title: "the model named in the response, when it differs from the request" }, "(served: ", f.responseModel, ")") : null), /* @__PURE__ */ React.createElement(Fact, { label: breakdown2 ? "tokens (main)" : "tokens" }, tokens), /* @__PURE__ */ React.createElement(Fact, { label: breakdown2 ? "cost (main)" : "cost" }, f.cost != null ? /* @__PURE__ */ React.createElement("span", { className: "otel-c-cost" }, fmtCostExact(f.cost)) : /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground" }, "no pricing data")), /* @__PURE__ */ React.createElement(Fact, { label: "tools" }, f.tools.length ? f.tools.join(", ") : null), /* @__PURE__ */ React.createElement(Fact, { label: "outcome" }, outcomeText(f)), /* @__PURE__ */ React.createElement(Fact, { label: "session" }, f.session ? /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -2718,171 +3099,42 @@
         onClick: () => navigate({ tab: "traces", source, view: "sessions", session: String(f.session), trace: "" })
       },
       f.session
-    ) : null)), breakdown ? /* @__PURE__ */ React.createElement(AgentBreakdownTable, { b: breakdown }) : null);
+    ) : null)), breakdown2 ? /* @__PURE__ */ React.createElement(AgentBreakdownTable, { b: breakdown2 }) : null);
   }
   function Block2({ label, children }) {
     if (children == null) return null;
     return /* @__PURE__ */ React.createElement("div", { className: "space-y-1" }, /* @__PURE__ */ React.createElement(MiniLabel, null, label), children);
   }
-  var first = (a, ...keys) => {
-    for (const k of keys) if (a[k] != null && a[k] !== "") return a[k];
-    return null;
-  };
-  function Attr({ a, label, keys, source }) {
-    const key = keys.find((k) => a[k] != null && a[k] !== "");
-    if (!key) return null;
-    return /* @__PURE__ */ React.createElement(
-      ValueView,
-      {
-        attrKey: key,
-        value: a[key],
-        label,
-        onSessionClick: source ? (id) => navigate({ tab: "traces", source, view: "sessions", session: id, trace: "" }) : void 0
+  var sessionLink = (source) => (id) => navigate({ tab: "traces", source, view: "sessions", session: id, trace: "" });
+  function SummaryBlockView({ b, source }) {
+    switch (b.t) {
+      case "badges":
+        return /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs" }, b.items.map(
+          (x, i) => x.note ? /* @__PURE__ */ React.createElement("span", { key: i, className: "text-muted-foreground" }, x.text) : /* @__PURE__ */ React.createElement(Badge, { key: i, variant: x.tone === "bad" ? "destructive" : "secondary", className: cn(x.mono && "font-mono", "text-[10px]"), title: x.hint }, x.text)
+        ));
+      case "facts":
+        return /* @__PURE__ */ React.createElement(Facts, { items: b.items });
+      case "error":
+        return /* @__PURE__ */ React.createElement(ValueView, { attrKey: b.key, value: b.value, label: b.label });
+      case "value":
+        return /* @__PURE__ */ React.createElement(ValueView, { attrKey: b.key, value: b.value, label: b.label, onSessionClick: b.links && source ? sessionLink(source) : void 0 });
+      case "tools": {
+        const tools = b.tools;
+        return /* @__PURE__ */ React.createElement(Block2, { label: b.label }, /* @__PURE__ */ React.createElement("dl", { className: "otel-attr-table otel-kv-table text-xs" }, tools.tools.length ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("dt", null, "used"), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words" }, /* @__PURE__ */ React.createElement(Chips, { items: tools.tools, mono: true }))) : null, tools.outcomes.length ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("dt", null, "outcomes"), /* @__PURE__ */ React.createElement("dd", { className: "flex min-w-0 flex-wrap gap-1" }, tools.outcomes.map((o) => /* @__PURE__ */ React.createElement(StatusBadge, { key: o, value: o })))) : null, tools.commands.map((c, i) => /* @__PURE__ */ React.createElement(React.Fragment, { key: `c${i}` }, /* @__PURE__ */ React.createElement("dt", null, "command"), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words" }, /* @__PURE__ */ React.createElement("code", { className: "otel-code" }, c)))), tools.targets.map((t, i) => /* @__PURE__ */ React.createElement(React.Fragment, { key: `t${i}` }, /* @__PURE__ */ React.createElement("dt", null, "target"), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words font-mono text-muted-foreground" }, t)))));
       }
-    );
+      case "chips":
+        return /* @__PURE__ */ React.createElement(Block2, { label: b.label }, /* @__PURE__ */ React.createElement(Chips, { items: b.items, mono: b.mono }));
+    }
   }
   function SpanSummary({ span, source }) {
-    var _a, _b, _c, _d, _e, _f;
-    const a = span._attrs || {};
-    const kind = kindOf(span.name, a);
-    const err = (_a = a["error.message"]) != null ? _a : a["exception.message"];
-    const errorBlock = err ? /* @__PURE__ */ React.createElement(ValueView, { attrKey: "error.message", value: err, label: a["error.type"] ? `error \xB7 ${a["error.type"]}` : "error" }) : null;
-    if (kind === "tool") {
-      const truncated = String(a["hermes.preview.output.truncated"]) === "true";
-      const origChars = Number(a["hermes.preview.output.original_chars"]);
-      return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs" }, first(a, "tool.name", "gen_ai.tool.name") ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "font-mono text-[10px]" }, String(first(a, "tool.name", "gen_ai.tool.name"))) : null, /* @__PURE__ */ React.createElement(StatusBadge, { value: a["hermes.tool.outcome"] || a["status"] }), a["hermes.tool.blocked_by"] ? /* @__PURE__ */ React.createElement(Badge, { variant: "destructive", className: "text-[10px]" }, "blocked by ", String(a["hermes.tool.blocked_by"])) : null, a["hermes.tool.decided_by"] ? /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground" }, "decided by ", String(a["hermes.tool.decided_by"])) : null), /* @__PURE__ */ React.createElement(
-        Facts,
-        {
-          items: [
-            { label: "target", value: a["hermes.tool.target"], mono: true },
-            { label: "call id", value: a["gen_ai.tool.call.id"], mono: true },
-            {
-              label: "cpu avg / peak",
-              value: a["hermes.tool.cpu.utilization.avg"] != null ? `${a["hermes.tool.cpu.utilization.avg"]} / ${(_b = a["hermes.tool.cpu.utilization.peak"]) != null ? _b : "?"}` : null
-            },
-            {
-              label: "gpu avg / peak",
-              value: a["hermes.tool.gpu.utilization.avg"] != null ? `${a["hermes.tool.gpu.utilization.avg"]} / ${(_c = a["hermes.tool.gpu.utilization.peak"]) != null ? _c : "?"}` : null
-            }
-          ]
-        }
-      ), errorBlock, /* @__PURE__ */ React.createElement(Attr, { a, label: "command", keys: ["hermes.tool.command"] }), /* @__PURE__ */ React.createElement(Attr, { a, label: "arguments", keys: ["input.value", "gen_ai.tool.call.arguments"] }), /* @__PURE__ */ React.createElement(
-        Attr,
-        {
-          a,
-          label: truncated ? `result \xB7 preview of ${Number.isFinite(origChars) ? fmtCount(origChars) : "?"} chars` : "result",
-          keys: ["output.value", "gen_ai.tool.call.result"]
-        }
-      ));
-    }
-    if (kind === "llm" || kind === "api") {
-      const f = headerFacts(a);
-      const http = first(a, "http.response.status_code", "gen_ai.response.status_code");
-      return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement(
-        Facts,
-        {
-          items: [
-            { label: "model", value: f.requestModel, mono: true },
-            { label: "served by", value: f.responseModel, mono: true },
-            {
-              label: "tokens",
-              value: f.totalTokens != null ? `${fmtTokens(f.totalTokens)}${f.inputTokens != null ? ` (in ${fmtTokens(f.inputTokens)} \xB7 out ${fmtTokens((_d = f.outputTokens) != null ? _d : 0)}${f.reasoningTokens ? ` \xB7 reasoning ${fmtTokens(f.reasoningTokens)}` : ""}${f.cacheReadTokens ? ` \xB7 cache ${fmtTokens(f.cacheReadTokens)}` : ""})` : ""}` : null
-            },
-            { label: "cost", value: f.cost != null ? fmtCostExact(f.cost) : null },
-            { label: "finish", value: first(a, "llm.response.finish_reason", "gen_ai.response.finish_reasons") },
-            { label: "latency", value: a["llm.response.duration_ms"] != null ? fmtDurationMs(Number(a["llm.response.duration_ms"])) : null },
-            { label: "messages", value: a["llm.request.message_count"] },
-            { label: "mode", value: a["llm.api_mode"] },
-            { label: "tool calls", value: a["llm.response.tool_calls"] },
-            { label: "http", value: http, tone: http != null && Number(http) >= 400 ? "bad" : void 0 },
-            {
-              label: "retries",
-              value: a["hermes.retry.count"] != null ? `${a["hermes.retry.count"]}${a["hermes.max_retries"] != null ? ` of ${a["hermes.max_retries"]}` : ""}` : null
-            }
-          ]
-        }
-      ), errorBlock, /* @__PURE__ */ React.createElement(Attr, { a, label: kind === "llm" ? "input" : "prompt", keys: ["llm.input_messages", "input.value", "gen_ai.input.messages"] }), /* @__PURE__ */ React.createElement(Attr, { a, label: "response", keys: ["llm.output.content", "output.value", "gen_ai.output.messages"] }), a["gen_ai.system_instructions"] && !a["input.value"] ? /* @__PURE__ */ React.createElement(Attr, { a, label: "system instructions", keys: ["gen_ai.system_instructions"] }) : null);
-    }
-    if (kind === "agent" || kind === "session") {
-      const f = headerFacts(a);
-      const tools = turnTools(a);
-      const skills = splitList("hermes.turn.skills", a["hermes.turn.skills"]);
-      return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs" }, /* @__PURE__ */ React.createElement(StatusBadge, { value: a["hermes.turn.final_status"] }), a["hermes.session.kind"] ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]" }, String(a["hermes.session.kind"])) : null, String(a["hermes.session.is_subagent"]) === "true" ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]" }, "sub-agent") : null, String(a["hermes.session.interrupted"]) === "true" ? /* @__PURE__ */ React.createElement(Badge, { variant: "destructive", className: "text-[10px]" }, "interrupted") : null, String(a["hermes.session.failed"]) === "true" ? /* @__PURE__ */ React.createElement(Badge, { variant: "destructive", className: "text-[10px]" }, "failed") : null, String(a["hermes.session.synthesized"]) === "true" ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]", title: "root recreated by the plugin after a restart" }, "synthesized") : null), /* @__PURE__ */ React.createElement(
-        Facts,
-        {
-          items: [
-            { label: "exit", value: a["hermes.turn.exit_reason"] },
-            { label: "api calls", value: a["hermes.turn.api_call_count"] },
-            { label: "tokens", value: f.totalTokens != null ? fmtTokens(f.totalTokens) : null },
-            { label: "cost", value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? "no pricing data" : null },
-            { label: "platform", value: a["hermes.platform"] },
-            { label: "profile", value: a["hermes.profile"] },
-            { label: "turn", value: a["hermes.turn.number"] },
-            { label: "previous session", value: a["hermes.session.previous_id"], mono: true }
-          ]
-        }
-      ), errorBlock, /* @__PURE__ */ React.createElement(Attr, { a, label: "user message", keys: ["input.value", "gen_ai.input.messages"], source }), /* @__PURE__ */ React.createElement(Attr, { a, label: "final response", keys: ["output.value", "gen_ai.output.messages"] }), tools.tools.length || tools.commands.length || tools.targets.length ? /* @__PURE__ */ React.createElement(Block2, { label: tools.tools.length ? `tools \xB7 ${tools.tools.length}` : "tools" }, /* @__PURE__ */ React.createElement("dl", { className: "otel-attr-table otel-kv-table text-xs" }, tools.tools.length ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("dt", null, "used"), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words" }, /* @__PURE__ */ React.createElement(Chips, { items: tools.tools, mono: true }))) : null, tools.outcomes.length ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("dt", null, "outcomes"), /* @__PURE__ */ React.createElement("dd", { className: "flex min-w-0 flex-wrap gap-1" }, tools.outcomes.map((o) => /* @__PURE__ */ React.createElement(StatusBadge, { key: o, value: o })))) : null, tools.commands.map((c, i) => /* @__PURE__ */ React.createElement(React.Fragment, { key: `c${i}` }, /* @__PURE__ */ React.createElement("dt", null, "command"), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words" }, /* @__PURE__ */ React.createElement("code", { className: "otel-code" }, c)))), tools.targets.map((t, i) => /* @__PURE__ */ React.createElement(React.Fragment, { key: `t${i}` }, /* @__PURE__ */ React.createElement("dt", null, "target"), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words font-mono text-muted-foreground" }, t))))) : null, skills && skills.length ? /* @__PURE__ */ React.createElement(Block2, { label: "skills" }, /* @__PURE__ */ React.createElement(Chips, { items: skills, mono: true })) : null);
-    }
-    if (kind === "skill") {
-      return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs" }, first(a, "hermes.skill.name", "gen_ai.skill.name") ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "font-mono text-[10px]" }, String(first(a, "hermes.skill.name", "gen_ai.skill.name"))) : null, /* @__PURE__ */ React.createElement(StatusBadge, { value: a["hermes.skill.result_status"] }), a["hermes.skill.source"] ? /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground" }, "loaded via ", String(a["hermes.skill.source"])) : null), /* @__PURE__ */ React.createElement(Facts, { items: [{ label: "path", value: a["hermes.skill.path"], mono: true }] }), errorBlock);
-    }
-    if (kind === "approval") {
-      return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs" }, a["hermes.approval.choice"] ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]" }, "choice: ", String(a["hermes.approval.choice"])) : null, a["hermes.approval.granted"] != null ? /* @__PURE__ */ React.createElement(Badge, { variant: String(a["hermes.approval.granted"]) === "true" ? "secondary" : "destructive", className: "text-[10px]" }, String(a["hermes.approval.granted"]) === "true" ? "granted" : "denied") : null, String(a["hermes.approval.timed_out"]) === "true" ? /* @__PURE__ */ React.createElement(Badge, { variant: "destructive", className: "text-[10px]" }, "timed out") : null), /* @__PURE__ */ React.createElement(
-        Facts,
-        {
-          items: [
-            { label: "decided by", value: a["hermes.approval.decided_by"] },
-            { label: "surface", value: a["hermes.approval.surface"] },
-            { label: "waited", value: a["hermes.approval.duration_ms"] != null ? fmtDurationMs(Number(a["hermes.approval.duration_ms"])) : null },
-            { label: "pattern", value: first(a, "hermes.approval.pattern_key", "hermes.approval.pattern_keys"), mono: true }
-          ]
-        }
-      ), /* @__PURE__ */ React.createElement(Attr, { a, label: "command", keys: ["hermes.approval.command"] }), /* @__PURE__ */ React.createElement(Attr, { a, label: "description", keys: ["hermes.approval.description"] }));
-    }
-    if (kind === "subagent") {
-      return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs" }, a["hermes.subagent.role"] ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px]" }, String(a["hermes.subagent.role"])) : null, /* @__PURE__ */ React.createElement(StatusBadge, { value: a["hermes.subagent.status"] })), /* @__PURE__ */ React.createElement(
-        Facts,
-        {
-          items: [
-            { label: "duration", value: a["hermes.subagent.duration_ms"] != null ? fmtDurationMs(Number(a["hermes.subagent.duration_ms"])) : null },
-            { label: "child session", value: first(a, "hermes.subagent.child_session_id", "hermes.subagent.child_id"), mono: true },
-            { label: "parent session", value: first(a, "hermes.subagent.parent_session_id", "hermes.subagent.parent_id"), mono: true }
-          ]
-        }
-      ), errorBlock, /* @__PURE__ */ React.createElement(Attr, { a, label: "goal", keys: ["hermes.subagent.goal", "input.value"] }), /* @__PURE__ */ React.createElement(Attr, { a, label: "summary", keys: ["hermes.subagent.summary", "output.value"] }));
-    }
-    if (kind === "cron") {
-      return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement(Facts, { items: [{ label: "job", value: a["hermes.cron.job_id"], mono: true }] }), errorBlock, /* @__PURE__ */ React.createElement(Attr, { a, label: "input", keys: ["input.value"] }), /* @__PURE__ */ React.createElement(Attr, { a, label: "output", keys: ["output.value"] }));
-    }
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement(
-      Facts,
-      {
-        items: [
-          { label: "span", value: span.name, mono: true },
-          { label: "duration", value: fmtDurationMs(span.durationMs) },
-          { label: "status", value: ((_e = span.status) == null ? void 0 : _e.code) === 2 ? "error" : ((_f = span.status) == null ? void 0 : _f.code) === 1 ? "ok" : null },
-          { label: "kind", value: a["openinference.span.kind"] || a["hermes.span_kind"] || null }
-        ]
-      }
-    ), errorBlock, /* @__PURE__ */ React.createElement(Attr, { a, label: "input", keys: ["input.value"] }), /* @__PURE__ */ React.createElement(Attr, { a, label: "output", keys: ["output.value"] }));
+    const { blocks } = spanSummary(span);
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, blocks.map((b, i) => /* @__PURE__ */ React.createElement(SummaryBlockView, { key: i, b, source })));
   }
-  var CONTENT_KEYS = /* @__PURE__ */ new Set([
-    "input.value",
-    "output.value",
-    "gen_ai.input.messages",
-    "gen_ai.output.messages",
-    "llm.input_messages",
-    "llm.output.content",
-    "gen_ai.tool.call.arguments",
-    "gen_ai.tool.call.result",
-    "gen_ai.system_instructions",
-    "hermes.conversation.history"
-  ]);
   function AttrGroups({ attrs, source }) {
     const groups = groupAttrs(attrs || {});
     if (!groups.length) return /* @__PURE__ */ React.createElement("div", { className: "text-xs text-muted-foreground" }, "(no attributes)");
-    const onSession = source ? (id) => navigate({ tab: "traces", source, view: "sessions", session: id, trace: "" }) : void 0;
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, groups.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.prefix }, /* @__PURE__ */ React.createElement(MiniLabel, null, g.prefix), /* @__PURE__ */ React.createElement("dl", { className: "otel-attr-table text-xs" }, g.entries.map((e) => /* @__PURE__ */ React.createElement(React.Fragment, { key: e.key }, /* @__PURE__ */ React.createElement("dt", { className: "text-muted-foreground", title: e.aliases.length ? `also: ${e.aliases.join(", ")}` : "" }, e.key, e.aliases.length ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-[10px] text-muted-foreground/60" }, "+", e.aliases.length) : null), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words text-foreground" }, CONTENT_KEYS.has(e.key) ? /* @__PURE__ */ React.createElement("details", { className: "otel-details" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer text-[11px] text-muted-foreground" }, fmtCount(String(e.value).length), " chars"), /* @__PURE__ */ React.createElement("div", { className: "mt-1" }, /* @__PURE__ */ React.createElement(ValueView, { attrKey: e.key, value: e.value }))) : /* @__PURE__ */ React.createElement(ValueView, { attrKey: e.key, value: e.value, onSessionClick: onSession }))))))));
+    const onSession = source ? sessionLink(source) : void 0;
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, groups.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.prefix }, /* @__PURE__ */ React.createElement(MiniLabel, null, g.prefix), /* @__PURE__ */ React.createElement("dl", { className: "otel-attr-table text-xs" }, g.entries.map((e) => /* @__PURE__ */ React.createElement(React.Fragment, { key: e.key }, /* @__PURE__ */ React.createElement("dt", { className: "text-muted-foreground", title: e.aliases.length ? `also: ${e.aliases.join(", ")}` : "" }, e.key, e.aliases.length ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-[10px] text-muted-foreground/60" }, "+", e.aliases.length) : null), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words text-foreground" }, SUMMARY_CONTENT_KEYS.has(e.key) ? /* @__PURE__ */ React.createElement("details", { className: "otel-details" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer text-[11px] text-muted-foreground" }, fmtCount(String(e.value).length), " chars"), /* @__PURE__ */ React.createElement("div", { className: "mt-1" }, /* @__PURE__ */ React.createElement(ValueView, { attrKey: e.key, value: e.value }))) : /* @__PURE__ */ React.createElement(ValueView, { attrKey: e.key, value: e.value, onSessionClick: onSession }))))))));
   }
   function TraceTabs({
     traceId,
@@ -2951,7 +3203,7 @@
     const isErr = statusCode(span.status) === "error";
     const cost = span._attrs["hermes.cost.usage"];
     const tokens = span._attrs["gen_ai.usage.total_tokens"] || span._attrs["llm.token_count.total"];
-    const approval = span._attrs["hermes.approval.choice"];
+    const approval2 = span._attrs["hermes.approval.choice"];
     const width = Math.min(100 - offsetPct, Math.max(0.8, durPct));
     return /* @__PURE__ */ React.createElement("div", { className: cn("otel-card-bg otel-hoverable overflow-hidden border transition-colors", isErr ? "border-destructive/40" : "border-border") }, /* @__PURE__ */ React.createElement("div", { className: "otel-track relative h-1.5 w-full", title: `+${fmtDurationMs(startMs)} \xB7 ${fmtDurationMs(span.durationMs)}` }, /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0", style: { left: `${offsetPct}%`, width: `${width}%`, minWidth: 2, background: hex } })), /* @__PURE__ */ React.createElement(
       Clickable,
@@ -2967,7 +3219,7 @@
       /* @__PURE__ */ React.createElement("span", { className: "truncate font-mono text-sm", title: span.name }, span.name),
       hasKids ? /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-muted-foreground", title: "direct child spans" }, span.children.length, " child", span.children.length === 1 ? "" : "ren") : null,
       isErr ? /* @__PURE__ */ React.createElement(Badge, { variant: "destructive", className: "shrink-0 text-[10px]" }, "error") : null,
-      approval ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "shrink-0 text-[10px]" }, "approval: ", approval) : null,
+      approval2 ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "shrink-0 text-[10px]" }, "approval: ", approval2) : null,
       /* @__PURE__ */ React.createElement("div", { className: "ml-auto flex shrink-0 items-center gap-3 text-[11px] text-muted-foreground" }, tokens ? /* @__PURE__ */ React.createElement("span", { className: "tabular-nums" }, fmtTokens(tokens), " tok") : null, cost != null ? /* @__PURE__ */ React.createElement("span", { className: "tabular-nums otel-c-cost" }, fmtCostExact(Number(cost))) : null, startMs > 0.5 ? /* @__PURE__ */ React.createElement("span", { className: "tabular-nums", title: "start offset from trace begin" }, "+", fmtDurationMs(startMs)) : null, /* @__PURE__ */ React.createElement("span", { className: "otel-w-14 text-right font-medium tabular-nums text-foreground" }, fmtDurationMs(span.durationMs)))
     ), open ? /* @__PURE__ */ React.createElement("div", { className: "space-y-3 border-t border-border/60 bg-muted/20 px-3 py-3" }, /* @__PURE__ */ React.createElement(SpanSummary, { span, source }), /* @__PURE__ */ React.createElement("details", { className: "otel-details" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer text-[11px] font-medium uppercase tracking-wide text-muted-foreground" }, "all attributes"), /* @__PURE__ */ React.createElement("div", { className: "mt-2" }, /* @__PURE__ */ React.createElement(AttrGroups, { attrs: span._attrs, source })))) : null);
   }
@@ -3111,7 +3363,7 @@
   function LivePage() {
     const active = useActive();
     const [rows, setRows] = useState([]);
-    const [status, setStatus] = useState(null);
+    const [status2, setStatus] = useState(null);
     const [error, setError] = useState(null);
     const [paused, setPaused] = useState(false);
     const [selected, setSelected] = useState(null);
@@ -3170,15 +3422,15 @@
     const stats = deriveStats(shown);
     const buckets = activityBuckets(shown);
     const lastSession = shown.length ? shown[0].session : null;
-    if (status && status.live === false) {
-      return /* @__PURE__ */ React.createElement(Empty, { title: "Live store unavailable" }, status.reason || "Set dashboard_live: true in the plugin config (it's on by default), then run a turn.", status.path ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 font-mono text-xs" }, status.path) : null);
+    if (status2 && status2.live === false) {
+      return /* @__PURE__ */ React.createElement(Empty, { title: "Live store unavailable" }, status2.reason || "Set dashboard_live: true in the plugin config (it's on by default), then run a turn.", status2.path ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 font-mono text-xs" }, status2.path) : null);
     }
     if (selected) {
       const spans = detailSpans || [];
       const { roots } = liveTreeFromSpans(spans);
       return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement(LiveTraceDetail, { trace: { ...selected, spans }, roots, loading: detailSpans === null, onBack: () => setSelected(null) }));
     }
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement(Pulse, { active: !paused && ((status == null ? void 0 : status.spans) || 0) > 0 }), /* @__PURE__ */ React.createElement("span", { className: "text-base font-semibold tracking-tight" }, "Live agent activity"), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, fmtInt(status == null ? void 0 : status.spans), " spans buffered", lastSession ? /* @__PURE__ */ React.createElement(React.Fragment, null, " ", "\xB7 session ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, String(lastSession).slice(0, 12))) : null)), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: () => setPaused((p) => !p), title: paused ? "resume following" : "stop following" }, paused ? /* @__PURE__ */ React.createElement(IconPlay, { size: 12 }) : /* @__PURE__ */ React.createElement(IconPause, { size: 12 }), /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, paused ? "Resume" : "Pause"))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error }) : null, (status == null ? void 0 : status.write_error) ? /* @__PURE__ */ React.createElement(ErrorBanner, { error: `0: ${status.write_error}`, prefix: "Live store write failed" }) : null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "last ", WINDOW_H, "h \xB7 up to ", PAGE, " newest turns")), /* @__PURE__ */ React.createElement("div", { className: "otel-kpi-grid" }, /* @__PURE__ */ React.createElement(Stat, { label: "Cost", value: stats.cost != null ? fmtCost(stats.cost) : null, accent: "cost", unknownText: "no pricing data" }), /* @__PURE__ */ React.createElement(Stat, { label: "Tokens", value: stats.tokens != null ? fmtInt(stats.tokens) : null, unknownText: "not recorded" }), /* @__PURE__ */ React.createElement(Stat, { label: "Turns", value: fmtInt(stats.turns) }), /* @__PURE__ */ React.createElement(Stat, { label: "Spans", value: stats.spans != null ? fmtInt(stats.spans) : null, unknownText: "unknown" }), /* @__PURE__ */ React.createElement(Stat, { label: "Errors", value: fmtInt(stats.errors), accent: stats.errors ? "error" : void 0 })), /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg flex items-center gap-4 border border-border px-3 py-2" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "activity \xB7 spans per ", BUCKET_S, " s \xB7 last ", BUCKETS * BUCKET_S, " s"), /* @__PURE__ */ React.createElement("div", { className: "otel-w-44" }, /* @__PURE__ */ React.createElement(Sparkline, { values: buckets, label: `spans finished per ${BUCKET_S} seconds over the last ${BUCKETS * BUCKET_S} seconds` })), /* @__PURE__ */ React.createElement("div", { className: "ml-auto flex flex-wrap gap-3" }, Object.keys(stats.byKind).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7).map((k) => /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement(Pulse, { active: !paused && ((status2 == null ? void 0 : status2.spans) || 0) > 0 }), /* @__PURE__ */ React.createElement("span", { className: "text-base font-semibold tracking-tight" }, "Live agent activity"), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, fmtInt(status2 == null ? void 0 : status2.spans), " spans buffered", lastSession ? /* @__PURE__ */ React.createElement(React.Fragment, null, " ", "\xB7 session ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, String(lastSession).slice(0, 12))) : null)), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: () => setPaused((p) => !p), title: paused ? "resume following" : "stop following" }, paused ? /* @__PURE__ */ React.createElement(IconPlay, { size: 12 }) : /* @__PURE__ */ React.createElement(IconPause, { size: 12 }), /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, paused ? "Resume" : "Pause"))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error }) : null, (status2 == null ? void 0 : status2.write_error) ? /* @__PURE__ */ React.createElement(ErrorBanner, { error: `0: ${status2.write_error}`, prefix: "Live store write failed" }) : null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "last ", WINDOW_H, "h \xB7 up to ", PAGE, " newest turns")), /* @__PURE__ */ React.createElement("div", { className: "otel-kpi-grid" }, /* @__PURE__ */ React.createElement(Stat, { label: "Cost", value: stats.cost != null ? fmtCost(stats.cost) : null, accent: "cost", unknownText: "no pricing data" }), /* @__PURE__ */ React.createElement(Stat, { label: "Tokens", value: stats.tokens != null ? fmtInt(stats.tokens) : null, unknownText: "not recorded" }), /* @__PURE__ */ React.createElement(Stat, { label: "Turns", value: fmtInt(stats.turns) }), /* @__PURE__ */ React.createElement(Stat, { label: "Spans", value: stats.spans != null ? fmtInt(stats.spans) : null, unknownText: "unknown" }), /* @__PURE__ */ React.createElement(Stat, { label: "Errors", value: fmtInt(stats.errors), accent: stats.errors ? "error" : void 0 })), /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg flex items-center gap-4 border border-border px-3 py-2" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "activity \xB7 spans per ", BUCKET_S, " s \xB7 last ", BUCKETS * BUCKET_S, " s"), /* @__PURE__ */ React.createElement("div", { className: "otel-w-44" }, /* @__PURE__ */ React.createElement(Sparkline, { values: buckets, label: `spans finished per ${BUCKET_S} seconds over the last ${BUCKETS * BUCKET_S} seconds` })), /* @__PURE__ */ React.createElement("div", { className: "ml-auto flex flex-wrap gap-3" }, Object.keys(stats.byKind).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7).map((k) => /* @__PURE__ */ React.createElement(
       "span",
       {
         key: k,
@@ -3220,7 +3472,7 @@
     onChange,
     onSubmit,
     backend,
-    status,
+    status: status2,
     busy,
     support,
     hide
@@ -3243,7 +3495,7 @@
         }
       );
     };
-    const lang = (status == null ? void 0 : status.query_lang_label) || "";
+    const lang = (status2 == null ? void 0 : status2.query_lang_label) || "";
     const rawLabel = !lang ? "native query" : /filter$/i.test(lang.trim()) ? lang : `${lang} query`;
     return /* @__PURE__ */ React.createElement(
       "form",
@@ -3255,7 +3507,7 @@
         }
       },
       /* @__PURE__ */ React.createElement("div", { className: "otel-search-grid" }, show("status") ? /* @__PURE__ */ React.createElement(Field, { label: "status", support: sup("status") }, /* @__PURE__ */ React.createElement(Select, { value: filters.status, onValueChange: (v) => set("status", v), className: "h-8", "aria-label": "status" }, /* @__PURE__ */ React.createElement(SelectOption, { value: "" }, "any"), /* @__PURE__ */ React.createElement(SelectOption, { value: "ok" }, "ok"), /* @__PURE__ */ React.createElement(SelectOption, { value: "error" }, "error"))) : null, show("kind") ? /* @__PURE__ */ React.createElement(Field, { label: "kind", support: sup("kind") }, /* @__PURE__ */ React.createElement(Select, { value: filters.kind, onValueChange: (v) => set("kind", v), className: "h-8", "aria-label": "kind" }, /* @__PURE__ */ React.createElement(SelectOption, { value: "" }, "any"), KINDS.map((k) => /* @__PURE__ */ React.createElement(SelectOption, { key: k, value: k }, k)))) : null, show("tool") ? /* @__PURE__ */ React.createElement(Field, { label: "tool", support: sup("tool") }, input("tool", "terminal")) : null, show("model") ? /* @__PURE__ */ React.createElement(Field, { label: "model", support: sup("model") }, input("model", backend ? "exact model name" : "substring")) : null, show("session") ? /* @__PURE__ */ React.createElement(Field, { label: "session id", support: sup("session") }, input("session", "20260920_0814\u2026")) : null, show("minDurationMs") ? /* @__PURE__ */ React.createElement(Field, { label: "min duration (ms)", support: sup("minDurationMs") }, input("minDurationMs", "0", "number")) : null, show("text") ? /* @__PURE__ */ React.createElement(Field, { label: "text", support: sup("text") }, input("text", backend ? "in the prompt" : "anywhere in attributes")) : null, show("traceId") ? /* @__PURE__ */ React.createElement(Field, { label: "trace id", support: sup("traceId") }, input("traceId", "trace id")) : null, /* @__PURE__ */ React.createElement(Field, { label: "lookback" }, /* @__PURE__ */ React.createElement(Select, { value: String(filters.lookback), onValueChange: (v) => set("lookback", Number(v)), className: "h-8", "aria-label": "lookback" }, LOOKBACKS.map((l) => /* @__PURE__ */ React.createElement(SelectOption, { key: l.hours, value: String(l.hours) }, l.label))))),
-      backend && (show("q") || show("service")) ? /* @__PURE__ */ React.createElement("div", { className: "otel-search-grid" }, show("q") ? /* @__PURE__ */ React.createElement(Field, { label: rawLabel, className: "otel-span-2", support: sup("q") }, input("q", (status == null ? void 0 : status.raw_placeholder) || "")) : null, show("service") ? /* @__PURE__ */ React.createElement(Field, { label: "service", support: sup("service") }, input("service", "any")) : null, show("rootsOnly") ? /* @__PURE__ */ React.createElement(
+      backend && (show("q") || show("service")) ? /* @__PURE__ */ React.createElement("div", { className: "otel-search-grid" }, show("q") ? /* @__PURE__ */ React.createElement(Field, { label: rawLabel, className: "otel-span-2", support: sup("q") }, input("q", (status2 == null ? void 0 : status2.raw_placeholder) || "")) : null, show("service") ? /* @__PURE__ */ React.createElement(Field, { label: "service", support: sup("service") }, input("service", "any")) : null, show("rootsOnly") ? /* @__PURE__ */ React.createElement(
         "label",
         {
           className: "otel-self-end inline-flex cursor-pointer items-center gap-1.5 pb-2 text-xs text-muted-foreground",
@@ -3272,7 +3524,7 @@
           variant: "outline",
           size: "sm",
           title: "clear every field; keeps the lookback and roots-only",
-          onClick: () => onChange({ ...DEFAULT_FILTERS, lookback: filters.lookback, rootsOnly: filters.rootsOnly })
+          onClick: () => onChange(clearedFilters(filters))
         },
         "Clear"
       ))
@@ -3283,7 +3535,7 @@
   var POLL_MS3 = 1e4;
   var PAGE2 = 50;
   function SessionCard({ row, open, onToggle, children, partial }) {
-    const lookback = Math.max(1, Math.ceil((Date.now() - row.startNs / 1e6) / 36e5) + 1);
+    const lookback = sessionLookback(row.startNs);
     return /* @__PURE__ */ React.createElement("div", { className: row.errors ? "otel-card-bg border border-destructive/30" : "otel-card-bg border border-border" }, /* @__PURE__ */ React.createElement(
       Clickable,
       {
@@ -3305,7 +3557,7 @@
           title: "this session's log lines and events",
           onClick: (e) => {
             e.stopPropagation();
-            navigate({ tab: "logs", session: row.session, trace: "", lookback: String(Math.min(720, lookback)) });
+            navigate({ tab: "logs", session: row.session, trace: "", lookback: String(lookback) });
           }
         },
         "logs"
@@ -3399,7 +3651,7 @@
     const [filters, setFilters] = useState(() => traceFiltersFromNav(initialNav));
     const [applied, setApplied] = useState(() => traceFiltersFromNav(initialNav));
     const [cursors, setCursors] = useState(() => cursorsFromNav(initialNav.before));
-    const before = cursors.length ? cursors[cursors.length - 1] : null;
+    const before = cursorOf(cursors);
     useEffect(() => {
       writeNav({ ...navFromTraceFilters(applied), before: navFromCursors(cursors) });
     }, [applied, cursors]);
@@ -3407,10 +3659,8 @@
       setApplied(filters);
       setCursors([]);
     };
-    const older = (next) => {
-      if (next) setCursors((c) => [...c, next]);
-    };
-    const newer = () => setCursors((c) => c.slice(0, -1));
+    const older = (next) => setCursors((c) => olderCursors(c, next));
+    const newer = () => setCursors(newerCursors);
     const newest = () => setCursors([]);
     return { filters, setFilters, applied, submit, cursors, before, older, newer, newest, page: cursors.length + 1 };
   }
@@ -3525,12 +3775,12 @@
       }
     ) : null));
   }
-  function StatusBar({ status, onRefresh }) {
-    if (!status) return null;
-    const configured = status.configured;
-    const entry = (status.available || []).find((b) => b.name === status.active) || null;
-    const caps = [configured ? "traces" : null, (entry == null ? void 0 : entry.metrics) || status.metrics ? "metrics" : null, (entry == null ? void 0 : entry.logs) || status.logs ? "logs" : null].filter(Boolean);
-    return /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: cn("h-2.5 w-2.5 rounded-full", configured ? "otel-pulse-dot" : "bg-muted-foreground/40"), "aria-hidden": true }), /* @__PURE__ */ React.createElement("span", { className: "text-base font-semibold tracking-tight" }, configured ? status.name || status.type : "Not configured"), configured && status.type && status.type !== status.name ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px] uppercase" }, status.type) : null, caps.map((c) => /* @__PURE__ */ React.createElement(Badge, { key: c, variant: "secondary", className: "text-[10px]" }, c)), status.query_backend_pin && status.query_backend_pin === status.active ? /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-muted-foreground" }, "default (query_backend)") : null, status.default_service ? /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-muted-foreground", title: "service the adapter searches when the service field is empty" }, "service ", status.default_service) : null), configured && status.query_url ? /* @__PURE__ */ React.createElement("div", { className: "truncate font-mono text-xs text-muted-foreground" }, status.query_url) : null), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: onRefresh }, "Refresh"));
+  function StatusBar({ status: status2, onRefresh }) {
+    if (!status2) return null;
+    const configured = status2.configured;
+    const entry = (status2.available || []).find((b) => b.name === status2.active) || null;
+    const caps = [configured ? "traces" : null, (entry == null ? void 0 : entry.metrics) || status2.metrics ? "metrics" : null, (entry == null ? void 0 : entry.logs) || status2.logs ? "logs" : null].filter(Boolean);
+    return /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: cn("h-2.5 w-2.5 rounded-full", configured ? "otel-pulse-dot" : "bg-muted-foreground/40"), "aria-hidden": true }), /* @__PURE__ */ React.createElement("span", { className: "text-base font-semibold tracking-tight" }, configured ? status2.name || status2.type : "Not configured"), configured && status2.type && status2.type !== status2.name ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "text-[10px] uppercase" }, status2.type) : null, caps.map((c) => /* @__PURE__ */ React.createElement(Badge, { key: c, variant: "secondary", className: "text-[10px]" }, c)), status2.query_backend_pin && status2.query_backend_pin === status2.active ? /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-muted-foreground" }, "default (query_backend)") : null, status2.default_service ? /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-muted-foreground", title: "service the adapter searches when the service field is empty" }, "service ", status2.default_service) : null), configured && status2.query_url ? /* @__PURE__ */ React.createElement("div", { className: "truncate font-mono text-xs text-muted-foreground" }, status2.query_url) : null), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: onRefresh }, "Refresh"));
   }
   function BackendTraceDetail({
     row,
@@ -3539,7 +3789,7 @@
     error,
     onBack,
     source,
-    status
+    status: status2
   }) {
     var _a;
     const tree = useMemo(() => detail ? buildSpanTree(detail.batches || detail.trace && detail.trace.batches) : { roots: [], all: [] }, [detail]);
@@ -3565,7 +3815,7 @@
         truncated: !!(detail == null ? void 0 : detail.truncated),
         spanCount: (_a = detail == null ? void 0 : detail.span_count) != null ? _a : row.spanCount,
         uiUrl: (detail == null ? void 0 : detail.ui_url) || null,
-        uiLabel: (status == null ? void 0 : status.name) || (status == null ? void 0 : status.type) || null,
+        uiLabel: (status2 == null ? void 0 : status2.name) || (status2 == null ? void 0 : status2.type) || null,
         source,
         onBack
       }
@@ -3574,7 +3824,7 @@
       {
         traceId: row.traceId,
         source,
-        logsAvailable: !!(status == null ? void 0 : status.logs),
+        logsAvailable: !!(status2 == null ? void 0 : status2.logs),
         spans: /* @__PURE__ */ React.createElement(SpanTreeView, { roots: tree.roots, source }),
         raw: detail,
         windowNs: [startNs, endNs]
@@ -3582,7 +3832,7 @@
     ) : null));
   }
   function BackendTraces({
-    status,
+    status: status2,
     onRefresh,
     source,
     view,
@@ -3623,7 +3873,7 @@
       subagents: null
     });
     const search = useCallback(async () => {
-      if (!(status == null ? void 0 : status.configured) || inflight.current) return;
+      if (!(status2 == null ? void 0 : status2.configured) || inflight.current) return;
       const id = applied.traceId.trim();
       if (id) {
         setSelected(byId(id));
@@ -3641,15 +3891,15 @@
         inflight.current = false;
         setLoading(false);
       }
-    }, [applied, before, status == null ? void 0 : status.configured, source]);
+    }, [applied, before, status2 == null ? void 0 : status2.configured, source]);
     useEffect(() => {
       setSelected(null);
       search();
     }, [search]);
-    usePolling(search, POLL_MS4 * 5, active && view === "turns" && !selected && !before && !!(status == null ? void 0 : status.configured));
+    usePolling(search, POLL_MS4 * 5, active && view === "turns" && !selected && !before && !!(status2 == null ? void 0 : status2.configured));
     useEffect(() => {
-      if (wanted.trace && (status == null ? void 0 : status.configured)) setSelected(byId(wanted.trace));
-    }, [wanted.trace, status == null ? void 0 : status.configured]);
+      if (wanted.trace && (status2 == null ? void 0 : status2.configured)) setSelected(byId(wanted.trace));
+    }, [wanted.trace, status2 == null ? void 0 : status2.configured]);
     useEffect(() => {
       if (selected) writeNav({ trace: selected.traceId });
       else if (!wanted.trace) writeNav({ trace: "" });
@@ -3661,8 +3911,8 @@
       setDetailLoading(true);
       client.backendTrace(source, selected.traceId).then(setDetail).catch((e) => setDetailError(e)).finally(() => setDetailLoading(false));
     }, [selected, source]);
-    if (!(status == null ? void 0 : status.configured))
-      return /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-2 pt-4 text-sm text-muted-foreground" }, /* @__PURE__ */ React.createElement("p", null, (status == null ? void 0 : status.reason) || "No queryable trace backend configured."), /* @__PURE__ */ React.createElement("p", { className: "text-xs" }, "That's fine \u2014 the ", /* @__PURE__ */ React.createElement("span", { className: "font-medium text-foreground" }, "Live"), " source needs no backend. Add a backend of a queryable type to browse historical traces here: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, ((status == null ? void 0 : status.queryable_types) || []).join(", ") || "none available"), ".")));
+    if (!(status2 == null ? void 0 : status2.configured))
+      return /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-2 pt-4 text-sm text-muted-foreground" }, /* @__PURE__ */ React.createElement("p", null, (status2 == null ? void 0 : status2.reason) || "No queryable trace backend configured."), /* @__PURE__ */ React.createElement("p", { className: "text-xs" }, "That's fine \u2014 the ", /* @__PURE__ */ React.createElement("span", { className: "font-medium text-foreground" }, "Live"), " source needs no backend. Add a backend of a queryable type to browse historical traces here: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, ((status2 == null ? void 0 : status2.queryable_types) || []).join(", ") || "none available"), ".")));
     if (selected)
       return /* @__PURE__ */ React.createElement(
         BackendTraceDetail,
@@ -3676,20 +3926,20 @@
             writeNav({ trace: "" });
           },
           source,
-          status
+          status: status2
         }
       );
     const rows = (page == null ? void 0 : page.rows) || [];
     const pingCount = rows.filter((t) => isMcpKeepalivePing(t.rootName, t.error)).length;
     const shown = showPings ? rows : rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-3 pt-4" }, /* @__PURE__ */ React.createElement(StatusBar, { status, onRefresh }), /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-3 pt-4" }, /* @__PURE__ */ React.createElement(StatusBar, { status: status2, onRefresh }), /* @__PURE__ */ React.createElement(
       FilterBar,
       {
         filters: paging.filters,
         onChange: paging.setFilters,
         onSubmit: paging.submit,
         backend: true,
-        status,
+        status: status2,
         busy: loading,
         support,
         hide: view === "sessions" ? ["traceId"] : void 0
@@ -3704,7 +3954,7 @@
     ) : /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, shown.map((t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: setSelected }))) : page && shown.length === 0 && !error ? /* @__PURE__ */ React.createElement(Empty, { title: before ? "No older traces" : "No traces matched" }, pingCount ? `Only MCP keepalive pings matched (${pingCount} hidden): show them with the switch above.` : before ? /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: paging.newer }, "\u2190 Back to the newer page") : "Widen the lookback or run a turn.") : null, page && (shown.length || before) ? /* @__PURE__ */ React.createElement(Pager, { page: paging.page, hasMore: page.hasMore, onNewest: paging.newest, onNewer: paging.newer, onOlder: () => paging.older(page.nextBefore) }) : null);
   }
   function TracesPage() {
-    const { source, setSource, status, refresh, isLive, filters } = useSource();
+    const { source, setSource, status: status2, refresh, isLive, filters } = useSource();
     const active = useActive();
     const [nav, setNav] = useState(() => readNav());
     const [view, setViewState] = useState(nav.view || readView());
@@ -3731,7 +3981,7 @@
       if (active) writeNav({ tab: "traces", source: source === "live" ? "" : source, view });
     }, [source, view, active]);
     const key = `${source}:${nav.trace || ""}:${nav.session || ""}`;
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(SourceSelect, { source, onChange: setSource, status, need: "traces" }), /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(SourceSelect, { source, onChange: setSource, status: status2, need: "traces" }), /* @__PURE__ */ React.createElement(
       Segmented,
       {
         value: view,
@@ -3742,7 +3992,7 @@
           { id: "sessions", label: "Sessions" }
         ]
       }
-    )), isLive ? /* @__PURE__ */ React.createElement(MiniLabel, null, "queried from the in-process store") : null), isLive ? /* @__PURE__ */ React.createElement(LiveTraces, { key, view, wanted: nav, active }) : /* @__PURE__ */ React.createElement(BackendTraces, { key, status, onRefresh: refresh, source, view, wanted: nav, support: filters, active }));
+    )), isLive ? /* @__PURE__ */ React.createElement(MiniLabel, null, "queried from the in-process store") : null), isLive ? /* @__PURE__ */ React.createElement(LiveTraces, { key, view, wanted: nav, active }) : /* @__PURE__ */ React.createElement(BackendTraces, { key, status: status2, onRefresh: refresh, source, view, wanted: nav, support: filters, active }));
   }
 
   // src/core/metrics-lib.ts
@@ -3811,6 +4061,145 @@
     }
     return matches.find((n) => n === otlp) || matches.find((n) => !/[_.](sum|count|bucket|total)$/.test(n)) || matches[0];
   }
+  function unitOf(name) {
+    return UNITS[name] || UNITS[metricOtlpName(name)] || "";
+  }
+  function metricsQueryable(status2, source, isLive) {
+    if (isLive) return true;
+    const entry = ((status2 == null ? void 0 : status2.available) || []).find((b) => b.name === source) || null;
+    return !!((entry == null ? void 0 : entry.metrics) || (status2 == null ? void 0 : status2.active) === source && (status2 == null ? void 0 : status2.metrics));
+  }
+  function metricSources(status2) {
+    return ((status2 == null ? void 0 : status2.available) || []).filter((b) => b.metrics).map((b) => b.name);
+  }
+  var PANEL_QUERIES = [
+    { key: "tokens", otlp: "hermes.token.usage", group: "token_type", agg: { live: "sum", backend: "sum" } },
+    { key: "cost", otlp: "hermes.cost.usage", group: "", agg: { live: "sum", backend: "sum" } },
+    { key: "calls", otlp: "hermes.model.usage", group: "model", agg: { live: "count", backend: "sum" } },
+    // the duration histogram: its _sum on a backend, the raw points on live
+    { key: "tools", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "avg", backend: "sum" }, prefer: "_sum" },
+    // the histogram's _count is the number of tool calls on a backend
+    { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
+    { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
+    { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
+    { key: "cpu", otlp: "process.cpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
+    { key: "gpu", otlp: "hw.gpu.utilization", group: "", agg: { live: "avg", backend: "avg" } }
+  ];
+  function panelRequest(names, def, isLive) {
+    const native = resolveInstrument(names, def.otlp, isLive ? void 0 : def.prefer);
+    if (!native) return null;
+    const agg = isLive ? def.agg.live : def.prefer === "_count" && !/[_.]count$/.test(native) ? "count" : def.agg.backend;
+    return { name: native, agg, groupBy: def.group };
+  }
+  function breakdown(b, mode) {
+    return mode === "mean" ? meanByLabel(b) : totalsByLabel(b);
+  }
+  function labelName(label) {
+    return label === "_" ? "all" : label;
+  }
+  var per = (bucketS) => `per ${bucketS}s`;
+  var OVERVIEW_PANELS = [
+    {
+      id: "tokens-time",
+      query: "tokens",
+      chart: "line",
+      title: () => "Tokens over time",
+      sub: (_l, _b, s) => `by token_type \xB7 ${per(s)}`,
+      unit: "tokens",
+      rows: () => "total"
+    },
+    {
+      id: "cost-time",
+      query: "cost",
+      chart: "line",
+      title: () => "Cost over time",
+      sub: (_l, b, s) => b && b.points ? `USD \xB7 ${per(s)}` : "no pricing data for the models used",
+      unit: "USD",
+      fmt: fmtCost,
+      rows: () => "total"
+    },
+    { id: "tokens-type", query: "tokens", chart: "bars", title: () => "Tokens by type", unit: "tokens", rows: () => "total", color: 1 },
+    { id: "calls-model", query: "calls", chart: "bars", title: () => "Calls by model", unit: "calls", rows: () => "total", color: 4 },
+    {
+      id: "tool-duration",
+      query: "tools",
+      chart: "bars",
+      title: (live) => live ? "Avg tool duration" : "Tool duration (sum)",
+      sub: () => "ms",
+      unit: "ms",
+      fmt: fmtDurationMs,
+      rows: (live) => live ? "mean" : "total",
+      color: 3
+    },
+    { id: "approvals", query: "approvals", chart: "bars", title: () => "Approvals by choice", unit: "approvals", rows: () => "total", color: 5 },
+    {
+      id: "cpu",
+      query: "cpu",
+      chart: "line",
+      title: () => "CPU",
+      sub: () => "utilisation ratio, avg per bucket",
+      unit: "ratio",
+      rows: () => "mean",
+      onlyWithData: true
+    },
+    {
+      id: "gpu",
+      query: "gpu",
+      chart: "line",
+      title: () => "GPU",
+      sub: () => "utilisation ratio, avg per bucket",
+      unit: "ratio",
+      rows: () => "mean",
+      onlyWithData: true
+    }
+  ];
+  function overviewHeadlines(panels, isLive) {
+    var _a, _b, _c, _d, _e, _f;
+    const tokens = panels.tokens || null;
+    const cost = panels.cost || null;
+    const calls = panels.calls || null;
+    const tools = panels.tools || null;
+    const toolCallsB = panels.toolcalls || null;
+    const toolCalls = isLive ? tools ? fmtInt(tools.points) : null : toolCallsB ? fmtInt(Math.round(seriesTotal(toolCallsB))) : null;
+    const totalCost = cost && cost.points ? seriesTotal(cost) : null;
+    const tokenRows = totalsByLabel(tokens);
+    const cacheRows = totalsByLabel(panels.cache || null);
+    const cacheRead = (_d = (_c = (_a = tokenRows.find((r) => /cache/i.test(r.label))) == null ? void 0 : _a.value) != null ? _c : (_b = cacheRows.find((r) => /read|hit/i.test(r.label))) == null ? void 0 : _b.value) != null ? _d : null;
+    const cacheAll = (_f = (_e = tokenRows.find((r) => r.label === "input")) == null ? void 0 : _e.value) != null ? _f : cacheRows.reduce((a, r) => a + r.value, 0);
+    return [
+      { label: "Tokens", value: tokens ? fmtInt(Math.round(seriesTotal(tokens))) : null, unknown: "not recorded" },
+      { label: "Cost", value: totalCost != null ? fmtCost(totalCost) : null, unknown: "no pricing data", accent: "cost" },
+      { label: "Model calls", value: calls ? fmtInt(Math.round(seriesTotal(calls))) : null, unknown: "not recorded" },
+      {
+        label: "Tool calls",
+        value: toolCalls,
+        unknown: "not recorded",
+        sub: isLive ? "duration points, one per call" : "from the duration histogram's count"
+      },
+      {
+        label: "Cache read",
+        value: cacheRead != null && cacheAll ? `${Math.round(cacheRead / cacheAll * 100)}%` : null,
+        sub: cacheRead != null ? `${fmtInt(Math.round(cacheRead))} of ${fmtInt(Math.round(cacheAll))} input tokens` : void 0,
+        unknown: "no cache data"
+      }
+    ];
+  }
+  function instrumentLabel(n) {
+    const u = unitOf(n.otlp_name || n.name);
+    return `${n.name}${n.count != null ? ` (${n.count})` : ""}${u ? ` \xB7 ${u}` : ""}`;
+  }
+  function explorerSummary(b, instrument) {
+    const u = unitOf(instrument);
+    const parts2 = [
+      `${b.points} point${b.points === 1 ? "" : "s"}`,
+      `${Object.keys(b.series).length} series`,
+      `${b.agg} per ${b.bucketS}s`,
+      u,
+      b.cumulative ? "cumulative counter shown as increases" : "",
+      b.instrument || ""
+    ];
+    return parts2.filter(Boolean).join(" \xB7 ");
+  }
 
   // src/metrics.tsx
   var POLL_MS5 = 3e4;
@@ -3828,17 +4217,7 @@
     if (!rows.length) return /* @__PURE__ */ React.createElement("div", { className: "py-3 text-xs text-muted-foreground" }, "No data in this range.");
     const max = Math.max(1e-9, ...rows.map((r) => r.value));
     const top = rows.slice(0, 10);
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" }, top.map((r) => /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        key: r.label,
-        className: "flex items-center gap-2",
-        title: `${r.label === "_" ? "all" : r.label}: ${fmt ? fmt(r.value) : fmtInt(Math.round(r.value))}`
-      },
-      /* @__PURE__ */ React.createElement("span", { className: "otel-w-28 shrink-0 truncate font-mono text-[11px] text-muted-foreground" }, r.label === "_" ? "all" : r.label),
-      /* @__PURE__ */ React.createElement("div", { className: "relative h-4 flex-1 bg-muted/30", role: "img", "aria-label": `${r.label}: ${fmt ? fmt(r.value) : fmtInt(Math.round(r.value))}` }, /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 left-0", style: { width: `${r.value / max * 100}%`, background: color || "var(--otel-chart-2)" } })),
-      /* @__PURE__ */ React.createElement("span", { className: "otel-w-16 shrink-0 text-right tabular-nums text-xs" }, fmt ? fmt(r.value) : fmtInt(Math.round(r.value)))
-    )), rows.length > top.length ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-muted-foreground" }, "+", rows.length - top.length, " more series") : null);
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" }, top.map((r) => /* @__PURE__ */ React.createElement("div", { key: r.label, className: "flex items-center gap-2", title: `${labelName(r.label)}: ${fmt ? fmt(r.value) : fmtInt(Math.round(r.value))}` }, /* @__PURE__ */ React.createElement("span", { className: "otel-w-28 shrink-0 truncate font-mono text-[11px] text-muted-foreground" }, labelName(r.label)), /* @__PURE__ */ React.createElement("div", { className: "relative h-4 flex-1 bg-muted/30", role: "img", "aria-label": `${r.label}: ${fmt ? fmt(r.value) : fmtInt(Math.round(r.value))}` }, /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 left-0", style: { width: `${r.value / max * 100}%`, background: color || "var(--otel-chart-2)" } })), /* @__PURE__ */ React.createElement("span", { className: "otel-w-16 shrink-0 text-right tabular-nums text-xs" }, fmt ? fmt(r.value) : fmtInt(Math.round(r.value))))), rows.length > top.length ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-muted-foreground" }, "+", rows.length - top.length, " more series") : null);
   }
   function Panel({ title, sub, children }) {
     return /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg border border-border p-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-baseline justify-between gap-2" }, /* @__PURE__ */ React.createElement(MiniLabel, null, title), sub ? /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-muted-foreground" }, sub) : null), /* @__PURE__ */ React.createElement("div", { className: "mt-2" }, children));
@@ -3846,30 +4225,12 @@
   function Chart({ b, fmt, error }) {
     if (error) return /* @__PURE__ */ React.createElement(ErrorBanner, { error });
     if (!b || !Object.keys(b.series).length) return /* @__PURE__ */ React.createElement("div", { className: "py-3 text-xs text-muted-foreground" }, "No data in this range.");
-    const all = Object.keys(b.series);
-    const series = all.slice(0, 8).map((label, i) => ({ label: label === "_" ? b.name : label, color: PALETTE[i % PALETTE.length], points: b.series[label] }));
-    const n = b.buckets.length;
-    const withDate = b.bucketS >= 3600;
-    const labels = [0, Math.floor(n / 2), n - 1].map((i) => withDate ? fmtAbsTime(b.buckets[i]).slice(5, 16) : fmtClock(b.buckets[i]));
-    const bucketLabels = b.buckets.map((t) => fmtAbsTime(t));
-    return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(LineChart, { series, labels, fmt, bucketLabels }), all.length > 8 ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-muted-foreground" }, "showing 8 of ", all.length, " series") : null);
+    const { series: shown, total } = chartSeries(b);
+    const series = shown.map((s, i) => ({ ...s, color: PALETTE[i % PALETTE.length] }));
+    return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(LineChart, { series, labels: bucketAxisLabels(b), fmt, bucketLabels: bucketTimes(b) }), total > series.length ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-muted-foreground" }, "showing ", series.length, " of ", total, " series") : null);
   }
-  var PANELS = [
-    { key: "tokens", otlp: "hermes.token.usage", group: "token_type", agg: { live: "sum", backend: "sum" } },
-    { key: "cost", otlp: "hermes.cost.usage", group: "", agg: { live: "sum", backend: "sum" } },
-    { key: "calls", otlp: "hermes.model.usage", group: "model", agg: { live: "count", backend: "sum" } },
-    // the duration histogram: its _sum on a backend, the raw points on live
-    { key: "tools", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "avg", backend: "sum" }, prefer: "_sum" },
-    // the histogram's _count is the number of tool calls on a backend
-    { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
-    { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
-    { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
-    { key: "cpu", otlp: "process.cpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
-    { key: "gpu", otlp: "hw.gpu.utilization", group: "", agg: { live: "avg", backend: "avg" } }
-  ];
   function MetricsPage() {
-    var _a, _b, _c, _d, _e, _f;
-    const { source, setSource, status, isLive } = useSource();
+    const { source, setSource, status: status2, isLive } = useSource();
     const active = useActive();
     const [ex, setEx] = useState(() => explorerFromNav(readNav()));
     const range = ex.range;
@@ -3882,8 +4243,7 @@
     const [explore, setExplore] = useState(null);
     const [exploreError, setExploreError] = useState(null);
     const [exploring, setExploring] = useState(false);
-    const entry = ((status == null ? void 0 : status.available) || []).find((b) => b.name === source) || null;
-    const canQuery = isLive || !!((entry == null ? void 0 : entry.metrics) || (status == null ? void 0 : status.active) === source && (status == null ? void 0 : status.metrics));
+    const canQuery = metricsQueryable(status2, source, isLive);
     useEffect(() => {
       if (active) writeNav(navFromExplorer(ex));
     }, [ex, active]);
@@ -3902,15 +4262,14 @@
         const out = {};
         const errs = {};
         await Promise.all(
-          PANELS.map(async (def) => {
-            const native = resolveInstrument(list, def.otlp, isLive ? void 0 : def.prefer);
-            if (!native) {
+          PANEL_QUERIES.map(async (def) => {
+            const req = panelRequest(list, def, isLive);
+            if (!req) {
               out[def.key] = null;
               return;
             }
-            const aggregate = isLive ? def.agg.live : def.prefer === "_count" && !/[_.]count$/.test(native) ? "count" : def.agg.backend;
             try {
-              out[def.key] = await query(native, def.group, aggregate);
+              out[def.key] = await query(req.name, req.groupBy, req.agg);
             } catch (e) {
               out[def.key] = null;
               errs[def.key] = e;
@@ -3950,23 +4309,9 @@
         runExplore();
       }
     }, [ex.instrument, names.length, runExplore, ranOnce]);
-    const tokens = panels.tokens || null;
-    const cost = panels.cost || null;
-    const calls = panels.calls || null;
-    const tools = panels.tools || null;
-    const toolCallsB = panels.toolcalls || null;
-    const toolCalls = isLive ? tools ? fmtInt(tools.points) : null : toolCallsB ? fmtInt(Math.round(seriesTotal(toolCallsB))) : null;
-    const approvals = panels.approvals || null;
-    const cache = panels.cache || null;
-    const totalTokens = tokens ? seriesTotal(tokens) : null;
-    const totalCost = cost && cost.points ? seriesTotal(cost) : null;
-    const tokenRows = useMemo(() => totalsByLabel(tokens), [tokens]);
-    const cacheRows = useMemo(() => totalsByLabel(cache), [cache]);
-    const cacheRead = (_d = (_c = (_a = tokenRows.find((r) => /cache/i.test(r.label))) == null ? void 0 : _a.value) != null ? _c : (_b = cacheRows.find((r) => /read|hit/i.test(r.label))) == null ? void 0 : _b.value) != null ? _d : null;
-    const cacheAll = (_f = (_e = tokenRows.find((r) => r.label === "input")) == null ? void 0 : _e.value) != null ? _f : cacheRows.reduce((a, r) => a + r.value, 0);
-    const unit = (n) => UNITS[n] || UNITS[metricOtlpName(n)] || "";
-    const availableSources = ((status == null ? void 0 : status.available) || []).filter((b) => b.metrics).map((b) => b.name);
-    const header = /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(SourceSelect, { source, onChange: setSource, status, need: "metrics" }), /* @__PURE__ */ React.createElement(
+    const headlines = overviewHeadlines(panels, isLive);
+    const availableSources = metricSources(status2);
+    const header = /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(SourceSelect, { source, onChange: setSource, status: status2, need: "metrics" }), /* @__PURE__ */ React.createElement(
       Select,
       {
         value: String(range.hours),
@@ -3978,23 +4323,12 @@
     )), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, names.length, " instrument", names.length === 1 ? "" : "s", isLive ? " in the store" : " in this range"));
     if (!canQuery)
       return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, /* @__PURE__ */ React.createElement(Empty, { title: "This source does not serve metrics" }, "Pick the Live source", availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves metrics", "."));
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Metrics" }) : null, loaded && names.length === 0 && !error ? /* @__PURE__ */ React.createElement(Empty, { title: "No metrics in this range" }, "Run a Hermes turn, or widen the range. Token usage, cost, tool durations and approvals appear here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "otel-kpi-grid" }, /* @__PURE__ */ React.createElement(Stat, { label: "Tokens", value: totalTokens != null ? fmtInt(Math.round(totalTokens)) : null, unknownText: "not recorded" }), /* @__PURE__ */ React.createElement(Stat, { label: "Cost", value: totalCost != null ? fmtCost(totalCost) : null, unknownText: "no pricing data", accent: "cost" }), /* @__PURE__ */ React.createElement(Stat, { label: "Model calls", value: calls ? fmtInt(Math.round(seriesTotal(calls))) : null, unknownText: "not recorded" }), /* @__PURE__ */ React.createElement(
-      Stat,
-      {
-        label: "Tool calls",
-        value: toolCalls,
-        unknownText: "not recorded",
-        sub: isLive ? "duration points, one per call" : "from the duration histogram's count"
-      }
-    ), /* @__PURE__ */ React.createElement(
-      Stat,
-      {
-        label: "Cache read",
-        value: cacheRead != null && cacheAll ? `${Math.round(cacheRead / cacheAll * 100)}%` : null,
-        sub: cacheRead != null ? `${fmtInt(Math.round(cacheRead))} of ${fmtInt(Math.round(cacheAll))} input tokens` : void 0,
-        unknownText: "no cache data"
-      }
-    )), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 lg:grid-cols-2" }, /* @__PURE__ */ React.createElement(Panel, { title: "Tokens over time", sub: `by token_type \xB7 per ${range.bucket}s` }, /* @__PURE__ */ React.createElement(Chart, { b: tokens, error: panelErrors.tokens })), /* @__PURE__ */ React.createElement(Panel, { title: "Cost over time", sub: cost && cost.points ? `USD \xB7 per ${range.bucket}s` : "no pricing data for the models used" }, /* @__PURE__ */ React.createElement(Chart, { b: cost, fmt: fmtCost, error: panelErrors.cost })), /* @__PURE__ */ React.createElement(Panel, { title: "Tokens by type" }, /* @__PURE__ */ React.createElement(BarList, { rows: totalsByLabel(tokens), color: "var(--otel-chart-1)" })), /* @__PURE__ */ React.createElement(Panel, { title: "Calls by model" }, /* @__PURE__ */ React.createElement(BarList, { rows: totalsByLabel(calls), color: "var(--otel-chart-4)" })), /* @__PURE__ */ React.createElement(Panel, { title: isLive ? "Avg tool duration" : "Tool duration (sum)", sub: "ms" }, /* @__PURE__ */ React.createElement(BarList, { rows: isLive ? meanByLabel(tools) : totalsByLabel(tools), fmt: fmtDurationMs, color: "var(--otel-chart-3)" })), /* @__PURE__ */ React.createElement(Panel, { title: "Approvals by choice" }, /* @__PURE__ */ React.createElement(BarList, { rows: totalsByLabel(approvals), color: "var(--otel-chart-5)" })), panels.cpu ? /* @__PURE__ */ React.createElement(Panel, { title: "CPU", sub: "utilisation ratio, avg per bucket" }, /* @__PURE__ */ React.createElement(Chart, { b: panels.cpu, error: panelErrors.cpu })) : null, panels.gpu ? /* @__PURE__ */ React.createElement(Panel, { title: "GPU", sub: "utilisation ratio, avg per bucket" }, /* @__PURE__ */ React.createElement(Chart, { b: panels.gpu, error: panelErrors.gpu })) : null), /* @__PURE__ */ React.createElement(Panel, { title: "Explore any instrument", sub: "server-side buckets; group by an attribute" }, /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Metrics" }) : null, loaded && names.length === 0 && !error ? /* @__PURE__ */ React.createElement(Empty, { title: "No metrics in this range" }, "Run a Hermes turn, or widen the range. Token usage, cost, tool durations and approvals appear here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "otel-kpi-grid" }, headlines.map((h) => /* @__PURE__ */ React.createElement(Stat, { key: h.label, label: h.label, value: h.value, unknownText: h.unknown, sub: h.sub, accent: h.accent }))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 lg:grid-cols-2" }, OVERVIEW_PANELS.map((p) => {
+      var _a;
+      const b = panels[p.query] || null;
+      if (p.onlyWithData && !b) return null;
+      return /* @__PURE__ */ React.createElement(Panel, { key: p.id, title: p.title(isLive), sub: (_a = p.sub) == null ? void 0 : _a.call(p, isLive, b, range.bucket) }, p.chart === "line" ? /* @__PURE__ */ React.createElement(Chart, { b, fmt: p.fmt, error: panelErrors[p.query] }) : /* @__PURE__ */ React.createElement(BarList, { rows: breakdown(b, p.rows(isLive)), fmt: p.fmt, color: `var(--otel-chart-${p.color || 2})` }));
+    })), /* @__PURE__ */ React.createElement(Panel, { title: "Explore any instrument", sub: "server-side buckets; group by an attribute" }, /* @__PURE__ */ React.createElement(
       "form",
       {
         className: "otel-search-grid",
@@ -4004,7 +4338,7 @@
           runExplore();
         }
       },
-      /* @__PURE__ */ React.createElement(Select, { value: ex.instrument, onValueChange: (v) => setEx((s) => ({ ...s, instrument: v })), className: "h-8", "aria-label": "instrument" }, /* @__PURE__ */ React.createElement(SelectOption, { value: "" }, "pick an instrument\u2026"), names.map((n) => /* @__PURE__ */ React.createElement(SelectOption, { key: n.name, value: n.name }, `${n.name}${n.count != null ? ` (${n.count})` : ""}${unit(n.otlp_name || n.name) ? ` \xB7 ${unit(n.otlp_name || n.name)}` : ""}`))),
+      /* @__PURE__ */ React.createElement(Select, { value: ex.instrument, onValueChange: (v) => setEx((s) => ({ ...s, instrument: v })), className: "h-8", "aria-label": "instrument" }, /* @__PURE__ */ React.createElement(SelectOption, { value: "" }, "pick an instrument\u2026"), names.map((n) => /* @__PURE__ */ React.createElement(SelectOption, { key: n.name, value: n.name }, instrumentLabel(n)))),
       /* @__PURE__ */ React.createElement(
         Select,
         {
@@ -4027,7 +4361,7 @@
       ),
       /* @__PURE__ */ React.createElement(Select, { value: ex.agg, onValueChange: (v) => setEx((s) => ({ ...s, agg: v })), className: "h-8", "aria-label": "aggregation" }, AGGS.map((a) => /* @__PURE__ */ React.createElement(SelectOption, { key: a, value: a }, a))),
       /* @__PURE__ */ React.createElement(Button, { type: "submit", size: "sm", disabled: !ex.instrument || exploring }, exploring ? "Querying\u2026" : "Query")
-    ), ex.instrument ? /* @__PURE__ */ React.createElement("div", { className: "mt-3 space-y-3" }, /* @__PURE__ */ React.createElement(Chart, { b: explore, error: exploreError }), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-muted-foreground" }, explore ? `${explore.points} point${explore.points === 1 ? "" : "s"} \xB7 ${Object.keys(explore.series).length} series \xB7 ${explore.agg} per ${explore.bucketS}s${unit(ex.instrument) ? ` \xB7 ${unit(ex.instrument)}` : ""}${explore.cumulative ? " \xB7 cumulative counter shown as increases" : ""}${explore.instrument ? ` \xB7 ${explore.instrument}` : ""}` : exploreError ? "" : "press Query"), /* @__PURE__ */ React.createElement(BarList, { rows: ex.agg === "avg" ? meanByLabel(explore) : totalsByLabel(explore) })) : null)));
+    ), ex.instrument ? /* @__PURE__ */ React.createElement("div", { className: "mt-3 space-y-3" }, /* @__PURE__ */ React.createElement(Chart, { b: explore, error: exploreError }), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-muted-foreground" }, explore ? explorerSummary(explore, ex.instrument) : exploreError ? "" : "press Query"), /* @__PURE__ */ React.createElement(BarList, { rows: breakdown(explore, ex.agg === "avg" ? "mean" : "total") })) : null)));
   }
 
   // src/core/settings-lib.ts
@@ -4153,6 +4487,47 @@
     if (f.source === "env" && f.env_var) return `from ${f.env_var}`;
     return null;
   }
+  var SOURCE_TITLES = {
+    env: "set by a HERMES_OTEL_* environment variable",
+    file: "set in the config file",
+    default: "the built-in default"
+  };
+  function displayValue(f) {
+    const v = f.value;
+    if (v == null) return null;
+    if (f.kind === "bool") return v ? "on" : "off";
+    if (f.kind === "backends") return `${Array.isArray(v) ? v.length : 0} configured`;
+    return String(v);
+  }
+  function defaultHint(f) {
+    var _a;
+    if (!f.changed || f.kind === "backends" || f.kind === "map") return null;
+    return `default ${(_a = displayValue({ kind: f.kind, value: f.default })) != null ? _a : "unset"}`;
+  }
+  function reportBackends(r) {
+    var _a;
+    return ((_a = r == null ? void 0 : r.fields.find((f) => f.key === "backends")) == null ? void 0 : _a.value) || [];
+  }
+  function queryCapabilities(available) {
+    const out = {};
+    for (const a of available || []) out[a.name] = { supported: a.supported, metrics: a.metrics, logs: a.logs };
+    return out;
+  }
+  function invalidEnvNotes(fields) {
+    const out = {};
+    for (const f of fields) if (f.env_invalid && f.env_var) out[f.env_var] = `not a valid ${f.kind}; ignored`;
+    return out;
+  }
+  function matchingLineCount(text, query) {
+    const q = query.trim().toLowerCase();
+    return q ? text.split("\n").filter((l) => l.toLowerCase().includes(q)).length : 0;
+  }
+  function configFileWarnings(c) {
+    const out = [];
+    if (c.path && !c.exists) out.push("file does not exist; defaults and environment variables apply");
+    if (c.exists && !c.parse_ok) out.push("file could not be parsed; defaults and environment variables apply");
+    return out;
+  }
 
   // src/settings.tsx
   var VIEWS = [
@@ -4166,26 +4541,20 @@
     ));
   }
   function SourceBadge({ source }) {
-    const title = source === "env" ? "set by a HERMES_OTEL_* environment variable" : source === "file" ? "set in the config file" : "the built-in default";
-    return /* @__PURE__ */ React.createElement("span", { className: cn("otel-src", `otel-src-${source}`), title }, source);
+    return /* @__PURE__ */ React.createElement("span", { className: cn("otel-src", `otel-src-${source}`), title: SOURCE_TITLES[source] }, source);
   }
   function Value({ f }) {
     const v = f.value;
     if (v == null) return /* @__PURE__ */ React.createElement("span", { className: "otel-unset" }, "unset");
-    if (f.kind === "bool") return /* @__PURE__ */ React.createElement("span", { className: cn("otel-pill", v ? "otel-pill-on" : "otel-pill-off") }, v ? "on" : "off");
+    if (f.kind === "bool") return /* @__PURE__ */ React.createElement("span", { className: cn("otel-pill", v ? "otel-pill-on" : "otel-pill-off") }, displayValue(f));
     if (f.kind === "map")
       return /* @__PURE__ */ React.createElement("div", { className: "otel-kv" }, Object.entries(v).map(([k, x]) => /* @__PURE__ */ React.createElement("div", { key: k, className: "font-mono text-xs" }, /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground" }, k, ":"), " ", String(x))));
-    if (f.kind === "backends") {
-      const n = Array.isArray(v) ? v.length : 0;
-      return /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs" }, n, " configured");
-    }
-    return /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs break-all" }, String(v));
+    if (f.kind === "backends") return /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs" }, displayValue(f));
+    return /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs break-all" }, displayValue(f));
   }
   function DefaultHint({ f }) {
-    if (!f.changed || f.kind === "backends" || f.kind === "map") return null;
-    const d = f.default;
-    const text = d == null ? "unset" : f.kind === "bool" ? d ? "on" : "off" : String(d);
-    return /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground" }, "default ", text);
+    const hint = defaultHint(f);
+    return hint ? /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground" }, hint) : null;
   }
   function FieldRow({ f }) {
     const note = sourceNote(f);
@@ -4222,11 +4591,11 @@
   }
   function ConfigFileLine({ r }) {
     const c = r.config;
-    return /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg border border-border px-3 py-2 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "config file"), c.path ? /* @__PURE__ */ React.createElement("span", { className: "font-mono break-all" }, c.path) : /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground" }, "none found"), /* @__PURE__ */ React.createElement("span", { className: "otel-pill", title: "how the file was chosen: HERMES_OTEL_CONFIG, then $HERMES_HOME/hermes_otel.yaml, then the plugin directory" }, pathSourceLabel(c.path_source)), c.exists && c.mtime ? /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground", title: fmtAbsTime(c.mtime * 1e9) }, "edited ", fmtTimeAgo(c.mtime * 1e9)) : null, c.path && !c.exists ? /* @__PURE__ */ React.createElement("span", { className: "otel-warn" }, "file does not exist; defaults and environment variables apply") : null, c.exists && !c.parse_ok ? /* @__PURE__ */ React.createElement("span", { className: "otel-warn" }, "file could not be parsed; defaults and environment variables apply") : null), !c.path ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-muted-foreground" }, "Create ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, c.durable_path), " to change settings; see the", " ", /* @__PURE__ */ React.createElement("a", { className: "otel-link", href: `${DOCS_BASE}/configuration/overview`, target: "_blank", rel: "noreferrer" }, "configuration guide"), ".") : null, c.unknown_keys.length ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-muted-foreground" }, "Also in the file:", " ", c.unknown_keys.map((u, i) => /* @__PURE__ */ React.createElement("span", { key: u.key }, i ? ", " : "", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, u.key), u.note ? /* @__PURE__ */ React.createElement(React.Fragment, null, " ", "(", /* @__PURE__ */ React.createElement(Description, { text: u.note }), ")") : /* @__PURE__ */ React.createElement("span", { className: "otel-warn" }, " (not a known setting)")))) : null, c.deprecated_keys && c.deprecated_keys.length ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", { className: "otel-warn" }, "deprecated spelling:"), " ", c.deprecated_keys.map((u, i) => /* @__PURE__ */ React.createElement("span", { key: u.key }, i ? ", " : "", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, u.key))), " ", "(the ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs:"), " block is the preferred form; see the", " ", /* @__PURE__ */ React.createElement("a", { className: "otel-link", href: `${DOCS_BASE}/configuration/logs#configuration`, target: "_blank", rel: "noreferrer" }, "logs configuration"), ")") : null);
+    return /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg border border-border px-3 py-2 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "config file"), c.path ? /* @__PURE__ */ React.createElement("span", { className: "font-mono break-all" }, c.path) : /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground" }, "none found"), /* @__PURE__ */ React.createElement("span", { className: "otel-pill", title: "how the file was chosen: HERMES_OTEL_CONFIG, then $HERMES_HOME/hermes_otel.yaml, then the plugin directory" }, pathSourceLabel(c.path_source)), c.exists && c.mtime ? /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground", title: fmtAbsTime(c.mtime * 1e9) }, "edited ", fmtTimeAgo(c.mtime * 1e9)) : null, configFileWarnings(c).map((w) => /* @__PURE__ */ React.createElement("span", { key: w, className: "otel-warn" }, w))), !c.path ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-muted-foreground" }, "Create ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, c.durable_path), " to change settings; see the", " ", /* @__PURE__ */ React.createElement("a", { className: "otel-link", href: `${DOCS_BASE}/configuration/overview`, target: "_blank", rel: "noreferrer" }, "configuration guide"), ".") : null, c.unknown_keys.length ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-muted-foreground" }, "Also in the file:", " ", c.unknown_keys.map((u, i) => /* @__PURE__ */ React.createElement("span", { key: u.key }, i ? ", " : "", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, u.key), u.note ? /* @__PURE__ */ React.createElement(React.Fragment, null, " ", "(", /* @__PURE__ */ React.createElement(Description, { text: u.note }), ")") : /* @__PURE__ */ React.createElement("span", { className: "otel-warn" }, " (not a known setting)")))) : null, c.deprecated_keys && c.deprecated_keys.length ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", { className: "otel-warn" }, "deprecated spelling:"), " ", c.deprecated_keys.map((u, i) => /* @__PURE__ */ React.createElement("span", { key: u.key }, i ? ", " : "", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, u.key))), " ", "(the ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs:"), " block is the preferred form; see the", " ", /* @__PURE__ */ React.createElement("a", { className: "otel-link", href: `${DOCS_BASE}/configuration/logs#configuration`, target: "_blank", rel: "noreferrer" }, "logs configuration"), ")") : null);
   }
   function SettingsPage() {
-    var _a, _b;
-    const { status } = useSource();
+    var _a;
+    const { status: status2 } = useSource();
     const [report, setReport] = useState(null);
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -4255,21 +4624,13 @@
     const fields = (report == null ? void 0 : report.fields) || [];
     const shown = useMemo(() => filterFields(fields, { query, changedOnly }), [fields, query, changedOnly]);
     const groups = useMemo(() => groupFields(shown, (report == null ? void 0 : report.groups) || []), [shown, report]);
-    const backends = ((_a = fields.find((f) => f.key === "backends")) == null ? void 0 : _a.value) || [];
-    const invalidEnv = useMemo(() => {
-      const out = {};
-      for (const f of fields) if (f.env_invalid && f.env_var) out[f.env_var] = `not a valid ${f.kind}; ignored`;
-      return out;
-    }, [fields]);
+    const backends = reportBackends(report);
+    const invalidEnv = useMemo(() => invalidEnvNotes(fields), [fields]);
     const cap = report == null ? void 0 : report.capture_summary;
-    const queryCaps = useMemo(() => {
-      const out = {};
-      for (const a of (status == null ? void 0 : status.available) || []) out[a.name] = { supported: a.supported, metrics: a.metrics, logs: a.logs };
-      return out;
-    }, [status]);
+    const queryCaps = useMemo(() => queryCapabilities(status2 == null ? void 0 : status2.available), [status2]);
     const q = query.trim().toLowerCase();
     const rawText = rawMode === "file" ? (report == null ? void 0 : report.config.raw) || "" : (report == null ? void 0 : report.effective_yaml) || "";
-    const rawMatches = q ? rawText.split("\n").filter((l) => l.toLowerCase().includes(q)).length : 0;
+    const rawMatches = matchingLineCount(rawText, q);
     return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-base font-semibold tracking-tight" }, "Settings"), report ? /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, "hermes-otel ", report.process.plugin_version || "?", report.config.fingerprint ? /* @__PURE__ */ React.createElement(React.Fragment, null, " \xB7 config ", /* @__PURE__ */ React.createElement(
       "span",
       {
@@ -4308,7 +4669,7 @@
           { id: "effective", label: "Effective config" }
         ]
       }
-    ), /* @__PURE__ */ React.createElement("span", { className: "min-w-0 flex-1 truncate text-[11px] text-muted-foreground", title: rawMode === "file" ? report.config.path || "" : "" }, rawMode === "file" ? report.config.exists ? `${report.config.path}${reveal ? "" : " \xB7 secrets masked"}` : "no config file to show" : "every setting after env, file and defaults are applied; each key notes its source"), /* @__PURE__ */ React.createElement("span", { className: "shrink-0" }, /* @__PURE__ */ React.createElement(CopyButton, { text: rawText, label: "copy" }))), rawMode === "file" ? report.config.raw != null ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-raw" }, q ? highlightLines(report.config.raw, q) : report.config.raw) : /* @__PURE__ */ React.createElement("div", { className: "border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground" }, /* @__PURE__ */ React.createElement("div", { className: "mb-1 text-base font-medium text-foreground" }, "No config file"), report.config.raw_error ? report.config.raw_error : /* @__PURE__ */ React.createElement(React.Fragment, null, "Create ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, report.config.durable_path), ". The Effective config view is a starting point you can paste in.")) : /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-raw" }, q ? highlightLines(report.effective_yaml, q) : report.effective_yaml)) : null, view === "env" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, ((_b = report.env_notices) != null ? _b : []).map((n) => /* @__PURE__ */ React.createElement("div", { key: n, className: "border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground", role: "status" }, n)), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground" }, envCounts(report.env).set, " set of ", envCounts(report.env).known, " the plugin reads, as seen by the process that answered (pid", " ", report.process.pid, "); the gateway may differ"), /* @__PURE__ */ React.createElement("label", { className: "ml-auto inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: showUnset, onChange: (e) => setShowUnset(e.target.checked) }), "show unset variables")), groupEnv(report.env, showUnset, q).length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground" }, /* @__PURE__ */ React.createElement("div", { className: "mb-1 text-base font-medium text-foreground" }, q ? "No variable matches" : "No plugin environment variables set"), q ? "" : 'Every setting comes from the file or its default. Tick "show unset variables" to see every variable the plugin would read.') : null, groupEnv(report.env, showUnset, q).map((g) => /* @__PURE__ */ React.createElement("div", { key: g.group, className: "space-y-1" }, /* @__PURE__ */ React.createElement(MiniLabel, null, g.label), /* @__PURE__ */ React.createElement("div", { className: "otel-settings-list" }, g.entries.map((e) => /* @__PURE__ */ React.createElement("div", { key: e.name, className: cn("otel-env-row", e.set && "otel-changed") }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "font-mono text-xs break-all" }, e.name), e.maps_to ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-muted-foreground/70" }, "sets ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, e.maps_to)) : null), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, e.set ? /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs break-all" }, e.value) : /* @__PURE__ */ React.createElement("span", { className: "otel-unset" }, "unset"), invalidEnv[e.name] ? /* @__PURE__ */ React.createElement("div", { className: "otel-warn text-[11px]" }, invalidEnv[e.name]) : null), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] leading-snug text-muted-foreground" }, /* @__PURE__ */ React.createElement(Description, { text: e.description })))))))) : null, /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-muted-foreground" }, report.process.note)) : null);
+    ), /* @__PURE__ */ React.createElement("span", { className: "min-w-0 flex-1 truncate text-[11px] text-muted-foreground", title: rawMode === "file" ? report.config.path || "" : "" }, rawMode === "file" ? report.config.exists ? `${report.config.path}${reveal ? "" : " \xB7 secrets masked"}` : "no config file to show" : "every setting after env, file and defaults are applied; each key notes its source"), /* @__PURE__ */ React.createElement("span", { className: "shrink-0" }, /* @__PURE__ */ React.createElement(CopyButton, { text: rawText, label: "copy" }))), rawMode === "file" ? report.config.raw != null ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-raw" }, q ? highlightLines(report.config.raw, q) : report.config.raw) : /* @__PURE__ */ React.createElement("div", { className: "border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground" }, /* @__PURE__ */ React.createElement("div", { className: "mb-1 text-base font-medium text-foreground" }, "No config file"), report.config.raw_error ? report.config.raw_error : /* @__PURE__ */ React.createElement(React.Fragment, null, "Create ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, report.config.durable_path), ". The Effective config view is a starting point you can paste in.")) : /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-raw" }, q ? highlightLines(report.effective_yaml, q) : report.effective_yaml)) : null, view === "env" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, ((_a = report.env_notices) != null ? _a : []).map((n) => /* @__PURE__ */ React.createElement("div", { key: n, className: "border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground", role: "status" }, n)), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground" }, envCounts(report.env).set, " set of ", envCounts(report.env).known, " the plugin reads, as seen by the process that answered (pid", " ", report.process.pid, "); the gateway may differ"), /* @__PURE__ */ React.createElement("label", { className: "ml-auto inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: showUnset, onChange: (e) => setShowUnset(e.target.checked) }), "show unset variables")), groupEnv(report.env, showUnset, q).length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground" }, /* @__PURE__ */ React.createElement("div", { className: "mb-1 text-base font-medium text-foreground" }, q ? "No variable matches" : "No plugin environment variables set"), q ? "" : 'Every setting comes from the file or its default. Tick "show unset variables" to see every variable the plugin would read.') : null, groupEnv(report.env, showUnset, q).map((g) => /* @__PURE__ */ React.createElement("div", { key: g.group, className: "space-y-1" }, /* @__PURE__ */ React.createElement(MiniLabel, null, g.label), /* @__PURE__ */ React.createElement("div", { className: "otel-settings-list" }, g.entries.map((e) => /* @__PURE__ */ React.createElement("div", { key: e.name, className: cn("otel-env-row", e.set && "otel-changed") }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "font-mono text-xs break-all" }, e.name), e.maps_to ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-muted-foreground/70" }, "sets ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, e.maps_to)) : null), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, e.set ? /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs break-all" }, e.value) : /* @__PURE__ */ React.createElement("span", { className: "otel-unset" }, "unset"), invalidEnv[e.name] ? /* @__PURE__ */ React.createElement("div", { className: "otel-warn text-[11px]" }, invalidEnv[e.name]) : null), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] leading-snug text-muted-foreground" }, /* @__PURE__ */ React.createElement(Description, { text: e.description })))))))) : null, /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-muted-foreground" }, report.process.note)) : null);
   }
   function highlightLines(text, q) {
     const needle = q.toLowerCase();

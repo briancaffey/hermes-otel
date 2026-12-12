@@ -1,0 +1,6996 @@
+/* hermes-otel for Hermes Desktop — built from dashboard-ui/src/desktop (esbuild). Edit the TSX, not this file. */
+
+// src/desktop/plugin.tsx
+import * as React48 from "react";
+import { PANES_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS } from "@hermes/plugin-sdk";
+
+// src/desktop/commands.ts
+import { KEYBINDS_AREA, PALETTE_AREA, host as host3, pluginSettingsHref } from "@hermes/plugin-sdk";
+
+// src/desktop/data.ts
+import { atom as atom3, host as host2, queryClient, useQuery, useValue } from "@hermes/plugin-sdk";
+
+// src/core/errors.ts
+var KIND_TEXT = {
+  not_found: "Not found",
+  auth: "The backend rejected the credentials",
+  config: "The backend entry is not configured for this",
+  request: "The plugin rejected the request",
+  backend: "The backend did not answer",
+  validation: "The request was rejected",
+  network: "The dashboard server is unreachable",
+  unknown: "Request failed"
+};
+var NETWORK_RE = /unreachable|cannot reach|failed to fetch|network|refused|offline/i;
+function parts(e) {
+  const msg = String(e?.message ?? e ?? "").trim();
+  const status2 = e?.status;
+  const body = e?.body;
+  if (typeof status2 === "number" && Number.isFinite(status2)) {
+    return { status: status2, body: typeof body === "string" ? body : null, msg };
+  }
+  const m = /^(\d{3}):\s*([\s\S]*)$/.exec(msg);
+  if (m) return { status: Number(m[1]), body: m[2].trim(), msg: m[2].trim() };
+  return { status: null, body: null, msg };
+}
+function describeError(e) {
+  const { status: status2, body, msg } = parts(e);
+  let detail = msg;
+  let kind = "unknown";
+  if (status2 !== null && status2 !== 0) {
+    try {
+      const parsed = JSON.parse(body ?? "");
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.detail === "string") detail = parsed.detail;
+        else if (Array.isArray(parsed.detail)) detail = parsed.detail.map((d) => d?.msg || JSON.stringify(d)).join("; ");
+        else if (parsed.detail != null) detail = JSON.stringify(parsed.detail);
+        if (typeof parsed.kind === "string" && parsed.kind in KIND_TEXT) kind = parsed.kind;
+      }
+    } catch {
+    }
+    if (kind === "unknown") {
+      if (status2 === 404) kind = "not_found";
+      else if (status2 === 401 || status2 === 403) kind = "auth";
+      else if (status2 === 422 || status2 === 400) kind = "validation";
+      else if (status2 === 503) kind = "config";
+      else if (status2 === 502 || status2 === 504) kind = "backend";
+    }
+  } else if (status2 === 0 || NETWORK_RE.test(msg)) {
+    kind = "network";
+  }
+  const hint = kind === "auth" ? "Check the credential on the backend entry in the Settings tab." : kind === "config" ? "Check the backend entry in the Settings tab." : kind === "backend" ? "The Live source needs no backend and always works." : kind === "network" ? "Is the Hermes dashboard still running?" : null;
+  return { status: status2, kind, detail, text: KIND_TEXT[kind], hint };
+}
+
+// src/core/semconv.generated.ts
+var CARD_SESSION_KEYS = [
+  "hermes.session_id",
+  "langfuse.sessionId",
+  "session.id",
+  "session_id"
+];
+var MODEL_KEYS = [
+  "gen_ai.request.model",
+  "llm.model_name",
+  "gen_ai.response.model"
+];
+var TOTAL_TOKEN_KEYS = [
+  "gen_ai.usage.total_tokens",
+  "llm.token_count.total"
+];
+var COST_KEYS = [
+  "hermes.cost.usage"
+];
+var TURN_TOTAL_KEYS = [
+  "gen_ai.usage.total_tokens",
+  "gen_ai.usage.input_tokens",
+  "gen_ai.usage.output_tokens",
+  "llm.token_count.total",
+  "llm.token_count.prompt",
+  "llm.token_count.completion",
+  "hermes.cost.usage"
+];
+var KIND_OVERRIDE_ATTR = "hermes.span_kind";
+var KIND_OVERRIDES = [
+  "skill",
+  "approval",
+  "human_input"
+];
+var KIND_RULES = [
+  {
+    "kind": "agent",
+    "prefixes": [
+      "agent."
+    ],
+    "exact": [
+      "agent"
+    ]
+  },
+  {
+    "kind": "cron",
+    "prefixes": [
+      "cron"
+    ],
+    "exact": []
+  },
+  {
+    "kind": "session",
+    "prefixes": [
+      "session"
+    ],
+    "exact": []
+  },
+  {
+    "kind": "skill",
+    "prefixes": [
+      "skill."
+    ],
+    "exact": []
+  },
+  {
+    "kind": "approval",
+    "prefixes": [
+      "approval"
+    ],
+    "exact": []
+  },
+  {
+    "kind": "human_input",
+    "prefixes": [
+      "human_input."
+    ],
+    "exact": []
+  },
+  {
+    "kind": "subagent",
+    "prefixes": [
+      "subagent"
+    ],
+    "exact": []
+  },
+  {
+    "kind": "llm",
+    "prefixes": [
+      "llm."
+    ],
+    "exact": []
+  },
+  {
+    "kind": "api",
+    "prefixes": [
+      "api."
+    ],
+    "exact": []
+  },
+  {
+    "kind": "tool",
+    "prefixes": [
+      "tool."
+    ],
+    "exact": []
+  }
+];
+
+// src/core/lib.ts
+function decodeAttrValue(v) {
+  if (v == null) return null;
+  if (typeof v !== "object") return v;
+  if ("stringValue" in v) return v.stringValue;
+  if ("intValue" in v) return Number(v.intValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("boolValue" in v) return v.boolValue;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(decodeAttrValue);
+  if ("kvlistValue" in v) return attrsObject(v.kvlistValue.values);
+  return JSON.stringify(v);
+}
+function attrsObject(attrs) {
+  const out = {};
+  for (const a of attrs || []) if (a && a.key) out[a.key] = decodeAttrValue(a.value);
+  return out;
+}
+function fmtDurationMs(ms2) {
+  if (ms2 == null) return "\u2014";
+  if (ms2 < 1) return `${(ms2 * 1e3).toFixed(0)}\xB5s`;
+  if (ms2 < 1e3) return `${ms2.toFixed(ms2 < 10 ? 1 : 0)}ms`;
+  if (ms2 < 6e4) return `${(ms2 / 1e3).toFixed(2)}s`;
+  const m = Math.floor(ms2 / 6e4);
+  return `${m}m ${Math.round(ms2 % 6e4 / 1e3)}s`;
+}
+var CLOCK_FMT = { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false };
+function fmtAbsTime(unixNano) {
+  if (!unixNano) return "";
+  try {
+    const d = new Date(unixNano / 1e6);
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  } catch {
+    return "";
+  }
+}
+function fmtClock(unixNano) {
+  if (!unixNano) return "";
+  try {
+    return new Date(unixNano / 1e6).toLocaleTimeString(void 0, CLOCK_FMT);
+  } catch {
+    return "";
+  }
+}
+function fmtTimeAgo(unixNano) {
+  if (!unixNano) return "";
+  const diff = Date.now() - unixNano / 1e6;
+  if (diff < 1500) return "just now";
+  if (diff < 6e4) return `${Math.round(diff / 1e3)}s ago`;
+  if (diff < 36e5) return `${Math.round(diff / 6e4)}m ago`;
+  if (diff < 864e5) return `${Math.round(diff / 36e5)}h ago`;
+  return `${Math.round(diff / 864e5)}d ago`;
+}
+function fmtTokens(n) {
+  if (n == null || isNaN(Number(n))) return null;
+  const num = Number(n);
+  if (num >= 1e4) return `${(num / 1e3).toFixed(num >= 1e5 ? 0 : 1)}k`;
+  return num.toLocaleString("en-US");
+}
+function fmtCost(usd) {
+  if (usd == null || isNaN(Number(usd))) return "\u2014";
+  if (usd === 0) return "$0.00";
+  if (usd < 0.01) return `$${usd.toFixed(4)}`;
+  return `$${usd.toFixed(2)}`;
+}
+function fmtCostExact(usd) {
+  if (usd == null || isNaN(Number(usd))) return "\u2014";
+  return `$${Number(usd).toFixed(4)}`;
+}
+function fmtInt(n) {
+  return n == null ? "\u2014" : n.toLocaleString("en-US");
+}
+function clip(s, max) {
+  if (s == null) return null;
+  const str = (typeof s === "string" ? s : String(s)).replace(/\s+/g, " ").trim();
+  if (!str) return null;
+  return str.length <= max ? str : str.slice(0, max - 1) + "\u2026";
+}
+function kindOf(name, attrs) {
+  const a = attrs || {};
+  const override = a[KIND_OVERRIDE_ATTR];
+  if (typeof override === "string" && KIND_OVERRIDES.includes(override)) return override;
+  const n = (name || "").toLowerCase();
+  for (const rule of KIND_RULES) {
+    if (rule.exact.includes(n) || rule.prefixes.some((p) => n.startsWith(p))) return rule.kind;
+  }
+  return "other";
+}
+var KIND_COLOR = {
+  agent: "var(--otel-kind-agent)",
+  llm: "var(--otel-kind-llm)",
+  api: "var(--otel-kind-api)",
+  tool: "var(--otel-kind-tool)",
+  skill: "var(--otel-kind-skill)",
+  approval: "var(--otel-kind-approval)",
+  human_input: "var(--otel-kind-approval)",
+  // a wait on the person, like an approval
+  subagent: "var(--otel-kind-subagent)",
+  session: "var(--otel-kind-agent)",
+  cron: "var(--otel-kind-cron)",
+  other: "var(--otel-kind-other)"
+};
+function traceAttrs(trace) {
+  const out = {};
+  const spanSets = trace.spanSets || (trace.spanSet ? [trace.spanSet] : []);
+  if (!spanSets.length) return out;
+  const spans = spanSets[0].spans || [];
+  const priority = (s) => {
+    const n = (s.name || "").toLowerCase();
+    if (n.startsWith("api.")) return 0;
+    if (n.startsWith("tool.")) return 1;
+    if (n.startsWith("llm.")) return 2;
+    return 3;
+  };
+  for (const sp of spans.slice().sort((a, b) => priority(a) - priority(b))) {
+    for (const a of sp.attributes || []) {
+      if (!a.key || out[a.key] != null) continue;
+      const d = decodeAttrValue(a.value);
+      if (d !== null && d !== void 0 && d !== "") out[a.key] = d;
+    }
+  }
+  const root = spans.find((s) => priority(s) === 3);
+  if (root && spans.length > 1) {
+    for (const a of root.attributes || []) {
+      if (!a.key || !TURN_TOTAL_KEYS2.has(a.key)) continue;
+      const d = decodeAttrValue(a.value);
+      if (d !== null && d !== void 0 && d !== "") out[a.key] = d;
+    }
+  }
+  return out;
+}
+var TURN_TOTAL_KEYS2 = new Set(TURN_TOTAL_KEYS);
+function traceSpanCount(trace) {
+  if (typeof trace.spanCount === "number" && trace.spanCount > 0) return trace.spanCount;
+  if (typeof trace.span_count === "number" && trace.span_count > 0) return trace.span_count;
+  if (trace.serviceStats) {
+    let total = 0;
+    for (const k in trace.serviceStats) total += trace.serviceStats[k].spanCount || 0;
+    if (total) return total;
+  }
+  return null;
+}
+function extractInputPreview(attrs) {
+  const raw = attrs["input.value"];
+  if (raw == null) return null;
+  if (typeof raw === "string") {
+    const t = raw.trim();
+    if (t[0] === "[" || t[0] === "{") {
+      try {
+        const parsed = JSON.parse(t);
+        if (Array.isArray(parsed)) {
+          for (let i = parsed.length - 1; i >= 0; i--) {
+            const m = parsed[i];
+            if (m && m.role === "user") {
+              const c = m.content;
+              if (typeof c === "string") return c;
+              if (Array.isArray(c)) {
+                const parts2 = [];
+                for (const p of c) {
+                  if (typeof p === "string") parts2.push(p);
+                  else if (p && typeof p.text === "string") parts2.push(p.text);
+                }
+                if (parts2.length) return parts2.join(" ");
+              }
+              if (c != null) return JSON.stringify(c);
+            }
+          }
+          for (const m of parsed) if (m && typeof m.content === "string") return m.content;
+        }
+        return t;
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
+  }
+  return String(raw);
+}
+function extractOutputPreview(attrs) {
+  return attrs["llm.output.content"] || attrs["output.value"] || null;
+}
+function buildSpanTree(batches) {
+  if (!batches || !batches.length) return { roots: [], all: [] };
+  const all = [];
+  for (const b of batches) {
+    const scopeSpans = b.scopeSpans || b.scope_spans || b.instrumentationLibrarySpans || [];
+    for (const ss of scopeSpans) {
+      for (const span of ss.spans || []) {
+        const startNs = Number(span.startTimeUnixNano || span.start_time_unix_nano || 0);
+        const endNs = Number(span.endTimeUnixNano || span.end_time_unix_nano || 0);
+        all.push({
+          spanId: span.spanId || span.span_id,
+          parentSpanId: span.parentSpanId || span.parent_span_id || null,
+          name: span.name,
+          startNs,
+          endNs,
+          durationMs: endNs && startNs ? (endNs - startNs) / 1e6 : 0,
+          status: span.status || null,
+          _attrs: attrsObject(span.attributes),
+          children: []
+        });
+      }
+    }
+  }
+  return linkTree(all);
+}
+function linkTree(all) {
+  const byId = {};
+  all.forEach((s) => byId[s.spanId] = s);
+  const roots = [];
+  all.forEach((s) => {
+    if (s.parentSpanId && byId[s.parentSpanId]) byId[s.parentSpanId].children.push(s);
+    else roots.push(s);
+  });
+  const sortRec = (list) => {
+    list.sort((a, b) => a.startNs - b.startNs);
+    list.forEach((n) => sortRec(n.children));
+  };
+  sortRec(roots);
+  return { roots, all };
+}
+function flatten(roots) {
+  const out = [];
+  const walk = (n, depth) => {
+    out.push({ span: n, depth });
+    n.children.forEach((c) => walk(c, depth + 1));
+  };
+  roots.forEach((r) => walk(r, 0));
+  return out;
+}
+function statusCode(status2) {
+  if (!status2) return null;
+  const code = status2.code ?? status2.statusCode;
+  if (code === 2 || code === "STATUS_CODE_ERROR" || status2 === "ERROR") return "error";
+  if (code === 1 || code === "STATUS_CODE_OK" || status2 === "OK") return "ok";
+  return null;
+}
+function firstAttr(a, keys) {
+  for (const k of keys) {
+    const v = a[k];
+    if (v !== null && v !== void 0 && v !== "") return v;
+  }
+  return null;
+}
+function attrNum(a, ...keys) {
+  for (const k of keys) {
+    const v = a[k];
+    if (typeof v === "number") return v;
+    if (typeof v === "string" && v.trim() && !isNaN(Number(v))) return Number(v);
+  }
+  return null;
+}
+function findRoot(spans) {
+  const ids = new Set(spans.map((s) => s.span_id ?? s.spanId));
+  return spans.find((s) => !(s.parent_span_id ?? s.parentSpanId) || !ids.has(s.parent_span_id ?? s.parentSpanId)) || null;
+}
+function rowFromLive(t) {
+  return {
+    traceId: String(t.traceId),
+    rootName: t.rootName,
+    rootKind: t.rootKind || kindOf(t.rootName),
+    service: t.service || null,
+    startNs: t.startNs,
+    endNs: t.endNs || t.startNs,
+    durationMs: t.durationMs,
+    spanCount: t.spanCount ?? null,
+    model: t.model,
+    tokens: t.tokens,
+    cost: t.cost,
+    error: !!t.error,
+    session: t.session,
+    partial: !!t.partial,
+    toolName: null,
+    inPreview: clip(t.input != null ? extractInputPreview({ "input.value": t.input }) : null, 140),
+    outPreview: clip(t.output, 140),
+    raw: t,
+    subagents: t.subagents || null
+  };
+}
+function rowFromBackend(t) {
+  const attrs = traceAttrs(t);
+  const startNs = t.startTimeUnixNano ? Number(t.startTimeUnixNano) : 0;
+  const durationMs = Number(t.durationMs || 0);
+  const name = t.rootTraceName || "";
+  return {
+    traceId: String(t.traceID || t.traceId || ""),
+    rootName: name || "\u2014",
+    rootKind: kindOf(name, attrs),
+    service: t.rootServiceName || null,
+    startNs,
+    endNs: startNs + durationMs * 1e6,
+    durationMs,
+    spanCount: traceSpanCount(t),
+    model: firstAttr(attrs, MODEL_KEYS),
+    tokens: attrNum(attrs, ...TOTAL_TOKEN_KEYS),
+    cost: attrNum(attrs, ...COST_KEYS),
+    error: attrs["status"] === "error" || !!attrs["error.type"],
+    session: sessionOfCard(t),
+    partial: false,
+    toolName: attrs["tool.name"] ? String(attrs["tool.name"]) : null,
+    inPreview: clip(extractInputPreview(attrs), 140),
+    outPreview: clip(extractOutputPreview(attrs), 140),
+    raw: t,
+    // A backend card is the root alone; the split needs the spans (trace detail).
+    subagents: null
+  };
+}
+function sessionOfCard(trace) {
+  const a = traceAttrs(trace);
+  const sid = firstAttr(a, CARD_SESSION_KEYS);
+  return sid == null ? null : String(sid);
+}
+function groupBySession(traces) {
+  const by = {};
+  for (const t of traces) {
+    const sid = sessionOfCard(t);
+    if (!sid) continue;
+    const a = traceAttrs(t);
+    const start = Number(t.startTimeUnixNano || 0);
+    const end = start + Number(t.durationMs || 0) * 1e6;
+    const tok = attrNum(a, "gen_ai.usage.total_tokens", "llm.token_count.total");
+    const cost = attrNum(a, "hermes.cost.usage");
+    const spanCount = traceSpanCount(t);
+    const row = by[sid] ||= {
+      session: sid,
+      turns: 0,
+      spans: 0,
+      errors: 0,
+      tokens: null,
+      cost: null,
+      toolCalls: null,
+      startNs: start,
+      endNs: end,
+      model: a["llm.model_name"] || a["gen_ai.request.model"] || null,
+      platform: a["hermes.platform"] || null,
+      traceIds: []
+    };
+    row.turns += 1;
+    row.spans = spanCount == null || row.spans == null ? null : row.spans + spanCount;
+    if (a["status"] === "error" || a["error.type"]) row.errors += 1;
+    if (tok != null) row.tokens = (row.tokens || 0) + tok;
+    if (cost != null) row.cost = (row.cost || 0) + cost;
+    row.startNs = Math.min(row.startNs, start);
+    row.endNs = Math.max(row.endNs, end);
+    row.traceIds.push(t.traceID || t.traceId);
+  }
+  return Object.values(by).sort((x, y) => y.endNs - x.endNs);
+}
+function sumApiSpans(spans, ...keys) {
+  let sum = 0;
+  let seen = false;
+  for (const s of spans) {
+    if (!(s.name || "").startsWith("api.")) continue;
+    if ((s.attributes || {})["hermes.query_source"] === "auxiliary") continue;
+    const v = attrNum(s.attributes || {}, ...keys);
+    if (v != null) {
+      sum += v;
+      seen = true;
+    }
+  }
+  return seen ? sum : null;
+}
+var MCP_PING_NAME = "MCP send ping";
+function isMcpKeepalivePing(rootName, error) {
+  return rootName === MCP_PING_NAME && !error;
+}
+function liveTreeFromSpans(spans) {
+  const all = spans.map((s) => ({
+    spanId: s.span_id,
+    parentSpanId: s.parent_span_id || null,
+    name: s.name,
+    startNs: s.start_time_unix_nano || 0,
+    endNs: s.end_time_unix_nano || s.start_time_unix_nano || 0,
+    durationMs: s.duration_ms || 0,
+    status: s.status === "ERROR" ? { code: 2 } : null,
+    _attrs: s.attributes || {},
+    children: []
+  }));
+  return linkTree(all);
+}
+var DUPLICATE_GROUPS = [
+  ["gen_ai.request.model", "llm.model_name"],
+  ["gen_ai.usage.input_tokens", "llm.token_count.prompt"],
+  ["gen_ai.usage.output_tokens", "llm.token_count.completion"],
+  ["gen_ai.usage.total_tokens", "llm.token_count.total"],
+  ["gen_ai.usage.reasoning.output_tokens", "llm.token_count.completion_details.reasoning"],
+  ["gen_ai.usage.cache_read.input_tokens", "gen_ai.usage.cache_read_input_tokens", "llm.token_count.prompt_details.cache_read"],
+  ["gen_ai.provider.name", "gen_ai.system", "llm.provider"],
+  ["hermes.session_id", "session.id", "session_id", "gen_ai.conversation.id", "wandb.thread_id"],
+  ["openinference.span.kind", "traceloop.span.kind"]
+];
+function groupAttrs(attrs) {
+  const folded = /* @__PURE__ */ new Set();
+  const alias = {};
+  for (const grp of DUPLICATE_GROUPS) {
+    const present2 = grp.filter((k) => attrs[k] !== void 0 && attrs[k] !== null && attrs[k] !== "");
+    if (present2.length > 1) {
+      alias[present2[0]] = present2.slice(1);
+      present2.slice(1).forEach((k) => folded.add(k));
+    }
+  }
+  const groups = {};
+  for (const key of Object.keys(attrs).sort()) {
+    if (folded.has(key)) continue;
+    const prefix = key.includes(".") ? key.split(".")[0] : "other";
+    (groups[prefix] ||= { prefix, entries: [] }).entries.push({ key, value: attrs[key], aliases: alias[key] || [] });
+  }
+  const order = ["hermes", "gen_ai", "llm", "tool", "input", "output", "session", "openinference"];
+  return Object.values(groups).sort((a, b) => {
+    const ia = order.indexOf(a.prefix);
+    const ib = order.indexOf(b.prefix);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.prefix.localeCompare(b.prefix);
+  });
+}
+function headerFacts(root, spans = []) {
+  const a = root || {};
+  const num = (...keys) => attrNum(a, ...keys);
+  let totalTokens = num("gen_ai.usage.total_tokens", "llm.token_count.total");
+  let inputTokens = num("gen_ai.usage.input_tokens", "llm.token_count.prompt");
+  let outputTokens = num("gen_ai.usage.output_tokens", "llm.token_count.completion");
+  if (totalTokens == null) {
+    const t = sumApiSpans(spans, "gen_ai.usage.total_tokens", "llm.token_count.total");
+    if (t != null) {
+      totalTokens = t;
+      inputTokens = inputTokens ?? sumApiSpans(spans, "gen_ai.usage.input_tokens", "llm.token_count.prompt");
+      outputTokens = outputTokens ?? sumApiSpans(spans, "gen_ai.usage.output_tokens", "llm.token_count.completion");
+    }
+  }
+  const costUnknown = a["hermes.cost.status"] != null && num("hermes.cost.usage") == null;
+  const cost = costUnknown ? null : num("hermes.cost.usage") ?? sumApiSpans(spans, "hermes.cost.usage");
+  const toolsRaw = a["hermes.turn.tools"];
+  let tools = [];
+  if (Array.isArray(toolsRaw)) tools = toolsRaw.map(String);
+  else if (typeof toolsRaw === "string" && toolsRaw.trim()) {
+    try {
+      const parsed = JSON.parse(toolsRaw);
+      tools = Array.isArray(parsed) ? parsed.map(String) : toolsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+    } catch {
+      tools = toolsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+    }
+  }
+  const requestModel = a["gen_ai.request.model"] || a["llm.model_name"] || null;
+  const responseModel = a["gen_ai.response.model"] || null;
+  return {
+    requestModel,
+    responseModel: responseModel && responseModel !== requestModel ? responseModel : null,
+    inputTokens,
+    outputTokens,
+    reasoningTokens: num("gen_ai.usage.reasoning.output_tokens", "llm.token_count.completion_details.reasoning"),
+    cacheReadTokens: num("gen_ai.usage.cache_read.input_tokens", "gen_ai.usage.cache_read_input_tokens", "llm.token_count.prompt_details.cache_read"),
+    totalTokens,
+    cost,
+    costUnknown,
+    tools,
+    exitReason: a["hermes.turn.exit_reason"] || null,
+    finalStatus: a["hermes.turn.final_status"] || null,
+    session: a["hermes.session_id"] || a["session.id"] || a["session_id"] || null,
+    turn: num("hermes.turn.number"),
+    platform: a["hermes.platform"] || null
+  };
+}
+function topLevelSubagents(spans) {
+  const subs = spans.filter((s) => kindOf(s.name || "", s.attributes) === "subagent");
+  const children = new Set(
+    subs.map((s) => s.attributes?.["hermes.subagent.child_session_id"]).filter((v) => v != null && v !== "").map(String)
+  );
+  return subs.filter((s) => !children.has(String(s.attributes?.["hermes.subagent.parent_session_id"] ?? "")));
+}
+var SUBAGENT_ERROR_STATUSES = /* @__PURE__ */ new Set(["error", "errored", "failed", "failure", "cancelled", "canceled", "timeout", "timed_out", "stalled"]);
+var sumKnown = (vals) => {
+  const known = vals.filter((v) => v != null);
+  return known.length ? known.reduce((a, b) => a + b, 0) : null;
+};
+function agentBreakdown(rootAttrs, spans) {
+  const top = topLevelSubagents(spans);
+  if (!top.length) return null;
+  const f = headerFacts(rootAttrs, spans);
+  const main = {
+    label: "main",
+    main: true,
+    model: f.requestModel,
+    tokens: f.totalTokens,
+    calls: attrNum(rootAttrs || {}, "hermes.turn.api_call_count"),
+    cost: f.cost,
+    error: false
+  };
+  const subs = top.map((s) => {
+    const a = s.attributes || {};
+    const role = a["hermes.subagent.role"] || a["gen_ai.agent.name"] || (s.name.startsWith("subagent.") ? s.name.slice("subagent.".length) : "");
+    return {
+      label: role ? String(role) : "subagent",
+      main: false,
+      model: a["gen_ai.request.model"] || null,
+      tokens: attrNum(a, "hermes.subagent.usage.total_tokens"),
+      calls: attrNum(a, "hermes.subagent.api_call_count"),
+      cost: attrNum(a, "hermes.subagent.cost.usage"),
+      error: SUBAGENT_ERROR_STATUSES.has(String(a["hermes.subagent.status"] || "").toLowerCase())
+    };
+  });
+  const rows = [main, ...subs];
+  return {
+    rows,
+    total: {
+      tokens: sumKnown(rows.map((r) => r.tokens)),
+      calls: sumKnown(rows.map((r) => r.calls)),
+      cost: rows.every((r) => r.cost != null) ? sumKnown(rows.map((r) => r.cost)) : null
+    }
+  };
+}
+function metricOtlpName(n) {
+  if (n.includes(".")) return n;
+  const base2 = n.replace(/_(sum|count|bucket|total)$/, "");
+  if (base2.startsWith("hermes_prompt_cache_")) return "hermes.prompt_cache." + base2.slice("hermes_prompt_cache_".length);
+  return base2.replace(/_/g, ".");
+}
+
+// src/core/logs-lib.ts
+var SEVERITY_OF = {
+  FATAL: "ERROR",
+  CRITICAL: "ERROR",
+  ERROR: "ERROR",
+  WARN: "WARN",
+  WARNING: "WARN",
+  INFO: "INFO",
+  DEBUG: "DEBUG",
+  TRACE: "DEBUG"
+};
+function severityOf(level) {
+  return SEVERITY_OF[String(level || "").toUpperCase()] || "OTHER";
+}
+function levelName(level) {
+  return String(level || "").toUpperCase();
+}
+function logKey(l, index) {
+  return String(l.id ?? l.seq ?? `${l.time_unix_nano || 0}:${l.logger || ""}:${index}`);
+}
+function logsSpan(rows) {
+  if (!rows.length) return null;
+  return { oldestNs: rows[rows.length - 1].time_unix_nano || 0, newestNs: rows[0].time_unix_nano || 0 };
+}
+function logPageNote(page, paused) {
+  const parts2 = page > 1 ? [`page ${page}`] : [];
+  parts2.push(page > 1 ? "older page, not following" : paused ? "paused" : "following");
+  return parts2.join(" \xB7 ");
+}
+function severityCounts(rows) {
+  const bySeverity = { ERROR: 0, WARN: 0, INFO: 0, DEBUG: 0, OTHER: 0 };
+  let events = 0;
+  for (const r of rows) {
+    bySeverity[severityOf(r.level)] += 1;
+    if (r.event_name) events += 1;
+  }
+  return { total: rows.length, events, bySeverity };
+}
+function timeBuckets(rows, n, startNs, endNs) {
+  const times = rows.map((r) => Number(r.time_unix_nano || 0)).filter((t) => t > 0);
+  if (!n || n < 1) return [];
+  const lo = startNs ?? (times.length ? Math.min(...times) : 0);
+  const hi = endNs ?? (times.length ? Math.max(...times) : 0);
+  if (!(hi > lo)) {
+    const one = { startNs: lo, total: 0, errors: 0, warns: 0 };
+    for (const r of rows) {
+      one.total += 1;
+      const s = severityOf(r.level);
+      if (s === "ERROR") one.errors += 1;
+      else if (s === "WARN") one.warns += 1;
+    }
+    return [one];
+  }
+  const width = (hi - lo) / n;
+  const out = Array.from({ length: n }, (_, i) => ({ startNs: Math.round(lo + i * width), total: 0, errors: 0, warns: 0 }));
+  for (const r of rows) {
+    const t = Number(r.time_unix_nano || 0);
+    if (!t) continue;
+    let i = Math.floor((t - lo) / width);
+    if (i >= n) i = n - 1;
+    if (i < 0) i = 0;
+    out[i].total += 1;
+    const s = severityOf(r.level);
+    if (s === "ERROR") out[i].errors += 1;
+    else if (s === "WARN") out[i].warns += 1;
+  }
+  return out;
+}
+var GROUP_ORDER = ["event", "hermes", "gen_ai", "exception", "code", "resource", "other"];
+var GROUP_LABEL = {
+  event: "Event",
+  hermes: "Hermes",
+  gen_ai: "GenAI",
+  exception: "Exception",
+  code: "Code location",
+  resource: "Resource",
+  other: "Other"
+};
+var RESOURCE_KEY = /^(service|host|process|os|telemetry|deployment|container|k8s|cloud)\./;
+function groupLogAttributes(attrs, opts = {}) {
+  const buckets = { event: [], hermes: [], gen_ai: [], exception: [], code: [], resource: [], other: [] };
+  let stacktrace = null;
+  for (const [k, v] of Object.entries(attrs || {}).sort(([a], [b]) => a.localeCompare(b))) {
+    if (k === "exception.stacktrace") {
+      stacktrace = String(v);
+      continue;
+    }
+    if (k.startsWith("hermes.")) buckets.hermes.push([k, v]);
+    else if (k.startsWith("gen_ai.")) buckets.gen_ai.push([k, v]);
+    else if (k.startsWith("exception.")) buckets.exception.push([k, v]);
+    else if (k.startsWith("code.")) buckets.code.push([k, v]);
+    else if (k === "event.name" || k === "event_name") buckets.event.push([k, v]);
+    else if (opts.resource && RESOURCE_KEY.test(k)) buckets.resource.push([k, v]);
+    else buckets.other.push([k, v]);
+  }
+  return {
+    groups: GROUP_ORDER.filter((g) => buckets[g].length).map((g) => ({ label: GROUP_LABEL[g], entries: buckets[g] })),
+    stacktrace
+  };
+}
+var RICH_KEY = /^(gen_ai\.(input|output)\.messages|gen_ai\.(prompt|completion)|gen_ai\.tool\.call\.(arguments|result)|input\.value|output\.value|hermes\.tool\.(command|output)|exception\.message)$/;
+function isRichLogValue(key, value2) {
+  return RICH_KEY.test(key) || typeof value2 === "string" && value2.length > 200;
+}
+function codeLocation(attrs) {
+  const a = attrs || {};
+  const file = a["code.file.path"] || a["code.filepath"];
+  if (!file) return null;
+  const line = a["code.line.number"] ?? a["code.lineno"];
+  const fn = a["code.function.name"] || a["code.function"];
+  return `${String(file).split("/").slice(-2).join("/")}${line != null ? `:${line}` : ""}${fn ? ` (${fn})` : ""}`;
+}
+function contextWindow(timeUnixNano, windowS) {
+  const centerS = Math.floor(Number(timeUnixNano || 0) / 1e9);
+  return { startS: Math.max(0, centerS - windowS), endS: centerS + windowS + 1 };
+}
+function attributionHint(attrs) {
+  const tier = (attrs || {})["hermes.log.attribution"];
+  if (!tier) return null;
+  const titles = {
+    context: "a span was current on the logging thread",
+    session_tag: "Hermes's own session tag on the record",
+    single_session: "the one session with a turn in flight"
+  };
+  return { text: String(tier).replace("_", " "), title: titles[String(tier)] || String(tier) };
+}
+function dedupe(rows) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const r of rows) {
+    const k = r.id != null ? `id:${r.id}` : r.seq != null ? `seq:${r.seq}` : `${r.time_unix_nano || 0}|${r.logger || ""}|${r.body || ""}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+  }
+  return out;
+}
+
+// src/core/params.ts
+var LIVE = "live";
+function withBackend(params, source) {
+  if (source && source !== LIVE) params.set("backend", source);
+  return params;
+}
+var DEFAULT_FILTERS = {
+  lookback: 1,
+  status: "",
+  kind: "",
+  tool: "",
+  model: "",
+  session: "",
+  minDurationMs: "",
+  text: "",
+  traceId: "",
+  q: "",
+  service: "",
+  rootsOnly: true
+};
+function isDefaultFilters(f) {
+  return Object.keys(DEFAULT_FILTERS).every((k) => DEFAULT_FILTERS[k] === f[k]);
+}
+function clearedFilters(f) {
+  return { ...DEFAULT_FILTERS, lookback: f.lookback, rootsOnly: f.rootsOnly };
+}
+var BACKEND_ONLY_FILTERS = ["q", "service", "rootsOnly"];
+function activeTraceFilters(f, backend) {
+  const out = [];
+  const add = (key, label) => {
+    if (backend || !BACKEND_ONLY_FILTERS.includes(key)) out.push({ key, label });
+  };
+  if (f.status) add("status", f.status === "error" ? "errors only" : "ok only");
+  if (f.kind) add("kind", `kind ${f.kind}`);
+  if (f.tool.trim()) add("tool", `tool ${f.tool.trim()}`);
+  if (f.model.trim()) add("model", `model ${f.model.trim()}`);
+  if (f.session.trim()) add("session", `session ${f.session.trim()}`);
+  if (Number(f.minDurationMs) > 0) add("minDurationMs", `\u2265 ${Math.floor(Number(f.minDurationMs))} ms`);
+  if (f.text.trim()) add("text", `"${f.text.trim()}"`);
+  if (f.traceId.trim()) add("traceId", `trace ${f.traceId.trim()}`);
+  if (f.q.trim()) add("q", `query ${f.q.trim()}`);
+  if (f.service.trim()) add("service", `service ${f.service.trim()}`);
+  if (f.rootsOnly !== DEFAULT_FILTERS.rootsOnly) add("rootsOnly", "every matching span");
+  return out;
+}
+function clearTraceFilter(f, key) {
+  return { ...f, [key]: DEFAULT_FILTERS[key] };
+}
+var LOOKBACKS = [
+  { label: "15m", hours: 0.25 },
+  { label: "1h", hours: 1 },
+  { label: "6h", hours: 6 },
+  { label: "24h", hours: 24 },
+  { label: "3d", hours: 72 },
+  { label: "7d", hours: 168 },
+  { label: "30d", hours: 720 }
+];
+function lookbackLabel(hours) {
+  const l = LOOKBACKS.find((x) => x.hours === hours);
+  if (l) return l.label;
+  if (hours < 1) return `${Math.round(hours * 60)}m`;
+  if (hours % 24 === 0) return `${hours / 24}d`;
+  return `${hours}h`;
+}
+var KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
+var KIND_PREFIX = {
+  agent: "agent",
+  cron: "cron",
+  subagent: "subagent",
+  tool: "tool.",
+  llm: "llm.",
+  api: "api.",
+  approval: "approval",
+  human_input: "human_input.",
+  skill: "skill.",
+  session: "session"
+};
+function liveParams(f, limit = 50, beforeNs) {
+  const p = new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) });
+  if (f.status) p.set("status", f.status);
+  if (f.kind) p.set("kind", f.kind);
+  if (f.tool.trim()) p.set("tool", f.tool.trim());
+  if (f.model.trim()) p.set("model", f.model.trim());
+  if (f.session.trim()) p.set("session", f.session.trim());
+  if (Number(f.minDurationMs) > 0) p.set("min_duration_ms", String(Math.floor(Number(f.minDurationMs))));
+  if (f.text.trim()) p.set("text", f.text.trim());
+  if (f.traceId.trim()) p.set("trace_id", f.traceId.trim());
+  if (beforeNs && /^\d+$/.test(beforeNs)) p.set("before_ns", beforeNs);
+  return p;
+}
+function backendParams(f, source, limit = 50, beforeNs) {
+  const p = withBackend(new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) }), source);
+  const rootsOnly = f.rootsOnly && !f.kind && !f.tool.trim();
+  p.set("roots_only", String(rootsOnly));
+  if (f.status) p.set("status", f.status);
+  if (f.kind && KIND_PREFIX[f.kind]) p.set("name_prefix", KIND_PREFIX[f.kind]);
+  if (f.tool.trim()) p.set("tool", f.tool.trim());
+  if (f.model.trim()) p.set("model", f.model.trim());
+  if (f.session.trim()) p.set("session", f.session.trim());
+  if (Number(f.minDurationMs) > 0) p.set("min_duration_ms", String(Math.floor(Number(f.minDurationMs))));
+  if (f.text.trim()) p.set("free_text", f.text.trim());
+  if (f.q.trim()) p.set("q", f.q.trim());
+  if (f.service.trim()) p.set("service", f.service.trim());
+  if (beforeNs && /^\d+$/.test(beforeNs)) p.set("before_ns", beforeNs);
+  return p;
+}
+var FILTER_FIELD_OF = {
+  lookback: "lookback",
+  status: "status_error",
+  kind: "name",
+  tool: "tool",
+  model: "model",
+  session: "session",
+  minDurationMs: "min_duration",
+  text: "free_text",
+  traceId: "trace_id",
+  q: "raw",
+  service: "service",
+  rootsOnly: "roots_only"
+};
+function fieldSupport(support, field) {
+  if (!support) return "unknown";
+  const key = FILTER_FIELD_OF[field];
+  const v = support[key];
+  if (field === "status" && v === void 0) return support["status_ok"] ?? "unknown";
+  return v ?? "unknown";
+}
+var DEFAULT_LOG_FILTERS = {
+  minLevel: "0",
+  logger: "",
+  session: "",
+  traceId: "",
+  text: "",
+  lookback: 1,
+  eventsOnly: false,
+  eventName: "",
+  centerNs: "",
+  windowS: 30
+};
+var LOG_PAGE_SIZES = [100, 200, 500, 1e3];
+var DEFAULT_LOG_PAGE = 200;
+var LOG_LEVELS = [
+  { value: "0", label: "All levels", otel: 0 },
+  { value: "10", label: "DEBUG+ (sev 5)", otel: 5 },
+  { value: "20", label: "INFO+ (sev 9)", otel: 9 },
+  { value: "30", label: "WARN+ (sev 13)", otel: 13 },
+  { value: "40", label: "ERROR+ (sev 17)", otel: 17 }
+];
+function logFiltersForSession(session, lookback) {
+  return { ...DEFAULT_LOG_FILTERS, session, lookback };
+}
+function logFiltersAround(timeUnixNano, lookback, windowS = DEFAULT_LOG_FILTERS.windowS) {
+  return { ...DEFAULT_LOG_FILTERS, centerNs: String(timeUnixNano || ""), windowS, lookback };
+}
+function logFiltersForEvent(f, eventName) {
+  return { ...f, eventName, eventsOnly: true };
+}
+function withoutLogContext(f) {
+  return { ...f, centerNs: "" };
+}
+function activeLogFilters(f) {
+  const out = [];
+  if (Number(f.minLevel) > 0) out.push({ key: "minLevel", label: LOG_LEVELS.find((l) => l.value === f.minLevel)?.label || `level ${f.minLevel}+` });
+  if (f.logger.trim()) out.push({ key: "logger", label: `logger ${f.logger.trim()}` });
+  if (f.session.trim()) out.push({ key: "session", label: `session ${f.session.trim()}` });
+  if (f.traceId.trim()) out.push({ key: "traceId", label: `trace ${f.traceId.trim()}` });
+  if (f.text.trim()) out.push({ key: "text", label: `"${f.text.trim()}"` });
+  if (f.eventName.trim()) out.push({ key: "events", label: `event ${f.eventName.trim()}` });
+  else if (f.eventsOnly) out.push({ key: "events", label: "events only" });
+  if (f.centerNs) out.push({ key: "context", label: `\xB1${f.windowS} s around ${fmtAbsTime(Number(f.centerNs))}` });
+  return out;
+}
+function clearLogFilter(f, key) {
+  switch (key) {
+    case "minLevel":
+      return { ...f, minLevel: DEFAULT_LOG_FILTERS.minLevel };
+    case "events":
+      return { ...f, eventsOnly: false, eventName: "" };
+    case "context":
+      return withoutLogContext(f);
+    default:
+      return { ...f, [key]: "" };
+  }
+}
+function logParams(f, source, limit, beforeNs) {
+  const p = withBackend(new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) }), source);
+  if (Number(f.minLevel) > 0) p.set("min_level", f.minLevel);
+  if (f.logger.trim()) p.set("logger", f.logger.trim());
+  if (f.session.trim()) p.set("session", f.session.trim());
+  if (f.traceId.trim()) p.set("trace_id", f.traceId.trim());
+  if (f.text.trim()) p.set("text", f.text.trim());
+  if (f.eventName.trim()) p.set("event_name", f.eventName.trim());
+  else if (f.eventsOnly) p.set("events_only", "1");
+  if (f.centerNs && /^\d+$/.test(f.centerNs)) {
+    const { startS, endS } = contextWindow(Number(f.centerNs), f.windowS);
+    p.set("start_s", String(startS));
+    p.set("end_s", String(endS));
+  }
+  if (beforeNs && /^\d+$/.test(beforeNs)) p.set("before_ns", beforeNs);
+  return p;
+}
+function cursorOf(cursors) {
+  return cursors.length ? cursors[cursors.length - 1] : null;
+}
+function olderCursors(cursors, next) {
+  return next ? [...cursors, next] : cursors;
+}
+function newerCursors(cursors) {
+  return cursors.slice(0, -1);
+}
+function lookbackCovering(hours) {
+  return (LOOKBACKS.find((l) => l.hours >= hours) || LOOKBACKS[LOOKBACKS.length - 1]).hours;
+}
+function sessionLookback(startNs, now = Date.now()) {
+  return Math.min(720, Math.max(1, Math.ceil((now - startNs / 1e6) / 36e5) + 1));
+}
+var RANGES = [
+  { label: "15m", hours: 0.25, bucket: 15 },
+  { label: "1h", hours: 1, bucket: 60 },
+  { label: "6h", hours: 6, bucket: 300 },
+  { label: "24h", hours: 24, bucket: 900 },
+  { label: "3d", hours: 72, bucket: 3600 },
+  { label: "7d", hours: 168, bucket: 3600 * 3 },
+  { label: "30d", hours: 720, bucket: 3600 * 12 }
+];
+var AGGS = ["sum", "count", "avg", "max", "last"];
+
+// src/core/sources.ts
+function backendUsable(b, need) {
+  if (!b.supported) return false;
+  if (need === "metrics") return b.metrics;
+  if (need === "logs") return b.logs;
+  return true;
+}
+function unusableReason(b, need) {
+  if (!b.supported) return `no dashboard adapter for type ${b.type}`;
+  if (need === "metrics" && !b.metrics) return "does not serve metrics to the tab";
+  if (need === "logs" && !b.logs) return "does not serve logs to the tab";
+  return null;
+}
+function servesLogs(status2, source, isLive) {
+  if (isLive) return true;
+  const entry = (status2?.available || []).find((b) => b.name === source) || null;
+  return !!(entry?.logs || status2?.active === source && status2?.logs);
+}
+function logSources(status2) {
+  return (status2?.available || []).filter((b) => b.logs).map((b) => b.name);
+}
+var LIVE_FILTERS = {
+  service: "none",
+  name: "server",
+  model: "server",
+  session: "server",
+  tool: "server",
+  min_duration: "server",
+  status_error: "server",
+  status_ok: "server",
+  free_text: "server",
+  trace_id: "server",
+  raw: "none",
+  roots_only: "none",
+  lookback: "server"
+};
+
+// src/core/values.ts
+function parseJsonish(raw) {
+  if (typeof raw !== "string") return raw;
+  const t = raw.trim();
+  if (!(t.startsWith("[") || t.startsWith("{"))) return raw;
+  try {
+    return JSON.parse(t);
+  } catch {
+    return raw;
+  }
+}
+function parsePyRepr(raw) {
+  if (typeof raw !== "string") return raw;
+  const t = raw.trim();
+  if (!(t.startsWith("[") && t.endsWith("]") || t.startsWith("{") && t.endsWith("}"))) return raw;
+  if (!t.includes("'")) return raw;
+  try {
+    return JSON.parse(
+      t.replace(/'/g, '"').replace(/\bTrue\b/g, "true").replace(/\bFalse\b/g, "false").replace(/\bNone\b/g, "null")
+    );
+  } catch {
+    return raw;
+  }
+}
+function toolCallOf(tc) {
+  if (!tc || typeof tc !== "object") return null;
+  const fn = tc.function && typeof tc.function === "object" ? tc.function : tc;
+  const name = fn.name ?? tc.name;
+  if (typeof name !== "string" || !name) return null;
+  let args = fn.arguments ?? tc.arguments ?? tc.args ?? tc.input ?? null;
+  if (typeof args === "string") args = parseJsonish(args);
+  return { id: tc.id != null ? String(tc.id) : null, name, args };
+}
+function parseToolCalls(raw) {
+  const v = parseJsonish(raw);
+  if (!Array.isArray(v) || !v.length) return null;
+  const calls = v.map(toolCallOf);
+  return calls.every((c) => c !== null) ? calls : null;
+}
+function partsOfContent(c) {
+  if (c == null || c === "") return [];
+  if (typeof c === "string") return [{ type: "text", text: c }];
+  if (Array.isArray(c)) {
+    const out = [];
+    for (const p of c) {
+      if (typeof p === "string") out.push({ type: "text", text: p });
+      else if (p && typeof p === "object" && typeof p.text === "string") out.push({ type: "text", text: p.text });
+      else if (p && typeof p === "object" && (p.type === "text" || p.type === "reasoning") && typeof p.content === "string")
+        out.push({ type: "text", text: p.content });
+      else if (p && typeof p === "object" && p.type === "tool_call_response")
+        out.push({ type: "text", text: typeof p.response === "string" ? p.response : JSON.stringify(p.response) });
+      else if (p && typeof p === "object" && (p.type === "tool_use" || p.type === "tool_call")) {
+        const tc = toolCallOf(p);
+        if (tc) out.push({ type: "tool_call", ...tc });
+      } else out.push({ type: "other", label: p && p.type || "part", value: p });
+    }
+    return out;
+  }
+  return [{ type: "other", label: "content", value: c }];
+}
+function parseChat(raw) {
+  const v = parseJsonish(raw);
+  const list = Array.isArray(v) ? v : v && typeof v === "object" && (v.role || v["message.role"]) ? [v] : null;
+  if (!list || !list.length) return null;
+  const out = [];
+  for (const m of list) {
+    if (!m || typeof m !== "object") return null;
+    const role = m.role ?? m["message.role"];
+    if (typeof role !== "string") return null;
+    const parts2 = partsOfContent(m.content ?? m["message.content"] ?? m.parts);
+    const response = Array.isArray(m.parts) ? m.parts.find((p) => p && p.type === "tool_call_response") : null;
+    const tcs = m.tool_calls ?? m["message.tool_calls"];
+    if (Array.isArray(tcs)) {
+      for (const tc of tcs) {
+        const call2 = toolCallOf(tc);
+        if (call2) parts2.push({ type: "tool_call", ...call2 });
+      }
+    }
+    out.push({
+      role,
+      parts: parts2,
+      toolCallId: m.tool_call_id != null ? String(m.tool_call_id) : response && response.id != null ? String(response.id) : null,
+      name: typeof m.name === "string" ? m.name : null
+    });
+  }
+  return out;
+}
+var MD_CUES = /(^|\n)(#{1,6} |\s*[-*] |\s*\d+\. |```|> )|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)/;
+function looksLikeCode(text) {
+  const t = text.trim();
+  return /^[[{]/.test(t) || /\\n.*\\n/.test(t);
+}
+function looksLikeMarkdown(text) {
+  return typeof text === "string" && text.length > 0 && MD_CUES.test(text);
+}
+var COMMAND_KEYS = /* @__PURE__ */ new Set(["hermes.tool.command", "hermes.approval.command", "hermes.turn.tool_commands"]);
+var PATH_KEYS = /* @__PURE__ */ new Set(["hermes.skill.path", "hermes.tool.target", "hermes.turn.tool_targets", "code.file.path"]);
+var ID_KEYS = /* @__PURE__ */ new Set([
+  "hermes.session_id",
+  "session.id",
+  "session_id",
+  "gen_ai.conversation.id",
+  "wandb.thread_id",
+  "gen_ai.tool.call.id",
+  "gen_ai.response.id",
+  "hermes.session.previous_id",
+  "hermes.subagent.child_session_id",
+  "hermes.subagent.child_id",
+  "hermes.subagent.parent_session_id",
+  "hermes.subagent.parent_turn_id",
+  "hermes.subagent.parent_id",
+  "hermes.cron.job_id",
+  "correlation.id"
+]);
+var PROSE_KEYS = /* @__PURE__ */ new Set([
+  "gen_ai.system_instructions",
+  "hermes.subagent.goal",
+  "hermes.subagent.summary",
+  "hermes.approval.description",
+  "llm.output.content",
+  "error.message"
+]);
+var LIST_KEYS = {
+  "hermes.turn.tools": ",",
+  "hermes.turn.tool_outcomes": ",",
+  "hermes.turn.tool_targets": "|",
+  "hermes.turn.skills": ",",
+  "hermes.turn.tool_commands": "|",
+  "hermes.approval.pattern_keys": ",",
+  "gen_ai.request.stop_sequences": ","
+};
+function splitList(key, value2) {
+  if (typeof value2 !== "string") return Array.isArray(value2) ? value2.map(String) : null;
+  const sep = LIST_KEYS[key];
+  const py = parsePyRepr(value2);
+  if (Array.isArray(py)) return py.map(String);
+  if (!sep) return null;
+  return value2.split(sep).map((s) => s.trim()).filter(Boolean);
+}
+function textParts(raw) {
+  const v = parseJsonish(raw);
+  if (!Array.isArray(v) || !v.length) return null;
+  if (!v.every((p) => p && typeof p === "object" && p.type === "text" && typeof p.content === "string")) return null;
+  return v.map((p) => p.content).join("\n\n");
+}
+function classify(key, raw) {
+  if (raw == null || raw === "") return { kind: "empty", value: raw, text: "" };
+  const text = typeof raw === "string" ? raw : JSON.stringify(raw);
+  const k = key.toLowerCase();
+  if (typeof raw === "boolean" || /^(true|false)$/i.test(text.trim())) {
+    return { kind: "bool", value: /^true$/i.test(text.trim()) || raw === true, text };
+  }
+  if (COMMAND_KEYS.has(key) && key !== "hermes.turn.tool_commands") return { kind: "command", value: text, text };
+  const list = splitList(key, raw);
+  const isRepr = typeof raw === "string" && Array.isArray(parsePyRepr(raw));
+  if (list && (list.length > 1 || key in LIST_KEYS || isRepr)) return { kind: "list", value: list, text };
+  if (ID_KEYS.has(key)) return { kind: "id", value: text, text };
+  if (PATH_KEYS.has(key)) return { kind: "path", value: text, text };
+  if (/^https?:\/\/\S+$/.test(text.trim())) return { kind: "url", value: text.trim(), text };
+  const num = typeof raw === "number" ? raw : /^-?\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : null;
+  if (num != null && Number.isFinite(num)) {
+    if (/(_ms|\.ms|duration_ms|latency_ms)$/.test(k)) return { kind: "duration", value: num, text };
+    if (/duration_s$/.test(k)) return { kind: "duration", value: num * 1e3, text };
+    return { kind: "count", value: num, text };
+  }
+  const instructions = textParts(raw);
+  if (instructions != null) return { kind: "markdown", value: instructions, text };
+  const chat = parseChat(raw);
+  if (chat) return { kind: "messages", value: chat, text };
+  const calls = parseToolCalls(raw);
+  if (calls) return { kind: "tool_calls", value: calls, text };
+  const parsed = parseJsonish(raw);
+  if (parsed && typeof parsed === "object") return { kind: "json", value: parsed, text };
+  if (looksLikeCode(text)) return { kind: "code", value: text, text };
+  if (PROSE_KEYS.has(key) || looksLikeMarkdown(text)) return { kind: "markdown", value: text, text };
+  return { kind: "text", value: text, text };
+}
+function pretty(raw) {
+  if (raw == null) return "";
+  const v = parseJsonish(raw);
+  return typeof v === "string" ? v : JSON.stringify(v, null, 2);
+}
+function fmtCount(n) {
+  return Number.isInteger(n) ? n.toLocaleString("en-US") : String(n);
+}
+function splitToolResult(raw) {
+  const v = parseJsonish(raw);
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { output: typeof v === "string" ? v : null, rest: null, error: null };
+  const out = v.output ?? v.result ?? v.content ?? v.stdout ?? null;
+  const rest = {};
+  for (const [k, val] of Object.entries(v)) {
+    if (k === "output" || k === "result" || k === "content" || k === "stdout") continue;
+    rest[k] = val;
+  }
+  const err = typeof v.error === "string" ? v.error : v.success === false ? "failed" : null;
+  return {
+    output: typeof out === "string" ? out : out == null ? null : JSON.stringify(out, null, 2),
+    rest: Object.keys(rest).length ? rest : null,
+    error: err
+  };
+}
+function turnTools(a) {
+  return {
+    tools: splitList("hermes.turn.tools", a["hermes.turn.tools"]) || [],
+    outcomes: splitList("hermes.turn.tool_outcomes", a["hermes.turn.tool_outcomes"]) || [],
+    commands: splitList("hermes.turn.tool_commands", a["hermes.turn.tool_commands"]) || [],
+    targets: splitList("hermes.turn.tool_targets", a["hermes.turn.tool_targets"]) || []
+  };
+}
+var CLAMP_CHARS = 1600;
+var HUGE_CHARS = 2e5;
+var SYSTEM_CLAMP_CHARS = 400;
+function isRich(kind) {
+  return kind === "messages" || kind === "tool_calls" || kind === "json" || kind === "markdown";
+}
+function isBadStatus(value2) {
+  return /error|fail|denied|timed?_?out|cancel/.test(String(value2).toLowerCase());
+}
+var ROLE_LABEL = { system: "system", user: "user", assistant: "assistant", tool: "tool result", developer: "developer" };
+function roleLabel(role) {
+  return ROLE_LABEL[role] || role;
+}
+function messageText(m) {
+  return m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+}
+function messageTextView(role, text) {
+  if (role === "tool") return "tool_result";
+  return looksLikeMarkdown(text) || role === "assistant" ? "markdown" : "prose";
+}
+function toolResultView(raw) {
+  const v = parseJsonish(raw);
+  if (Array.isArray(v)) return { t: "list", value: v };
+  if (v && typeof v === "object") {
+    const { output, rest } = splitToolResult(raw);
+    return { t: "fields", output, markdown: output != null && looksLikeMarkdown(output), rest };
+  }
+  const text = String(v ?? "");
+  return { t: "text", text, markdown: looksLikeMarkdown(text) && !looksLikeCode(text) };
+}
+
+// src/core/span-model.ts
+var SUMMARY_CONTENT_KEYS = /* @__PURE__ */ new Set([
+  "input.value",
+  "output.value",
+  "gen_ai.input.messages",
+  "gen_ai.output.messages",
+  "llm.input_messages",
+  "llm.output.content",
+  "gen_ai.tool.call.arguments",
+  "gen_ai.tool.call.result",
+  "gen_ai.system_instructions",
+  "hermes.conversation.history"
+]);
+var present = (v) => v != null && v !== "";
+var isTrue = (v) => String(v) === "true";
+function first(a, ...keys) {
+  for (const k of keys) if (present(a[k])) return a[k];
+  return null;
+}
+function facts(items) {
+  const shown = items.filter((f) => f.value != null && f.value !== "" && f.value !== false).map((f) => ({ ...f, value: String(f.value) }));
+  return shown.length ? { t: "facts", items: shown } : null;
+}
+function badge(text, extra = {}) {
+  return { text: String(text), ...extra };
+}
+function status(value2) {
+  return present(value2) ? badge(value2, isBadStatus(value2) ? { tone: "bad" } : {}) : null;
+}
+function badges(items) {
+  return { t: "badges", items: items.filter((b) => !!b) };
+}
+function value(a, label, keys, links) {
+  const key = keys.find((k) => present(a[k]));
+  if (!key) return null;
+  return { t: "value", label, key, value: a[key], view: classify(key, a[key]), ...links ? { links } : {} };
+}
+function errorBlock(a) {
+  const err = a["error.message"] ?? a["exception.message"];
+  if (!err) return null;
+  const stack = a["exception.stacktrace"];
+  return {
+    t: "error",
+    label: a["error.type"] ? `error \xB7 ${a["error.type"]}` : "error",
+    key: "error.message",
+    value: err,
+    view: classify("error.message", err),
+    stack: present(stack) ? String(stack) : null
+  };
+}
+var ms = (v) => v != null ? fmtDurationMs(Number(v)) : null;
+var pair = (avg, peak) => avg != null ? `${avg} / ${peak ?? "?"}` : null;
+function turnTokensText(f) {
+  if (f.totalTokens == null) return null;
+  if (f.inputTokens == null && f.outputTokens == null) return `${fmtTokens(f.totalTokens)}`;
+  const parts2 = [`in ${fmtTokens(f.inputTokens ?? 0)}`, `out ${fmtTokens(f.outputTokens ?? 0)}`];
+  if (f.reasoningTokens) parts2.push(`reasoning ${fmtTokens(f.reasoningTokens)}`);
+  if (f.cacheReadTokens) parts2.push(`cache read ${fmtTokens(f.cacheReadTokens)}`);
+  return `${fmtTokens(f.totalTokens)} (${parts2.join(" \xB7 ")})`;
+}
+function callTokensText(f) {
+  if (f.totalTokens == null) return null;
+  if (f.inputTokens == null) return `${fmtTokens(f.totalTokens)}`;
+  const parts2 = [`in ${fmtTokens(f.inputTokens)}`, `out ${fmtTokens(f.outputTokens ?? 0)}`];
+  if (f.reasoningTokens) parts2.push(`reasoning ${fmtTokens(f.reasoningTokens)}`);
+  if (f.cacheReadTokens) parts2.push(`cache ${fmtTokens(f.cacheReadTokens)}`);
+  return `${fmtTokens(f.totalTokens)} (${parts2.join(" \xB7 ")})`;
+}
+function outcomeText(f) {
+  const parts2 = [f.finalStatus, f.exitReason].filter(Boolean);
+  return parts2.length ? parts2.join(" \xB7 ") : null;
+}
+var tool = (a) => {
+  const truncated = isTrue(a["hermes.preview.output.truncated"]);
+  const origChars = Number(a["hermes.preview.output.original_chars"]);
+  const name = first(a, "tool.name", "gen_ai.tool.name");
+  return [
+    badges([
+      !!name && badge(name, { mono: true }),
+      status(a["hermes.tool.outcome"] || a["status"]),
+      !!a["hermes.tool.blocked_by"] && badge(`blocked by ${a["hermes.tool.blocked_by"]}`, { tone: "bad" }),
+      !!a["hermes.tool.decided_by"] && badge(`decided by ${a["hermes.tool.decided_by"]}`, { note: true })
+    ]),
+    facts([
+      { label: "target", value: a["hermes.tool.target"], mono: true },
+      { label: "call id", value: a["gen_ai.tool.call.id"], mono: true },
+      { label: "cpu avg / peak", value: pair(a["hermes.tool.cpu.utilization.avg"], a["hermes.tool.cpu.utilization.peak"]) },
+      { label: "gpu avg / peak", value: pair(a["hermes.tool.gpu.utilization.avg"], a["hermes.tool.gpu.utilization.peak"]) }
+    ]),
+    errorBlock(a),
+    value(a, "command", ["hermes.tool.command"]),
+    value(a, "arguments", ["input.value", "gen_ai.tool.call.arguments"]),
+    value(a, truncated ? `result \xB7 preview of ${Number.isFinite(origChars) ? fmtCount(origChars) : "?"} chars` : "result", [
+      "output.value",
+      "gen_ai.tool.call.result"
+    ])
+  ];
+};
+var call = (kind) => (a) => {
+  const f = headerFacts(a);
+  const http = first(a, "http.response.status_code", "gen_ai.response.status_code");
+  const retries = a["hermes.retry.count"];
+  return [
+    facts([
+      { label: "model", value: f.requestModel, mono: true },
+      { label: "served by", value: f.responseModel, mono: true },
+      { label: "tokens", value: callTokensText(f) },
+      { label: "cost", value: f.cost != null ? fmtCostExact(f.cost) : null },
+      { label: "finish", value: first(a, "llm.response.finish_reason", "gen_ai.response.finish_reasons") },
+      { label: "latency", value: ms(a["llm.response.duration_ms"]) },
+      { label: "messages", value: a["llm.request.message_count"] },
+      { label: "mode", value: a["llm.api_mode"] },
+      { label: "tool calls", value: a["llm.response.tool_calls"] },
+      { label: "http", value: http, tone: http != null && Number(http) >= 400 ? "bad" : void 0 },
+      { label: "retries", value: retries != null ? `${retries}${a["hermes.max_retries"] != null ? ` of ${a["hermes.max_retries"]}` : ""}` : null }
+    ]),
+    errorBlock(a),
+    value(a, kind === "llm" ? "input" : "prompt", ["llm.input_messages", "input.value", "gen_ai.input.messages"]),
+    value(a, "response", ["llm.output.content", "output.value", "gen_ai.output.messages"]),
+    a["gen_ai.system_instructions"] && !a["input.value"] ? value(a, "system instructions", ["gen_ai.system_instructions"]) : null
+  ];
+};
+var turn = (a) => {
+  const f = headerFacts(a);
+  const tools = turnTools(a);
+  const skills = splitList("hermes.turn.skills", a["hermes.turn.skills"]);
+  return [
+    badges([
+      status(a["hermes.turn.final_status"]),
+      !!a["hermes.session.kind"] && badge(a["hermes.session.kind"]),
+      isTrue(a["hermes.session.is_subagent"]) && badge("sub-agent"),
+      isTrue(a["hermes.session.interrupted"]) && badge("interrupted", { tone: "bad" }),
+      isTrue(a["hermes.session.failed"]) && badge("failed", { tone: "bad" }),
+      isTrue(a["hermes.session.synthesized"]) && badge("synthesized", { hint: "root recreated by the plugin after a restart" })
+    ]),
+    facts([
+      { label: "exit", value: a["hermes.turn.exit_reason"] },
+      { label: "api calls", value: a["hermes.turn.api_call_count"] },
+      { label: "tokens", value: f.totalTokens != null ? fmtTokens(f.totalTokens) : null },
+      { label: "cost", value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? "no pricing data" : null },
+      { label: "platform", value: a["hermes.platform"] },
+      { label: "profile", value: a["hermes.profile"] },
+      { label: "turn", value: a["hermes.turn.number"] },
+      { label: "previous session", value: a["hermes.session.previous_id"], mono: true }
+    ]),
+    errorBlock(a),
+    value(a, "user message", ["input.value", "gen_ai.input.messages"], true),
+    value(a, "final response", ["output.value", "gen_ai.output.messages"]),
+    tools.tools.length || tools.commands.length || tools.targets.length ? { t: "tools", label: tools.tools.length ? `tools \xB7 ${tools.tools.length}` : "tools", tools } : null,
+    skills && skills.length ? { t: "chips", label: "skills", items: skills, mono: true } : null
+  ];
+};
+var skill = (a) => {
+  const name = first(a, "hermes.skill.name", "gen_ai.skill.name");
+  return [
+    badges([
+      !!name && badge(name, { mono: true }),
+      status(a["hermes.skill.result_status"]),
+      !!a["hermes.skill.source"] && badge(`loaded via ${a["hermes.skill.source"]}`, { note: true })
+    ]),
+    facts([{ label: "path", value: a["hermes.skill.path"], mono: true }]),
+    errorBlock(a)
+  ];
+};
+var approval = (a) => {
+  const granted = a["hermes.approval.granted"];
+  return [
+    badges([
+      !!a["hermes.approval.choice"] && badge(`choice: ${a["hermes.approval.choice"]}`),
+      granted != null && (isTrue(granted) ? badge("granted") : badge("denied", { tone: "bad" })),
+      isTrue(a["hermes.approval.timed_out"]) && badge("timed out", { tone: "bad" })
+    ]),
+    facts([
+      { label: "decided by", value: a["hermes.approval.decided_by"] },
+      { label: "surface", value: a["hermes.approval.surface"] },
+      { label: "waited", value: ms(a["hermes.approval.duration_ms"]) },
+      { label: "pattern", value: first(a, "hermes.approval.pattern_key", "hermes.approval.pattern_keys"), mono: true }
+    ]),
+    value(a, "command", ["hermes.approval.command"]),
+    value(a, "description", ["hermes.approval.description"])
+  ];
+};
+var subagent = (a) => [
+  badges([!!a["hermes.subagent.role"] && badge(a["hermes.subagent.role"]), status(a["hermes.subagent.status"])]),
+  facts([
+    { label: "duration", value: ms(a["hermes.subagent.duration_ms"]) },
+    { label: "child session", value: first(a, "hermes.subagent.child_session_id", "hermes.subagent.child_id"), mono: true },
+    { label: "parent session", value: first(a, "hermes.subagent.parent_session_id", "hermes.subagent.parent_id"), mono: true }
+  ]),
+  errorBlock(a),
+  value(a, "goal", ["hermes.subagent.goal", "input.value"]),
+  value(a, "summary", ["hermes.subagent.summary", "output.value"])
+];
+var cron = (a) => [
+  facts([{ label: "job", value: a["hermes.cron.job_id"], mono: true }]),
+  errorBlock(a),
+  value(a, "input", ["input.value"]),
+  value(a, "output", ["output.value"])
+];
+var generic = (a, span) => [
+  facts([
+    { label: "span", value: span.name, mono: true },
+    { label: "duration", value: fmtDurationMs(span.durationMs) },
+    { label: "status", value: span.status?.code === 2 ? "error" : span.status?.code === 1 ? "ok" : null },
+    { label: "kind", value: a["openinference.span.kind"] || a["hermes.span_kind"] || null }
+  ]),
+  errorBlock(a),
+  value(a, "input", ["input.value"]),
+  value(a, "output", ["output.value"])
+];
+var BUILDERS = {
+  tool,
+  llm: call("llm"),
+  api: call("api"),
+  agent: turn,
+  session: turn,
+  skill,
+  approval,
+  subagent,
+  cron
+};
+function spanSummary(span) {
+  const a = span._attrs || {};
+  const kind = kindOf(span.name, a);
+  const build = BUILDERS[kind] || generic;
+  return { kind, blocks: build(a, span).filter((b) => b !== null) };
+}
+
+// src/core/trace-detail.ts
+function detailFromLive(trace, spans) {
+  const list = spans || [];
+  const { roots, all } = liveTreeFromSpans(list);
+  const root = findRoot(list) || list[0];
+  const startNs = list.length ? Math.min(...list.map((s) => s.start_time_unix_nano || 0)) : trace.startNs;
+  const endNs = list.length ? Math.max(...list.map((s) => s.end_time_unix_nano || s.start_time_unix_nano || 0)) : trace.endNs;
+  return {
+    traceId: String(trace.traceId),
+    title: trace.rootName,
+    service: trace.service ?? null,
+    durationMs: trace.durationMs,
+    rootAttrs: root?.attributes || {},
+    named: list.map((s) => ({ name: s.name, attributes: s.attributes || {} })),
+    roots,
+    all,
+    error: !!trace.error,
+    partial: !!trace.partial || list.length > 0 && !findRoot(list),
+    truncated: false,
+    spanCount: list.length || null,
+    uiUrl: null,
+    windowNs: [startNs, endNs],
+    raw: list
+  };
+}
+function detailFromBackend(row, detail) {
+  const tree = detail ? buildSpanTree(detail.batches || detail.trace && detail.trace.batches) : { roots: [], all: [] };
+  const rootSpan = tree.roots[0] || null;
+  return {
+    traceId: row.traceId,
+    title: rootSpan?.name || row.rootName || "\u2014",
+    service: row.service,
+    durationMs: rootSpan ? rootSpan.durationMs : row.durationMs,
+    rootAttrs: rootSpan ? rootSpan._attrs : traceAttrs(row.raw),
+    named: tree.all.map((s) => ({ name: s.name, attributes: s._attrs })),
+    roots: tree.roots,
+    all: tree.all,
+    error: tree.all.some((s) => statusCode(s.status) === "error") || row.error,
+    partial: false,
+    truncated: !!detail?.truncated,
+    spanCount: detail?.span_count ?? row.spanCount,
+    uiUrl: detail?.ui_url || null,
+    windowNs: [
+      tree.all.length ? Math.min(...tree.all.map((s) => s.startNs)) : row.startNs,
+      tree.all.length ? Math.max(...tree.all.map((s) => s.endNs)) : row.endNs
+    ],
+    raw: detail
+  };
+}
+function rowForTraceId(traceId) {
+  return {
+    traceId,
+    rootName: "(by id)",
+    rootKind: "other",
+    service: null,
+    startNs: 0,
+    endNs: 0,
+    durationMs: 0,
+    spanCount: null,
+    model: null,
+    tokens: null,
+    cost: null,
+    error: false,
+    session: null,
+    partial: false,
+    toolName: null,
+    inPreview: null,
+    outPreview: null,
+    raw: { traceID: traceId },
+    subagents: null
+  };
+}
+function traceState(d) {
+  return d.partial ? "running" : d.error ? "error" : "ok";
+}
+var STATE_TEXT = { running: "in progress", error: "error", ok: "ok" };
+function traceSummaryText(d) {
+  const f = headerFacts(d.rootAttrs, d.named);
+  const lines = [`${d.title} \xB7 ${STATE_TEXT[traceState(d)]} \xB7 ${fmtDurationMs(d.durationMs)}`, `trace ${d.traceId}`];
+  const add = (label, value2) => {
+    if (value2 != null && value2 !== "") lines.push(`${label}: ${value2}`);
+  };
+  add("model", f.requestModel && f.responseModel ? `${f.requestModel} (served: ${f.responseModel})` : f.requestModel);
+  add("tokens", turnTokensText(f));
+  add("cost", f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? "no pricing data" : null);
+  add("tools", f.tools.join(", "));
+  add("outcome", outcomeText(f));
+  add("session", f.session);
+  add("turn", f.turn);
+  add("platform", f.platform);
+  add("spans", d.spanCount);
+  if (d.uiUrl) lines.push(d.uiUrl);
+  return lines.join("\n");
+}
+function rawSpanOf(d, spanId) {
+  const raw = d.raw;
+  if (Array.isArray(raw)) return raw.find((s) => s && s.span_id === spanId) ?? null;
+  const batches = raw?.batches || raw?.trace?.batches || [];
+  for (const b of batches) {
+    for (const ss of b.scopeSpans || b.scope_spans || b.instrumentationLibrarySpans || []) {
+      const hit = (ss.spans || []).find((s) => (s.spanId || s.span_id) === spanId);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+// src/desktop/host.ts
+import { atom, host } from "@hermes/plugin-sdk";
+
+// src/core/api.ts
+function queryString(params) {
+  let q = "";
+  if (params instanceof URLSearchParams) q = params.toString();
+  else if (params) {
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v != null && v !== "") sp.set(k, String(v));
+    q = sp.toString();
+  }
+  return q ? `?${q}` : "";
+}
+var base = (source) => source === LIVE ? "/live" : "";
+var cursor = (v) => v != null ? String(v) : null;
+function traceLogParams(source, traceId, windowNs, limit = 500) {
+  const p = withBackend(new URLSearchParams({ trace_id: traceId, limit: String(limit) }), source);
+  const [startNs, endNs] = windowNs || [0, 0];
+  if (startNs > 0 && endNs > 0) {
+    p.set("start_s", String(Math.max(0, Math.floor(startNs / 1e9) - 300)));
+    p.set("end_s", String(Math.ceil(endNs / 1e9) + 300));
+  } else {
+    p.set("lookback_hours", "720");
+  }
+  return p;
+}
+function createClient(api2) {
+  return {
+    /** What is configured, and what the selected backend can serve. */
+    status: (source) => api2("/status", withBackend(new URLSearchParams(), source)),
+    /** The effective configuration report (credentials masked unless `reveal`). */
+    settings: (reveal = false) => api2("/settings", { reveal: reveal ? "true" : "false" }),
+    // ── live store ────────────────────────────────────────────────────────
+    /** Whether the in-process store is on, and how much it holds. */
+    liveStatus: () => api2("/live/status"),
+    /** The newest turns of the last `lookbackHours`, unfiltered (the Live view). */
+    async liveRecent(lookbackHours, limit) {
+      const r = await api2("/live/traces", { lookback_hours: lookbackHours, limit });
+      return (r.traces || []).map(rowFromLive);
+    },
+    /** One page of the live store's traces for a search. */
+    async liveTraces(filters, limit, before) {
+      const r = await api2("/live/traces", liveParams(filters, limit, before));
+      const rows = (r.traces || []).map(rowFromLive);
+      return {
+        rows,
+        total: typeof r.total === "number" ? r.total : null,
+        hasMore: !!r.has_more,
+        nextBefore: r.next_before_ns != null ? String(r.next_before_ns) : rows.length === limit ? String(rows[rows.length - 1].startNs) : null,
+        ignored: []
+      };
+    },
+    /** The raw live rows of one session, oldest window first as the store answers them. */
+    async liveSessionTurns(filters, session, limit = 200) {
+      const r = await api2("/live/traces", liveParams({ ...filters, session }, limit));
+      return r.traces || [];
+    },
+    /** One live trace: `{trace, spans}`. */
+    liveTrace: (traceId) => api2(`/live/traces/${encodeURIComponent(traceId)}`),
+    /** Session aggregates from the live store: `{sessions, has_more}`. */
+    liveSessions: (lookbackHours, limit) => api2("/live/sessions", { lookback_hours: lookbackHours, limit }),
+    // ── backend adapters ──────────────────────────────────────────────────
+    /** One page of a backend's traces for a search. */
+    async searchTraces(filters, source, limit, before) {
+      const r = await api2("/traces/search", backendParams(filters, source, limit, before));
+      return {
+        rows: (r.traces || []).map(rowFromBackend),
+        total: null,
+        hasMore: !!r.has_more,
+        nextBefore: cursor(r.next_before_ns),
+        ignored: r.ignored_filters || []
+      };
+    },
+    /** One backend trace in OTLP batches, with `ui_url`, `truncated`, `span_count`. */
+    backendTrace: (source, traceId) => api2(`/traces/${encodeURIComponent(traceId)}`, withBackend(new URLSearchParams(), source)),
+    // ── logs ──────────────────────────────────────────────────────────────
+    async logs(source, filters, limit, before) {
+      const r = await api2(`${base(source)}/logs/search`, logParams(filters, source, limit, before));
+      return { logs: dedupe(r.logs || []), hasMore: !!r.has_more, nextBefore: cursor(r.next_before_ns) };
+    },
+    /** The log lines recorded during one trace. */
+    async traceLogs(source, traceId, windowNs) {
+      const r = await api2(`${base(source)}/logs/search`, traceLogParams(source, traceId, windowNs));
+      return r.logs || [];
+    },
+    async loggers(source, lookbackHours) {
+      const r = await api2(`${base(source)}/loggers`, withBackend(new URLSearchParams({ lookback_hours: String(lookbackHours) }), source));
+      return r.loggers || [];
+    },
+    // ── metrics ───────────────────────────────────────────────────────────
+    async metricNames(source, lookbackHours) {
+      const r = await api2(`${base(source)}/metrics/names`, withBackend(new URLSearchParams({ lookback_hours: String(lookbackHours) }), source));
+      return r.names || [];
+    },
+    metricQuery(source, q) {
+      const p = withBackend(new URLSearchParams({ name: q.name, agg: q.agg, lookback_hours: String(q.lookbackHours), bucket_s: String(q.bucketS) }), source);
+      if (q.groupBy) p.set("group_by", q.groupBy);
+      return api2(`${base(source)}/metrics/query`, p);
+    }
+  };
+}
+
+// src/desktop/host.ts
+var PLUGIN_ID = "hermes_otel";
+var ROUTE = "/otel";
+var ctx = null;
+var persistedAtoms = [];
+function bind(context) {
+  ctx = context;
+  for (const p of persistedAtoms) {
+    p.store.set(read(p.key, p.fallback));
+    const stop = p.store.listen((value2) => ctx?.storage?.set(p.key, value2));
+    ctx.onDispose?.(stop);
+  }
+  ctx.onDispose?.(() => {
+    ctx = null;
+  });
+}
+function read(key, fallback) {
+  try {
+    const stored = ctx?.storage?.get(key, fallback);
+    if (fallback && typeof fallback === "object" && !Array.isArray(fallback)) return { ...fallback, ...stored || {} };
+    return stored ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function persisted(key, fallback) {
+  const store = atom(fallback);
+  persistedAtoms.push({ key, store, fallback });
+  return store;
+}
+var IPC_PREFIX = /^Error invoking remote method '[^']+': Error: /;
+function unwrap(e) {
+  const raw = e instanceof Error ? e.message : String(e?.message ?? e ?? "");
+  const err = new Error(raw.replace(IPC_PREFIX, ""));
+  if (typeof e?.status === "number") {
+    err.status = e.status;
+    err.body = e.body;
+  }
+  return err;
+}
+function api(path, params) {
+  if (!ctx) return Promise.reject(new Error("The OpenTelemetry plugin is not loaded"));
+  return ctx.rest(`${path}${queryString(params)}`).catch((e) => {
+    throw unwrap(e);
+  });
+}
+var client = createClient(api);
+function openExternal(url) {
+  ctx?.os?.openExternal?.(url);
+}
+function copyText(text) {
+  ctx?.os?.writeClipboard?.(text);
+}
+function notify(message, kind = "info") {
+  host.notify?.({ kind, message });
+}
+var PANE_ID = "session";
+function showPane() {
+  host.revealPane?.(`${PLUGIN_ID}:${PANE_ID}`);
+}
+function openPage() {
+  host.navigate(ROUTE);
+}
+
+// src/desktop/state.ts
+import { atom as atom2 } from "@hermes/plugin-sdk";
+var VIEWS = [
+  { id: "live", label: "Live", codicon: "pulse" },
+  { id: "traces", label: "Traces", codicon: "list-tree" },
+  { id: "sessions", label: "Sessions", codicon: "comment-discussion" },
+  { id: "metrics", label: "Metrics", codicon: "graph-line" },
+  { id: "logs", label: "Logs", codicon: "output" },
+  { id: "setup", label: "Setup", codicon: "settings-gear" }
+];
+var DEFAULT_PREFS = { pollSeconds: 3, showPings: false, startView: "last", statusItem: true };
+var POLL_CHOICES = [2, 3, 5, 10, 30];
+var $prefs = persisted("prefs", DEFAULT_PREFS);
+function setPref(key, value2) {
+  $prefs.set({ ...$prefs.get(), [key]: value2 });
+}
+var $view = persisted("view", "live");
+var $source = persisted("source", LIVE);
+var $paused = atom2(false);
+var $openTrace = atom2(null);
+var $openSession = atom2(null);
+var $traceFilters = atom2(DEFAULT_FILTERS);
+var $logFilters = atom2(DEFAULT_LOG_FILTERS);
+var $explorer = atom2({ range: RANGES[1], instrument: "", groupBy: "", agg: "sum" });
+function showView(view) {
+  if ($view.get() !== view) $openTrace.set(null);
+  $view.set(view);
+}
+function goTo(view) {
+  showView(view);
+  openPage();
+}
+function openTrace(traceId, row = null, source = $source.get()) {
+  $openTrace.set({ traceId, row, source });
+}
+function closeTrace() {
+  $openTrace.set(null);
+}
+function revealTrace(traceId, source = $source.get()) {
+  if ($view.get() !== "live" && $view.get() !== "traces") $view.set("traces");
+  $openTrace.set({ traceId, row: null, source });
+  openPage();
+}
+function revealSession(session) {
+  $openTrace.set(null);
+  $openSession.set(session);
+  $view.set("sessions");
+  openPage();
+}
+function showSessionTraces(session, lookback = 0) {
+  $traceFilters.set({ ...DEFAULT_FILTERS, lookback: Math.max($traceFilters.get().lookback, lookback), session });
+  showView("traces");
+}
+function showLogsFor(target, lookback = 24) {
+  $logFilters.set({ ...DEFAULT_LOG_FILTERS, lookback, traceId: target.traceId || "", session: target.session || "" });
+  showView("logs");
+}
+function revealLogs(session) {
+  showLogsFor({ session });
+  openPage();
+}
+
+// src/desktop/data.ts
+var absent = atom3(null);
+function useScope() {
+  const connection = useValue(host2.state?.connectionId ?? absent);
+  const profile = useValue(host2.state?.profile ?? absent);
+  return [PLUGIN_ID, connection ?? "local", profile ?? "default"];
+}
+function refreshAll() {
+  void queryClient.invalidateQueries({ queryKey: [PLUGIN_ID] });
+}
+function usePollMs() {
+  const paused = useValue($paused);
+  const prefs = useValue($prefs);
+  return paused ? false : Math.max(1, prefs.pollSeconds) * 1e3;
+}
+var RECENT_HOURS = 1;
+var RECENT_TURNS = 50;
+function useRecentTurns(enabled) {
+  const scope = useScope();
+  return useQuery({
+    queryKey: [...scope, "live-recent", RECENT_HOURS, RECENT_TURNS],
+    queryFn: () => client.liveRecent(RECENT_HOURS, RECENT_TURNS),
+    enabled,
+    refetchInterval: usePollMs(),
+    staleTime: 0,
+    retry: 1,
+    placeholderData: (previous) => previous
+  });
+}
+function fault(error) {
+  return error ? describeError(error) : null;
+}
+function useLiveStatus() {
+  const scope = useScope();
+  return useQuery({ queryKey: [...scope, "live-status"], queryFn: () => client.liveStatus(), refetchInterval: usePollMs(), staleTime: 0, retry: 1 });
+}
+function useSourceInfo() {
+  const scope = useScope();
+  const chosen = useValue($source);
+  const q = useQuery({ queryKey: [...scope, "status", chosen], queryFn: () => client.status(chosen), staleTime: 3e4, retry: 1 });
+  const status2 = q.data ?? null;
+  const backends = status2?.available || [];
+  const known = chosen === LIVE || !status2 || backends.some((b) => b.name === chosen);
+  const source = known ? chosen : LIVE;
+  const isLive = source === LIVE;
+  const backend = isLive ? null : backends.find((b) => b.name === source) || null;
+  return {
+    source,
+    setSource: (s) => $source.set(s),
+    isLive,
+    status: status2,
+    backends,
+    backend,
+    filters: isLive ? LIVE_FILTERS : backend?.filters || status2?.filters || null,
+    error: fault(q.error),
+    serves: (need) => isLive || !!backend && backendUsable(backend, need)
+  };
+}
+function useTraceDetail(source, traceId, row) {
+  const scope = useScope();
+  const pollMs = usePollMs();
+  const isLive = source === LIVE;
+  const unfinished = (data) => isLive && !!data && (!!data.trace?.partial || !findRoot(data.spans || []));
+  const q = useQuery({
+    queryKey: [...scope, "trace", source, traceId],
+    queryFn: () => isLive ? client.liveTrace(traceId) : client.backendTrace(source, traceId),
+    enabled: !!traceId,
+    staleTime: 0,
+    retry: 1,
+    refetchInterval: (query) => unfinished(query.state.data) ? pollMs : false
+  });
+  let detail = null;
+  if (traceId) {
+    if (isLive) {
+      const trace = q.data?.trace || row?.raw || null;
+      if (trace) detail = detailFromLive({ ...trace, traceId: String(trace.traceId ?? traceId) }, q.data ? q.data.spans || [] : null);
+    } else {
+      detail = detailFromBackend(row || rowForTraceId(traceId), q.data ?? null);
+    }
+  }
+  return { detail, loading: q.isLoading, error: fault(q.error), running: unfinished(q.data), refetch: q.refetch };
+}
+
+// src/desktop/commands.ts
+var OPEN = "open";
+var COMMANDS = [
+  { id: OPEN, label: "OpenTelemetry: Open", keywords: ["otel", "telemetry", "traces", "observability"], run: openPage, action: `${PLUGIN_ID}:${OPEN}` },
+  ...VIEWS.map((v) => ({ id: `view-${v.id}`, label: `OpenTelemetry: Show ${v.label}`, keywords: ["otel", v.id], run: () => goTo(v.id) })),
+  {
+    id: "this-chat",
+    label: "OpenTelemetry: Show this chat's session",
+    keywords: ["otel", "session", "chat", "turns"],
+    run: () => {
+      const session = host3.state?.focusedStoredSessionId?.get?.();
+      if (session) revealSession(String(session));
+      else goTo("sessions");
+    }
+  },
+  { id: "pane", label: "OpenTelemetry: Show the Telemetry pane beside the chat", keywords: ["otel", "pane", "sidebar", "chat"], run: showPane },
+  { id: "pause", label: "OpenTelemetry: Pause or resume live updates", keywords: ["otel", "follow", "pause"], run: () => $paused.set(!$paused.get()) },
+  { id: "refresh", label: "OpenTelemetry: Refresh", keywords: ["otel", "reload"], run: refreshAll },
+  { id: "settings", label: "OpenTelemetry: Plugin settings", keywords: ["otel", "preferences"], run: () => host3.navigate(pluginSettingsHref(PLUGIN_ID)) }
+];
+function commands() {
+  return [
+    { id: `key-${OPEN}`, area: KEYBINDS_AREA, data: { id: OPEN, label: "Open OpenTelemetry", category: "navigation", defaults: ["mod+alt+o"], run: openPage } },
+    ...COMMANDS.map((c) => ({ id: `cmd-${c.id}`, area: PALETTE_AREA, data: { id: c.id, label: c.label, keywords: c.keywords, run: c.run, action: c.action } }))
+  ];
+}
+
+// src/desktop/page.tsx
+import * as React42 from "react";
+import { Codicon as Codicon4, cn as cn17, pluginSettingsHref as pluginSettingsHref2, useValue as useValue13 } from "@hermes/plugin-sdk";
+import { host as host5 } from "@hermes/plugin-sdk";
+
+// src/desktop/ui.tsx
+import * as React from "react";
+import {
+  Button,
+  Codicon,
+  CopyButton,
+  EmptyState,
+  Loader,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Tip,
+  atom as atom4,
+  cn,
+  host as host4,
+  useValue as useValue2
+} from "@hermes/plugin-sdk";
+function Toolbar({ children, className }) {
+  return /* @__PURE__ */ React.createElement("div", { className: cn("ho-toolbar", className) }, children);
+}
+function Spacer() {
+  return /* @__PURE__ */ React.createElement("span", { className: "ho-spacer" });
+}
+function Section({
+  title,
+  hint,
+  actions,
+  children,
+  className
+}) {
+  return /* @__PURE__ */ React.createElement("section", { className: cn("ho-section", className) }, title || actions ? /* @__PURE__ */ React.createElement("header", { className: "ho-section-head" }, title ? /* @__PURE__ */ React.createElement("h2", { className: "ho-section-title" }, title) : null, hint ? /* @__PURE__ */ React.createElement("span", { className: "ho-section-hint" }, hint) : null, actions ? /* @__PURE__ */ React.createElement("span", { className: "ho-section-actions" }, actions) : null) : null, children);
+}
+var wide = atom4(false);
+function useNarrow() {
+  return !!useValue2(host4.state?.viewport?.narrow ?? wide);
+}
+function Split({ list, detail, open }) {
+  const narrow = useNarrow();
+  return /* @__PURE__ */ React.createElement("div", { className: cn("ho-split", open && "ho-split-open", narrow && "ho-split-narrow") }, open && narrow ? null : /* @__PURE__ */ React.createElement("div", { className: "ho-split-list" }, list), open ? /* @__PURE__ */ React.createElement("div", { className: "ho-split-detail" }, detail) : null);
+}
+function Busy({ label }) {
+  return /* @__PURE__ */ React.createElement("div", { className: "ho-center" }, /* @__PURE__ */ React.createElement(Loader, { type: "lemniscate-bloom", label: label || "Loading" }));
+}
+function Blank({ title, children, action }) {
+  return /* @__PURE__ */ React.createElement("div", { className: "ho-center" }, /* @__PURE__ */ React.createElement(EmptyState, { title, description: children, action }));
+}
+function Fault({ error, onRetry, compact }) {
+  return /* @__PURE__ */ React.createElement("div", { role: "alert", className: cn("ho-fault", compact && "ho-fault-compact") }, /* @__PURE__ */ React.createElement(Codicon, { name: "error", className: "ho-fault-icon" }), /* @__PURE__ */ React.createElement("div", { className: "ho-fault-body" }, /* @__PURE__ */ React.createElement("div", { className: "ho-fault-text" }, error.text, error.status ? /* @__PURE__ */ React.createElement("span", { className: "ho-fault-status" }, error.status) : null), error.detail && error.detail !== error.text ? /* @__PURE__ */ React.createElement("div", { className: "ho-fault-detail" }, error.detail) : null, error.hint ? /* @__PURE__ */ React.createElement("div", { className: "ho-fault-hint" }, error.hint) : null), onRetry ? /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "xs", onClick: onRetry }, "Retry") : null);
+}
+function Stat({ label, value: value2, sub, tone }) {
+  return /* @__PURE__ */ React.createElement("div", { className: "ho-stat" }, /* @__PURE__ */ React.createElement("div", { className: "ho-stat-label" }, label), /* @__PURE__ */ React.createElement("div", { className: cn("ho-stat-value", tone && `ho-tone-${tone}`) }, value2 ?? "\u2014"), sub ? /* @__PURE__ */ React.createElement("div", { className: "ho-stat-sub" }, sub) : null);
+}
+function KindDot({ kind }) {
+  return /* @__PURE__ */ React.createElement("span", { className: "ho-kind-dot", style: { background: KIND_COLOR[kind] }, "aria-hidden": "true" });
+}
+function KindTag({ kind }) {
+  return /* @__PURE__ */ React.createElement("span", { className: "ho-kind-tag" }, /* @__PURE__ */ React.createElement(KindDot, { kind }), kind.replace("_", " "));
+}
+function StateDot({ state, label }) {
+  return /* @__PURE__ */ React.createElement("span", { className: cn("ho-state-dot", `ho-state-${state}`), role: label ? "img" : void 0, "aria-label": label });
+}
+function Id({ value: value2, chars = 12, label }) {
+  return /* @__PURE__ */ React.createElement("span", { className: "ho-id" }, /* @__PURE__ */ React.createElement("span", { className: "ho-mono", title: value2 }, value2.length > chars ? value2.slice(0, chars) : value2), /* @__PURE__ */ React.createElement(CopyButton, { text: value2, appearance: "inline", label: label || "Copy", className: "ho-id-copy" }));
+}
+function IconButton({
+  codicon,
+  label,
+  onClick,
+  active,
+  disabled
+}) {
+  return /* @__PURE__ */ React.createElement(Tip, { label }, /* @__PURE__ */ React.createElement(
+    Button,
+    {
+      variant: "ghost",
+      size: "icon-xs",
+      "aria-label": label,
+      "aria-pressed": active,
+      disabled,
+      onClick,
+      className: active ? "ho-active" : void 0
+    },
+    /* @__PURE__ */ React.createElement(Codicon, { name: codicon })
+  ));
+}
+function Pick({
+  value: value2,
+  onChange,
+  options,
+  label,
+  width
+}) {
+  return /* @__PURE__ */ React.createElement(Select, { value: value2, onValueChange: onChange }, /* @__PURE__ */ React.createElement(SelectTrigger, { size: "xs", "aria-label": label, style: width ? { width } : void 0 }, /* @__PURE__ */ React.createElement(SelectValue, { placeholder: label })), /* @__PURE__ */ React.createElement(SelectContent, null, options.map((o) => /* @__PURE__ */ React.createElement(SelectItem, { key: o.value, value: o.value, disabled: o.disabled }, o.label))));
+}
+function Bars({ values, label }) {
+  const max = Math.max(1, ...values);
+  return /* @__PURE__ */ React.createElement("div", { className: "ho-bars", role: "img", "aria-label": label }, values.map((v, i) => /* @__PURE__ */ React.createElement("span", { key: i, className: cn("ho-bar", v > 0 && "ho-bar-on"), style: { height: `${v > 0 ? Math.max(8, v / max * 100) : 4}%` } })));
+}
+function Facts({ items }) {
+  const shown = items.filter((i) => i.value != null && i.value !== "" && i.value !== false);
+  if (!shown.length) return null;
+  return /* @__PURE__ */ React.createElement("dl", { className: "ho-facts" }, shown.map((i) => /* @__PURE__ */ React.createElement("div", { key: i.label, className: "ho-fact" }, /* @__PURE__ */ React.createElement("dt", null, i.label), /* @__PURE__ */ React.createElement("dd", null, i.value))));
+}
+function SourcePicker({ need }) {
+  const { source, setSource, backends } = useSourceInfo();
+  const options = [
+    { value: LIVE, label: "Live store" },
+    ...backends.map((b) => {
+      const reason = unusableReason(b, need);
+      return { value: b.name, label: reason ? `${b.name} (${reason})` : b.name, disabled: !!reason };
+    })
+  ];
+  return /* @__PURE__ */ React.createElement(Pick, { value: source, onChange: setSource, options, label: "Data source", width: 168 });
+}
+
+// src/desktop/views/live.tsx
+import * as React18 from "react";
+import { Switch, useValue as useValue3 } from "@hermes/plugin-sdk";
+
+// src/core/live-stats.ts
+var BUCKETS = 50;
+var BUCKET_S = 2;
+function deriveStats(rows) {
+  let cost = null;
+  let tokens = null;
+  let errors = 0;
+  let spans = 0;
+  let spansKnown = true;
+  const byKind = {};
+  for (const t of rows) {
+    if (t.cost != null) cost = (cost || 0) + t.cost;
+    if (t.tokens != null) tokens = (tokens || 0) + t.tokens;
+    if (t.subagents?.cost != null) cost = (cost || 0) + t.subagents.cost;
+    if (t.subagents?.tokens != null) tokens = (tokens || 0) + t.subagents.tokens;
+    if (t.error) errors++;
+    if (t.spanCount == null) spansKnown = false;
+    else spans += t.spanCount;
+    byKind[t.rootKind] = (byKind[t.rootKind] || 0) + 1;
+  }
+  return { cost, tokens, errors, turns: rows.length, spans: spansKnown ? spans : null, byKind };
+}
+function activityBuckets(rows, now = Date.now()) {
+  const buckets = new Array(BUCKETS).fill(0);
+  for (const t of rows) {
+    const endMs = (t.endNs || t.startNs) / 1e6;
+    const idx = BUCKETS - 1 - Math.floor((now - endMs) / (BUCKET_S * 1e3));
+    if (idx >= 0 && idx < BUCKETS) buckets[idx] += t.spanCount || 1;
+  }
+  return buckets;
+}
+
+// src/desktop/inspector/index.tsx
+import * as React16 from "react";
+import { cn as cn8 } from "@hermes/plugin-sdk";
+
+// src/desktop/inspector/header.tsx
+import * as React2 from "react";
+import { Badge } from "@hermes/plugin-sdk";
+var STATE_LABEL = { running: "in progress", error: "error", ok: "ok" };
+var dash = /* @__PURE__ */ React2.createElement("span", { className: "ho-muted" }, "\u2014");
+function AgentTable({ b }) {
+  const num = (v, fmt) => v != null ? fmt(v) : dash;
+  return /* @__PURE__ */ React2.createElement("table", { className: "ho-insp-table", "aria-label": "Cost and tokens by agent" }, /* @__PURE__ */ React2.createElement("thead", null, /* @__PURE__ */ React2.createElement("tr", null, /* @__PURE__ */ React2.createElement("th", null, "agent"), /* @__PURE__ */ React2.createElement("th", null, "model"), /* @__PURE__ */ React2.createElement("th", { className: "ho-num" }, "tokens"), /* @__PURE__ */ React2.createElement("th", { className: "ho-num" }, "API calls"), /* @__PURE__ */ React2.createElement("th", { className: "ho-num" }, "cost"))), /* @__PURE__ */ React2.createElement("tbody", null, b.rows.map((r, i) => /* @__PURE__ */ React2.createElement("tr", { key: i }, /* @__PURE__ */ React2.createElement("td", { className: r.error ? "ho-tone-bad" : void 0 }, r.main ? "main" : /* @__PURE__ */ React2.createElement("span", { className: "ho-mono" }, r.label)), /* @__PURE__ */ React2.createElement("td", { className: "ho-mono" }, r.model || dash), /* @__PURE__ */ React2.createElement("td", { className: "ho-num" }, num(r.tokens, fmtTokens)), /* @__PURE__ */ React2.createElement("td", { className: "ho-num" }, num(r.calls, fmtInt)), /* @__PURE__ */ React2.createElement("td", { className: "ho-num" }, num(r.cost, fmtCostExact)))), /* @__PURE__ */ React2.createElement("tr", { className: "ho-insp-total" }, /* @__PURE__ */ React2.createElement("td", null, "whole run"), /* @__PURE__ */ React2.createElement("td", null), /* @__PURE__ */ React2.createElement("td", { className: "ho-num" }, num(b.total.tokens, fmtTokens)), /* @__PURE__ */ React2.createElement("td", { className: "ho-num" }, num(b.total.calls, fmtInt)), /* @__PURE__ */ React2.createElement("td", { className: "ho-num" }, num(b.total.cost, fmtCostExact)))));
+}
+function InspectorHeader({ detail, uiLabel, onClose }) {
+  const f = React2.useMemo(() => headerFacts(detail.rootAttrs, detail.named), [detail.rootAttrs, detail.named]);
+  const breakdown2 = React2.useMemo(() => agentBreakdown(detail.rootAttrs, detail.named), [detail.rootAttrs, detail.named]);
+  const state = traceState(detail);
+  const copySummary = () => {
+    copyText(traceSummaryText(detail));
+    notify("Trace summary copied", "success");
+  };
+  return /* @__PURE__ */ React2.createElement("header", { className: "ho-insp-head" }, /* @__PURE__ */ React2.createElement("div", { className: "ho-insp-title-row" }, /* @__PURE__ */ React2.createElement(StateDot, { state, label: STATE_LABEL[state] }), /* @__PURE__ */ React2.createElement("h2", { className: "ho-insp-title" }, detail.title), /* @__PURE__ */ React2.createElement("span", { className: state === "error" ? "ho-tone-bad" : "ho-muted" }, STATE_LABEL[state]), /* @__PURE__ */ React2.createElement("span", { className: "ho-num" }, fmtDurationMs(detail.durationMs)), /* @__PURE__ */ React2.createElement(Id, { value: detail.traceId, label: "Copy trace id" }), /* @__PURE__ */ React2.createElement("span", { className: "ho-spacer" }), detail.uiUrl ? /* @__PURE__ */ React2.createElement(IconButton, { codicon: "link-external", label: `Open in ${uiLabel || "the backend"}`, onClick: () => openExternal(detail.uiUrl) }) : null, /* @__PURE__ */ React2.createElement(IconButton, { codicon: "output", label: "Show this trace's logs", onClick: () => showLogsFor({ traceId: detail.traceId }) }), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "copy", label: "Copy a summary of this trace", onClick: copySummary }), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "close", label: "Close", onClick: onClose })), detail.partial ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "In progress: the root span has not finished, so the figures are provisional.") : null, detail.truncated ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "Truncated: the backend returned only the first spans", detail.spanCount ? ` of ${fmtInt(detail.spanCount)}` : "", ".") : null, /* @__PURE__ */ React2.createElement(
+    Facts,
+    {
+      items: [
+        {
+          label: "model",
+          value: f.requestModel ? /* @__PURE__ */ React2.createElement("span", { className: "ho-mono" }, f.requestModel, f.responseModel ? /* @__PURE__ */ React2.createElement("span", { className: "ho-muted" }, " (served: ", f.responseModel, ")") : null) : null
+        },
+        { label: breakdown2 ? "tokens (main)" : "tokens", value: turnTokensText(f) },
+        {
+          label: breakdown2 ? "cost (main)" : "cost",
+          value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? /* @__PURE__ */ React2.createElement("span", { className: "ho-muted" }, "no pricing data") : null
+        },
+        { label: "tools", value: f.tools.length ? f.tools.join(", ") : null },
+        { label: "outcome", value: outcomeText(f) },
+        {
+          label: "session",
+          value: f.session ? /* @__PURE__ */ React2.createElement("button", { type: "button", className: "ho-link ho-mono ho-insp-session", title: String(f.session), onClick: () => revealSession(String(f.session)) }, String(f.session)) : null
+        },
+        { label: "turn", value: f.turn != null ? fmtInt(f.turn) : null },
+        {
+          label: "platform",
+          value: f.platform ? /* @__PURE__ */ React2.createElement(Badge, { variant: "muted", size: "xs" }, f.platform) : null
+        },
+        { label: "service", value: detail.service && detail.service !== "hermes" ? detail.service : null },
+        { label: "spans", value: detail.spanCount != null ? fmtInt(detail.spanCount) : null }
+      ]
+    }
+  ), breakdown2 ? /* @__PURE__ */ React2.createElement(AgentTable, { b: breakdown2 }) : null);
+}
+
+// src/desktop/inspector/span-panel.tsx
+import * as React14 from "react";
+import { CopyButton as CopyButton4, SegmentedControl as SegmentedControl2 } from "@hermes/plugin-sdk";
+
+// src/desktop/inspector/attributes.tsx
+import * as React8 from "react";
+import { CopyButton as CopyButton2, SearchField, Tip as Tip2 } from "@hermes/plugin-sdk";
+
+// src/desktop/inspector/values.tsx
+import * as React7 from "react";
+import { cn as cn4 } from "@hermes/plugin-sdk";
+
+// src/desktop/inspector/chat.tsx
+import * as React6 from "react";
+
+// src/desktop/inspector/json.tsx
+import * as React5 from "react";
+import { cn as cn3 } from "@hermes/plugin-sdk";
+
+// src/desktop/inspector/text.tsx
+import * as React4 from "react";
+import { cn as cn2 } from "@hermes/plugin-sdk";
+
+// src/desktop/inspector/markdown.tsx
+import * as React3 from "react";
+
+// src/core/md.ts
+var SAFE_HREF = /^(https?:\/\/|mailto:|#|\/)/i;
+function parseInline(src) {
+  const out = [];
+  let buf = "";
+  const flush = () => {
+    if (buf) out.push({ t: "text", v: buf });
+    buf = "";
+  };
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === "`") {
+      const end = src.indexOf("`", i + 1);
+      if (end > i) {
+        flush();
+        out.push({ t: "code", v: src.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
+    }
+    if (ch === "*" && src[i + 1] === "*") {
+      const end = src.indexOf("**", i + 2);
+      if (end > i + 2) {
+        flush();
+        out.push({ t: "strong", children: parseInline(src.slice(i + 2, end)) });
+        i = end + 2;
+        continue;
+      }
+    }
+    if ((ch === "*" || ch === "_") && src[i + 1] !== ch && src[i + 1] !== " ") {
+      const end = src.indexOf(ch, i + 1);
+      if (end > i + 1 && src[end - 1] !== " ") {
+        flush();
+        out.push({ t: "em", children: parseInline(src.slice(i + 1, end)) });
+        i = end + 1;
+        continue;
+      }
+    }
+    if (ch === "[") {
+      const close = src.indexOf("](", i + 1);
+      const end = close > 0 ? src.indexOf(")", close + 2) : -1;
+      if (close > i && end > close) {
+        const href = src.slice(close + 2, end).trim();
+        if (SAFE_HREF.test(href)) {
+          flush();
+          out.push({ t: "link", href, children: parseInline(src.slice(i + 1, close)) });
+          i = end + 1;
+          continue;
+        }
+      }
+    }
+    if (ch === "h" && /^https?:\/\/\S+/.test(src.slice(i))) {
+      const m = /^https?:\/\/[^\s<>)]+/.exec(src.slice(i));
+      flush();
+      out.push({ t: "link", href: m[0], children: [{ t: "text", v: m[0] }] });
+      i += m[0].length;
+      continue;
+    }
+    buf += ch;
+    i++;
+  }
+  flush();
+  return out;
+}
+function splitRow(line) {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+}
+var isSeparatorRow = (line) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
+function parseBlocks(src) {
+  const lines = src.replace(/\r\n?/g, "\n").split("\n");
+  const blocks = [];
+  let para = [];
+  const flushPara = () => {
+    if (para.length) blocks.push({ t: "paragraph", children: parseInline(para.join("\n")) });
+    para = [];
+  };
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const fence = /^\s*```\s*(\S*)\s*$/.exec(line);
+    if (fence) {
+      flushPara();
+      const buf = [];
+      i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) buf.push(lines[i++]);
+      i++;
+      blocks.push({ t: "code", lang: fence[1] || "", text: buf.join("\n") });
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if (heading) {
+      flushPara();
+      blocks.push({ t: "heading", level: heading[1].length, children: parseInline(heading[2]) });
+      i++;
+      continue;
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      flushPara();
+      blocks.push({ t: "rule" });
+      i++;
+      continue;
+    }
+    const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+    const number = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+    if (bullet || number) {
+      flushPara();
+      const ordered = !!number;
+      const items = [];
+      const re = ordered ? /^\s*\d+[.)]\s+(.*)$/ : /^\s*[-*+]\s+(.*)$/;
+      while (i < lines.length) {
+        const m = re.exec(lines[i]);
+        if (m) {
+          items.push(parseInline(m[1]));
+          i++;
+        } else if (/^\s{2,}\S/.test(lines[i]) && items.length) {
+          const last = items[items.length - 1];
+          last.push({ t: "text", v: " " }, ...parseInline(lines[i].trim()));
+          i++;
+        } else break;
+      }
+      blocks.push({ t: "list", ordered, items });
+      continue;
+    }
+    if (/^\s*>\s?/.test(line)) {
+      flushPara();
+      const buf = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ""));
+      blocks.push({ t: "quote", children: parseInline(buf.join("\n")) });
+      continue;
+    }
+    if (line.includes("|") && i + 1 < lines.length && isSeparatorRow(lines[i + 1])) {
+      flushPara();
+      const header = splitRow(line).map(parseInline);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(splitRow(lines[i++]).map(parseInline));
+      blocks.push({ t: "table", header, rows });
+      continue;
+    }
+    if (!line.trim()) {
+      flushPara();
+      i++;
+      continue;
+    }
+    para.push(line);
+    i++;
+  }
+  flushPara();
+  return blocks;
+}
+
+// src/desktop/inspector/markdown.tsx
+function Inlines({ nodes }) {
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, nodes.map((n, i) => {
+    if (n.t === "text") return /* @__PURE__ */ React3.createElement(React3.Fragment, { key: i }, n.v);
+    if (n.t === "code")
+      return /* @__PURE__ */ React3.createElement("code", { key: i, className: "ho-md-code" }, n.v);
+    if (n.t === "strong")
+      return /* @__PURE__ */ React3.createElement("strong", { key: i }, /* @__PURE__ */ React3.createElement(Inlines, { nodes: n.children }));
+    if (n.t === "em")
+      return /* @__PURE__ */ React3.createElement("em", { key: i }, /* @__PURE__ */ React3.createElement(Inlines, { nodes: n.children }));
+    if (!/^https?:\/\//i.test(n.href)) return /* @__PURE__ */ React3.createElement(Inlines, { key: i, nodes: n.children });
+    return /* @__PURE__ */ React3.createElement("button", { key: i, type: "button", className: "ho-link", onClick: () => openExternal(n.href) }, /* @__PURE__ */ React3.createElement(Inlines, { nodes: n.children }));
+  }));
+}
+function BlockView({ b }) {
+  switch (b.t) {
+    case "heading":
+      return /* @__PURE__ */ React3.createElement("div", { className: "ho-md-h", role: "heading", "aria-level": Math.min(6, b.level) }, /* @__PURE__ */ React3.createElement(Inlines, { nodes: b.children }));
+    case "paragraph":
+      return /* @__PURE__ */ React3.createElement("p", { className: "ho-md-p" }, /* @__PURE__ */ React3.createElement(Inlines, { nodes: b.children }));
+    case "code":
+      return /* @__PURE__ */ React3.createElement("pre", { className: "ho-v-pre" }, b.text);
+    case "list": {
+      const items = b.items.map((it, i) => /* @__PURE__ */ React3.createElement("li", { key: i }, /* @__PURE__ */ React3.createElement(Inlines, { nodes: it })));
+      return b.ordered ? /* @__PURE__ */ React3.createElement("ol", { className: "ho-md-list" }, items) : /* @__PURE__ */ React3.createElement("ul", { className: "ho-md-list" }, items);
+    }
+    case "quote":
+      return /* @__PURE__ */ React3.createElement("blockquote", { className: "ho-md-quote" }, /* @__PURE__ */ React3.createElement(Inlines, { nodes: b.children }));
+    case "table":
+      return /* @__PURE__ */ React3.createElement("div", { className: "ho-md-tablewrap" }, /* @__PURE__ */ React3.createElement("table", { className: "ho-insp-table" }, /* @__PURE__ */ React3.createElement("thead", null, /* @__PURE__ */ React3.createElement("tr", null, b.header.map((c, i) => /* @__PURE__ */ React3.createElement("th", { key: i }, /* @__PURE__ */ React3.createElement(Inlines, { nodes: c }))))), /* @__PURE__ */ React3.createElement("tbody", null, b.rows.map((r, i) => /* @__PURE__ */ React3.createElement("tr", { key: i }, r.map((c, j) => /* @__PURE__ */ React3.createElement("td", { key: j }, /* @__PURE__ */ React3.createElement(Inlines, { nodes: c }))))))));
+    default:
+      return /* @__PURE__ */ React3.createElement("hr", { className: "ho-md-rule" });
+  }
+}
+function Markdown({ text }) {
+  const blocks = React3.useMemo(() => parseBlocks(text || ""), [text]);
+  return /* @__PURE__ */ React3.createElement("div", { className: "ho-md" }, blocks.map((b, i) => /* @__PURE__ */ React3.createElement(BlockView, { key: i, b })));
+}
+
+// src/desktop/inspector/text.tsx
+function LongText({ text, mono, markdown }) {
+  const [open, setOpen] = React4.useState(false);
+  const long = text.length > CLAMP_CHARS;
+  const shown = long && !open ? text.slice(0, CLAMP_CHARS) : text;
+  return /* @__PURE__ */ React4.createElement("div", { className: "ho-v-long" }, markdown ? /* @__PURE__ */ React4.createElement(Markdown, { text: shown }) : /* @__PURE__ */ React4.createElement("pre", { className: cn2("ho-v-pre", !mono && "ho-v-prose") }, shown), long ? /* @__PURE__ */ React4.createElement("button", { type: "button", className: "ho-link ho-v-more", onClick: () => setOpen(!open) }, open ? "Show less" : `Show all (${fmtCount(text.length)} chars${text.length > HUGE_CHARS ? ", large" : ""})`) : null);
+}
+function Chips({ items, mono }) {
+  return /* @__PURE__ */ React4.createElement("span", { className: "ho-v-chips" }, items.map((s, i) => /* @__PURE__ */ React4.createElement("span", { key: i, className: cn2("ho-v-chip", mono && "ho-mono") }, s)));
+}
+
+// src/desktop/inspector/json.tsx
+var PAGE = 100;
+var isNode = (v) => !!v && typeof v === "object";
+function Leaf({ value: value2 }) {
+  if (value2 === null) return /* @__PURE__ */ React5.createElement("span", { className: "ho-json-null" }, "null");
+  if (typeof value2 === "string") {
+    if (value2.length > 120 || value2.includes("\n")) return /* @__PURE__ */ React5.createElement(LongText, { text: value2, mono: true });
+    return /* @__PURE__ */ React5.createElement("span", { className: "ho-json-str" }, value2);
+  }
+  return /* @__PURE__ */ React5.createElement("span", { className: cn3(typeof value2 === "number" ? "ho-json-num" : "ho-json-lit") }, String(value2));
+}
+function summary(v) {
+  const n = Array.isArray(v) ? v.length : Object.keys(v).length;
+  return Array.isArray(v) ? `[ ${n} item${n === 1 ? "" : "s"} ]` : `{ ${n} key${n === 1 ? "" : "s"} }`;
+}
+function Entry({ name, value: value2, depth, openDepth }) {
+  const [open, setOpen] = React5.useState(depth < openDepth);
+  if (!isNode(value2)) {
+    return /* @__PURE__ */ React5.createElement("div", { className: "ho-json-row", style: { paddingLeft: depth * 14 } }, /* @__PURE__ */ React5.createElement("span", { className: "ho-json-key" }, name), /* @__PURE__ */ React5.createElement(Leaf, { value: value2 }));
+  }
+  return /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement("div", { className: "ho-json-row", style: { paddingLeft: depth * 14 } }, /* @__PURE__ */ React5.createElement("button", { type: "button", className: "ho-json-toggle", "aria-expanded": open, onClick: () => setOpen(!open) }, /* @__PURE__ */ React5.createElement("span", { className: cn3("ho-twisty", open && "ho-twisty-open"), "aria-hidden": "true" }), /* @__PURE__ */ React5.createElement("span", { className: "ho-json-key" }, name), /* @__PURE__ */ React5.createElement("span", { className: "ho-json-meta" }, summary(value2)))), open ? /* @__PURE__ */ React5.createElement(Children, { value: value2, depth: depth + 1, openDepth }) : null);
+}
+function Children({ value: value2, depth, openDepth }) {
+  const [limit, setLimit] = React5.useState(PAGE);
+  const entries = Array.isArray(value2) ? value2.map((v, i) => [String(i), v]) : Object.entries(value2);
+  return /* @__PURE__ */ React5.createElement(React5.Fragment, null, entries.slice(0, limit).map(([k, v]) => /* @__PURE__ */ React5.createElement(Entry, { key: k, name: k, value: v, depth, openDepth })), entries.length > limit ? /* @__PURE__ */ React5.createElement("div", { className: "ho-json-row", style: { paddingLeft: depth * 14 } }, /* @__PURE__ */ React5.createElement("button", { type: "button", className: "ho-link", onClick: () => setLimit(limit + PAGE * 5) }, "Show ", Math.min(entries.length - limit, PAGE * 5), " more of ", entries.length - limit)) : null);
+}
+function JsonTree({ value: value2, openDepth = 1 }) {
+  if (!isNode(value2)) return /* @__PURE__ */ React5.createElement(Leaf, { value: value2 });
+  if (!(Array.isArray(value2) ? value2.length : Object.keys(value2).length))
+    return /* @__PURE__ */ React5.createElement("span", { className: "ho-json-null" }, Array.isArray(value2) ? "empty list" : "empty");
+  return /* @__PURE__ */ React5.createElement("div", { className: "ho-json" }, /* @__PURE__ */ React5.createElement(Children, { value: value2, depth: 0, openDepth }));
+}
+
+// src/desktop/inspector/chat.tsx
+function ToolResult({ raw }) {
+  const v = toolResultView(raw);
+  if (v.t === "list") return /* @__PURE__ */ React6.createElement(JsonTree, { value: v.value });
+  if (v.t === "fields") {
+    return /* @__PURE__ */ React6.createElement("div", { className: "ho-v-stack" }, v.output != null ? /* @__PURE__ */ React6.createElement(LongText, { text: v.output, mono: !v.markdown, markdown: v.markdown }) : null, v.rest ? /* @__PURE__ */ React6.createElement(JsonTree, { value: v.rest }) : null);
+  }
+  return /* @__PURE__ */ React6.createElement(LongText, { text: v.text, mono: !v.markdown, markdown: v.markdown });
+}
+function ToolCallView({ call: call2 }) {
+  const args = call2.args;
+  return /* @__PURE__ */ React6.createElement("div", { className: "ho-v-call" }, /* @__PURE__ */ React6.createElement("div", { className: "ho-v-call-head" }, /* @__PURE__ */ React6.createElement("span", { className: "ho-v-chip ho-mono" }, call2.name), call2.id ? /* @__PURE__ */ React6.createElement("span", { className: "ho-mono ho-muted" }, call2.id) : null), args && typeof args === "object" ? /* @__PURE__ */ React6.createElement(JsonTree, { value: args, openDepth: 2 }) : args != null ? /* @__PURE__ */ React6.createElement("pre", { className: "ho-v-pre" }, String(args)) : null);
+}
+function ToolCalls({ calls }) {
+  return /* @__PURE__ */ React6.createElement("div", { className: "ho-v-stack" }, calls.map((c, i) => /* @__PURE__ */ React6.createElement(ToolCallView, { key: c.id || i, call: c })));
+}
+function MessageView({ m }) {
+  const role = m.role.toLowerCase();
+  const text = messageText(m);
+  const [open, setOpen] = React6.useState(false);
+  const folded = (role === "system" || role === "developer") && !open && text.length > SYSTEM_CLAMP_CHARS;
+  return /* @__PURE__ */ React6.createElement("div", { className: "ho-msg", "data-role": role }, /* @__PURE__ */ React6.createElement("div", { className: "ho-msg-head" }, /* @__PURE__ */ React6.createElement("span", { className: "ho-msg-role" }, roleLabel(role)), m.name ? /* @__PURE__ */ React6.createElement("span", { className: "ho-mono ho-muted" }, m.name) : null, m.toolCallId ? /* @__PURE__ */ React6.createElement("span", { className: "ho-mono ho-muted" }, "answers ", m.toolCallId) : null, folded ? /* @__PURE__ */ React6.createElement("button", { type: "button", className: "ho-link", onClick: () => setOpen(true) }, "Show all (", fmtCount(text.length), " chars)") : null), m.parts.map((p, j) => {
+    if (p.type === "text") {
+      const body = folded ? `${p.text.slice(0, SYSTEM_CLAMP_CHARS)} \u2026` : p.text;
+      const view = messageTextView(role, body);
+      if (view === "tool_result") return /* @__PURE__ */ React6.createElement(ToolResult, { key: j, raw: body });
+      return view === "markdown" ? /* @__PURE__ */ React6.createElement(Markdown, { key: j, text: body }) : /* @__PURE__ */ React6.createElement(LongText, { key: j, text: body });
+    }
+    if (p.type === "tool_call") return /* @__PURE__ */ React6.createElement(ToolCallView, { key: j, call: p });
+    return /* @__PURE__ */ React6.createElement("div", { key: j, className: "ho-v-stack" }, /* @__PURE__ */ React6.createElement("span", { className: "ho-v-chip" }, p.label), /* @__PURE__ */ React6.createElement(JsonTree, { value: p.value }));
+  }));
+}
+function Chat({ messages }) {
+  return /* @__PURE__ */ React6.createElement("div", { className: "ho-chat" }, messages.map((m, i) => /* @__PURE__ */ React6.createElement(MessageView, { key: i, m })));
+}
+
+// src/desktop/inspector/values.tsx
+var SESSION_KEY = /session|conversation|thread/;
+function ValueBody({ attrKey, value: value2, view, links }) {
+  const c = view || classify(attrKey, value2);
+  switch (c.kind) {
+    case "empty":
+      return /* @__PURE__ */ React7.createElement("span", { className: "ho-muted" }, "unset");
+    case "messages":
+      return /* @__PURE__ */ React7.createElement(Chat, { messages: c.value });
+    case "tool_calls":
+      return /* @__PURE__ */ React7.createElement(ToolCalls, { calls: c.value });
+    case "json":
+      return /* @__PURE__ */ React7.createElement(JsonTree, { value: c.value });
+    case "markdown":
+      return /* @__PURE__ */ React7.createElement(LongText, { text: c.value, markdown: true });
+    case "code":
+      return /* @__PURE__ */ React7.createElement(LongText, { text: c.value, mono: true });
+    case "command":
+      return /* @__PURE__ */ React7.createElement("pre", { className: "ho-v-pre" }, "$ ", c.value);
+    case "list":
+      return /* @__PURE__ */ React7.createElement(Chips, { items: c.value, mono: attrKey.includes("command") || attrKey.includes("target") });
+    case "path":
+      return /* @__PURE__ */ React7.createElement("span", { className: "ho-mono ho-v-break" }, c.value);
+    case "url":
+      return /* @__PURE__ */ React7.createElement("button", { type: "button", className: "ho-link ho-mono ho-v-break", onClick: () => openExternal(c.value) }, c.value);
+    case "duration":
+      return /* @__PURE__ */ React7.createElement("span", { className: "ho-num" }, fmtDurationMs(c.value));
+    case "count":
+      return /* @__PURE__ */ React7.createElement("span", { className: "ho-num" }, fmtCount(c.value));
+    case "bool":
+      return /* @__PURE__ */ React7.createElement("span", { className: cn4("ho-v-chip", c.value && "ho-v-yes") }, c.value ? "yes" : "no");
+    case "id":
+      return links && SESSION_KEY.test(attrKey) ? /* @__PURE__ */ React7.createElement("button", { type: "button", className: "ho-link ho-mono", onClick: () => revealSession(c.value) }, c.value) : /* @__PURE__ */ React7.createElement("span", { className: "ho-mono ho-v-break" }, c.value);
+    default:
+      return c.text.length > 200 || c.text.includes("\n") ? /* @__PURE__ */ React7.createElement(LongText, { text: c.text }) : /* @__PURE__ */ React7.createElement("span", { className: "ho-v-break" }, c.text);
+  }
+}
+function ValueBlock({
+  label,
+  attrKey,
+  value: value2,
+  view,
+  links,
+  tone
+}) {
+  const c = view || classify(attrKey, value2);
+  const [raw, setRaw] = React7.useState(false);
+  const rich = isRich(c.kind);
+  return /* @__PURE__ */ React7.createElement("div", { className: "ho-v-block" }, /* @__PURE__ */ React7.createElement("div", { className: "ho-v-head" }, /* @__PURE__ */ React7.createElement("span", { className: cn4("ho-v-label", tone && `ho-tone-${tone}`) }, label), rich ? /* @__PURE__ */ React7.createElement("button", { type: "button", className: "ho-link ho-v-switch", "aria-pressed": raw, onClick: () => setRaw(!raw) }, raw ? "structured" : "raw") : null), rich && raw ? /* @__PURE__ */ React7.createElement(LongText, { text: pretty(value2), mono: true }) : /* @__PURE__ */ React7.createElement(ValueBody, { attrKey, value: value2, view: c, links }));
+}
+
+// src/desktop/inspector/attributes.tsx
+var asText = (v) => typeof v === "string" ? v : JSON.stringify(v, null, 2);
+function Folded({ attrKey, value: value2 }) {
+  const [open, setOpen] = React8.useState(false);
+  return open ? /* @__PURE__ */ React8.createElement(ValueBody, { attrKey, value: value2, links: true }) : /* @__PURE__ */ React8.createElement("button", { type: "button", className: "ho-link", onClick: () => setOpen(true) }, fmtCount(asText(value2).length), " chars");
+}
+function AttributesTab({ attrs }) {
+  const [query, setQuery] = React8.useState("");
+  const groups = React8.useMemo(() => groupAttrs(attrs || {}), [attrs]);
+  const q = query.trim().toLowerCase();
+  const shown = q ? groups.map((g) => ({ ...g, entries: g.entries.filter((e) => e.key.toLowerCase().includes(q) || asText(e.value).toLowerCase().includes(q)) })).filter((g) => g.entries.length) : groups;
+  if (!groups.length) return /* @__PURE__ */ React8.createElement("p", { className: "ho-muted" }, "This span has no attributes.");
+  return /* @__PURE__ */ React8.createElement("div", { className: "ho-insp-attrs" }, /* @__PURE__ */ React8.createElement(SearchField, { placeholder: "Filter attributes", value: query, onChange: setQuery, onClear: () => setQuery(""), "aria-label": "Filter attributes" }), shown.length === 0 ? /* @__PURE__ */ React8.createElement("p", { className: "ho-muted" }, "No attribute key or value contains \u201C", query, "\u201D.") : null, shown.map((g) => /* @__PURE__ */ React8.createElement("section", { key: g.prefix, className: "ho-insp-group" }, /* @__PURE__ */ React8.createElement("h3", { className: "ho-section-title" }, g.prefix), /* @__PURE__ */ React8.createElement("dl", { className: "ho-insp-kv" }, g.entries.map((e) => /* @__PURE__ */ React8.createElement(React8.Fragment, { key: e.key }, /* @__PURE__ */ React8.createElement("dt", { className: "ho-mono" }, e.key, e.aliases.length ? /* @__PURE__ */ React8.createElement(Tip2, { label: `also: ${e.aliases.join(", ")}` }, /* @__PURE__ */ React8.createElement("span", { className: "ho-insp-alias", tabIndex: 0, "aria-label": `also recorded as ${e.aliases.join(", ")}` }, "+", e.aliases.length)) : null), /* @__PURE__ */ React8.createElement("dd", { className: "ho-insp-value" }, /* @__PURE__ */ React8.createElement("div", { className: "ho-insp-value-body" }, SUMMARY_CONTENT_KEYS.has(e.key) ? /* @__PURE__ */ React8.createElement(Folded, { attrKey: e.key, value: e.value }) : /* @__PURE__ */ React8.createElement(ValueBody, { attrKey: e.key, value: e.value, links: true })), /* @__PURE__ */ React8.createElement(CopyButton2, { text: asText(e.value), appearance: "inline", label: `Copy ${e.key}`, className: "ho-insp-copy" }))))))));
+}
+
+// src/desktop/inspector/logs.tsx
+import * as React12 from "react";
+import { SegmentedControl, useQuery as useQuery2 } from "@hermes/plugin-sdk";
+
+// src/desktop/logs/lines.tsx
+import * as React11 from "react";
+import { cn as cn5 } from "@hermes/plugin-sdk";
+
+// src/desktop/logs/detail.tsx
+import * as React10 from "react";
+import { Button as Button2, CopyButton as CopyButton3, Tip as Tip3 } from "@hermes/plugin-sdk";
+
+// src/desktop/logs/options.ts
+import * as React9 from "react";
+var LogLinesContext = React9.createContext({ wrap: false, times: "clock" });
+
+// src/desktop/logs/detail.tsx
+function showValue(value2) {
+  return typeof value2 === "string" ? value2 : JSON.stringify(value2);
+}
+function Attributes({ attrs }) {
+  const { groups } = groupLogAttributes(attrs, { resource: true });
+  if (!groups.length) return /* @__PURE__ */ React10.createElement("div", { className: "ho-muted" }, "No attributes on this record.");
+  return /* @__PURE__ */ React10.createElement("div", { className: "ho-log-groups" }, groups.map((g) => /* @__PURE__ */ React10.createElement("section", { key: g.label, className: "ho-log-group" }, /* @__PURE__ */ React10.createElement("h3", { className: "ho-log-group-title" }, g.label), /* @__PURE__ */ React10.createElement("dl", { className: "ho-log-kv" }, g.entries.map(([k, v]) => /* @__PURE__ */ React10.createElement("div", { key: k, className: "ho-log-kv-row" }, /* @__PURE__ */ React10.createElement("dt", null, k), /* @__PURE__ */ React10.createElement("dd", null, isRichLogValue(k, v) ? /* @__PURE__ */ React10.createElement("pre", { className: "ho-log-pre" }, showValue(v)) : showValue(v))))))));
+}
+function LineDetail({ line, onOpenTrace }) {
+  const options = React10.useContext(LogLinesContext);
+  const attrs = line.attributes || {};
+  const { stacktrace } = groupLogAttributes(attrs);
+  const where = codeLocation(attrs);
+  const hint = attributionHint(attrs);
+  const ns = line.time_unix_nano || 0;
+  const session = line.session_id ? String(line.session_id) : "";
+  const traceId = line.trace_id ? String(line.trace_id) : "";
+  return /* @__PURE__ */ React10.createElement("div", { className: "ho-log-detail" }, /* @__PURE__ */ React10.createElement("dl", { className: "ho-log-facts" }, ns ? /* @__PURE__ */ React10.createElement("div", null, /* @__PURE__ */ React10.createElement("dt", null, "Time"), /* @__PURE__ */ React10.createElement("dd", null, fmtAbsTime(ns), " ", /* @__PURE__ */ React10.createElement("span", { className: "ho-mono ho-muted" }, String(ns), " ns"))) : null, line.logger ? /* @__PURE__ */ React10.createElement("div", null, /* @__PURE__ */ React10.createElement("dt", null, "Logger"), /* @__PURE__ */ React10.createElement("dd", { className: "ho-mono" }, line.logger)) : null, line.event_name ? /* @__PURE__ */ React10.createElement("div", null, /* @__PURE__ */ React10.createElement("dt", null, "Event"), /* @__PURE__ */ React10.createElement("dd", { className: "ho-mono" }, line.event_name)) : null, line.severity_number != null ? /* @__PURE__ */ React10.createElement("div", null, /* @__PURE__ */ React10.createElement("dt", null, "Severity"), /* @__PURE__ */ React10.createElement("dd", { className: "ho-num" }, line.severity_number)) : null, where ? /* @__PURE__ */ React10.createElement("div", null, /* @__PURE__ */ React10.createElement("dt", null, "Written at"), /* @__PURE__ */ React10.createElement("dd", { className: "ho-mono" }, where)) : null, hint ? /* @__PURE__ */ React10.createElement("div", null, /* @__PURE__ */ React10.createElement("dt", null, "Attributed by"), /* @__PURE__ */ React10.createElement("dd", null, /* @__PURE__ */ React10.createElement(Tip3, { label: hint.title }, /* @__PURE__ */ React10.createElement("span", null, hint.text)))) : null, session ? /* @__PURE__ */ React10.createElement("div", null, /* @__PURE__ */ React10.createElement("dt", null, "Session"), /* @__PURE__ */ React10.createElement("dd", null, /* @__PURE__ */ React10.createElement(Id, { value: session, chars: 16, label: "Copy session id" }))) : null, traceId ? /* @__PURE__ */ React10.createElement("div", null, /* @__PURE__ */ React10.createElement("dt", null, "Trace"), /* @__PURE__ */ React10.createElement("dd", null, /* @__PURE__ */ React10.createElement(Id, { value: traceId, chars: 16, label: "Copy trace id" }))) : null, line.span_id ? /* @__PURE__ */ React10.createElement("div", null, /* @__PURE__ */ React10.createElement("dt", null, "Span"), /* @__PURE__ */ React10.createElement("dd", null, /* @__PURE__ */ React10.createElement(Id, { value: String(line.span_id), chars: 16, label: "Copy span id" }))) : null), /* @__PURE__ */ React10.createElement("div", { className: "ho-log-actions" }, traceId && onOpenTrace ? /* @__PURE__ */ React10.createElement(Button2, { variant: "secondary", size: "xs", onClick: () => onOpenTrace(traceId) }, "Open trace") : null, session ? /* @__PURE__ */ React10.createElement(Button2, { variant: "secondary", size: "xs", onClick: () => revealSession(session) }, "Open session") : null, session && options.onSessionLines ? /* @__PURE__ */ React10.createElement(Button2, { variant: "ghost", size: "xs", onClick: () => options.onSessionLines?.(session) }, "Lines of this session") : null, ns && options.onContext ? /* @__PURE__ */ React10.createElement(Button2, { variant: "ghost", size: "xs", onClick: () => options.onContext?.(line) }, "Lines around this one") : null, line.event_name && options.onEvent ? /* @__PURE__ */ React10.createElement(Button2, { variant: "ghost", size: "xs", onClick: () => options.onEvent?.(String(line.event_name)) }, "Only this event") : null, /* @__PURE__ */ React10.createElement("span", { className: "ho-spacer" }), line.body ? /* @__PURE__ */ React10.createElement(CopyButton3, { text: line.body, appearance: "button", buttonSize: "xs", label: "Copy message", showLabel: true }) : null, /* @__PURE__ */ React10.createElement(CopyButton3, { text: JSON.stringify(line, null, 2), appearance: "button", buttonSize: "xs", label: "Copy JSON", showLabel: true })), line.body ? /* @__PURE__ */ React10.createElement("pre", { className: "ho-log-pre ho-log-body" }, line.body) : null, /* @__PURE__ */ React10.createElement(Attributes, { attrs }), stacktrace ? /* @__PURE__ */ React10.createElement("pre", { className: "ho-log-pre ho-log-stack" }, stacktrace) : null);
+}
+
+// src/desktop/logs/lines.tsx
+var TIME = { clock: fmtClock, date: fmtAbsTime, ago: fmtTimeAgo };
+function LevelMark({ level }) {
+  const name = levelName(level);
+  return /* @__PURE__ */ React11.createElement("span", { className: cn5("ho-log-level", `ho-lv-${severityOf(level).toLowerCase()}`) }, name ? name.slice(0, 5) : "\u2014");
+}
+function LogLine({
+  line,
+  open,
+  onToggle,
+  onOpenTrace,
+  showLogger,
+  current
+}) {
+  const options = React11.useContext(LogLinesContext);
+  const ns = line.time_unix_nano || 0;
+  const traceId = line.trace_id ? String(line.trace_id) : "";
+  return /* @__PURE__ */ React11.createElement("div", { className: cn5("ho-log", open && "ho-log-open") }, /* @__PURE__ */ React11.createElement("div", { className: "ho-log-line" }, /* @__PURE__ */ React11.createElement("button", { type: "button", className: "ho-log-main", "aria-expanded": open, "aria-current": current ? "true" : void 0, onClick: onToggle }, /* @__PURE__ */ React11.createElement("span", { className: "ho-log-time" }, ns ? TIME[options.times](ns) : "\u2014"), /* @__PURE__ */ React11.createElement(LevelMark, { level: line.level }), showLogger ? line.event_name ? /* @__PURE__ */ React11.createElement("span", { className: "ho-log-source ho-log-event" }, line.event_name) : /* @__PURE__ */ React11.createElement("span", { className: "ho-log-source" }, line.logger || "") : null, /* @__PURE__ */ React11.createElement("span", { className: cn5("ho-log-msg", options.wrap && "ho-log-wrap") }, !showLogger && line.event_name ? /* @__PURE__ */ React11.createElement("span", { className: "ho-log-event" }, line.event_name, " ") : null, line.body)), traceId && onOpenTrace ? /* @__PURE__ */ React11.createElement("button", { type: "button", className: "ho-log-trace", "aria-label": `Open trace ${traceId}`, onClick: () => onOpenTrace(traceId) }, traceId.slice(0, 8)) : null), open ? /* @__PURE__ */ React11.createElement(LineDetail, { line, onOpenTrace }) : null);
+}
+function LogLines({ logs, onOpenTrace, compact }) {
+  const options = React11.useContext(LogLinesContext);
+  const narrow = useNarrow();
+  const [open, setOpen] = React11.useState(null);
+  const showLogger = !compact && !narrow;
+  return /* @__PURE__ */ React11.createElement("div", { className: cn5("ho-log-lines", compact && "ho-log-lines-compact"), role: "list" }, logs.map((line, i) => {
+    const key = logKey(line, i);
+    return /* @__PURE__ */ React11.createElement("div", { key, role: "listitem", "data-key": key }, /* @__PURE__ */ React11.createElement(
+      LogLine,
+      {
+        line,
+        open: open === key,
+        onToggle: () => setOpen(open === key ? null : key),
+        onOpenTrace,
+        showLogger,
+        current: !!options.centerNs && String(line.time_unix_nano || "") === options.centerNs
+      }
+    ));
+  }));
+}
+
+// src/desktop/inspector/logs.tsx
+function LogsTab({ source, traceId, spanId, windowNs }) {
+  const scope = useScope();
+  const { backends, status: status2 } = useSourceInfo();
+  const backend = backends.find((b) => b.name === source);
+  const serves = source === LIVE || !!backend && backendUsable(backend, "logs");
+  const q = useQuery2({
+    queryKey: [...scope, "trace-logs", source, traceId, windowNs[0], windowNs[1]],
+    queryFn: () => client.traceLogs(source, traceId, windowNs),
+    enabled: serves,
+    staleTime: 3e4,
+    retry: 1
+  });
+  const [which, setWhich] = React12.useState("span");
+  if (!serves && !status2) return /* @__PURE__ */ React12.createElement(Busy, null);
+  if (!serves) {
+    return /* @__PURE__ */ React12.createElement(Blank, { title: "No logs from this backend" }, source, " is not set up to serve log records. The live store keeps the log lines of recent turns.");
+  }
+  const error = fault(q.error);
+  if (error) return /* @__PURE__ */ React12.createElement(Fault, { error, onRetry: () => void q.refetch(), compact: true });
+  if (q.isLoading) return /* @__PURE__ */ React12.createElement(Busy, null);
+  const all = q.data || [];
+  const tagged = all.some((l) => !!l.span_id);
+  const lines = tagged && which === "span" ? all.filter((l) => l.span_id === spanId) : all;
+  return /* @__PURE__ */ React12.createElement("div", { className: "ho-insp-logs" }, /* @__PURE__ */ React12.createElement("div", { className: "ho-insp-logs-bar" }, tagged ? /* @__PURE__ */ React12.createElement(
+    SegmentedControl,
+    {
+      options: [
+        { id: "span", label: "This span" },
+        { id: "trace", label: "Whole trace" }
+      ],
+      value: which,
+      onChange: (id) => setWhich(id),
+      sizing: "content"
+    }
+  ) : null, /* @__PURE__ */ React12.createElement("span", { className: "ho-muted" }, lines.length, " line", lines.length === 1 ? "" : "s", tagged && which === "span" ? ` of ${all.length} in this trace` : all.length && !tagged ? ", the whole trace (these lines carry no span id)" : ""), /* @__PURE__ */ React12.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React12.createElement("button", { type: "button", className: "ho-link", onClick: () => showLogsFor({ traceId }) }, "Open in Logs")), lines.length ? /* @__PURE__ */ React12.createElement(LogLines, { logs: lines, compact: true }) : /* @__PURE__ */ React12.createElement(Blank, { title: all.length ? "No log lines from this span" : "No log lines carry this trace id" }, all.length ? "Switch to the whole trace to see the lines recorded by other spans." : null));
+}
+
+// src/desktop/inspector/summary.tsx
+import * as React13 from "react";
+import { Badge as Badge2, Tip as Tip4, cn as cn6 } from "@hermes/plugin-sdk";
+function Label({ b }) {
+  if (b.note) return /* @__PURE__ */ React13.createElement("span", { className: "ho-muted" }, b.text);
+  const badge2 = /* @__PURE__ */ React13.createElement(Badge2, { variant: b.tone === "bad" ? "destructive" : "muted", size: "xs" }, b.mono ? /* @__PURE__ */ React13.createElement("span", { className: "ho-mono" }, b.text) : b.text);
+  return b.hint ? /* @__PURE__ */ React13.createElement(Tip4, { label: b.hint }, badge2) : badge2;
+}
+function ErrorView({ label, attrKey, value: value2, stack }) {
+  const [open, setOpen] = React13.useState(false);
+  return /* @__PURE__ */ React13.createElement("div", { className: "ho-insp-error" }, /* @__PURE__ */ React13.createElement(ValueBlock, { label, attrKey, value: value2, tone: "bad" }), stack ? /* @__PURE__ */ React13.createElement(React13.Fragment, null, /* @__PURE__ */ React13.createElement("button", { type: "button", className: "ho-link", "aria-expanded": open, onClick: () => setOpen(!open) }, open ? "Hide stack trace" : "Stack trace"), open ? /* @__PURE__ */ React13.createElement(LongText, { text: stack, mono: true }) : null) : null);
+}
+function Tools({ b }) {
+  const { tools, outcomes, commands: commands2, targets } = b.tools;
+  return /* @__PURE__ */ React13.createElement("div", { className: "ho-v-block" }, /* @__PURE__ */ React13.createElement("div", { className: "ho-v-head" }, /* @__PURE__ */ React13.createElement("span", { className: "ho-v-label" }, b.label)), /* @__PURE__ */ React13.createElement("dl", { className: "ho-insp-kv" }, tools.length ? /* @__PURE__ */ React13.createElement(React13.Fragment, null, /* @__PURE__ */ React13.createElement("dt", null, "used"), /* @__PURE__ */ React13.createElement("dd", null, /* @__PURE__ */ React13.createElement(Chips, { items: tools, mono: true }))) : null, outcomes.length ? /* @__PURE__ */ React13.createElement(React13.Fragment, null, /* @__PURE__ */ React13.createElement("dt", null, "outcomes"), /* @__PURE__ */ React13.createElement("dd", { className: "ho-insp-labels" }, outcomes.map((o) => /* @__PURE__ */ React13.createElement(Badge2, { key: o, variant: isBadStatus(o) ? "destructive" : "muted", size: "xs" }, o)))) : null, commands2.map((c, i) => /* @__PURE__ */ React13.createElement(React13.Fragment, { key: `c${i}` }, /* @__PURE__ */ React13.createElement("dt", null, "command"), /* @__PURE__ */ React13.createElement("dd", { className: "ho-mono" }, c))), targets.map((t, i) => /* @__PURE__ */ React13.createElement(React13.Fragment, { key: `t${i}` }, /* @__PURE__ */ React13.createElement("dt", null, "target"), /* @__PURE__ */ React13.createElement("dd", { className: "ho-mono ho-muted" }, t)))));
+}
+function BlockView2({ b }) {
+  switch (b.t) {
+    case "badges":
+      return b.items.length ? /* @__PURE__ */ React13.createElement("div", { className: "ho-insp-labels" }, b.items.map((x, i) => /* @__PURE__ */ React13.createElement(Label, { key: i, b: x }))) : null;
+    case "facts":
+      return /* @__PURE__ */ React13.createElement(
+        Facts,
+        {
+          items: b.items.map((f) => ({
+            label: f.label,
+            value: /* @__PURE__ */ React13.createElement("span", { className: cn6(f.mono && "ho-mono", f.tone && `ho-tone-${f.tone}`) }, f.value)
+          }))
+        }
+      );
+    case "error":
+      return /* @__PURE__ */ React13.createElement(ErrorView, { label: b.label, attrKey: b.key, value: b.value, stack: b.stack });
+    case "value":
+      return /* @__PURE__ */ React13.createElement(ValueBlock, { label: b.label, attrKey: b.key, value: b.value, view: b.view, links: b.links });
+    case "tools":
+      return /* @__PURE__ */ React13.createElement(Tools, { b });
+    case "chips":
+      return /* @__PURE__ */ React13.createElement("div", { className: "ho-v-block" }, /* @__PURE__ */ React13.createElement("div", { className: "ho-v-head" }, /* @__PURE__ */ React13.createElement("span", { className: "ho-v-label" }, b.label)), /* @__PURE__ */ React13.createElement(Chips, { items: b.items, mono: b.mono }));
+  }
+}
+function SpanSummaryView({ span }) {
+  const model = React13.useMemo(() => spanSummary(span), [span]);
+  if (!model.blocks.length) return /* @__PURE__ */ React13.createElement("p", { className: "ho-muted" }, "This span recorded nothing to summarise; its attributes are under Attributes.");
+  return /* @__PURE__ */ React13.createElement("div", { className: "ho-insp-summary" }, model.blocks.map((b, i) => /* @__PURE__ */ React13.createElement(BlockView2, { key: i, b })));
+}
+
+// src/desktop/inspector/span-panel.tsx
+var TABS = [
+  { id: "summary", label: "Summary" },
+  { id: "attributes", label: "Attributes" },
+  { id: "logs", label: "Logs" },
+  { id: "raw", label: "Raw" }
+];
+function treeRecord(s) {
+  return {
+    spanId: s.spanId,
+    parentSpanId: s.parentSpanId,
+    name: s.name,
+    startNs: s.startNs,
+    endNs: s.endNs,
+    durationMs: s.durationMs,
+    status: s.status,
+    attributes: s._attrs
+  };
+}
+function RawTab({ span, detail }) {
+  const [which, setWhich] = React14.useState("span");
+  const text = React14.useMemo(
+    () => JSON.stringify(which === "span" ? rawSpanOf(detail, span.spanId) || treeRecord(span) : detail.raw, null, 2) ?? "",
+    [which, span, detail]
+  );
+  return /* @__PURE__ */ React14.createElement("div", { className: "ho-insp-raw" }, /* @__PURE__ */ React14.createElement("div", { className: "ho-insp-logs-bar" }, /* @__PURE__ */ React14.createElement(
+    SegmentedControl2,
+    {
+      options: [
+        { id: "span", label: "This span" },
+        { id: "trace", label: "Whole trace" }
+      ],
+      value: which,
+      onChange: (id) => setWhich(id),
+      sizing: "content"
+    }
+  ), /* @__PURE__ */ React14.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React14.createElement(CopyButton4, { text, appearance: "button", buttonSize: "xs", showLabel: true, label: "Copy JSON" })), /* @__PURE__ */ React14.createElement(LongText, { text, mono: true }));
+}
+function SpanPanel({ span, detail, source }) {
+  const [tab, setTab] = React14.useState("summary");
+  const kind = kindOf(span.name, span._attrs);
+  const error = statusCode(span.status) === "error";
+  const t0 = detail.windowNs[0];
+  return /* @__PURE__ */ React14.createElement("section", { className: "ho-insp-span", "aria-label": `Span ${span.name}` }, /* @__PURE__ */ React14.createElement("header", { className: "ho-insp-span-head" }, /* @__PURE__ */ React14.createElement(StateDot, { state: error ? "error" : "ok", label: error ? "error" : "ok" }), /* @__PURE__ */ React14.createElement("span", { className: "ho-insp-span-name ho-mono" }, span.name), /* @__PURE__ */ React14.createElement(KindTag, { kind }), /* @__PURE__ */ React14.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React14.createElement("span", { className: "ho-muted ho-num" }, t0 && span.startNs >= t0 ? `+${fmtDurationMs((span.startNs - t0) / 1e6)} \xB7 ` : "", fmtDurationMs(span.durationMs)), /* @__PURE__ */ React14.createElement(Id, { value: span.spanId, chars: 8, label: "Copy span id" })), /* @__PURE__ */ React14.createElement("div", { className: "ho-insp-tabs" }, /* @__PURE__ */ React14.createElement(SegmentedControl2, { options: TABS, value: tab, onChange: (id) => setTab(id), sizing: "content" })), /* @__PURE__ */ React14.createElement("div", { className: "ho-insp-span-body" }, tab === "summary" ? /* @__PURE__ */ React14.createElement(SpanSummaryView, { span }) : null, tab === "attributes" ? /* @__PURE__ */ React14.createElement(AttributesTab, { attrs: span._attrs }) : null, tab === "logs" ? /* @__PURE__ */ React14.createElement(LogsTab, { source, traceId: detail.traceId, spanId: span.spanId, windowNs: detail.windowNs }) : null, tab === "raw" ? /* @__PURE__ */ React14.createElement(RawTab, { span, detail }) : null));
+}
+
+// src/desktop/inspector/waterfall.tsx
+import * as React15 from "react";
+import { SearchField as SearchField2, SegmentedControl as SegmentedControl3, cn as cn7 } from "@hermes/plugin-sdk";
+
+// src/core/charts.ts
+function yTicks(max, n = 3) {
+  if (!(max > 0)) return [0];
+  const raw = max / n;
+  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) || raw;
+  const out = [];
+  for (let v = 0; ; v += step) {
+    out.push(Number(v.toFixed(10)));
+    if (v >= max - 1e-9) break;
+  }
+  return out;
+}
+function axisTicks(totalMs, n = 5) {
+  if (!(totalMs > 0)) return [];
+  const out = [];
+  for (let i = 0; i <= n; i++) out.push({ pct: i / n * 100, label: fmtDurationMs(totalMs * i / n) });
+  return out;
+}
+var SERIES_LIMIT = 8;
+function chartSeries(b, limit = SERIES_LIMIT) {
+  const all = Object.keys(b.series);
+  return { series: all.slice(0, limit).map((key) => ({ key, label: key === "_" ? b.name : key, points: b.series[key] })), total: all.length };
+}
+function bucketAxisLabels(b) {
+  const n = b.buckets.length;
+  if (!n) return [];
+  const withDate = b.bucketS >= 3600;
+  return [0, Math.floor(n / 2), n - 1].map((i) => withDate ? fmtAbsTime(b.buckets[i]).slice(5, 16) : fmtClock(b.buckets[i]));
+}
+function bucketTimes(b) {
+  return b.buckets.map((t) => fmtAbsTime(t));
+}
+function yScale(series) {
+  let raw = 0;
+  for (const s of series) for (const v of s) if (v != null && v > raw) raw = v;
+  const ticks = yTicks(raw);
+  return { ticks, max: Math.max(ticks[ticks.length - 1] || 0, raw) || 1 };
+}
+function fmtAxis(v) {
+  if (v >= 1e3) return `${(v / 1e3).toFixed(v >= 1e4 ? 0 : 1)}k`;
+  return v.toFixed(v < 10 && v !== Math.round(v) ? 2 : 0);
+}
+function linePath(points, x, y) {
+  let d = "";
+  let pen = false;
+  points.forEach((v, i) => {
+    if (v == null) {
+      pen = false;
+      return;
+    }
+    d += `${pen ? "L" : "M"} ${x(i).toFixed(2)} ${y(v).toFixed(2)} `;
+    pen = true;
+  });
+  return d.trim();
+}
+function isolatedPoints(points) {
+  const out = [];
+  points.forEach((v, i) => {
+    if (v != null && points[i - 1] == null && points[i + 1] == null) out.push(i);
+  });
+  return out;
+}
+function nearestIndex(fraction, n) {
+  if (n <= 1) return 0;
+  return Math.max(0, Math.min(n - 1, Math.round(fraction * (n - 1))));
+}
+function shares(values) {
+  const max = Math.max(0, ...values);
+  return values.map((v) => max > 0 && v > 0 ? v / max : 0);
+}
+
+// src/desktop/inspector/tree.ts
+var isErrorSpan = (s) => statusCode(s.status) === "error";
+var isOpenSpan = (s) => !s.endNs || s.endNs < s.startNs;
+var filtering = (f) => !!f.text.trim() || f.errorsOnly;
+function visibleRows(flat, folded, filter) {
+  const row = (n, match) => ({ ...n, hasKids: n.span.children.length > 0, match });
+  if (!filtering(filter)) {
+    const out = [];
+    let hideBelow = Infinity;
+    for (const n of flat) {
+      if (n.depth > hideBelow) continue;
+      hideBelow = folded.has(n.span.spanId) ? n.depth : Infinity;
+      out.push(row(n, true));
+    }
+    return out;
+  }
+  const text = filter.text.trim().toLowerCase();
+  const matches = (s) => (!text || s.name.toLowerCase().includes(text)) && (!filter.errorsOnly || isErrorSpan(s));
+  const keep = /* @__PURE__ */ new Map();
+  const stack = [];
+  for (const n of flat) {
+    while (stack.length && stack[stack.length - 1].depth >= n.depth) stack.pop();
+    stack.push(n);
+    if (matches(n.span)) {
+      for (const a of stack) if (!keep.get(a.span.spanId)) keep.set(a.span.spanId, a === n);
+      keep.set(n.span.spanId, true);
+    }
+  }
+  return flat.filter((n) => keep.has(n.span.spanId)).map((n) => row(n, !!keep.get(n.span.spanId)));
+}
+function timeScale(all, running, nowNs) {
+  if (!all.length) return { t0: 0, totalNs: 1 };
+  const t0 = Math.min(...all.map((s) => s.startNs));
+  let end = Math.max(...all.map((s) => s.endNs || s.startNs));
+  if (running || all.some(isOpenSpan)) end = Math.max(end, nowNs);
+  return { t0, totalNs: end - t0 || 1 };
+}
+function barOf(s, scale) {
+  const open = isOpenSpan(s);
+  const left = Math.max(0, Math.min(100, (s.startNs - scale.t0) / scale.totalNs * 100));
+  const width = open ? 100 - left : Math.min(100 - left, Math.max(0.4, (s.endNs - s.startNs) / scale.totalNs * 100));
+  return { left, width, open };
+}
+
+// src/desktop/inspector/waterfall.tsx
+function Row({
+  row,
+  scale,
+  selected,
+  focusable,
+  onSelect,
+  onFold,
+  folded
+}) {
+  const { span, depth, hasKids, match } = row;
+  const kind = kindOf(span.name, span._attrs);
+  const error = isErrorSpan(span);
+  const bar = barOf(span, scale);
+  const label = bar.open ? "running" : fmtDurationMs(span.durationMs);
+  return /* @__PURE__ */ React15.createElement(
+    "button",
+    {
+      type: "button",
+      role: "treeitem",
+      "data-span": span.spanId,
+      "aria-level": depth + 1,
+      "aria-selected": selected,
+      "aria-expanded": hasKids ? !folded : void 0,
+      tabIndex: focusable ? 0 : -1,
+      className: cn7("ho-row ho-wf-row", !match && "ho-wf-context"),
+      onClick: (e) => e.target.closest(".ho-wf-twisty") ? onFold() : onSelect()
+    },
+    /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-tree" }, Array.from({ length: depth }, (_, i) => /* @__PURE__ */ React15.createElement("span", { key: i, className: "ho-wf-guide", "aria-hidden": "true" })), /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-twisty", "aria-hidden": "true" }, hasKids ? /* @__PURE__ */ React15.createElement("span", { className: cn7("ho-twisty", !folded && "ho-twisty-open") }) : null), /* @__PURE__ */ React15.createElement("span", { className: "ho-kind-dot", style: { background: KIND_COLOR[kind] }, "aria-hidden": "true" }), /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-name ho-mono" }, span.name), error ? /* @__PURE__ */ React15.createElement("span", { className: "ho-state-dot ho-state-error", role: "img", "aria-label": "error" }) : null),
+    /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-time" }, /* @__PURE__ */ React15.createElement(
+      "span",
+      {
+        className: cn7("ho-wf-bar", error && "ho-wf-bar-error", bar.open && "ho-wf-bar-open"),
+        style: { left: `${bar.left}%`, width: `${bar.width}%`, background: KIND_COLOR[kind] }
+      }
+    ), /* @__PURE__ */ React15.createElement(
+      "span",
+      {
+        className: cn7("ho-wf-dur ho-num", bar.left + bar.width > 78 && "ho-wf-dur-over"),
+        style: bar.left + bar.width > 78 ? { right: `${100 - bar.left - bar.width}%` } : { left: `${bar.left + bar.width}%`, paddingLeft: 4 }
+      },
+      label
+    ))
+  );
+}
+function Axis({ scale }) {
+  const ticks = axisTicks(scale.totalNs / 1e6);
+  return /* @__PURE__ */ React15.createElement("div", { className: "ho-wf-axis", "aria-hidden": "true" }, /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-tree" }), /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-time" }, ticks.map((t, i) => /* @__PURE__ */ React15.createElement(
+    "span",
+    {
+      key: t.pct,
+      className: cn7("ho-wf-tick", i === 0 && "ho-wf-tick-first", i === ticks.length - 1 && "ho-wf-tick-last"),
+      style: { left: `${t.pct}%` }
+    },
+    t.label
+  ))));
+}
+function Waterfall({
+  roots,
+  all,
+  selectedId,
+  onSelect,
+  running
+}) {
+  const [folded, setFolded] = React15.useState(() => /* @__PURE__ */ new Set());
+  const [text, setText] = React15.useState("");
+  const [errorsOnly, setErrorsOnly] = React15.useState(false);
+  const listRef = React15.useRef(null);
+  const flat = React15.useMemo(() => flatten(roots), [roots]);
+  const rows = React15.useMemo(() => visibleRows(flat, folded, { text, errorsOnly }), [flat, folded, text, errorsOnly]);
+  const scale = timeScale(all, running, Date.now() * 1e6);
+  const errors = React15.useMemo(() => all.filter(isErrorSpan).length, [all]);
+  const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
+  const fold = (id, on) => setFolded((prev) => {
+    const next = new Set(prev);
+    if (on ?? !next.has(id)) next.add(id);
+    else next.delete(id);
+    return next;
+  });
+  const move = (id) => {
+    onSelect(id);
+    const rowEls = listRef.current ? Array.from(listRef.current.querySelectorAll("[data-span]")) : [];
+    rowEls.find((el) => el.dataset.span === id)?.focus();
+  };
+  const onKeyDown = (e) => {
+    const at = rows.findIndex((r) => r.span.spanId === selectedId);
+    const cur = rows[at];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const next = rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+      if (next) move(next.span.spanId);
+    } else if (e.key === "ArrowRight" && cur?.hasKids) {
+      if (folded.has(cur.span.spanId)) fold(cur.span.spanId, false);
+      else if (rows[at + 1]) move(rows[at + 1].span.spanId);
+    } else if (e.key === "ArrowLeft" && cur) {
+      if (cur.hasKids && !folded.has(cur.span.spanId)) fold(cur.span.spanId, true);
+      else if (cur.span.parentSpanId && rows.some((r) => r.span.spanId === cur.span.parentSpanId)) move(cur.span.parentSpanId);
+    } else if (e.key === "Home" && rows[0]) move(rows[0].span.spanId);
+    else if (e.key === "End" && rows.length) move(rows[rows.length - 1].span.spanId);
+    else return;
+    e.preventDefault();
+  };
+  return /* @__PURE__ */ React15.createElement("section", { className: "ho-wf", "aria-label": "Spans" }, /* @__PURE__ */ React15.createElement("div", { className: "ho-wf-bar-tools" }, /* @__PURE__ */ React15.createElement(SearchField2, { placeholder: "Filter spans", value: text, onChange: setText, onClear: () => setText(""), "aria-label": "Filter spans" }), /* @__PURE__ */ React15.createElement(
+    SegmentedControl3,
+    {
+      options: [
+        { id: "all", label: `All ${all.length}` },
+        { id: "errors", label: `Errors ${errors}` }
+      ],
+      value: errorsOnly ? "errors" : "all",
+      onChange: (id) => setErrorsOnly(id === "errors"),
+      sizing: "content"
+    }
+  ), /* @__PURE__ */ React15.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React15.createElement(IconButton, { codicon: "expand-all", label: "Expand all", onClick: () => setFolded(/* @__PURE__ */ new Set()) }), /* @__PURE__ */ React15.createElement(IconButton, { codicon: "collapse-all", label: "Collapse all", onClick: () => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId))) })), /* @__PURE__ */ React15.createElement(Axis, { scale }), /* @__PURE__ */ React15.createElement("div", { className: "ho-wf-rows", role: "tree", "aria-label": "Span tree", ref: listRef, onKeyDown }, rows.length === 0 ? /* @__PURE__ */ React15.createElement("p", { className: "ho-wf-empty ho-muted" }, errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter.") : rows.map((r) => /* @__PURE__ */ React15.createElement(
+    Row,
+    {
+      key: r.span.spanId,
+      row: r,
+      scale,
+      selected: r.span.spanId === selectedId,
+      focusable: r.span.spanId === focusId,
+      folded: folded.has(r.span.spanId),
+      onSelect: () => onSelect(r.span.spanId),
+      onFold: () => fold(r.span.spanId)
+    }
+  ))));
+}
+
+// src/desktop/inspector/index.tsx
+function TraceInspector({ traceId, row, source, onClose }) {
+  const { detail, loading, error, running, refetch } = useTraceDetail(source, traceId, row);
+  const { backends } = useSourceInfo();
+  const narrow = useNarrow();
+  const [selected, setSelected] = React16.useState(null);
+  React16.useEffect(() => setSelected(null), [traceId, source]);
+  if (!detail) {
+    return /* @__PURE__ */ React16.createElement("div", { className: "ho-insp" }, /* @__PURE__ */ React16.createElement("div", { className: "ho-insp-title-row ho-insp-bare" }, /* @__PURE__ */ React16.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React16.createElement(IconButton, { codicon: "close", label: "Close", onClick: onClose })), error ? /* @__PURE__ */ React16.createElement(Fault, { error, onRetry: () => void refetch() }) : loading ? /* @__PURE__ */ React16.createElement(Busy, null) : /* @__PURE__ */ React16.createElement(Blank, { title: "Trace not found" }, "The source has no trace with this id."));
+  }
+  const span = selected && detail.all.find((s) => s.spanId === selected) || detail.roots[0] || null;
+  const backend = backends.find((b) => b.name === source);
+  return /* @__PURE__ */ React16.createElement("div", { className: cn8("ho-insp", narrow && "ho-insp-narrow"), "aria-label": `Trace ${detail.title}`, role: "region" }, /* @__PURE__ */ React16.createElement(InspectorHeader, { detail, uiLabel: backend ? backend.name : null, onClose }), error ? /* @__PURE__ */ React16.createElement(Fault, { error, onRetry: () => void refetch() }) : null, detail.all.length === 0 ? loading ? /* @__PURE__ */ React16.createElement(Busy, { label: "Loading spans" }) : /* @__PURE__ */ React16.createElement(Blank, { title: "No spans" }, "The source answered this trace without any spans.") : /* @__PURE__ */ React16.createElement("div", { className: "ho-insp-body" }, /* @__PURE__ */ React16.createElement(Waterfall, { roots: detail.roots, all: detail.all, selectedId: span?.spanId ?? null, onSelect: setSelected, running }), span ? /* @__PURE__ */ React16.createElement(SpanPanel, { span, detail, source }) : null));
+}
+
+// src/desktop/rows.tsx
+import * as React17 from "react";
+import { Badge as Badge3, cn as cn9 } from "@hermes/plugin-sdk";
+function turnState(row) {
+  return row.error ? "error" : row.partial ? "running" : "ok";
+}
+function subagentNote(s) {
+  const parts2 = [`+${s.count} subagent${s.count === 1 ? "" : "s"}`];
+  const tokens = fmtTokens(s.tokens);
+  if (tokens) parts2.push(`${tokens} tok`);
+  if (s.cost != null) parts2.push(fmtCostExact(s.cost));
+  return parts2.join(" \xB7 ");
+}
+function TurnMeta({ row }) {
+  const tokens = fmtTokens(row.tokens);
+  return /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-meta" }, row.model ? /* @__PURE__ */ React17.createElement("span", { className: "ho-mono" }, row.model) : null, row.service && row.service !== "hermes" ? /* @__PURE__ */ React17.createElement("span", null, row.service) : null, row.spanCount != null ? /* @__PURE__ */ React17.createElement("span", null, row.spanCount, " span", row.spanCount === 1 ? "" : "s") : null, tokens ? /* @__PURE__ */ React17.createElement("span", null, tokens, " tok") : null, row.cost != null ? /* @__PURE__ */ React17.createElement("span", null, fmtCostExact(row.cost)) : null, row.subagents ? /* @__PURE__ */ React17.createElement("span", null, subagentNote(row.subagents)) : null);
+}
+function TurnRow({ row, selected, onOpen, compact }) {
+  const state = turnState(row);
+  return /* @__PURE__ */ React17.createElement(
+    "button",
+    {
+      type: "button",
+      className: cn9("ho-row ho-turn", compact && "ho-turn-compact"),
+      "aria-current": selected ? "true" : void 0,
+      onClick: () => onOpen(row)
+    },
+    /* @__PURE__ */ React17.createElement(StateDot, { state, label: state === "ok" ? "finished" : state === "error" ? "error" : "in progress" }),
+    /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-main" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-head" }, /* @__PURE__ */ React17.createElement(KindDot, { kind: row.rootKind }), /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-name" }, row.rootName), row.toolName ? /* @__PURE__ */ React17.createElement(Badge3, { variant: "muted", size: "xs" }, row.toolName) : null, row.partial ? /* @__PURE__ */ React17.createElement(Badge3, { variant: "default", size: "xs" }, "in progress") : null, /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-when" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-num" }, fmtDurationMs(row.durationMs)), row.startNs ? /* @__PURE__ */ React17.createElement("span", { className: "ho-muted" }, fmtTimeAgo(row.startNs)) : null)), !compact && row.inPreview ? /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-preview" }, row.inPreview) : null, !compact && row.outPreview ? /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-preview ho-turn-out" }, row.outPreview) : null, /* @__PURE__ */ React17.createElement(TurnMeta, { row }))
+  );
+}
+
+// src/desktop/views/live.tsx
+function LiveView() {
+  const status2 = useLiveStatus();
+  const storeOff = status2.data?.live === false;
+  const turns = useRecentTurns(!storeOff);
+  const open = useValue3($openTrace);
+  const { showPings } = useValue3($prefs);
+  if (storeOff) {
+    return /* @__PURE__ */ React18.createElement(Blank, { title: "The live store is off" }, status2.data?.reason || "Set dashboard_live: true in hermes_otel.yaml (it is on by default), then run a turn.", status2.data?.path ? /* @__PURE__ */ React18.createElement("div", { className: "ho-mono" }, status2.data.path) : null);
+  }
+  const all = turns.data || [];
+  const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const hiddenPings = all.length - rows.length;
+  const stats = deriveStats(rows);
+  const kinds = Object.keys(stats.byKind).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7);
+  const error = fault(turns.error) || fault(status2.error);
+  const list = /* @__PURE__ */ React18.createElement(React18.Fragment, null, open ? null : /* @__PURE__ */ React18.createElement("div", { className: "ho-live-top" }, /* @__PURE__ */ React18.createElement("div", { className: "ho-stats" }, /* @__PURE__ */ React18.createElement(Stat, { label: "Cost", value: stats.cost != null ? fmtCost(stats.cost) : null, sub: stats.cost == null ? "no pricing data" : void 0 }), /* @__PURE__ */ React18.createElement(Stat, { label: "Tokens", value: stats.tokens != null ? fmtInt(stats.tokens) : null, sub: stats.tokens == null ? "not recorded" : void 0 }), /* @__PURE__ */ React18.createElement(Stat, { label: "Turns", value: fmtInt(stats.turns) }), /* @__PURE__ */ React18.createElement(Stat, { label: "Spans", value: stats.spans != null ? fmtInt(stats.spans) : null }), /* @__PURE__ */ React18.createElement(Stat, { label: "Errors", value: fmtInt(stats.errors), tone: stats.errors ? "bad" : void 0 })), /* @__PURE__ */ React18.createElement("div", { className: "ho-live-activity" }, /* @__PURE__ */ React18.createElement(Bars, { values: activityBuckets(rows), label: `spans finished per ${BUCKET_S} seconds over the last ${BUCKETS * BUCKET_S} seconds` }), /* @__PURE__ */ React18.createElement("div", { className: "ho-live-kinds" }, kinds.map((k) => /* @__PURE__ */ React18.createElement("span", { key: k, className: "ho-kind-tag" }, /* @__PURE__ */ React18.createElement(KindDot, { kind: k }), k.replace("_", " "), " ", /* @__PURE__ */ React18.createElement("span", { className: "ho-num" }, stats.byKind[k])))))), error ? /* @__PURE__ */ React18.createElement(Fault, { error, onRetry: () => void turns.refetch() }) : null, status2.data?.write_error ? /* @__PURE__ */ React18.createElement(Fault, { error: { status: null, kind: "config", text: "The live store could not be written", detail: String(status2.data.write_error), hint: null } }) : null, /* @__PURE__ */ React18.createElement("div", { className: "ho-list-caption" }, /* @__PURE__ */ React18.createElement("span", null, "Last ", RECENT_HOURS, " h, newest ", RECENT_TURNS, " turns"), /* @__PURE__ */ React18.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React18.createElement("label", { className: "ho-inline-toggle" }, /* @__PURE__ */ React18.createElement(Switch, { size: "xs", checked: showPings, onCheckedChange: (on) => setPref("showPings", on), "aria-label": "Show MCP keep-alive pings" }), "MCP keep-alive pings", hiddenPings ? ` (${hiddenPings} hidden)` : "")), turns.isLoading ? /* @__PURE__ */ React18.createElement(Busy, null) : rows.length === 0 ? /* @__PURE__ */ React18.createElement(Blank, { title: "Waiting for activity" }, "Send a message in any chat. Each turn appears here as it runs; open one to see every span, its timing and its attributes.") : /* @__PURE__ */ React18.createElement("div", { className: "ho-rows" }, rows.map((row) => /* @__PURE__ */ React18.createElement(TurnRow, { key: row.traceId, row, compact: !!open, selected: open?.traceId === row.traceId, onOpen: (r) => openTrace(r.traceId, r, LIVE) }))));
+  return /* @__PURE__ */ React18.createElement(Split, { open: !!open, list, detail: open ? /* @__PURE__ */ React18.createElement(TraceInspector, { traceId: open.traceId, row: open.row, source: LIVE, onClose: closeTrace }) : null });
+}
+
+// src/desktop/views/logs.tsx
+import * as React21 from "react";
+import { Button as Button4, SearchField as SearchField3, useQuery as useQuery3, useValue as useValue4 } from "@hermes/plugin-sdk";
+
+// src/desktop/logs/filters.tsx
+import * as React19 from "react";
+import { Badge as Badge4, Button as Button3, Input, Popover, PopoverContent, PopoverTrigger, SegmentedControl as SegmentedControl4, Switch as Switch2, cn as cn10 } from "@hermes/plugin-sdk";
+var LEVEL_OPTIONS = LOG_LEVELS.map((l) => ({ id: l.value, label: l.value === "0" ? "All" : l.label.split("+")[0] }));
+function LevelControl({ value: value2, onChange }) {
+  return /* @__PURE__ */ React19.createElement(SegmentedControl4, { options: LEVEL_OPTIONS, value: value2, onChange, sizing: "content", "aria-label": "Minimum level" });
+}
+var POPOVER_KEYS = ["logger", "session", "traceId", "events"];
+var ANY = "__any";
+var TIME_OPTIONS = [
+  { id: "clock", label: "Clock" },
+  { id: "date", label: "Date" },
+  { id: "ago", label: "Ago" }
+];
+function FiltersPopover({
+  filters,
+  loggers,
+  onApply,
+  times,
+  onTimes
+}) {
+  const [draft, setDraft] = React19.useState(filters);
+  React19.useEffect(() => setDraft(filters), [filters]);
+  const set = (key, value2) => setDraft({ ...draft, [key]: value2 });
+  const count = activeLogFilters(filters).filter((f) => POPOVER_KEYS.includes(f.key)).length;
+  const loggerOptions = [
+    { value: ANY, label: "Any logger" },
+    ...draft.logger && !loggers.some((l) => l.logger === draft.logger) ? [{ value: draft.logger, label: draft.logger }] : [],
+    ...loggers.map((l) => ({ value: l.logger, label: `${l.logger} (${fmtInt(l.count)})` }))
+  ];
+  const submit = (e) => {
+    e.preventDefault();
+    onApply(draft);
+  };
+  return /* @__PURE__ */ React19.createElement(Popover, null, /* @__PURE__ */ React19.createElement(PopoverTrigger, { asChild: true }, /* @__PURE__ */ React19.createElement(Button3, { variant: "ghost", size: "xs", "aria-label": count ? `Filters, ${count} set` : "Filters" }, "Filters", count ? /* @__PURE__ */ React19.createElement(Badge4, { variant: "default", size: "xs" }, count) : null)), /* @__PURE__ */ React19.createElement(PopoverContent, { align: "end", className: "ho-log-popover" }, /* @__PURE__ */ React19.createElement("form", { className: "ho-log-form", onSubmit: submit }, /* @__PURE__ */ React19.createElement("label", { className: "ho-log-field" }, /* @__PURE__ */ React19.createElement("span", null, "Logger"), /* @__PURE__ */ React19.createElement(Pick, { value: draft.logger || ANY, onChange: (v) => set("logger", v === ANY ? "" : v), options: loggerOptions, label: "Logger" })), /* @__PURE__ */ React19.createElement("label", { className: "ho-log-field" }, /* @__PURE__ */ React19.createElement("span", null, "Session"), /* @__PURE__ */ React19.createElement(
+    Input,
+    {
+      size: "xs",
+      className: "ho-mono",
+      value: draft.session,
+      placeholder: "session id",
+      "aria-label": "Session id",
+      onChange: (e) => set("session", e.target.value)
+    }
+  )), /* @__PURE__ */ React19.createElement("label", { className: "ho-log-field" }, /* @__PURE__ */ React19.createElement("span", null, "Trace"), /* @__PURE__ */ React19.createElement(
+    Input,
+    {
+      size: "xs",
+      className: "ho-mono",
+      value: draft.traceId,
+      placeholder: "trace id",
+      "aria-label": "Trace id",
+      onChange: (e) => set("traceId", e.target.value)
+    }
+  )), /* @__PURE__ */ React19.createElement("label", { className: "ho-log-field ho-log-field-inline" }, /* @__PURE__ */ React19.createElement(
+    Switch2,
+    {
+      size: "xs",
+      checked: draft.eventsOnly || !!draft.eventName,
+      "aria-label": "Structured events only",
+      onCheckedChange: (on) => setDraft({ ...draft, eventsOnly: on, eventName: on ? draft.eventName : "" })
+    }
+  ), /* @__PURE__ */ React19.createElement("span", null, "Structured events only (hermes.* and GenAI events)")), /* @__PURE__ */ React19.createElement("label", { className: "ho-log-field" }, /* @__PURE__ */ React19.createElement("span", null, "Event name"), /* @__PURE__ */ React19.createElement(
+    Input,
+    {
+      size: "xs",
+      className: "ho-mono",
+      value: draft.eventName,
+      placeholder: "hermes.tool.call",
+      "aria-label": "Event name",
+      onChange: (e) => set("eventName", e.target.value)
+    }
+  )), /* @__PURE__ */ React19.createElement("div", { className: "ho-log-form-actions" }, /* @__PURE__ */ React19.createElement(
+    Button3,
+    {
+      type: "button",
+      variant: "ghost",
+      size: "xs",
+      onClick: () => setDraft({ ...draft, logger: "", session: "", traceId: "", eventsOnly: false, eventName: "" })
+    },
+    "Clear"
+  ), /* @__PURE__ */ React19.createElement(Button3, { type: "submit", variant: "default", size: "xs" }, "Apply")), /* @__PURE__ */ React19.createElement("div", { className: "ho-log-field ho-log-field-inline" }, /* @__PURE__ */ React19.createElement("span", null, "Times"), /* @__PURE__ */ React19.createElement(SegmentedControl4, { options: TIME_OPTIONS, value: times, onChange: onTimes, sizing: "content", "aria-label": "Time format" })))));
+}
+function FilterChips({ filters, onChange, onLeaveContext }) {
+  const chips = activeLogFilters(filters).filter((f) => f.key !== "minLevel" && f.key !== "text");
+  if (!chips.length) return null;
+  return /* @__PURE__ */ React19.createElement("div", { className: "ho-log-chips" }, chips.map((c) => /* @__PURE__ */ React19.createElement(
+    "button",
+    {
+      key: c.key,
+      type: "button",
+      className: "ho-log-chip",
+      "aria-label": `Remove filter ${c.label}`,
+      onClick: () => c.key === "context" ? onLeaveContext() : onChange(clearLogFilter(filters, c.key))
+    },
+    /* @__PURE__ */ React19.createElement("span", { className: "ho-log-chip-text" }, c.label),
+    /* @__PURE__ */ React19.createElement("span", { "aria-hidden": "true" }, "\xD7")
+  )));
+}
+var WINDOWS = [
+  { id: "10", label: "\xB110 s" },
+  { id: "30", label: "\xB130 s" },
+  { id: "60", label: "\xB11 m" },
+  { id: "300", label: "\xB15 m" }
+];
+function WindowControl({ seconds, onChange }) {
+  const options = WINDOWS.some((w) => Number(w.id) === seconds) ? WINDOWS : [...WINDOWS, { id: String(seconds), label: `\xB1${seconds} s` }];
+  return /* @__PURE__ */ React19.createElement(SegmentedControl4, { options, value: String(seconds), onChange: (id) => onChange(Number(id)), sizing: "content", "aria-label": "Context window" });
+}
+function LevelCounts({ rows }) {
+  const c = severityCounts(rows);
+  const buckets = timeBuckets(rows, 32);
+  const max = Math.max(1, ...buckets.map((b) => b.total));
+  const levels = [
+    { key: "ERROR", label: "error" },
+    { key: "WARN", label: "warn" },
+    { key: "INFO", label: "info" },
+    { key: "DEBUG", label: "debug" },
+    { key: "OTHER", label: "other" }
+  ];
+  return /* @__PURE__ */ React19.createElement("div", { className: "ho-log-counts" }, levels.filter((l) => c.bySeverity[l.key] || l.key === "ERROR" || l.key === "WARN").map((l) => /* @__PURE__ */ React19.createElement("span", { key: l.key, className: "ho-log-count" }, /* @__PURE__ */ React19.createElement("span", { className: cn10("ho-log-count-dot", `ho-lv-${l.key.toLowerCase()}`), "aria-hidden": "true" }), /* @__PURE__ */ React19.createElement("span", { className: "ho-num" }, fmtInt(c.bySeverity[l.key])), " ", l.label)), c.events ? /* @__PURE__ */ React19.createElement("span", { className: "ho-log-count" }, /* @__PURE__ */ React19.createElement("span", { className: "ho-num" }, fmtInt(c.events)), " event", c.events === 1 ? "" : "s") : null, buckets.length > 1 ? /* @__PURE__ */ React19.createElement("span", { className: "ho-log-strip", role: "img", "aria-label": "Lines over the page's time span, oldest left; errors and warnings marked" }, buckets.map((b, i) => /* @__PURE__ */ React19.createElement(
+    "span",
+    {
+      key: i,
+      className: cn10("ho-log-strip-bar", b.errors ? "ho-lv-error" : b.warns ? "ho-lv-warn" : null),
+      style: { height: `${b.total ? Math.max(12, b.total / max * 100) : 0}%` }
+    }
+  ))) : null);
+}
+
+// src/desktop/logs/scroll.ts
+import * as React20 from "react";
+var NEAR = 24;
+function firstVisible(el) {
+  for (const row of Array.from(el.querySelectorAll("[data-key]"))) {
+    const offset = row.offsetTop - el.scrollTop;
+    if (offset + row.offsetHeight > 0) return { key: row.dataset.key || "", offset };
+  }
+  return null;
+}
+function useReadingPlace(ref, rows, tail) {
+  const anchor = React20.useRef(null);
+  const [atEnd, setAtEnd] = React20.useState(true);
+  const onScroll = React20.useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    anchor.current = el.scrollTop > NEAR ? firstVisible(el) : null;
+    setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight < NEAR * 3);
+  }, [ref]);
+  React20.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (tail) {
+      if (atEnd) el.scrollTop = el.scrollHeight;
+      return;
+    }
+    const a = anchor.current;
+    if (!a) return;
+    const row = Array.from(el.querySelectorAll("[data-key]")).find((r) => r.dataset.key === a.key);
+    if (row) el.scrollTop = row.offsetTop - a.offset;
+  }, [rows, tail]);
+  const jumpToEnd = React20.useCallback(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    setAtEnd(true);
+  }, [ref]);
+  return { onScroll, atEnd, jumpToEnd };
+}
+
+// src/desktop/views/logs.tsx
+var TEXT_DEBOUNCE_MS = 350;
+function useLogPage(source, filters, pageSize, before, enabled, follow) {
+  const scope = useScope();
+  const pollMs = usePollMs();
+  return useQuery3({
+    queryKey: [...scope, "logs", source, filters, pageSize, before],
+    queryFn: () => client.logs(source, filters, pageSize, before),
+    enabled,
+    refetchInterval: follow ? pollMs : false,
+    staleTime: 0,
+    retry: 1,
+    placeholderData: (previous) => previous
+  });
+}
+function useLoggers(source, lookback, enabled) {
+  const scope = useScope();
+  return useQuery3({
+    queryKey: [...scope, "loggers", source, lookback],
+    queryFn: () => client.loggers(source, lookback),
+    enabled,
+    staleTime: 3e4,
+    retry: 1
+  });
+}
+function useCursors(searchKey) {
+  const [state, setState] = React21.useState({ key: searchKey, cursors: [] });
+  const cursors = state.key === searchKey ? state.cursors : [];
+  const set = (next) => setState({ key: searchKey, cursors: next });
+  return {
+    cursors,
+    older: (before) => set([...cursors, before]),
+    newer: () => set(cursors.slice(0, -1)),
+    newest: () => set([])
+  };
+}
+function useTextDraft(applied, apply) {
+  const [draft, setDraft] = React21.useState(applied);
+  const latest = React21.useRef(apply);
+  latest.current = apply;
+  React21.useEffect(() => setDraft(applied), [applied]);
+  React21.useEffect(() => {
+    if (draft === applied) return;
+    const t = setTimeout(() => latest.current(draft), TEXT_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [draft, applied]);
+  return [draft, setDraft];
+}
+function LogsView() {
+  const info = useSourceInfo();
+  const filters = useValue4($logFilters);
+  const paused = useValue4($paused);
+  const liveStatus = useLiveStatus();
+  const [pageSize, setPageSize] = React21.useState(DEFAULT_LOG_PAGE);
+  const [wrap, setWrap] = React21.useState(false);
+  const [tail, setTail] = React21.useState(false);
+  const [times, setTimes] = React21.useState("clock");
+  const [returnTo, setReturnTo] = React21.useState(null);
+  const apply = (f) => $logFilters.set(f);
+  const [text, setText] = useTextDraft(filters.text, (t) => apply({ ...$logFilters.get(), text: t }));
+  const canQuery = servesLogs(info.status, info.source, info.isLive);
+  const storeOff = info.isLive && liveStatus.data?.live === false;
+  const paging = useCursors(JSON.stringify([info.source, filters, pageSize]));
+  const before = paging.cursors.length ? paging.cursors[paging.cursors.length - 1] : null;
+  const onNewestPage = paging.cursors.length === 0;
+  const page = useLogPage(info.source, filters, pageSize, before, canQuery && !storeOff, onNewestPage);
+  const loggers = useLoggers(info.source, filters.lookback, canQuery && !storeOff);
+  const logs = page.data?.logs || [];
+  const ordered = React21.useMemo(() => tail ? [...logs].reverse() : logs, [logs, tail]);
+  const scroller = React21.useRef(null);
+  const place = useReadingPlace(scroller, ordered, tail && onNewestPage);
+  const enterContext = (line) => {
+    if (!filters.centerNs) setReturnTo(filters);
+    apply(logFiltersAround(line.time_unix_nano, filters.lookback));
+  };
+  const leaveContext = () => {
+    apply(returnTo || withoutLogContext(filters));
+    setReturnTo(null);
+  };
+  const options = {
+    wrap,
+    times,
+    centerNs: filters.centerNs,
+    onSessionLines: (session) => apply(logFiltersForSession(session, filters.lookback)),
+    onContext: enterContext,
+    onEvent: (name) => apply(logFiltersForEvent(filters, name))
+  };
+  if (!info.isLive && !info.status) return info.error ? /* @__PURE__ */ React21.createElement(Fault, { error: info.error }) : /* @__PURE__ */ React21.createElement(Busy, null);
+  if (!canQuery) {
+    const others = logSources(info.status);
+    return /* @__PURE__ */ React21.createElement(Blank, { title: "This source does not serve logs" }, info.backend ? `${info.backend.name}: ${unusableReason(info.backend, "logs") || "its adapter does not serve logs"}. ` : "", "Pick the live store", others.length ? ` or one of: ${others.join(", ")}` : ", or configure a backend whose adapter serves logs", ".");
+  }
+  if (storeOff) {
+    return /* @__PURE__ */ React21.createElement(Blank, { title: "The live store is off" }, liveStatus.data?.reason ? `${liveStatus.data.reason}. ` : "", "Set dashboard_live: true and logs.capture: true (or logs.events.enabled: true) in hermes_otel.yaml, then run a turn.");
+  }
+  const error = fault(page.error);
+  const span = logsSpan(logs);
+  const nextBefore = page.data?.nextBefore || null;
+  const hasOlder = !!page.data?.hasMore && !!nextBefore;
+  let body;
+  if (page.isLoading) body = /* @__PURE__ */ React21.createElement(Busy, null);
+  else if (!logs.length && error) body = null;
+  else if (!logs.length) {
+    body = !onNewestPage ? /* @__PURE__ */ React21.createElement(
+      Blank,
+      {
+        title: "No older lines",
+        action: /* @__PURE__ */ React21.createElement(Button4, { variant: "outline", size: "xs", onClick: paging.newer }, "Back to the newer page")
+      }
+    ) : /* @__PURE__ */ React21.createElement(Blank, { title: "No log lines" }, info.isLive ? "Set logs.capture: true or logs.events.enabled: true in the plugin config and run a turn. Lines written while a turn runs carry its trace and session; open a line for its attributes." : "Nothing matched in this window.");
+  } else {
+    body = /* @__PURE__ */ React21.createElement("div", { className: "ho-log-scroll", ref: scroller, onScroll: place.onScroll }, /* @__PURE__ */ React21.createElement(LogLinesContext.Provider, { value: options }, /* @__PURE__ */ React21.createElement(LogLines, { logs: ordered, onOpenTrace: (id) => revealTrace(id, info.source) })));
+  }
+  return /* @__PURE__ */ React21.createElement("div", { className: "ho-logs" }, /* @__PURE__ */ React21.createElement(Toolbar, null, /* @__PURE__ */ React21.createElement(SearchField3, { placeholder: "Search messages", value: text, onChange: setText, onClear: () => setText(""), "aria-label": "Search log messages" }), /* @__PURE__ */ React21.createElement(LevelControl, { value: filters.minLevel, onChange: (minLevel) => apply({ ...filters, minLevel }) }), /* @__PURE__ */ React21.createElement(
+    Pick,
+    {
+      value: String(filters.lookback),
+      onChange: (v) => apply({ ...filters, lookback: Number(v) }),
+      options: LOOKBACKS.map((l) => ({ value: String(l.hours), label: l.label })),
+      label: "Lookback",
+      width: 72
+    }
+  ), /* @__PURE__ */ React21.createElement(FiltersPopover, { filters, loggers: loggers.data || [], onApply: apply, times, onTimes: setTimes }), /* @__PURE__ */ React21.createElement(Spacer, null), /* @__PURE__ */ React21.createElement(IconButton, { codicon: "word-wrap", label: wrap ? "Do not wrap long lines" : "Wrap long lines", active: wrap, onClick: () => setWrap(!wrap) }), /* @__PURE__ */ React21.createElement(
+    IconButton,
+    {
+      codicon: "arrow-down",
+      label: tail ? "Newest first" : "Follow: oldest first, newest at the bottom",
+      active: tail,
+      onClick: () => setTail(!tail)
+    }
+  )), /* @__PURE__ */ React21.createElement(FilterChips, { filters, onChange: apply, onLeaveContext: leaveContext }), logs.length || filters.centerNs ? /* @__PURE__ */ React21.createElement("div", { className: "ho-log-summary" }, /* @__PURE__ */ React21.createElement(LevelCounts, { rows: logs }), filters.centerNs ? /* @__PURE__ */ React21.createElement("span", { className: "ho-log-context" }, /* @__PURE__ */ React21.createElement("span", null, "Lines around ", fmtAbsTime(Number(filters.centerNs))), /* @__PURE__ */ React21.createElement(WindowControl, { seconds: filters.windowS, onChange: (windowS) => apply({ ...filters, windowS }) }), /* @__PURE__ */ React21.createElement(Button4, { variant: "ghost", size: "xs", onClick: leaveContext }, "Back")) : null) : null, error ? /* @__PURE__ */ React21.createElement(Fault, { error, onRetry: () => void page.refetch() }) : null, body, tail && onNewestPage && !place.atEnd && logs.length ? /* @__PURE__ */ React21.createElement("div", { className: "ho-log-jump" }, /* @__PURE__ */ React21.createElement(Button4, { variant: "secondary", size: "xs", onClick: place.jumpToEnd }, "Jump to newest")) : null, /* @__PURE__ */ React21.createElement("footer", { className: "ho-footer" }, /* @__PURE__ */ React21.createElement("span", null, fmtInt(logs.length), " line", logs.length === 1 ? "" : "s", " \xB7 ", logPageNote(paging.cursors.length + 1, paused)), span ? /* @__PURE__ */ React21.createElement("span", { className: "ho-log-range" }, fmtAbsTime(span.oldestNs), " \u2192 ", fmtAbsTime(span.newestNs)) : null, /* @__PURE__ */ React21.createElement(Spacer, null), /* @__PURE__ */ React21.createElement(Button4, { variant: "ghost", size: "xs", disabled: onNewestPage, onClick: paging.newest }, "Newest"), /* @__PURE__ */ React21.createElement(Button4, { variant: "ghost", size: "xs", disabled: onNewestPage, onClick: paging.newer }, "Newer"), /* @__PURE__ */ React21.createElement(Button4, { variant: "ghost", size: "xs", disabled: !hasOlder, onClick: () => nextBefore && paging.older(nextBefore) }, "Older"), /* @__PURE__ */ React21.createElement(
+    Pick,
+    {
+      value: String(pageSize),
+      onChange: (v) => setPageSize(Number(v)),
+      options: LOG_PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} / page` })),
+      label: "Page size",
+      width: 96
+    }
+  )));
+}
+
+// src/desktop/views/metrics.tsx
+import * as React25 from "react";
+import { SegmentedControl as SegmentedControl6, useValue as useValue7 } from "@hermes/plugin-sdk";
+
+// src/core/metrics-lib.ts
+var UNITS = {
+  "hermes.token.usage": "tokens",
+  "hermes.cost.usage": "USD",
+  "hermes.model.usage": "calls",
+  "hermes.tool.duration": "ms",
+  "hermes.approval.count": "approvals",
+  "hermes.approval.duration": "ms",
+  "hermes.message.count": "messages",
+  "hermes.session.count": "sessions",
+  "hermes.session.turns": "turns",
+  "hermes.session.duration": "s",
+  "hermes.prompt_cache.tokens": "tokens",
+  "hermes.prompt_cache.observations": "observations",
+  "hermes.api.error.count": "errors",
+  "hermes.retry.count": "retries",
+  "hermes.subagent.count": "runs",
+  "hermes.subagent.duration": "ms",
+  "hermes.skill.inferred": "hits",
+  "gen_ai.client.token.usage": "tokens",
+  "gen_ai.client.operation.duration": "s",
+  "gen_ai.agent.token.usage": "tokens",
+  "process.cpu.utilization": "ratio",
+  "system.cpu.utilization": "ratio",
+  "hw.gpu.utilization": "ratio",
+  "hw.gpu.memory.usage": "bytes",
+  "hw.power": "W"
+};
+var GROUP_KEYS = ["", "model", "provider", "token_type", "tool_name", "choice", "status", "operation", "error_type"];
+function seriesTotal(b, label) {
+  if (!b) return 0;
+  const keys = label ? [label] : Object.keys(b.series);
+  let t = 0;
+  for (const k of keys) for (const v of b.series[k] || []) if (v != null) t += v;
+  return t;
+}
+function totalsByLabel(b) {
+  if (!b) return [];
+  return Object.keys(b.series).map((label) => ({ label, value: seriesTotal(b, label) })).sort((x, y) => y.value - x.value);
+}
+function meanByLabel(b) {
+  if (!b) return [];
+  return Object.keys(b.series).map((label) => {
+    const vals = (b.series[label] || []).filter((v) => v != null);
+    return { label, value: vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : 0 };
+  }).sort((x, y) => y.value - x.value);
+}
+function rangeLabel(r) {
+  const b = r.bucket >= 3600 ? `${r.bucket / 3600}h` : r.bucket >= 60 ? `${r.bucket / 60}m` : `${r.bucket}s`;
+  return `last ${r.label} \xB7 ${b} buckets`;
+}
+function resolveInstrument(names, otlp, prefer) {
+  const all = new Set(names.map((n) => n.name));
+  const canonical = (n) => {
+    const m = /^(.*)\.(sum|count)$/.exec(n);
+    if (m && all.has(`${m[1]}.sum`) && all.has(`${m[1]}.count`)) return m[1];
+    return metricOtlpName(n);
+  };
+  const matches = names.filter((n) => n.otlp_name === otlp || n.name === otlp || canonical(n.name) === otlp).map((n) => n.name);
+  if (!matches.length) return null;
+  if (prefer) {
+    const hit = matches.find((n) => n.endsWith(prefer) || n.endsWith(prefer.replace("_", ".")));
+    if (hit) return hit;
+  }
+  return matches.find((n) => n === otlp) || matches.find((n) => !/[_.](sum|count|bucket|total)$/.test(n)) || matches[0];
+}
+function unitOf(name) {
+  return UNITS[name] || UNITS[metricOtlpName(name)] || "";
+}
+function metricsQueryable(status2, source, isLive) {
+  if (isLive) return true;
+  const entry = (status2?.available || []).find((b) => b.name === source) || null;
+  return !!(entry?.metrics || status2?.active === source && status2?.metrics);
+}
+function metricSources(status2) {
+  return (status2?.available || []).filter((b) => b.metrics).map((b) => b.name);
+}
+var PANEL_QUERIES = [
+  { key: "tokens", otlp: "hermes.token.usage", group: "token_type", agg: { live: "sum", backend: "sum" } },
+  { key: "cost", otlp: "hermes.cost.usage", group: "", agg: { live: "sum", backend: "sum" } },
+  { key: "calls", otlp: "hermes.model.usage", group: "model", agg: { live: "count", backend: "sum" } },
+  // the duration histogram: its _sum on a backend, the raw points on live
+  { key: "tools", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "avg", backend: "sum" }, prefer: "_sum" },
+  // the histogram's _count is the number of tool calls on a backend
+  { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
+  { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
+  { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
+  { key: "cpu", otlp: "process.cpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
+  { key: "gpu", otlp: "hw.gpu.utilization", group: "", agg: { live: "avg", backend: "avg" } }
+];
+function panelRequest(names, def, isLive) {
+  const native = resolveInstrument(names, def.otlp, isLive ? void 0 : def.prefer);
+  if (!native) return null;
+  const agg = isLive ? def.agg.live : def.prefer === "_count" && !/[_.]count$/.test(native) ? "count" : def.agg.backend;
+  return { name: native, agg, groupBy: def.group };
+}
+function breakdown(b, mode) {
+  return mode === "mean" ? meanByLabel(b) : totalsByLabel(b);
+}
+function labelName(label) {
+  return label === "_" ? "all" : label;
+}
+var per = (bucketS) => `per ${bucketS}s`;
+var OVERVIEW_PANELS = [
+  {
+    id: "tokens-time",
+    query: "tokens",
+    chart: "line",
+    title: () => "Tokens over time",
+    sub: (_l, _b, s) => `by token_type \xB7 ${per(s)}`,
+    unit: "tokens",
+    rows: () => "total"
+  },
+  {
+    id: "cost-time",
+    query: "cost",
+    chart: "line",
+    title: () => "Cost over time",
+    sub: (_l, b, s) => b && b.points ? `USD \xB7 ${per(s)}` : "no pricing data for the models used",
+    unit: "USD",
+    fmt: fmtCost,
+    rows: () => "total"
+  },
+  { id: "tokens-type", query: "tokens", chart: "bars", title: () => "Tokens by type", unit: "tokens", rows: () => "total", color: 1 },
+  { id: "calls-model", query: "calls", chart: "bars", title: () => "Calls by model", unit: "calls", rows: () => "total", color: 4 },
+  {
+    id: "tool-duration",
+    query: "tools",
+    chart: "bars",
+    title: (live) => live ? "Avg tool duration" : "Tool duration (sum)",
+    sub: () => "ms",
+    unit: "ms",
+    fmt: fmtDurationMs,
+    rows: (live) => live ? "mean" : "total",
+    color: 3
+  },
+  { id: "approvals", query: "approvals", chart: "bars", title: () => "Approvals by choice", unit: "approvals", rows: () => "total", color: 5 },
+  {
+    id: "cpu",
+    query: "cpu",
+    chart: "line",
+    title: () => "CPU",
+    sub: () => "utilisation ratio, avg per bucket",
+    unit: "ratio",
+    rows: () => "mean",
+    onlyWithData: true
+  },
+  {
+    id: "gpu",
+    query: "gpu",
+    chart: "line",
+    title: () => "GPU",
+    sub: () => "utilisation ratio, avg per bucket",
+    unit: "ratio",
+    rows: () => "mean",
+    onlyWithData: true
+  }
+];
+function panelFigure(panel, b, isLive) {
+  if (!b || !b.points || !Object.keys(b.series).length) return null;
+  if (panel.rows(isLive) === "total") return seriesTotal(b);
+  const vals = Object.values(b.series).flatMap((s) => s.filter((v) => v != null));
+  return vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null;
+}
+function panelFormat(panel, isLive) {
+  if (panel.fmt) return panel.fmt;
+  return panel.rows(isLive) === "mean" ? fmtAxis : (n) => fmtInt(Math.round(n));
+}
+function overviewHeadlines(panels, isLive) {
+  const tokens = panels.tokens || null;
+  const cost = panels.cost || null;
+  const calls = panels.calls || null;
+  const tools = panels.tools || null;
+  const toolCallsB = panels.toolcalls || null;
+  const toolCalls = isLive ? tools ? fmtInt(tools.points) : null : toolCallsB ? fmtInt(Math.round(seriesTotal(toolCallsB))) : null;
+  const totalCost = cost && cost.points ? seriesTotal(cost) : null;
+  const tokenRows = totalsByLabel(tokens);
+  const cacheRows = totalsByLabel(panels.cache || null);
+  const cacheRead = tokenRows.find((r) => /cache/i.test(r.label))?.value ?? cacheRows.find((r) => /read|hit/i.test(r.label))?.value ?? null;
+  const cacheAll = tokenRows.find((r) => r.label === "input")?.value ?? cacheRows.reduce((a, r) => a + r.value, 0);
+  return [
+    { label: "Tokens", value: tokens ? fmtInt(Math.round(seriesTotal(tokens))) : null, unknown: "not recorded" },
+    { label: "Cost", value: totalCost != null ? fmtCost(totalCost) : null, unknown: "no pricing data", accent: "cost" },
+    { label: "Model calls", value: calls ? fmtInt(Math.round(seriesTotal(calls))) : null, unknown: "not recorded" },
+    {
+      label: "Tool calls",
+      value: toolCalls,
+      unknown: "not recorded",
+      sub: isLive ? "duration points, one per call" : "from the duration histogram's count"
+    },
+    {
+      label: "Cache read",
+      value: cacheRead != null && cacheAll ? `${Math.round(cacheRead / cacheAll * 100)}%` : null,
+      sub: cacheRead != null ? `${fmtInt(Math.round(cacheRead))} of ${fmtInt(Math.round(cacheAll))} input tokens` : void 0,
+      unknown: "no cache data"
+    }
+  ];
+}
+function instrumentLabel(n) {
+  const u = unitOf(n.otlp_name || n.name);
+  return `${n.name}${n.count != null ? ` (${n.count})` : ""}${u ? ` \xB7 ${u}` : ""}`;
+}
+function explorerSummary(b, instrument) {
+  const u = unitOf(instrument);
+  const parts2 = [
+    `${b.points} point${b.points === 1 ? "" : "s"}`,
+    `${Object.keys(b.series).length} series`,
+    `${b.agg} per ${b.bucketS}s`,
+    u,
+    b.cumulative ? "cumulative counter shown as increases" : "",
+    b.instrument || ""
+  ];
+  return parts2.filter(Boolean).join(" \xB7 ");
+}
+
+// src/desktop/metrics/explorer.tsx
+import * as React24 from "react";
+import { Input as Input2, SegmentedControl as SegmentedControl5, useValue as useValue6 } from "@hermes/plugin-sdk";
+
+// src/desktop/charts.tsx
+import * as React22 from "react";
+import { cn as cn11 } from "@hermes/plugin-sdk";
+function seriesColor(i) {
+  return `var(--ho-series-${i % 8 + 1})`;
+}
+var FALLBACK_WIDTH = 480;
+function useWidth() {
+  const ref = React22.useRef(null);
+  const [width, setWidth] = React22.useState(0);
+  React22.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => setWidth(Math.round(entries[0]?.contentRect.width || 0)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width];
+}
+var AXIS_H = 16;
+var TOP = 6;
+function LineChart({
+  series,
+  times,
+  axis,
+  fmt,
+  height = 140,
+  label
+}) {
+  const [ref, measured] = useWidth();
+  const [hover, setHover] = React22.useState(null);
+  const width = measured || FALLBACK_WIDTH;
+  const n = Math.max(1, ...series.map((s) => s.points.length));
+  const { ticks, max } = yScale(series.map((s) => s.points));
+  const fmtY = fmt || fmtAxis;
+  const tickText = ticks.map(fmtY);
+  const left = Math.max(...tickText.map((t) => t.length)) * 6 + 8;
+  const plotW = Math.max(1, width - left - 4);
+  const plotH = Math.max(1, height - AXIS_H - TOP);
+  const x = (i) => left + (n > 1 ? i / (n - 1) * plotW : plotW / 2);
+  const y = (v) => TOP + plotH - v / max * plotH;
+  const colors = series.map((s, i) => s.color || seriesColor(i));
+  const onMove = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (!r.width) return;
+    const scale = width / r.width;
+    setHover(nearestIndex(((e.clientX - r.left) * scale - left) / plotW, n));
+  };
+  const onKey = (e) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const step = e.key === "ArrowRight" ? 1 : -1;
+      setHover((h) => Math.max(0, Math.min(n - 1, h == null ? step > 0 ? 0 : n - 1 : h + step)));
+    } else if (e.key === "Escape") setHover(null);
+  };
+  return /* @__PURE__ */ React22.createElement(
+    "div",
+    {
+      ref,
+      className: "ho-chart",
+      style: { height },
+      tabIndex: 0,
+      onPointerMove: onMove,
+      onPointerLeave: () => setHover(null),
+      onKeyDown: onKey,
+      onBlur: () => setHover(null)
+    },
+    /* @__PURE__ */ React22.createElement("svg", { viewBox: `0 0 ${width} ${height}`, width: "100%", height, role: "img", "aria-label": label }, ticks.map((t, i) => /* @__PURE__ */ React22.createElement("g", { key: t }, /* @__PURE__ */ React22.createElement("line", { className: "ho-chart-grid", x1: left, x2: left + plotW, y1: y(t), y2: y(t) }), /* @__PURE__ */ React22.createElement("text", { className: "ho-chart-tick", x: left - 6, y: y(t), dy: "0.32em", textAnchor: "end" }, tickText[i]))), (axis || []).map((a, i, all) => /* @__PURE__ */ React22.createElement(
+      "text",
+      {
+        key: i,
+        className: "ho-chart-tick",
+        x: all.length > 1 ? left + i / (all.length - 1) * plotW : left,
+        y: height - 3,
+        textAnchor: i === 0 ? "start" : i === all.length - 1 ? "end" : "middle"
+      },
+      a
+    )), series.map((s, si) => /* @__PURE__ */ React22.createElement("path", { key: s.label, className: "ho-chart-line", d: linePath(s.points, x, y), stroke: colors[si] })), series.map(
+      (s, si) => isolatedPoints(s.points).map((i) => /* @__PURE__ */ React22.createElement("circle", { key: `${s.label}-${i}`, cx: x(i), cy: y(s.points[i]), r: 2, fill: colors[si] }))
+    ), hover != null ? /* @__PURE__ */ React22.createElement("g", null, /* @__PURE__ */ React22.createElement("line", { className: "ho-chart-cross", x1: x(hover), x2: x(hover), y1: TOP, y2: TOP + plotH }), series.map(
+      (s, si) => s.points[hover] != null ? /* @__PURE__ */ React22.createElement("circle", { key: s.label, cx: x(hover), cy: y(s.points[hover]), r: 2.5, fill: colors[si] }) : null
+    )) : null),
+    hover != null ? /* @__PURE__ */ React22.createElement("div", { className: cn11("ho-chart-readout", hover > (n - 1) / 2 && "ho-chart-readout-left"), style: { left: `${x(hover) / width * 100}%` } }, /* @__PURE__ */ React22.createElement("div", { className: "ho-chart-readout-time" }, times?.[hover] || `bucket ${hover + 1}`), series.map((s, si) => /* @__PURE__ */ React22.createElement("div", { key: s.label, className: "ho-chart-readout-row" }, /* @__PURE__ */ React22.createElement("span", { className: "ho-swatch", style: { background: colors[si] } }), /* @__PURE__ */ React22.createElement("span", { className: "ho-chart-readout-label" }, s.label), /* @__PURE__ */ React22.createElement("span", { className: "ho-num" }, s.points[hover] == null ? "no data" : fmtY(s.points[hover]))))) : null
+  );
+}
+function Legend({ items }) {
+  return /* @__PURE__ */ React22.createElement("ul", { className: "ho-legend" }, items.map((it) => /* @__PURE__ */ React22.createElement("li", { key: it.label }, /* @__PURE__ */ React22.createElement("span", { className: "ho-swatch", style: { background: it.color } }), /* @__PURE__ */ React22.createElement("span", { className: "ho-legend-label" }, it.label), it.value ? /* @__PURE__ */ React22.createElement("span", { className: "ho-num ho-legend-value" }, it.value) : null)));
+}
+function BarList({
+  rows,
+  fmt,
+  color,
+  limit = 10,
+  label
+}) {
+  const show = fmt || ((n) => fmtInt(Math.round(n)));
+  const top = rows.slice(0, limit);
+  const share = shares(top.map((r) => r.value));
+  return /* @__PURE__ */ React22.createElement("div", { className: "ho-barlist" }, /* @__PURE__ */ React22.createElement("ul", { "aria-label": label }, top.map((r, i) => /* @__PURE__ */ React22.createElement("li", { key: r.label, className: "ho-barlist-row" }, /* @__PURE__ */ React22.createElement("span", { className: "ho-barlist-label ho-mono" }, r.label), /* @__PURE__ */ React22.createElement("span", { className: "ho-barlist-track", "aria-hidden": "true" }, /* @__PURE__ */ React22.createElement("span", { className: "ho-barlist-bar", style: { width: `${share[i] * 100}%`, background: color || seriesColor(0) } })), /* @__PURE__ */ React22.createElement("span", { className: "ho-barlist-value ho-num" }, show(r.value))))), rows.length > top.length ? /* @__PURE__ */ React22.createElement("div", { className: "ho-chart-note" }, "+", rows.length - top.length, " more series") : null);
+}
+
+// src/desktop/metrics/overview.tsx
+import * as React23 from "react";
+function Headlines({ overview, isLive }) {
+  const figures = overviewHeadlines(overview?.data || {}, isLive);
+  return /* @__PURE__ */ React23.createElement("div", { className: "ho-stats ho-metric-headlines" }, figures.map((h) => /* @__PURE__ */ React23.createElement(Stat, { key: h.label, label: h.label, value: overview ? h.value : null, sub: h.value != null ? h.sub : overview ? h.unknown : void 0 })));
+}
+function PanelGrid({ overview, loading, isLive, bucketS }) {
+  return /* @__PURE__ */ React23.createElement("div", { className: "ho-metric-grid" }, OVERVIEW_PANELS.map((panel) => {
+    const b = overview?.data[panel.query] ?? null;
+    const error = overview?.errors[panel.query];
+    if (panel.onlyWithData && !b && !error) return null;
+    return /* @__PURE__ */ React23.createElement(MetricPanel, { key: panel.id, panel, b, error, loading: loading && !overview, isLive, bucketS });
+  }));
+}
+function MetricPanel({
+  panel,
+  b,
+  error,
+  loading,
+  isLive,
+  bucketS
+}) {
+  const title = panel.title(isLive);
+  const fmt = panelFormat(panel, isLive);
+  const figure = panelFigure(panel, b, isLive);
+  const problem = fault(error);
+  return /* @__PURE__ */ React23.createElement("section", { className: "ho-metric-panel", "aria-label": title }, /* @__PURE__ */ React23.createElement("header", { className: "ho-metric-head" }, /* @__PURE__ */ React23.createElement("h3", { className: "ho-metric-title" }, title), panel.sub?.(isLive, b, bucketS) ? /* @__PURE__ */ React23.createElement("span", { className: "ho-metric-sub" }, panel.sub(isLive, b, bucketS)) : null), /* @__PURE__ */ React23.createElement("div", { className: "ho-metric-figure" }, /* @__PURE__ */ React23.createElement("span", { className: "ho-num" }, figure != null ? fmt(figure) : "\u2014"), figure != null && !panel.fmt ? /* @__PURE__ */ React23.createElement("span", { className: "ho-metric-unit" }, panel.unit) : null, figure != null && panel.rows(isLive) === "mean" ? /* @__PURE__ */ React23.createElement("span", { className: "ho-metric-unit" }, "average") : null), problem ? /* @__PURE__ */ React23.createElement(Fault, { error: problem, compact: true }) : loading ? /* @__PURE__ */ React23.createElement(Busy, null) : figure == null ? /* @__PURE__ */ React23.createElement("div", { className: "ho-chart-note" }, "Nothing recorded in this range.") : panel.chart === "line" ? /* @__PURE__ */ React23.createElement(SeriesChart, { b, title, fmt, mode: panel.rows(isLive) }) : /* @__PURE__ */ React23.createElement(
+    BarList,
+    {
+      rows: breakdown(b, panel.rows(isLive)).map((r) => ({ ...r, label: labelName(r.label) })),
+      fmt,
+      color: seriesColor((panel.color || 1) - 1),
+      label: `${title}, in ${panel.unit}`
+    }
+  ));
+}
+function SeriesChart({ b, title, fmt, mode, unit }) {
+  const { series, total } = chartSeries(b);
+  const figures = new Map(breakdown(b, mode).map((r) => [r.label, r.value]));
+  const shown = series.map((s, i) => ({ ...s, color: seriesColor(i) }));
+  const names = shown.map((s) => s.label).join(", ");
+  return /* @__PURE__ */ React23.createElement(React23.Fragment, null, /* @__PURE__ */ React23.createElement(
+    LineChart,
+    {
+      series: shown,
+      times: bucketTimes(b),
+      axis: bucketAxisLabels(b),
+      fmt,
+      label: `${title}: ${names}, ${b.agg} per ${b.bucketS} seconds${unit ? `, in ${unit}` : ""}`
+    }
+  ), /* @__PURE__ */ React23.createElement(
+    Legend,
+    {
+      items: shown.map((s) => {
+        const v = figures.get(s.key);
+        return { label: s.label, color: s.color, value: v != null ? `${fmt(v)}${mode === "mean" ? " avg" : ""}` : void 0 };
+      })
+    }
+  ), total > shown.length ? /* @__PURE__ */ React23.createElement("div", { className: "ho-chart-note" }, "Showing ", shown.length, " of ", total, " series.") : null);
+}
+
+// src/desktop/metrics/queries.ts
+import { useQuery as useQuery4, useValue as useValue5 } from "@hermes/plugin-sdk";
+var POLL_MS = 3e4;
+function useMetricPoll() {
+  return useValue5($paused) ? false : POLL_MS;
+}
+function useMetricNames(source, range, enabled) {
+  const scope = useScope();
+  return useQuery4({
+    queryKey: [...scope, "metric-names", source, range.hours],
+    queryFn: () => client.metricNames(source, range.hours),
+    enabled,
+    refetchInterval: useMetricPoll(),
+    staleTime: 0,
+    retry: 1
+  });
+}
+function useOverview(source, range, names, isLive) {
+  const scope = useScope();
+  const catalogue = (names || []).map((n) => n.name).join(",");
+  return useQuery4({
+    queryKey: [...scope, "metric-overview", source, range.hours, range.bucket, catalogue],
+    queryFn: async () => {
+      const out = { data: {}, errors: {} };
+      await Promise.all(
+        PANEL_QUERIES.map(async (def) => {
+          const req = panelRequest(names || [], def, isLive);
+          out.data[def.key] = null;
+          if (!req) return;
+          try {
+            out.data[def.key] = await client.metricQuery(source, { ...req, lookbackHours: range.hours, bucketS: range.bucket });
+          } catch (e) {
+            out.errors[def.key] = e;
+          }
+        })
+      );
+      return out;
+    },
+    enabled: !!names && names.length > 0,
+    refetchInterval: useMetricPoll(),
+    staleTime: 0,
+    retry: false
+  });
+}
+function useExplore(source, ex) {
+  const scope = useScope();
+  return useQuery4({
+    queryKey: [...scope, "metric-explore", source, ex.range.hours, ex.range.bucket, ex.instrument, ex.groupBy, ex.agg],
+    queryFn: () => client.metricQuery(source, { name: ex.instrument, agg: ex.agg, groupBy: ex.groupBy, lookbackHours: ex.range.hours, bucketS: ex.range.bucket }),
+    enabled: !!ex.instrument,
+    refetchInterval: useMetricPoll(),
+    staleTime: 0,
+    retry: 1
+  });
+}
+
+// src/desktop/metrics/explorer.tsx
+var NO_GROUP = "(none)";
+function setExplorer(patch) {
+  $explorer.set({ ...$explorer.get(), ...patch });
+}
+function GroupBy({ value: value2 }) {
+  const custom = !GROUP_KEYS.includes(value2);
+  const [draft, setDraft] = React24.useState(custom ? value2 : "");
+  const commit = () => {
+    const next = draft.trim();
+    if (next && next !== value2) setExplorer({ groupBy: next });
+  };
+  const options = [
+    ...GROUP_KEYS.map((k) => ({ value: k || NO_GROUP, label: k ? `by ${k}` : "no grouping" })),
+    ...custom && value2 ? [{ value: value2, label: `by ${value2}` }] : []
+  ];
+  return /* @__PURE__ */ React24.createElement(React24.Fragment, null, /* @__PURE__ */ React24.createElement(
+    Pick,
+    {
+      value: value2 || NO_GROUP,
+      onChange: (v) => {
+        setDraft("");
+        setExplorer({ groupBy: v === NO_GROUP ? "" : v });
+      },
+      options,
+      label: "Group by",
+      width: 150
+    }
+  ), /* @__PURE__ */ React24.createElement(
+    Input2,
+    {
+      size: "xs",
+      value: draft,
+      placeholder: "or any attribute",
+      "aria-label": "Group by any attribute",
+      onChange: (e) => setDraft(e.target.value),
+      onKeyDown: (e) => e.key === "Enter" && commit(),
+      onBlur: commit,
+      className: "ho-metric-attr"
+    }
+  ));
+}
+function Explorer({ source, names }) {
+  const ex = useValue6($explorer);
+  const q = useExplore(source, ex);
+  const picked = names.find((n) => n.name === ex.instrument) || null;
+  const otlp = picked?.otlp_name || (ex.instrument ? metricOtlpName(ex.instrument) : "");
+  const unit = unitOf(otlp || ex.instrument);
+  const mode = ex.agg === "avg" ? "mean" : "total";
+  const fmt = mode === "mean" ? fmtAxis : (n) => fmtInt(Math.round(n));
+  const error = fault(q.error);
+  const b = q.data;
+  return /* @__PURE__ */ React24.createElement("div", { className: "ho-metric-explorer" }, /* @__PURE__ */ React24.createElement("div", { className: "ho-metric-controls" }, /* @__PURE__ */ React24.createElement(
+    Pick,
+    {
+      value: ex.instrument,
+      onChange: (v) => setExplorer({ instrument: v }),
+      options: names.map((n) => ({ value: n.name, label: instrumentLabel(n) })),
+      label: "Pick an instrument",
+      width: 260
+    }
+  ), /* @__PURE__ */ React24.createElement(
+    SegmentedControl5,
+    {
+      options: AGGS.map((a) => ({ id: a, label: a })),
+      value: ex.agg,
+      onChange: (agg) => setExplorer({ agg }),
+      sizing: "content",
+      "aria-label": "Aggregation"
+    }
+  ), /* @__PURE__ */ React24.createElement(GroupBy, { key: ex.groupBy, value: ex.groupBy })), !ex.instrument ? /* @__PURE__ */ React24.createElement(Blank, { title: "Pick an instrument" }, names.length, " instrument", names.length === 1 ? "" : "s", " recorded in this range. Choose one, then an aggregation and an attribute to group by; the buckets are computed by the server.") : /* @__PURE__ */ React24.createElement(
+    Section,
+    {
+      title: ex.instrument,
+      hint: /* @__PURE__ */ React24.createElement(React24.Fragment, null, otlp && otlp !== ex.instrument ? /* @__PURE__ */ React24.createElement("span", { className: "ho-mono" }, otlp) : null, unit ? /* @__PURE__ */ React24.createElement("span", null, " \xB7 ", unit) : null),
+      className: "ho-metric-result"
+    },
+    error ? /* @__PURE__ */ React24.createElement(Fault, { error, compact: true, onRetry: () => void q.refetch() }) : q.isLoading || !b ? /* @__PURE__ */ React24.createElement(Busy, null) : !Object.keys(b.series).length ? /* @__PURE__ */ React24.createElement("div", { className: "ho-chart-note" }, "Nothing recorded for ", ex.instrument, " in this range. Widen the range, or pick another aggregation.") : /* @__PURE__ */ React24.createElement(React24.Fragment, null, /* @__PURE__ */ React24.createElement("div", { className: "ho-chart-note" }, explorerSummary(b, ex.instrument)), /* @__PURE__ */ React24.createElement(SeriesChart, { b, title: ex.instrument, fmt, mode, unit }), /* @__PURE__ */ React24.createElement("h3", { className: "ho-metric-title ho-metric-subhead" }, mode === "mean" ? "Mean by label" : "Totals by label"), /* @__PURE__ */ React24.createElement(
+      BarList,
+      {
+        rows: breakdown(b, mode).map((r) => ({ ...r, label: labelName(r.label) })),
+        fmt,
+        label: `${ex.instrument} ${mode === "mean" ? "mean" : "total"} by label${unit ? `, in ${unit}` : ""}`
+      }
+    ))
+  ));
+}
+
+// src/desktop/views/metrics.tsx
+function MetricsView() {
+  const info = useSourceInfo();
+  const ex = useValue7($explorer);
+  const [mode, setMode] = React25.useState(() => $explorer.get().instrument ? "explorer" : "dashboard");
+  const queryable = metricsQueryable(info.status, info.source, info.isLive);
+  const names = useMetricNames(info.source, ex.range, queryable);
+  const overview = useOverview(info.source, ex.range, names.data, info.isLive);
+  const count = names.data?.length;
+  const toolbar = /* @__PURE__ */ React25.createElement(Toolbar, { className: "ho-metric-toolbar" }, /* @__PURE__ */ React25.createElement(
+    SegmentedControl6,
+    {
+      options: RANGES.map((r) => ({ id: String(r.hours), label: r.label })),
+      value: String(ex.range.hours),
+      onChange: (id) => $explorer.set({ ...$explorer.get(), range: RANGES.find((r) => String(r.hours) === id) || RANGES[1] }),
+      sizing: "content",
+      "aria-label": "Time range"
+    }
+  ), /* @__PURE__ */ React25.createElement("span", { className: "ho-muted" }, rangeLabel(ex.range)), /* @__PURE__ */ React25.createElement(Spacer, null), count != null ? /* @__PURE__ */ React25.createElement("span", { className: "ho-muted" }, count, " instrument", count === 1 ? "" : "s", info.isLive ? " in the store" : " in this range") : null, /* @__PURE__ */ React25.createElement(
+    SegmentedControl6,
+    {
+      options: [
+        { id: "dashboard", label: "Dashboard" },
+        { id: "explorer", label: "Explorer" }
+      ],
+      value: mode,
+      onChange: (id) => setMode(id),
+      sizing: "content",
+      "aria-label": "Metrics view"
+    }
+  ));
+  if (!info.isLive && !info.status) {
+    return /* @__PURE__ */ React25.createElement(React25.Fragment, null, toolbar, info.error ? /* @__PURE__ */ React25.createElement(Fault, { error: info.error }) : /* @__PURE__ */ React25.createElement(Busy, null));
+  }
+  if (!queryable) {
+    const others = metricSources(info.status);
+    const reason = info.backend ? unusableReason(info.backend, "metrics") : null;
+    return /* @__PURE__ */ React25.createElement(React25.Fragment, null, toolbar, /* @__PURE__ */ React25.createElement(Blank, { title: "This backend does not serve metrics" }, reason ? `${info.source} ${reason}. ` : "", "Pick the Live store", others.length ? ` or one of: ${others.join(", ")}` : ", or configure a backend whose adapter serves metrics", " in the data source menu."));
+  }
+  const namesError = fault(names.error);
+  let body;
+  if (namesError) body = /* @__PURE__ */ React25.createElement(Fault, { error: namesError, onRetry: () => void names.refetch() });
+  else if (names.isLoading || !names.data) body = /* @__PURE__ */ React25.createElement(Busy, null);
+  else if (names.data.length === 0)
+    body = /* @__PURE__ */ React25.createElement(Blank, { title: "No metrics recorded in this range" }, "Run a Hermes turn, or pick a longer range. Token usage, cost, tool durations and approvals appear here as they are recorded.");
+  else if (mode === "explorer") body = /* @__PURE__ */ React25.createElement(Explorer, { source: info.source, names: names.data });
+  else
+    body = /* @__PURE__ */ React25.createElement(React25.Fragment, null, /* @__PURE__ */ React25.createElement(Headlines, { overview: overview.data, isLive: info.isLive }), /* @__PURE__ */ React25.createElement(PanelGrid, { overview: overview.data, loading: overview.isLoading, isLive: info.isLive, bucketS: ex.range.bucket }));
+  return /* @__PURE__ */ React25.createElement(React25.Fragment, null, toolbar, /* @__PURE__ */ React25.createElement("div", { className: "ho-scroll ho-metrics" }, body));
+}
+
+// src/desktop/views/sessions.tsx
+import * as React31 from "react";
+import { Button as Button7, useValue as useValue10 } from "@hermes/plugin-sdk";
+
+// src/desktop/traces/footer.tsx
+import * as React26 from "react";
+import { Button as Button5, Switch as Switch3, useValue as useValue8 } from "@hermes/plugin-sdk";
+function plural(n, word) {
+  return `${fmtInt(n)} ${word}${n === 1 ? "" : "s"}`;
+}
+function countText(shown, total, filters, isLive) {
+  if (!isLive) return `${plural(shown.length, "trace")} on this page`;
+  const matching = isDefaultFilters({ ...filters, lookback: DEFAULT_FILTERS.lookback }) ? "" : " matching";
+  const of = total != null ? `${fmtInt(shown.length)} of ${plural(total, "trace")}` : plural(shown.length, "trace");
+  return `${of}${matching} in the last ${lookbackLabel(filters.lookback)}`;
+}
+function followText(search, isLive) {
+  if (search.before) return isLive ? "older page, not following" : "older page";
+  if (!search.following) return "paused";
+  return isLive ? "following" : "refreshing";
+}
+function SearchFooter({
+  search,
+  shown,
+  hiddenPings,
+  filters,
+  isLive,
+  backendName
+}) {
+  const { showPings } = useValue8($prefs);
+  const page = search.page;
+  const newestRow = shown[0];
+  const oldestRow = shown[shown.length - 1];
+  return /* @__PURE__ */ React26.createElement("div", { className: "ho-footer ho-pager" }, /* @__PURE__ */ React26.createElement("span", { className: "ho-pager-count" }, page ? countText(shown, page.total, filters, isLive) : null, page?.hasMore ? " \xB7 more available" : "", page ? ` \xB7 ${followText(search, isLive)}` : ""), page?.ignored.length ? /* @__PURE__ */ React26.createElement("span", { className: "ho-pager-ignored" }, backendName || "The backend", " ignored: ", page.ignored.join(", ")) : null, newestRow?.startNs && oldestRow?.startNs ? /* @__PURE__ */ React26.createElement("span", { className: "ho-num" }, fmtClock(oldestRow.startNs), " \u2192 ", fmtClock(newestRow.startNs)) : null, /* @__PURE__ */ React26.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React26.createElement("label", { className: "ho-inline-toggle" }, /* @__PURE__ */ React26.createElement(Switch3, { size: "xs", checked: showPings, onCheckedChange: (on) => setPref("showPings", on), "aria-label": "Show MCP keep-alive pings" }), "Pings", hiddenPings ? ` (${hiddenPings} hidden)` : ""), /* @__PURE__ */ React26.createElement("span", { className: "ho-pager-buttons" }, search.before ? /* @__PURE__ */ React26.createElement(Button5, { variant: "ghost", size: "xs", onClick: search.newest }, "Newest") : null, /* @__PURE__ */ React26.createElement(Button5, { variant: "ghost", size: "xs", onClick: search.newer, disabled: !search.before }, "Newer"), /* @__PURE__ */ React26.createElement("span", { className: "ho-num ho-muted", "aria-label": `page ${search.pageNumber}` }, search.pageNumber), /* @__PURE__ */ React26.createElement(Button5, { variant: "ghost", size: "xs", onClick: search.older, disabled: !page?.hasMore || !page.nextBefore }, "Older")));
+}
+
+// src/desktop/traces/notice.tsx
+import * as React27 from "react";
+function sourceNotice(info, liveStatus) {
+  if (info.isLive) {
+    if (liveStatus?.live !== false) return null;
+    return /* @__PURE__ */ React27.createElement(Blank, { title: "The live store is off" }, liveStatus.reason || "Set dashboard_live: true in hermes_otel.yaml (it is on by default), then run a turn.", liveStatus.path ? /* @__PURE__ */ React27.createElement("div", { className: "ho-mono" }, liveStatus.path) : null);
+  }
+  if (!info.status) return info.error ? /* @__PURE__ */ React27.createElement(Fault, { error: info.error }) : /* @__PURE__ */ React27.createElement(Busy, null);
+  if (!info.status.configured) {
+    const types = (info.status.queryable_types || []).join(", ");
+    return /* @__PURE__ */ React27.createElement(Blank, { title: "No trace backend configured" }, info.status.reason || "No queryable trace backend is configured.", " The live store needs no backend. Add a backend of a queryable type to browse older traces here", types ? /* @__PURE__ */ React27.createElement("span", { className: "ho-mono" }, ": ", types) : null, ".");
+  }
+  if (info.backend && !info.serves("traces")) {
+    return /* @__PURE__ */ React27.createElement(Blank, { title: `${info.backend.name} cannot serve traces` }, unusableReason(info.backend, "traces"));
+  }
+  return null;
+}
+
+// src/desktop/traces/search.ts
+import * as React28 from "react";
+import { useQuery as useQuery5 } from "@hermes/plugin-sdk";
+var PAGE2 = 50;
+var BACKEND_POLL_MS = 15e3;
+function useTraceSearch({
+  filters,
+  source,
+  isLive,
+  enabled,
+  limit = PAGE2
+}) {
+  const scope = useScope();
+  const pollMs = usePollMs();
+  const [cursors, setCursors] = React28.useState([]);
+  const search = JSON.stringify([source, filters, limit]);
+  const [searched, setSearched] = React28.useState(search);
+  if (searched !== search) {
+    setSearched(search);
+    setCursors([]);
+  }
+  const before = searched === search ? cursorOf(cursors) : null;
+  const follow = !before && pollMs !== false;
+  const q = useQuery5({
+    queryKey: [...scope, "traces", source, filters, limit, before],
+    queryFn: () => isLive ? client.liveTraces(filters, limit, before) : client.searchTraces(filters, source, limit, before),
+    enabled,
+    refetchInterval: follow ? isLive ? pollMs : Math.max(pollMs, BACKEND_POLL_MS) : false,
+    staleTime: 0,
+    retry: 1,
+    placeholderData: (previous) => previous
+  });
+  return {
+    page: q.data ?? null,
+    loading: q.isLoading,
+    fetching: q.isFetching,
+    error: fault(q.error),
+    refetch: q.refetch,
+    before,
+    following: follow,
+    pageNumber: cursors.length + 1,
+    older: () => setCursors((c) => olderCursors(c, q.data?.nextBefore ?? null)),
+    newer: () => setCursors(newerCursors),
+    newest: () => setCursors([])
+  };
+}
+
+// src/desktop/traces/session-detail.tsx
+import * as React30 from "react";
+import { Badge as Badge6, Button as Button6, Codicon as Codicon2, useValue as useValue9 } from "@hermes/plugin-sdk";
+
+// src/desktop/traces/session-row.tsx
+import * as React29 from "react";
+import { Badge as Badge5, Tip as Tip5 } from "@hermes/plugin-sdk";
+function plural2(n, word) {
+  return `${fmtInt(n)} ${word}${n === 1 ? "" : "s"}`;
+}
+function sessionWallMs(row) {
+  return (row.endNs - row.startNs) / 1e6;
+}
+function SessionMeta({ row }) {
+  const tokens = fmtTokens(row.tokens);
+  const sub = row.subagentTokens ? fmtTokens(row.subagentTokens) : null;
+  return /* @__PURE__ */ React29.createElement("span", { className: "ho-turn-meta" }, row.model ? /* @__PURE__ */ React29.createElement("span", { className: "ho-mono" }, row.model) : null, /* @__PURE__ */ React29.createElement("span", null, plural2(row.turns, "turn")), row.spans != null ? /* @__PURE__ */ React29.createElement("span", null, plural2(row.spans, "span")) : null, row.toolCalls != null ? /* @__PURE__ */ React29.createElement("span", null, plural2(row.toolCalls, "tool call")) : null, tokens ? /* @__PURE__ */ React29.createElement("span", null, tokens, " tok") : null, sub ? /* @__PURE__ */ React29.createElement("span", null, "+", sub, " sub-agents") : null, row.cost != null ? /* @__PURE__ */ React29.createElement("span", null, fmtCostExact(row.cost)) : null, /* @__PURE__ */ React29.createElement("span", null, fmtDurationMs(sessionWallMs(row)), " wall"), row.errors ? /* @__PURE__ */ React29.createElement("span", { className: "ho-tone-bad" }, plural2(row.errors, "error")) : null);
+}
+function SessionListRow({
+  row,
+  selected,
+  partial,
+  onOpen
+}) {
+  return /* @__PURE__ */ React29.createElement("button", { type: "button", className: "ho-row ho-turn ho-session-row", "aria-current": selected ? "true" : void 0, onClick: () => onOpen(row.session) }, /* @__PURE__ */ React29.createElement(StateDot, { state: row.errors ? "error" : "ok", label: row.errors ? "has errors" : "no errors" }), /* @__PURE__ */ React29.createElement("span", { className: "ho-turn-main" }, /* @__PURE__ */ React29.createElement("span", { className: "ho-turn-head" }, /* @__PURE__ */ React29.createElement("span", { className: "ho-mono ho-session-id" }, row.session), row.platform ? /* @__PURE__ */ React29.createElement(Badge5, { variant: "muted", size: "xs" }, row.platform) : null, partial ? /* @__PURE__ */ React29.createElement(Tip5, { label: "Grouped from the traces on this page of results, not the whole session" }, /* @__PURE__ */ React29.createElement("span", null, /* @__PURE__ */ React29.createElement(Badge5, { variant: "outline", size: "xs" }, "this page only"))) : null, /* @__PURE__ */ React29.createElement("span", { className: "ho-turn-when" }, /* @__PURE__ */ React29.createElement(Tip5, { label: `${fmtAbsTime(row.startNs)} \u2192 ${fmtAbsTime(row.endNs)}` }, /* @__PURE__ */ React29.createElement("span", { className: "ho-muted" }, fmtTimeAgo(row.endNs))))), /* @__PURE__ */ React29.createElement(SessionMeta, { row })));
+}
+
+// src/desktop/traces/sessions-data.ts
+import { useQuery as useQuery6 } from "@hermes/plugin-sdk";
+var TURN_LIMIT = 200;
+var REVEAL_LOOKBACK = 168;
+function useLiveSessions(lookback, limit, enabled) {
+  const scope = useScope();
+  return useQuery6({
+    queryKey: [...scope, "live-sessions", lookback, limit],
+    queryFn: () => client.liveSessions(lookback, limit),
+    enabled,
+    refetchInterval: usePollMs(),
+    staleTime: 0,
+    retry: 1,
+    placeholderData: (previous) => previous
+  });
+}
+function useLiveSessionLookup(session, enabled) {
+  const q = useLiveSessions(REVEAL_LOOKBACK, 500, enabled && !!session);
+  return enabled ? (q.data?.sessions || []).find((s) => s.session === session) || null : null;
+}
+var byStart = (a, b) => a.startNs - b.startNs;
+function useSessionTurns(source, isLive, session, lookback) {
+  const scope = useScope();
+  const q = useQuery6({
+    queryKey: [...scope, "session-turns", source, session, lookback],
+    queryFn: async () => {
+      if (isLive) {
+        const traces = await client.liveSessionTurns({ ...DEFAULT_FILTERS, lookback }, session, TURN_LIMIT);
+        return { rows: traces.map(rowFromLive).sort(byStart), grouped: null, ignored: [] };
+      }
+      const page = await client.searchTraces({ ...DEFAULT_FILTERS, lookback, session }, source, TURN_LIMIT);
+      const rows = page.rows.filter((r) => r.session === session).sort(byStart);
+      const grouped = groupBySession(rows.map((r) => r.raw)).find((s) => s.session === session) || null;
+      return { rows, grouped, ignored: page.ignored };
+    },
+    enabled: !!session,
+    refetchInterval: usePollMs(),
+    staleTime: 0,
+    retry: 1
+  });
+  return { data: q.data ?? null, loading: q.isLoading, error: fault(q.error), refetch: q.refetch };
+}
+
+// src/desktop/traces/session-detail.tsx
+function SessionFigures({ row }) {
+  const sub = row.subagentTokens ? fmtTokens(row.subagentTokens) : null;
+  return /* @__PURE__ */ React30.createElement("div", { className: "ho-session-figures" }, /* @__PURE__ */ React30.createElement("div", { className: "ho-stats" }, /* @__PURE__ */ React30.createElement(Stat, { label: "Turns", value: fmtInt(row.turns) }), /* @__PURE__ */ React30.createElement(Stat, { label: "Tokens", value: row.tokens != null ? fmtTokens(row.tokens) : null, sub: sub ? `+${sub} sub-agents` : void 0 }), /* @__PURE__ */ React30.createElement(Stat, { label: "Cost", value: row.cost != null ? fmtCostExact(row.cost) : null }), /* @__PURE__ */ React30.createElement(Stat, { label: "Errors", value: fmtInt(row.errors), tone: row.errors ? "bad" : void 0 }), /* @__PURE__ */ React30.createElement(Stat, { label: "Wall time", value: fmtDurationMs(sessionWallMs(row)) })), /* @__PURE__ */ React30.createElement(
+    Facts,
+    {
+      items: [
+        { label: "Spans", value: row.spans != null ? fmtInt(row.spans) : null },
+        { label: "Tool calls", value: row.toolCalls != null ? fmtInt(row.toolCalls) : null },
+        { label: "Model", value: row.model ? /* @__PURE__ */ React30.createElement("span", { className: "ho-mono" }, row.model) : null },
+        { label: "Platform", value: row.platform },
+        { label: "Started", value: row.startNs ? fmtAbsTime(row.startNs) : null },
+        { label: "Last active", value: row.endNs ? `${fmtTimeAgo(row.endNs)} \xB7 ${fmtAbsTime(row.endNs)}` : null }
+      ]
+    }
+  ));
+}
+function SessionDetail({ session, listRow, partial, info }) {
+  const open = useValue9($openTrace);
+  const lookback = listRow ? sessionLookback(listRow.startNs) : REVEAL_LOOKBACK;
+  const turns = useSessionTurns(info.source, info.isLive, session, lookback);
+  const looked = useLiveSessionLookup(session, info.isLive && !listRow);
+  const row = !info.isLive && turns.data?.grouped || listRow || looked;
+  const pageOnly = !info.isLive && !turns.data?.grouped && partial;
+  const rows = turns.data?.rows || [];
+  const openTurn = open && rows.some((r) => r.traceId === open.traceId) ? open : null;
+  const reach = row ? lookbackCovering(sessionLookback(row.startNs)) : REVEAL_LOOKBACK;
+  const showTraces = () => showSessionTraces(session, reach);
+  const showLogs = () => showLogsFor({ session }, row ? reach : void 0);
+  const close = () => {
+    closeTrace();
+    $openSession.set(null);
+  };
+  return /* @__PURE__ */ React30.createElement("div", { className: "ho-session-detail" }, /* @__PURE__ */ React30.createElement("header", { className: "ho-session-head" }, /* @__PURE__ */ React30.createElement(Codicon2, { name: "comment-discussion", className: "ho-muted" }), /* @__PURE__ */ React30.createElement(Id, { value: session, chars: 48, label: "Copy session id" }), row?.platform ? /* @__PURE__ */ React30.createElement(Badge6, { variant: "muted", size: "xs" }, row.platform) : null, pageOnly ? /* @__PURE__ */ React30.createElement(Badge6, { variant: "outline", size: "xs" }, "this page only") : null, /* @__PURE__ */ React30.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React30.createElement(Button6, { variant: "ghost", size: "xs", onClick: showTraces }, /* @__PURE__ */ React30.createElement(Codicon2, { name: "list-tree" }), "Show in Traces"), /* @__PURE__ */ React30.createElement(Button6, { variant: "ghost", size: "xs", onClick: showLogs }, /* @__PURE__ */ React30.createElement(Codicon2, { name: "output" }), "Show logs"), /* @__PURE__ */ React30.createElement(IconButton, { codicon: "close", label: "Close session", onClick: close })), openTurn ? /* @__PURE__ */ React30.createElement(React30.Fragment, null, /* @__PURE__ */ React30.createElement("div", { className: "ho-session-back" }, /* @__PURE__ */ React30.createElement("button", { type: "button", className: "ho-link", onClick: closeTrace }, /* @__PURE__ */ React30.createElement(Codicon2, { name: "arrow-left" }), " All turns of this session")), /* @__PURE__ */ React30.createElement(TraceInspector, { traceId: openTurn.traceId, row: openTurn.row, source: openTurn.source, onClose: closeTrace })) : /* @__PURE__ */ React30.createElement(React30.Fragment, null, row ? /* @__PURE__ */ React30.createElement(SessionFigures, { row }) : null, turns.error ? /* @__PURE__ */ React30.createElement(Fault, { error: turns.error, onRetry: () => void turns.refetch() }) : null, turns.data?.ignored.length ? /* @__PURE__ */ React30.createElement("div", { className: "ho-list-caption" }, info.backend?.name || "The backend", " ignored: ", turns.data.ignored.join(", "), ". The turns below are the results that carry this session id.") : null, /* @__PURE__ */ React30.createElement("div", { className: "ho-list-caption" }, /* @__PURE__ */ React30.createElement("span", null, "Turns, oldest first"), rows.length >= TURN_LIMIT ? /* @__PURE__ */ React30.createElement("span", null, "\xB7 showing the first ", TURN_LIMIT) : null), turns.loading ? /* @__PURE__ */ React30.createElement(Busy, null) : rows.length ? /* @__PURE__ */ React30.createElement("div", { className: "ho-rows" }, rows.map((r) => /* @__PURE__ */ React30.createElement(TurnRow, { key: r.traceId, row: r, onOpen: (t) => openTrace(t.traceId, t, info.source) }))) : turns.error ? null : /* @__PURE__ */ React30.createElement(Blank, { title: "No turns in this window" }, row ? null : `Session ${session} has no turns in the last ${REVEAL_LOOKBACK / 24} days on this source.`)));
+}
+
+// src/desktop/views/sessions.tsx
+var DEFAULT_LOOKBACK = 24;
+function openSession(session) {
+  closeTrace();
+  $openSession.set(session);
+}
+function SessionRows({ rows, openId, partial }) {
+  return /* @__PURE__ */ React31.createElement("div", { className: "ho-rows" }, rows.map((row) => /* @__PURE__ */ React31.createElement(SessionListRow, { key: row.session, row, partial, selected: openId === row.session, onOpen: openSession })));
+}
+function useLiveList(lookback, enabled) {
+  const [limit, setLimit] = React31.useState(PAGE2);
+  const [limitFor, setLimitFor] = React31.useState(lookback);
+  if (limitFor !== lookback) {
+    setLimitFor(lookback);
+    setLimit(PAGE2);
+  }
+  const q = useLiveSessions(lookback, limit, enabled);
+  return { q, more: () => setLimit((n) => n + PAGE2) };
+}
+function LiveList({ list, lookback, openId }) {
+  const { q, more } = list;
+  const rows = q.data?.sessions || [];
+  const error = fault(q.error);
+  if (q.isLoading) return /* @__PURE__ */ React31.createElement(Busy, null);
+  return /* @__PURE__ */ React31.createElement(React31.Fragment, null, error ? /* @__PURE__ */ React31.createElement(Fault, { error, onRetry: () => void q.refetch() }) : null, rows.length ? /* @__PURE__ */ React31.createElement(SessionRows, { rows, openId }) : error ? null : /* @__PURE__ */ React31.createElement(Blank, { title: `No sessions in the last ${lookbackLabel(lookback)}` }, "Turns carry ", /* @__PURE__ */ React31.createElement("span", { className: "ho-mono" }, "hermes.session_id"), "; sessions group them."), /* @__PURE__ */ React31.createElement("div", { className: "ho-footer" }, /* @__PURE__ */ React31.createElement("span", null, fmtInt(rows.length), " session", rows.length === 1 ? "" : "s", " in the last ", lookbackLabel(lookback), q.data?.has_more ? " \xB7 more available" : ""), /* @__PURE__ */ React31.createElement("span", { className: "ho-spacer" }), q.data?.has_more ? /* @__PURE__ */ React31.createElement(Button7, { variant: "ghost", size: "xs", onClick: more }, "Show more sessions") : null));
+}
+function groupPage(search, showPings) {
+  const all = search.page?.rows || [];
+  const shown = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const rows = groupBySession(shown.map((r) => r.raw));
+  return { all, shown, rows, unattributed: shown.length - rows.reduce((n, r) => n + r.turns, 0) };
+}
+function BackendList({
+  search,
+  grouped,
+  lookback,
+  openId,
+  backendName
+}) {
+  const { all, shown, rows, unattributed } = grouped;
+  if (search.loading) return /* @__PURE__ */ React31.createElement(Busy, null);
+  return /* @__PURE__ */ React31.createElement(React31.Fragment, null, search.error ? /* @__PURE__ */ React31.createElement(Fault, { error: search.error, onRetry: () => void search.refetch() }) : null, rows.length ? /* @__PURE__ */ React31.createElement(React31.Fragment, null, /* @__PURE__ */ React31.createElement("div", { className: "ho-list-caption" }, fmtInt(rows.length), " session", rows.length === 1 ? "" : "s", " grouped from the ", fmtInt(shown.length), " results on this page", unattributed ? ` \xB7 ${fmtInt(unattributed)} without a session id` : ""), /* @__PURE__ */ React31.createElement(SessionRows, { rows, openId, partial: true })) : search.error ? null : shown.length ? /* @__PURE__ */ React31.createElement(Blank, { title: "No session ids" }, `None of the ${shown.length} results carries a session id, so they cannot be grouped. Traces lists them.`) : /* @__PURE__ */ React31.createElement(Blank, { title: search.before ? "No older traces" : `No sessions in the last ${lookbackLabel(lookback)}` }, "Widen the lookback or run a turn."), /* @__PURE__ */ React31.createElement(
+    SearchFooter,
+    {
+      search,
+      shown,
+      hiddenPings: all.length - shown.length,
+      filters: { ...DEFAULT_FILTERS, lookback },
+      isLive: false,
+      backendName
+    }
+  ));
+}
+function SessionsView() {
+  const info = useSourceInfo();
+  const live = useLiveStatus();
+  const openId = useValue10($openSession);
+  const { showPings } = useValue10($prefs);
+  const [lookback, setLookback] = React31.useState(DEFAULT_LOOKBACK);
+  const notice = sourceNotice(info, live.data);
+  const liveList = useLiveList(lookback, !notice && info.isLive);
+  const filters = React31.useMemo(() => ({ ...DEFAULT_FILTERS, lookback }), [lookback]);
+  const search = useTraceSearch({ filters, source: info.source, isLive: false, enabled: !notice && !info.isLive });
+  const grouped = groupPage(search, showPings);
+  const listed = info.isLive ? liveList.q.data?.sessions || [] : grouped.rows;
+  const listRow = openId && listed.find((r) => r.session === openId) || null;
+  const list = /* @__PURE__ */ React31.createElement(React31.Fragment, null, /* @__PURE__ */ React31.createElement(Toolbar, null, /* @__PURE__ */ React31.createElement(
+    Pick,
+    {
+      value: String(lookback),
+      onChange: (v) => setLookback(Number(v)),
+      options: LOOKBACKS.map((l) => ({ value: String(l.hours), label: `Last ${l.label}` })),
+      label: "Lookback",
+      width: 96
+    }
+  ), /* @__PURE__ */ React31.createElement("span", { className: "ho-muted" }, info.isLive ? "Whole sessions from the live store" : "Grouped from trace search results")), notice || (info.isLive ? /* @__PURE__ */ React31.createElement(LiveList, { list: liveList, lookback, openId }) : /* @__PURE__ */ React31.createElement(BackendList, { search, grouped, lookback, openId, backendName: info.backend?.name || null })));
+  return /* @__PURE__ */ React31.createElement(
+    Split,
+    {
+      open: !!openId,
+      list,
+      detail: openId ? /* @__PURE__ */ React31.createElement(SessionDetail, { key: `${info.source}:${openId}`, session: openId, listRow, partial: !info.isLive, info }) : null
+    }
+  );
+}
+
+// src/desktop/views/setup.tsx
+import * as React38 from "react";
+import { SearchField as SearchField4, Switch as Switch5, cn as cn14, useValue as useValue11 } from "@hermes/plugin-sdk";
+
+// src/core/settings-lib.ts
+var SIGNALS = ["traces", "metrics", "logs"];
+function signalPill(signal, s, typeName) {
+  const how = s.configured === "auto" ? "by default" : `${signal}: ${s.configured === "on"} in the config file`;
+  if (s.exported && s.supported) {
+    return { label: `${signal} on`, cls: "on", title: `${typeName} accepts OTLP ${signal}; exported (${how})` };
+  }
+  if (s.exported) {
+    return {
+      label: `${signal} forced`,
+      cls: "forced",
+      title: `${typeName} does not accept OTLP ${signal}, but the entry sets ${signal}: true; exports fail unless a collector fronts it`
+    };
+  }
+  if (s.supported) {
+    return { label: `${signal} off`, cls: "off", title: `${typeName} accepts OTLP ${signal}; not exported (${how})` };
+  }
+  return { label: `${signal} n/a`, cls: "na", title: `${typeName} does not accept OTLP ${signal}; not exported` };
+}
+function showTypeBadge(b) {
+  const n = b.name.toLowerCase();
+  return n !== b.type.toLowerCase() && n !== b.display_type.toLowerCase();
+}
+var DOCS_BASE = "https://briancaffey.github.io/hermes-otel";
+function renderDescription(desc) {
+  const out = [];
+  const re = /`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g;
+  let last = 0;
+  let m;
+  while (m = re.exec(desc)) {
+    if (m.index > last) out.push({ t: "text", v: desc.slice(last, m.index) });
+    if (m[1] != null) out.push({ t: "code", v: m[1] });
+    else out.push({ t: "link", v: m[2], href: m[3].startsWith("/") ? DOCS_BASE + m[3] : m[3] });
+    last = m.index + m[0].length;
+  }
+  if (last < desc.length) out.push({ t: "text", v: desc.slice(last) });
+  return out;
+}
+function fmtSettingValue(f) {
+  const v = f.value;
+  if (v == null) return "unset";
+  if (f.kind === "bool") return v ? "true" : "false";
+  if (f.kind === "backends") {
+    const n = Array.isArray(v) ? v.length : 0;
+    return n === 1 ? "1 backend" : `${n} backends`;
+  }
+  if (f.kind === "map") {
+    return Object.entries(v).map(([k, x]) => `${k}=${x}`).join(", ");
+  }
+  return String(v);
+}
+function filterFields(fields, opts) {
+  const q = (opts.query || "").trim().toLowerCase();
+  return fields.filter((f) => {
+    if (opts.changedOnly && !f.changed && !f.env_invalid && !f.file_invalid) return false;
+    if (!q) return true;
+    const hay = [f.key, f.group, f.description, fmtSettingValue(f), f.env_var || "", f.source].join(" ").toLowerCase();
+    return q.split(/\s+/).every((w) => hay.includes(w));
+  });
+}
+function groupFields(fields, groups) {
+  const order = groups.length ? groups : Array.from(new Set(fields.map((f) => f.group)));
+  return order.map((g) => ({ group: g, fields: fields.filter((f) => f.group === g) })).filter((g) => g.fields.length > 0);
+}
+function pathSourceLabel(ps) {
+  switch (ps) {
+    case "env":
+      return "HERMES_OTEL_CONFIG";
+    case "durable":
+      return "$HERMES_HOME/hermes_otel.yaml";
+    case "legacy":
+      return "plugin directory (legacy location)";
+    case "explicit":
+      return "explicit path";
+    default:
+      return "no config file";
+  }
+}
+var ENV_GROUP_LABELS = {
+  override: "Setting overrides (HERMES_OTEL_*)",
+  plugin: "Plugin",
+  hermes: "Hermes",
+  backend: "Backends: single-backend mode and credential fallbacks",
+  otel: "OpenTelemetry SDK",
+  other: "Other OTEL_* / HERMES_OTEL_* variables set here"
+};
+var ENV_GROUP_ORDER = ["override", "plugin", "hermes", "backend", "otel", "other"];
+function groupEnv(env, showUnset, query = "") {
+  const seen = /* @__PURE__ */ new Set();
+  const q = query.trim().toLowerCase();
+  const matches = (e) => !q || [e.name, e.description, e.value || "", e.maps_to || ""].join(" ").toLowerCase().includes(q);
+  const groups = [...ENV_GROUP_ORDER, ...env.map((e) => e.group).filter((g) => !ENV_GROUP_ORDER.includes(g))];
+  return groups.filter((g) => seen.has(g) ? false : (seen.add(g), true)).map((g) => ({
+    group: g,
+    label: ENV_GROUP_LABELS[g] || g,
+    entries: env.filter((e) => e.group === g && (showUnset || e.set) && matches(e))
+  })).filter((g) => g.entries.length > 0);
+}
+function envCounts(env) {
+  return { set: env.filter((e) => e.set).length, known: env.length };
+}
+function sourceNote(f) {
+  if (f.env_invalid && f.env_var) return `${f.env_var}=${f.env_raw} is not a valid ${f.kind}; ignored`;
+  if (f.derived_from && f.derived_from.length) return `follows ${f.derived_from.join(", ")}`;
+  if (f.file_invalid) return `file value "${f.file_value}" is not a valid ${f.kind}; ignored`;
+  if (f.source === "env" && f.file_value != null) return `overrides the file's ${fmtSettingValue({ kind: f.kind, value: f.file_value })}`;
+  if (f.source === "env" && f.env_var) return `from ${f.env_var}`;
+  return null;
+}
+var REPO_URL = "https://github.com/briancaffey/hermes-otel";
+var SOURCE_TITLES = {
+  env: "set by a HERMES_OTEL_* environment variable",
+  file: "set in the config file",
+  default: "the built-in default"
+};
+function displayValue(f) {
+  const v = f.value;
+  if (v == null) return null;
+  if (f.kind === "bool") return v ? "on" : "off";
+  if (f.kind === "backends") return `${Array.isArray(v) ? v.length : 0} configured`;
+  return String(v);
+}
+function defaultHint(f) {
+  if (!f.changed || f.kind === "backends" || f.kind === "map") return null;
+  return `default ${displayValue({ kind: f.kind, value: f.default }) ?? "unset"}`;
+}
+function reportBackends(r) {
+  return r?.fields.find((f) => f.key === "backends")?.value || [];
+}
+function fieldValue(r, key) {
+  return r.fields.find((f) => f.key === key)?.value;
+}
+function invalidEnvNotes(fields) {
+  const out = {};
+  for (const f of fields) if (f.env_invalid && f.env_var) out[f.env_var] = `not a valid ${f.kind}; ignored`;
+  return out;
+}
+function matchingLineCount(text, query) {
+  const q = query.trim().toLowerCase();
+  return q ? text.split("\n").filter((l) => l.toLowerCase().includes(q)).length : 0;
+}
+function configFileWarnings(c) {
+  const out = [];
+  if (c.path && !c.exists) out.push("file does not exist; defaults and environment variables apply");
+  if (c.exists && !c.parse_ok) out.push("file could not be parsed; defaults and environment variables apply");
+  return out;
+}
+function editablePath(c) {
+  return c.path || c.durable_path;
+}
+function backendEndpoint(b) {
+  const v = b.fields.endpoint ?? b.fields.base_url;
+  return v == null || v === "" ? null : String(v);
+}
+function exportedSignals(b) {
+  return SIGNALS.filter((s) => b.signals[s]?.exported);
+}
+function setupSummary(r) {
+  const backends = reportBackends(r);
+  const bool = (key) => {
+    const v = fieldValue(r, key);
+    return typeof v === "boolean" ? v : null;
+  };
+  const rate = fieldValue(r, "sample_rate");
+  return {
+    enabled: bool("enabled"),
+    backends,
+    exporting: backends.filter((b) => exportedSignals(b).length > 0),
+    liveStore: bool("dashboard_live"),
+    sampleRate: typeof rate === "number" ? rate : null,
+    capture: r.capture_summary || null
+  };
+}
+function setupProblems(r) {
+  const out = [];
+  const c = r.config;
+  const path = editablePath(c);
+  const enabled = r.fields.find((f) => f.key === "enabled");
+  if (enabled && enabled.value === false) {
+    out.push({
+      id: "disabled",
+      level: "bad",
+      title: "The plugin is switched off: no hooks run and nothing is exported",
+      fix: enabled.source === "env" && enabled.env_var ? `Unset ${enabled.env_var} or set it to true, then restart the gateway.` : `Set enabled: true in ${path}, then restart the gateway.`,
+      subject: "enabled"
+    });
+  }
+  if (c.exists && !c.parse_ok) {
+    out.push({
+      id: "parse",
+      level: "bad",
+      title: "The config file could not be parsed",
+      fix: `Fix the YAML in ${c.path}; until then defaults and environment variables apply.`
+    });
+  }
+  for (const b of reportBackends(r)) {
+    for (const cred of b.credentials) {
+      if (cred.set) continue;
+      out.push({
+        id: `cred-${b.name}-${cred.field}`,
+        level: "bad",
+        title: `${b.name}: ${cred.field} is not set`,
+        fix: cred.source ? `${cred.source}.` : `Set ${cred.field} on the ${b.name} entry, or the environment variable it reads.`,
+        subject: b.name
+      });
+    }
+    for (const sig of SIGNALS) {
+      const st = b.signals[sig];
+      if (st && st.exported && !st.supported) {
+        out.push({
+          id: `forced-${b.name}-${sig}`,
+          level: "warn",
+          title: `${b.name}: ${signalPill(sig, st, b.display_type).title}`,
+          fix: null,
+          subject: b.name
+        });
+      }
+    }
+    if (!exportedSignals(b).length) {
+      out.push({
+        id: `silent-${b.name}`,
+        level: "warn",
+        title: `${b.name} receives no signal`,
+        fix: "Every signal is off or not accepted by this type; switch one on in the entry or remove it.",
+        subject: b.name
+      });
+    }
+  }
+  if (c.path && !c.exists) {
+    out.push({
+      id: "missing",
+      level: "warn",
+      title: `${c.path} does not exist`,
+      fix: "Defaults and environment variables apply. Create the file to change settings."
+    });
+  }
+  for (const f of r.fields) {
+    if (f.env_invalid && f.env_var)
+      out.push({ id: `env-${f.key}`, level: "warn", title: sourceNote(f) || f.key, fix: `Correct or unset ${f.env_var}.`, subject: f.key });
+    else if (f.file_invalid)
+      out.push({ id: `file-${f.key}`, level: "warn", title: sourceNote(f) || f.key, fix: `Correct ${f.key} in ${path}.`, subject: f.key });
+  }
+  for (const u of c.unknown_keys) {
+    if (u.note) continue;
+    out.push({
+      id: `unknown-${u.key}`,
+      level: "warn",
+      title: `${u.key} is not a known setting`,
+      fix: "The plugin ignores it; check the spelling against the configuration reference.",
+      subject: u.key
+    });
+  }
+  if (c.deprecated_keys?.length) {
+    out.push({
+      id: "deprecated",
+      level: "warn",
+      title: `Deprecated spelling: ${c.deprecated_keys.map((k) => k.key).join(", ")}`,
+      fix: "The logs: block is the preferred form; see the logs configuration page."
+    });
+  }
+  (r.env_notices || []).forEach((n, i) => out.push({ id: `notice-${i}`, level: "warn", title: n, fix: null }));
+  return out.sort((a, b) => a.level === b.level ? 0 : a.level === "bad" ? -1 : 1);
+}
+function setupSections(r) {
+  const groups = groupFields(r.fields, r.groups).filter((g) => g.group !== "Backends");
+  return [
+    { id: "overview", label: "Overview" },
+    { id: "backends", label: "Backends", count: reportBackends(r).length },
+    ...groups.map((g) => ({ id: `group:${g.group}`, label: g.group, count: g.fields.length })),
+    { id: "file", label: "Config file" },
+    { id: "env", label: "Environment", count: envCounts(r.env).set }
+  ];
+}
+
+// src/desktop/setup/backends.tsx
+import * as React33 from "react";
+import { Badge as Badge7, Button as Button8, Tip as Tip7 } from "@hermes/plugin-sdk";
+
+// src/desktop/setup/text.tsx
+import * as React32 from "react";
+import { CopyButton as CopyButton5, Tip as Tip6, cn as cn12 } from "@hermes/plugin-sdk";
+function ExternalLink({ href, children }) {
+  return /* @__PURE__ */ React32.createElement("button", { type: "button", className: "ho-link", onClick: () => openExternal(href) }, children);
+}
+function DocsLink({ path, children }) {
+  return /* @__PURE__ */ React32.createElement(ExternalLink, { href: DOCS_BASE + path }, children);
+}
+function Description({ text }) {
+  return /* @__PURE__ */ React32.createElement(React32.Fragment, null, renderDescription(text).map(
+    (tok, i) => tok.t === "code" ? /* @__PURE__ */ React32.createElement("code", { key: i, className: "ho-code" }, tok.v) : tok.t === "link" && tok.href ? /* @__PURE__ */ React32.createElement(ExternalLink, { key: i, href: tok.href }, tok.v) : /* @__PURE__ */ React32.createElement(React32.Fragment, { key: i }, tok.v)
+  ));
+}
+function Origin({ source, children }) {
+  const title = SOURCE_TITLES[source];
+  const fromEnv = source === "env";
+  const label = /* @__PURE__ */ React32.createElement("span", { className: cn12("ho-origin", fromEnv && "ho-origin-env") }, children ?? source);
+  return title ? /* @__PURE__ */ React32.createElement(Tip6, { label: title }, label) : label;
+}
+function Copyable({ value: value2, label }) {
+  return /* @__PURE__ */ React32.createElement("span", { className: "ho-copyable" }, /* @__PURE__ */ React32.createElement("span", { className: "ho-mono" }, value2), /* @__PURE__ */ React32.createElement(CopyButton5, { text: value2, appearance: "inline", label: label || "Copy" }));
+}
+
+// src/desktop/setup/backends.tsx
+var PILL_VARIANT = { on: "success", forced: "warn", off: "muted", na: "outline" };
+function Signals({ b }) {
+  return /* @__PURE__ */ React33.createElement("span", { className: "ho-backend-signals" }, SIGNALS.map((sig) => {
+    const st = b.signals[sig];
+    if (!st) return null;
+    const pill = signalPill(sig, st, b.display_type);
+    return /* @__PURE__ */ React33.createElement(Tip7, { key: sig, label: pill.title }, /* @__PURE__ */ React33.createElement(Badge7, { variant: PILL_VARIANT[pill.cls], size: "xs" }, pill.label));
+  }));
+}
+function ReadBack({ info }) {
+  if (!info.supported) return /* @__PURE__ */ React33.createElement("span", { className: "ho-muted" }, unusableReason(info, "traces"));
+  const needs = ["traces", "metrics", "logs"];
+  const readable = needs.filter((n) => backendUsable(info, n));
+  const not = needs.filter((n) => !backendUsable(info, n));
+  return /* @__PURE__ */ React33.createElement("span", null, readable.join(", "), not.length ? /* @__PURE__ */ React33.createElement("span", { className: "ho-muted" }, " \xB7 ", not.map((n) => `${n}: ${unusableReason(info, n)}`).join(" \xB7 ")) : null);
+}
+function Details({ b }) {
+  const endpoint = backendEndpoint(b);
+  const rows = [];
+  for (const [k, v] of Object.entries(b.fields)) {
+    if (!((k === "endpoint" || k === "base_url") && String(v) === endpoint)) rows.push({ k, v: /* @__PURE__ */ React33.createElement("span", { className: "ho-mono" }, String(v)) });
+  }
+  rows.push({
+    k: "ui",
+    v: b.ui.url ? /* @__PURE__ */ React33.createElement("span", { className: "ho-kv-value" }, /* @__PURE__ */ React33.createElement(ExternalLink, { href: b.ui.url }, b.ui.url), /* @__PURE__ */ React33.createElement(Origin, { source: b.ui.source === "file" ? "ui_url" : "derived" })) : /* @__PURE__ */ React33.createElement("span", { className: "ho-muted" }, b.ui.note)
+  });
+  if (b.signals.metrics?.exported) {
+    rows.push({
+      k: "temporality",
+      v: /* @__PURE__ */ React33.createElement("span", { className: "ho-kv-value" }, /* @__PURE__ */ React33.createElement("span", { className: "ho-mono" }, b.metrics_temporality.value), /* @__PURE__ */ React33.createElement(Origin, { source: b.metrics_temporality.source }))
+    });
+  }
+  for (const [k, v] of Object.entries(b.query_fields || {})) {
+    rows.push({
+      k,
+      v: /* @__PURE__ */ React33.createElement("span", { className: "ho-kv-value" }, /* @__PURE__ */ React33.createElement("span", { className: "ho-mono" }, String(v)), /* @__PURE__ */ React33.createElement(Origin, { source: "query" }, "query"))
+    });
+  }
+  for (const [k, v] of Object.entries(b.headers || {})) rows.push({ k: `header ${k}`, v: /* @__PURE__ */ React33.createElement("span", { className: "ho-mono" }, String(v)) });
+  for (const c of b.credentials) {
+    rows.push({
+      k: c.field,
+      v: c.set ? /* @__PURE__ */ React33.createElement("span", { className: "ho-kv-value" }, /* @__PURE__ */ React33.createElement("span", { className: "ho-mono" }, c.value ?? "set"), c.source ? /* @__PURE__ */ React33.createElement(Origin, { source: c.source }) : null) : /* @__PURE__ */ React33.createElement("span", { className: "ho-tone-warn" }, c.source || "not set")
+    });
+  }
+  return /* @__PURE__ */ React33.createElement("dl", { className: "ho-kv" }, rows.map((r) => /* @__PURE__ */ React33.createElement(React33.Fragment, { key: r.k }, /* @__PURE__ */ React33.createElement("dt", null, r.k), /* @__PURE__ */ React33.createElement("dd", null, r.v))));
+}
+function BackendBlock({
+  b,
+  info,
+  source,
+  onUse,
+  compact
+}) {
+  const endpoint = backendEndpoint(b);
+  const queryable = !!info && backendUsable(info, "traces");
+  return /* @__PURE__ */ React33.createElement("section", { className: "ho-backend", "aria-label": b.name }, /* @__PURE__ */ React33.createElement("header", { className: "ho-backend-head" }, /* @__PURE__ */ React33.createElement("span", { className: "ho-backend-name" }, b.name), showTypeBadge(b) ? /* @__PURE__ */ React33.createElement(Badge7, { variant: "muted", size: "xs" }, b.display_type) : null, !compact && b.docs_path ? /* @__PURE__ */ React33.createElement(DocsLink, { path: b.docs_path }, "docs") : null, /* @__PURE__ */ React33.createElement("span", { className: "ho-spacer" }), queryable && onUse ? source === b.name ? /* @__PURE__ */ React33.createElement("span", { className: "ho-muted" }, "views read from here") : /* @__PURE__ */ React33.createElement(Button8, { variant: "outline", size: "xs", onClick: () => onUse(b.name) }, "Use as source") : null), /* @__PURE__ */ React33.createElement("dl", { className: "ho-kv" }, /* @__PURE__ */ React33.createElement("dt", null, "endpoint"), /* @__PURE__ */ React33.createElement("dd", null, endpoint ? /* @__PURE__ */ React33.createElement(Copyable, { value: endpoint, label: `Copy the ${b.name} endpoint` }) : /* @__PURE__ */ React33.createElement("span", { className: "ho-muted" }, "none")), /* @__PURE__ */ React33.createElement("dt", null, "receives"), /* @__PURE__ */ React33.createElement("dd", null, /* @__PURE__ */ React33.createElement(Signals, { b })), info ? /* @__PURE__ */ React33.createElement(React33.Fragment, null, /* @__PURE__ */ React33.createElement("dt", null, "read back"), /* @__PURE__ */ React33.createElement("dd", null, /* @__PURE__ */ React33.createElement(ReadBack, { info }))) : null), compact ? null : /* @__PURE__ */ React33.createElement(Details, { b }));
+}
+function BackendList2({
+  backends,
+  infos,
+  source,
+  onUse,
+  compact
+}) {
+  return /* @__PURE__ */ React33.createElement("div", { className: "ho-backends" }, backends.map((b, i) => /* @__PURE__ */ React33.createElement(BackendBlock, { key: `${b.name}-${i}`, b, info: infos.find((x) => x.name === b.name), source, onUse, compact })));
+}
+
+// src/desktop/setup/config.tsx
+import * as React34 from "react";
+import { CopyButton as CopyButton6, SegmentedControl as SegmentedControl7 } from "@hermes/plugin-sdk";
+var MODES = [
+  { id: "file", label: "File as written" },
+  { id: "effective", label: "Effective config" }
+];
+function Yaml({ text, query }) {
+  const q = query.trim().toLowerCase();
+  return /* @__PURE__ */ React34.createElement("pre", { className: "ho-yaml" }, q ? text.split("\n").map((line, i) => /* @__PURE__ */ React34.createElement(React34.Fragment, { key: i }, line.toLowerCase().includes(q) ? /* @__PURE__ */ React34.createElement("mark", { className: "ho-mark" }, line) : line, "\n")) : text);
+}
+function FileFacts({ report }) {
+  const c = report.config;
+  return /* @__PURE__ */ React34.createElement(React34.Fragment, null, /* @__PURE__ */ React34.createElement(
+    Facts,
+    {
+      items: [
+        { label: "Path", value: /* @__PURE__ */ React34.createElement(Copyable, { value: editablePath(c), label: "Copy the config file path" }) },
+        { label: "Chosen by", value: /* @__PURE__ */ React34.createElement(Origin, { source: c.path_source }, pathSourceLabel(c.path_source)) },
+        { label: "Edited", value: c.exists && c.mtime ? /* @__PURE__ */ React34.createElement("span", { title: fmtAbsTime(c.mtime * 1e9) }, fmtTimeAgo(c.mtime * 1e9)) : null }
+      ]
+    }
+  ), configFileWarnings(c).map((w) => /* @__PURE__ */ React34.createElement("p", { key: w, className: "ho-setup-para ho-tone-warn" }, w)), !c.path ? /* @__PURE__ */ React34.createElement("p", { className: "ho-setup-para ho-muted" }, "No config file. Create ", /* @__PURE__ */ React34.createElement("span", { className: "ho-mono" }, c.durable_path), " to change settings; see the", " ", /* @__PURE__ */ React34.createElement(DocsLink, { path: "/configuration/overview" }, "configuration guide"), ".") : null, c.unknown_keys.length ? /* @__PURE__ */ React34.createElement("p", { className: "ho-setup-para ho-muted" }, "Also in the file:", " ", c.unknown_keys.map((u, i) => /* @__PURE__ */ React34.createElement(React34.Fragment, { key: u.key }, i ? ", " : "", /* @__PURE__ */ React34.createElement("span", { className: "ho-mono" }, u.key), u.note ? /* @__PURE__ */ React34.createElement(React34.Fragment, null, " (", /* @__PURE__ */ React34.createElement(Description, { text: u.note }), ")") : /* @__PURE__ */ React34.createElement("span", { className: "ho-tone-warn" }, " (not a known setting)")))) : null, c.deprecated_keys?.length ? /* @__PURE__ */ React34.createElement("p", { className: "ho-setup-para ho-muted" }, /* @__PURE__ */ React34.createElement("span", { className: "ho-tone-warn" }, "Deprecated spelling:"), " ", /* @__PURE__ */ React34.createElement("span", { className: "ho-mono" }, c.deprecated_keys.map((u) => u.key).join(", ")), ". The", " ", /* @__PURE__ */ React34.createElement("span", { className: "ho-mono" }, "logs:"), " block is the preferred form; see the", " ", /* @__PURE__ */ React34.createElement(DocsLink, { path: "/configuration/logs#configuration" }, "logs configuration"), ".") : null);
+}
+function ConfigFile({ report, query }) {
+  const [mode, setMode] = React34.useState("file");
+  const c = report.config;
+  const text = mode === "file" ? c.raw || "" : report.effective_yaml;
+  const matches = matchingLineCount(text, query);
+  const caption = mode === "file" ? c.exists ? `${c.path}${report.reveal ? "" : " \xB7 secrets masked"}` : "no config file to show" : "every setting after env, file and defaults are applied; each key notes its source";
+  return /* @__PURE__ */ React34.createElement(React34.Fragment, null, /* @__PURE__ */ React34.createElement(Section, { title: "Config file" }, /* @__PURE__ */ React34.createElement(FileFacts, { report })), /* @__PURE__ */ React34.createElement(
+    Section,
+    {
+      title: "YAML",
+      hint: query.trim() ? `${matches} line${matches === 1 ? "" : "s"} match` : void 0,
+      actions: text ? /* @__PURE__ */ React34.createElement(CopyButton6, { text, appearance: "button", label: "Copy", showLabel: true, buttonSize: "xs" }) : null
+    },
+    /* @__PURE__ */ React34.createElement("div", { className: "ho-setup-yaml-bar" }, /* @__PURE__ */ React34.createElement(SegmentedControl7, { options: MODES, value: mode, onChange: (id) => setMode(id), sizing: "content" }), /* @__PURE__ */ React34.createElement("span", { className: "ho-muted ho-setup-caption" }, caption)),
+    mode === "file" && c.raw == null ? /* @__PURE__ */ React34.createElement("p", { className: "ho-setup-para ho-muted" }, c.raw_error || /* @__PURE__ */ React34.createElement(React34.Fragment, null, "Create ", /* @__PURE__ */ React34.createElement("span", { className: "ho-mono" }, c.durable_path), ". The effective config is a starting point you can paste in.")) : /* @__PURE__ */ React34.createElement(Yaml, { text, query })
+  ));
+}
+
+// src/desktop/setup/env.tsx
+import * as React35 from "react";
+import { Switch as Switch4 } from "@hermes/plugin-sdk";
+function Environment({ report, query }) {
+  const [showUnset, setShowUnset] = React35.useState(false);
+  const counts = envCounts(report.env);
+  const groups = groupEnv(report.env, showUnset, query);
+  const invalid = invalidEnvNotes(report.fields);
+  return /* @__PURE__ */ React35.createElement(React35.Fragment, null, (report.env_notices ?? []).map((n) => /* @__PURE__ */ React35.createElement("p", { key: n, className: "ho-setup-para ho-tone-warn", role: "status" }, n)), /* @__PURE__ */ React35.createElement("div", { className: "ho-setup-env-bar" }, /* @__PURE__ */ React35.createElement("span", { className: "ho-muted" }, counts.set, " set of ", counts.known, " the plugin reads, as seen by the process that answered (pid ", report.process.pid, "); the gateway may differ"), /* @__PURE__ */ React35.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React35.createElement("label", { className: "ho-inline-toggle" }, /* @__PURE__ */ React35.createElement(Switch4, { size: "xs", checked: showUnset, onCheckedChange: setShowUnset, "aria-label": "Show unset variables" }), "Show unset variables")), groups.length === 0 ? /* @__PURE__ */ React35.createElement(Blank, { title: query.trim() ? "No variable matches" : "No plugin environment variables set" }, query.trim() ? null : "Every setting comes from the file or its default. Show unset variables to see every variable the plugin would read.") : null, groups.map((g) => /* @__PURE__ */ React35.createElement(Section, { key: g.group, title: g.label, hint: String(g.entries.length) }, /* @__PURE__ */ React35.createElement("div", { className: "ho-fields" }, g.entries.map((e) => /* @__PURE__ */ React35.createElement("div", { key: e.name, className: "ho-field" }, /* @__PURE__ */ React35.createElement("div", { className: "ho-field-name" }, /* @__PURE__ */ React35.createElement("span", { className: "ho-mono ho-field-key" }, e.name), e.maps_to ? /* @__PURE__ */ React35.createElement("span", { className: "ho-field-env" }, "sets ", /* @__PURE__ */ React35.createElement("span", { className: "ho-mono" }, e.maps_to)) : null, /* @__PURE__ */ React35.createElement("div", { className: "ho-field-desc" }, /* @__PURE__ */ React35.createElement(Description, { text: e.description }))), /* @__PURE__ */ React35.createElement("div", { className: "ho-field-value" }, e.set ? /* @__PURE__ */ React35.createElement("span", { className: "ho-mono" }, e.value) : /* @__PURE__ */ React35.createElement("span", { className: "ho-muted" }, "unset"), invalid[e.name] ? /* @__PURE__ */ React35.createElement("div", { className: "ho-field-note ho-tone-warn" }, invalid[e.name]) : null)))))));
+}
+
+// src/desktop/setup/fields.tsx
+import * as React36 from "react";
+import { cn as cn13 } from "@hermes/plugin-sdk";
+function Value({ f }) {
+  if (f.value == null) return /* @__PURE__ */ React36.createElement("span", { className: "ho-muted" }, "unset");
+  if (f.kind === "map") {
+    const entries = Object.entries(f.value);
+    if (!entries.length) return /* @__PURE__ */ React36.createElement("span", { className: "ho-muted" }, "empty");
+    return /* @__PURE__ */ React36.createElement("span", { className: "ho-field-map" }, entries.map(([k, v]) => /* @__PURE__ */ React36.createElement("span", { key: k, className: "ho-mono" }, /* @__PURE__ */ React36.createElement("span", { className: "ho-muted" }, k, ":"), " ", String(v))));
+  }
+  if (f.kind !== "bool") return /* @__PURE__ */ React36.createElement("span", { className: "ho-mono" }, displayValue(f));
+  return /* @__PURE__ */ React36.createElement("span", { className: f.value ? "ho-field-on" : void 0 }, displayValue(f));
+}
+function FieldRow({ f }) {
+  const note = sourceNote(f);
+  const hint = defaultHint(f);
+  const flagged = f.env_invalid || f.file_invalid;
+  return /* @__PURE__ */ React36.createElement("div", { className: "ho-field", id: `ho-field-${f.key}` }, /* @__PURE__ */ React36.createElement("div", { className: "ho-field-name" }, /* @__PURE__ */ React36.createElement("span", { className: "ho-mono ho-field-key" }, f.key), /* @__PURE__ */ React36.createElement("span", { className: "ho-field-env" }, f.env_var ? /* @__PURE__ */ React36.createElement("span", { className: "ho-mono" }, f.env_var) : "yaml only"), /* @__PURE__ */ React36.createElement("div", { className: "ho-field-desc" }, /* @__PURE__ */ React36.createElement(Description, { text: f.description }))), /* @__PURE__ */ React36.createElement("div", { className: "ho-field-value" }, /* @__PURE__ */ React36.createElement("div", { className: "ho-field-line" }, /* @__PURE__ */ React36.createElement(Value, { f }), /* @__PURE__ */ React36.createElement(Origin, { source: f.source })), hint ? /* @__PURE__ */ React36.createElement("div", { className: "ho-field-note" }, hint) : null, note ? /* @__PURE__ */ React36.createElement("div", { className: cn13("ho-field-note", flagged && "ho-tone-warn") }, note) : null));
+}
+function FieldList({ fields }) {
+  return /* @__PURE__ */ React36.createElement("div", { className: "ho-fields" }, fields.map((f) => /* @__PURE__ */ React36.createElement(FieldRow, { key: f.key, f })));
+}
+
+// src/desktop/setup/overview.tsx
+import * as React37 from "react";
+import { Button as Button9 } from "@hermes/plugin-sdk";
+function Health({ report }) {
+  const s = setupSummary(report);
+  const blocking = setupProblems(report).filter((p) => p.level === "bad").length;
+  let state = "ok";
+  let text;
+  if (s.enabled === false) {
+    state = "error";
+    text = "Switched off: no hooks run and nothing is exported";
+  } else if (blocking) {
+    state = "error";
+    text = `${blocking} problem${blocking === 1 ? "" : "s"} stop${blocking === 1 ? "s" : ""} telemetry from arriving`;
+  } else if (s.exporting.length) {
+    text = `Exporting to ${s.exporting.map((b) => b.name).join(", ")}`;
+  } else if (s.liveStore) {
+    text = "No backend: telemetry stays in the live store on this machine";
+  } else {
+    state = "idle";
+    text = "No backend and the live store is off: telemetry goes nowhere";
+  }
+  return /* @__PURE__ */ React37.createElement("div", { className: "ho-setup-health" }, /* @__PURE__ */ React37.createElement(StateDot, { state }), /* @__PURE__ */ React37.createElement("span", null, text));
+}
+function Problem({ p }) {
+  return /* @__PURE__ */ React37.createElement("li", { className: "ho-problem" }, /* @__PURE__ */ React37.createElement(
+    "span",
+    {
+      className: p.level === "bad" ? "ho-state-dot ho-state-error" : "ho-state-dot ho-dot-warn",
+      role: "img",
+      "aria-label": p.level === "bad" ? "blocking" : "warning"
+    }
+  ), /* @__PURE__ */ React37.createElement("div", { className: "ho-problem-body" }, /* @__PURE__ */ React37.createElement("div", { className: p.level === "bad" ? "ho-tone-bad" : "ho-tone-warn" }, p.title), p.fix ? /* @__PURE__ */ React37.createElement("div", { className: "ho-muted" }, p.fix) : null));
+}
+function Overview({
+  report,
+  source,
+  onSection
+}) {
+  const s = setupSummary(report);
+  const problems = setupProblems(report);
+  const c = report.config;
+  const onOff = (v) => v == null ? null : v ? "on" : "off";
+  return /* @__PURE__ */ React37.createElement(React37.Fragment, null, /* @__PURE__ */ React37.createElement(Section, null, /* @__PURE__ */ React37.createElement(Health, { report })), problems.length ? /* @__PURE__ */ React37.createElement(Section, { title: "Problems", hint: fmtInt(problems.length) }, /* @__PURE__ */ React37.createElement("ul", { className: "ho-problems" }, problems.map((p) => /* @__PURE__ */ React37.createElement(Problem, { key: p.id, p })))) : null, /* @__PURE__ */ React37.createElement(
+    Section,
+    {
+      title: "At a glance",
+      actions: /* @__PURE__ */ React37.createElement(Button9, { variant: "ghost", size: "xs", onClick: () => onSection("backends") }, "Backends")
+    },
+    /* @__PURE__ */ React37.createElement(
+      Facts,
+      {
+        items: [
+          { label: "Plugin", value: report.process.plugin_version ? `hermes-otel ${report.process.plugin_version}` : null },
+          { label: "Enabled", value: onOff(s.enabled) },
+          { label: "Backends", value: s.backends.length ? s.backends.map((b) => b.name).join(", ") : "none" },
+          { label: "Views read from", value: source === LIVE ? "Live store" : source },
+          { label: "Live store", value: onOff(s.liveStore) },
+          { label: "Content", value: s.capture ? `${s.capture.mode}: ${s.capture.detail}` : null },
+          { label: "Sample rate", value: s.sampleRate != null ? String(s.sampleRate) : null },
+          { label: "Config fingerprint", value: c.fingerprint ? /* @__PURE__ */ React37.createElement("span", { className: "ho-mono" }, c.fingerprint) : null },
+          { label: "Resolved", value: /* @__PURE__ */ React37.createElement("span", { title: fmtAbsTime(report.resolved_at * 1e9) }, fmtTimeAgo(report.resolved_at * 1e9)) }
+        ]
+      }
+    )
+  ), /* @__PURE__ */ React37.createElement(Section, { title: "Values" }, /* @__PURE__ */ React37.createElement("div", { className: "ho-stats" }, /* @__PURE__ */ React37.createElement(Stat, { label: "Settings", value: fmtInt(report.fields.length), sub: `${fmtInt(report.counts.changed)} changed from default` }), /* @__PURE__ */ React37.createElement(Stat, { label: "From file", value: fmtInt(report.counts.file), sub: c.exists ? "in the config file" : "no file" }), /* @__PURE__ */ React37.createElement(Stat, { label: "From env", value: fmtInt(report.counts.env), sub: "HERMES_OTEL_* variables" }), /* @__PURE__ */ React37.createElement(Stat, { label: "Defaults", value: fmtInt(report.counts.default) })), /* @__PURE__ */ React37.createElement("div", { className: "ho-setup-precedence" }, "Precedence: ", /* @__PURE__ */ React37.createElement(Origin, { source: "env" }), " over ", /* @__PURE__ */ React37.createElement(Origin, { source: "file" }), " over ", /* @__PURE__ */ React37.createElement(Origin, { source: "default" }))), /* @__PURE__ */ React37.createElement(Section, { title: "Where to change it" }, /* @__PURE__ */ React37.createElement("p", { className: "ho-setup-para" }, "This view is read-only. The plugin reads its settings from"), /* @__PURE__ */ React37.createElement("div", { className: "ho-setup-path" }, /* @__PURE__ */ React37.createElement(Copyable, { value: editablePath(c), label: "Copy the config file path" }), /* @__PURE__ */ React37.createElement(Origin, { source: c.path_source }, pathSourceLabel(c.path_source))), /* @__PURE__ */ React37.createElement("p", { className: "ho-setup-para" }, "Edit that file, or use Settings \u2192 Plugins \u2192 OpenTelemetry \u2192 Agent settings for the form Hermes generates. See the", " ", /* @__PURE__ */ React37.createElement(DocsLink, { path: "/configuration/overview" }, "configuration guide"), "."), /* @__PURE__ */ React37.createElement("p", { className: "ho-setup-para ho-muted" }, report.process.note)));
+}
+
+// src/desktop/setup/report.ts
+import { useQuery as useQuery7 } from "@hermes/plugin-sdk";
+function useSettingsReport(reveal = false) {
+  const scope = useScope();
+  const q = useQuery7({
+    queryKey: [...scope, "settings", reveal],
+    queryFn: () => client.settings(reveal),
+    staleTime: 3e4,
+    gcTime: reveal ? 0 : void 0,
+    retry: 1,
+    placeholderData: (previous) => previous && !previous.reveal ? previous : void 0
+  });
+  return { report: q.data ?? null, loading: q.isLoading, fetching: q.isFetching, error: fault(q.error), refetch: q.refetch };
+}
+
+// src/desktop/views/setup.tsx
+var isFieldSection = (id) => id !== "file" && id !== "env";
+function SectionNav({ report, current, onSelect }) {
+  const narrow = useNarrow();
+  const problems = setupProblems(report);
+  const blocking = problems.some((p) => p.level === "bad");
+  return /* @__PURE__ */ React38.createElement("nav", { className: cn14("ho-setup-nav", narrow && "ho-setup-nav-strip"), "aria-label": "Setup sections" }, setupSections(report).map((s) => /* @__PURE__ */ React38.createElement("button", { key: s.id, type: "button", className: "ho-setup-nav-item", "aria-current": s.id === current ? "true" : void 0, onClick: () => onSelect(s.id) }, /* @__PURE__ */ React38.createElement("span", { className: "ho-setup-nav-label" }, s.label), s.id === "overview" && problems.length ? /* @__PURE__ */ React38.createElement("span", { className: cn14("ho-num", blocking ? "ho-tone-bad" : "ho-tone-warn"), "aria-label": `${problems.length} problems` }, problems.length) : s.count != null ? /* @__PURE__ */ React38.createElement("span", { className: "ho-num ho-muted" }, s.count) : null)));
+}
+function Backends({ report }) {
+  const info = useSourceInfo();
+  const source = useValue11($source);
+  const backends = reportBackends(report);
+  const options = report.fields.filter((f) => f.group === "Backends");
+  return /* @__PURE__ */ React38.createElement(React38.Fragment, null, backends.length ? /* @__PURE__ */ React38.createElement(BackendList2, { backends, infos: info.backends, source, onUse: info.setSource }) : /* @__PURE__ */ React38.createElement(Blank, { title: "No backends configured" }, "Telemetry stays in the live store on this machine. Add a backends: entry to the config file to export it; single-backend environment variables, if any, are listed under Environment."), options.length ? /* @__PURE__ */ React38.createElement(Section, { title: "Options" }, /* @__PURE__ */ React38.createElement(FieldList, { fields: options })) : null);
+}
+function Matches({ report, query, changedOnly }) {
+  const groups = groupFields(filterFields(report.fields, { query, changedOnly }), report.groups);
+  if (!groups.length) return /* @__PURE__ */ React38.createElement(Blank, { title: "No setting matches" });
+  return /* @__PURE__ */ React38.createElement(React38.Fragment, null, groups.map((g) => /* @__PURE__ */ React38.createElement(Section, { key: g.group, title: g.group, hint: String(g.fields.length) }, /* @__PURE__ */ React38.createElement(FieldList, { fields: g.fields }))));
+}
+function Content({
+  report,
+  section,
+  query,
+  changedOnly,
+  onSection
+}) {
+  const source = useValue11($source);
+  if (section === "file") return /* @__PURE__ */ React38.createElement(ConfigFile, { report, query });
+  if (section === "env") return /* @__PURE__ */ React38.createElement(Environment, { report, query });
+  if (query.trim()) return /* @__PURE__ */ React38.createElement(Matches, { report, query, changedOnly });
+  if (section === "overview") return /* @__PURE__ */ React38.createElement(Overview, { report, source, onSection });
+  if (section === "backends") return /* @__PURE__ */ React38.createElement(Backends, { report });
+  const group = section.replace(/^group:/, "");
+  const fields = filterFields(
+    report.fields.filter((f) => f.group === group),
+    { changedOnly }
+  );
+  return fields.length ? /* @__PURE__ */ React38.createElement(FieldList, { fields }) : /* @__PURE__ */ React38.createElement(Blank, { title: "Nothing changed from the defaults here" });
+}
+function SetupView() {
+  const [reveal, setReveal] = React38.useState(false);
+  const [section, setSection] = React38.useState("overview");
+  const [query, setQuery] = React38.useState("");
+  const [changedOnly, setChangedOnly] = React38.useState(false);
+  const { report, loading, fetching, error, refetch } = useSettingsReport(reveal);
+  const narrow = useNarrow();
+  if (loading && !report) return /* @__PURE__ */ React38.createElement(Busy, null);
+  if (!report) return error ? /* @__PURE__ */ React38.createElement(Fault, { error, onRetry: () => void refetch() }) : /* @__PURE__ */ React38.createElement(Busy, null);
+  const known = setupSections(report).some((s) => s.id === section);
+  const current = known ? section : "overview";
+  const listsOptions = current.startsWith("group:") || isFieldSection(current) && !!query.trim();
+  const placeholder = current === "file" ? "Find in the YAML" : current === "env" ? "Filter variables" : "Filter settings by name, value or description";
+  return /* @__PURE__ */ React38.createElement("div", { className: cn14("ho-setup", narrow && "ho-setup-narrow") }, /* @__PURE__ */ React38.createElement(SectionNav, { report, current, onSelect: setSection }), /* @__PURE__ */ React38.createElement("div", { className: "ho-setup-main" }, /* @__PURE__ */ React38.createElement(Toolbar, null, /* @__PURE__ */ React38.createElement(SearchField4, { value: query, onChange: setQuery, placeholder, "aria-label": "Filter" }), listsOptions ? /* @__PURE__ */ React38.createElement("label", { className: "ho-inline-toggle" }, /* @__PURE__ */ React38.createElement(Switch5, { size: "xs", checked: changedOnly, onCheckedChange: setChangedOnly, "aria-label": "Changed from default only" }), "Changed only") : null, /* @__PURE__ */ React38.createElement(Spacer, null), /* @__PURE__ */ React38.createElement("label", { className: "ho-inline-toggle" }, /* @__PURE__ */ React38.createElement(Switch5, { size: "xs", checked: reveal, onCheckedChange: setReveal, "aria-label": "Reveal secrets" }), "Reveal secrets"), /* @__PURE__ */ React38.createElement(IconButton, { codicon: "refresh", label: "Re-read the file and environment", onClick: () => void refetch(), disabled: fetching })), error ? /* @__PURE__ */ React38.createElement(Fault, { error, onRetry: () => void refetch() }) : null, /* @__PURE__ */ React38.createElement("div", { className: "ho-scroll" }, /* @__PURE__ */ React38.createElement(Content, { report, section: current, query, changedOnly, onSection: setSection }))));
+}
+
+// src/desktop/views/traces.tsx
+import * as React41 from "react";
+import { Button as Button11, useValue as useValue12 } from "@hermes/plugin-sdk";
+
+// src/desktop/traces/filters.tsx
+import * as React40 from "react";
+import {
+  Badge as Badge8,
+  Button as Button10,
+  Codicon as Codicon3,
+  Input as Input4,
+  Popover as Popover2,
+  PopoverContent as PopoverContent2,
+  PopoverTrigger as PopoverTrigger2,
+  SearchField as SearchField5,
+  SegmentedControl as SegmentedControl8,
+  Select as Select2,
+  SelectContent as SelectContent2,
+  SelectItem as SelectItem2,
+  SelectTrigger as SelectTrigger2,
+  SelectValue as SelectValue2,
+  Switch as Switch6,
+  cn as cn16
+} from "@hermes/plugin-sdk";
+
+// src/desktop/traces/fields.tsx
+import * as React39 from "react";
+import { Input as Input3, Tip as Tip8, cn as cn15 } from "@hermes/plugin-sdk";
+var SUPPORT_NOTE = {
+  client: "Applied after the backend answers, so a page can come back short.",
+  none: "This source ignores this field."
+};
+var ignored = (support) => support === "none";
+function useDraft(value2, commit, delay = 400) {
+  const [draft, setDraft] = React39.useState(value2);
+  const [seen, setSeen] = React39.useState(value2);
+  if (seen !== value2) {
+    setSeen(value2);
+    setDraft(value2);
+  }
+  const commitRef = React39.useRef(commit);
+  commitRef.current = commit;
+  React39.useEffect(() => {
+    if (draft === value2) return;
+    const t = setTimeout(() => commitRef.current(draft), delay);
+    return () => clearTimeout(t);
+  }, [draft, value2, delay]);
+  const flush = () => {
+    if (draft !== value2) commit(draft);
+  };
+  return { draft, setDraft, flush };
+}
+function Field({ label, support, children }) {
+  return /* @__PURE__ */ React39.createElement("label", { className: cn15("ho-tf-field", ignored(support) && "ho-tf-off") }, /* @__PURE__ */ React39.createElement("span", { className: "ho-tf-label" }, label, support === "client" ? /* @__PURE__ */ React39.createElement("span", { className: "ho-tf-note" }, "after fetch") : support === "none" ? /* @__PURE__ */ React39.createElement("span", { className: "ho-tf-note" }, "ignored") : null), children);
+}
+function TextField({
+  value: value2,
+  onCommit,
+  placeholder,
+  label,
+  type = "text",
+  disabled
+}) {
+  const { draft, setDraft, flush } = useDraft(value2, onCommit);
+  return /* @__PURE__ */ React39.createElement(
+    Input3,
+    {
+      size: "xs",
+      type,
+      min: type === "number" ? 0 : void 0,
+      value: draft,
+      placeholder,
+      "aria-label": label,
+      disabled,
+      onChange: (e) => setDraft(e.target.value),
+      onKeyDown: (e) => {
+        if (e.key === "Enter") flush();
+      },
+      onBlur: flush
+    }
+  );
+}
+function SupportTip({ support, children }) {
+  return /* @__PURE__ */ React39.createElement(Tip8, { label: SUPPORT_NOTE[support] }, children);
+}
+
+// src/desktop/traces/filters.tsx
+var POPOVER_FIELDS = ["tool", "model", "session", "minDurationMs", "traceId", "q", "service", "rootsOnly"];
+var ANY2 = "any";
+var STATUS_OPTIONS = [
+  { id: ANY2, label: "Any" },
+  { id: "ok", label: "OK" },
+  { id: "error", label: "Errors" }
+];
+function rawQueryLabel(status2) {
+  const lang = status2?.query_lang_label || "";
+  if (!lang) return "Native query";
+  return /filter$/i.test(lang.trim()) ? lang : `${lang} query`;
+}
+function MoreFilters({ filters, set, info }) {
+  const sup = (k) => fieldSupport(info.filters, k);
+  const backend = !info.isLive;
+  const [traceId, setTraceId] = React40.useState("");
+  const open = () => {
+    const id = traceId.trim();
+    if (id) openTrace(id, null, info.source);
+  };
+  const service = info.status?.default_service ? `any (adapter default ${info.status.default_service})` : "any";
+  return /* @__PURE__ */ React40.createElement("div", { className: "ho-tf-pop" }, /* @__PURE__ */ React40.createElement(Field, { label: "Tool", support: sup("tool") }, /* @__PURE__ */ React40.createElement(TextField, { label: "Tool", value: filters.tool, onCommit: (v) => set("tool", v), placeholder: "terminal", disabled: sup("tool") === "none" })), /* @__PURE__ */ React40.createElement(Field, { label: "Model", support: sup("model") }, /* @__PURE__ */ React40.createElement(
+    TextField,
+    {
+      label: "Model",
+      value: filters.model,
+      onCommit: (v) => set("model", v),
+      placeholder: backend ? "exact model name" : "part of the name",
+      disabled: sup("model") === "none"
+    }
+  )), /* @__PURE__ */ React40.createElement(Field, { label: "Session", support: sup("session") }, /* @__PURE__ */ React40.createElement(
+    TextField,
+    {
+      label: "Session",
+      value: filters.session,
+      onCommit: (v) => set("session", v),
+      placeholder: "20260920_0814\u2026",
+      disabled: sup("session") === "none"
+    }
+  )), /* @__PURE__ */ React40.createElement(Field, { label: "Minimum duration (ms)", support: sup("minDurationMs") }, /* @__PURE__ */ React40.createElement(
+    TextField,
+    {
+      label: "Minimum duration (ms)",
+      type: "number",
+      value: filters.minDurationMs,
+      onCommit: (v) => set("minDurationMs", v),
+      placeholder: "0",
+      disabled: sup("minDurationMs") === "none"
+    }
+  )), backend ? /* @__PURE__ */ React40.createElement(React40.Fragment, null, /* @__PURE__ */ React40.createElement(Field, { label: rawQueryLabel(info.status), support: sup("q") }, /* @__PURE__ */ React40.createElement(
+    TextField,
+    {
+      label: rawQueryLabel(info.status),
+      value: filters.q,
+      onCommit: (v) => set("q", v),
+      placeholder: info.status?.raw_placeholder || "",
+      disabled: sup("q") === "none"
+    }
+  )), /* @__PURE__ */ React40.createElement(Field, { label: "Service", support: sup("service") }, /* @__PURE__ */ React40.createElement(TextField, { label: "Service", value: filters.service, onCommit: (v) => set("service", v), placeholder: service, disabled: sup("service") === "none" })), /* @__PURE__ */ React40.createElement("label", { className: "ho-inline-toggle ho-tf-wide" }, /* @__PURE__ */ React40.createElement(Switch6, { size: "xs", checked: filters.rootsOnly, onCheckedChange: (on) => set("rootsOnly", on), "aria-label": "Roots only" }), "Whole turns only (roots)", sup("rootsOnly") === "client" ? /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-note" }, "after fetch") : null)) : null, /* @__PURE__ */ React40.createElement("div", { className: "ho-tf-field ho-tf-wide" }, /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-label" }, "Open a trace by id"), /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-open" }, /* @__PURE__ */ React40.createElement(
+    Input4,
+    {
+      size: "xs",
+      value: traceId,
+      placeholder: "trace id",
+      "aria-label": "Trace id",
+      className: "ho-mono",
+      onChange: (e) => setTraceId(e.target.value),
+      onKeyDown: (e) => {
+        if (e.key === "Enter") open();
+      }
+    }
+  ), /* @__PURE__ */ React40.createElement(Button10, { variant: "secondary", size: "xs", onClick: open, disabled: !traceId.trim() }, "Open"))));
+}
+function FilterBar({ filters, onChange, info }) {
+  const support = info.filters;
+  const sup = (k) => fieldSupport(support, k);
+  const set = (k, v) => onChange({ ...filters, [k]: v });
+  const active = activeTraceFilters(filters, !info.isLive);
+  const inPopover = active.filter((a) => POPOVER_FIELDS.includes(a.key)).length;
+  const text = useDraft(filters.text, (v) => set("text", v));
+  const textOff = sup("text") === "none";
+  return /* @__PURE__ */ React40.createElement(React40.Fragment, null, /* @__PURE__ */ React40.createElement(Toolbar, { className: "ho-tf-toolbar" }, /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-search" }, /* @__PURE__ */ React40.createElement(
+    SearchField5,
+    {
+      value: text.draft,
+      onChange: text.setDraft,
+      onKeyDown: (e) => {
+        if (e.key === "Enter") text.flush();
+      },
+      onClear: () => set("text", ""),
+      placeholder: textOff ? "Text search: this source ignores it" : info.isLive ? "Search attributes" : "Search the prompt",
+      "aria-label": "Search text"
+    }
+  )), /* @__PURE__ */ React40.createElement(SupportTip, { support: sup("status") }, /* @__PURE__ */ React40.createElement("span", null, /* @__PURE__ */ React40.createElement(
+    SegmentedControl8,
+    {
+      options: STATUS_OPTIONS,
+      value: filters.status || ANY2,
+      onChange: (id) => set("status", id === ANY2 ? "" : id),
+      disabled: sup("status") === "none",
+      sizing: "content"
+    }
+  ))), /* @__PURE__ */ React40.createElement(SupportTip, { support: sup("kind") }, /* @__PURE__ */ React40.createElement("span", null, /* @__PURE__ */ React40.createElement(Select2, { value: filters.kind || ANY2, onValueChange: (v) => set("kind", v === ANY2 ? "" : v), disabled: sup("kind") === "none" }, /* @__PURE__ */ React40.createElement(SelectTrigger2, { size: "xs", "aria-label": "Span kind", className: "ho-tf-kind" }, /* @__PURE__ */ React40.createElement(SelectValue2, { placeholder: "Kind" })), /* @__PURE__ */ React40.createElement(SelectContent2, null, /* @__PURE__ */ React40.createElement(SelectItem2, { value: ANY2 }, "Any kind"), KINDS.map((k) => /* @__PURE__ */ React40.createElement(SelectItem2, { key: k, value: k }, k.replace("_", " "))))))), /* @__PURE__ */ React40.createElement(
+    Pick,
+    {
+      value: String(filters.lookback),
+      onChange: (v) => set("lookback", Number(v)),
+      options: LOOKBACKS.map((l) => ({ value: String(l.hours), label: `Last ${l.label}` })),
+      label: "Lookback",
+      width: 96
+    }
+  ), /* @__PURE__ */ React40.createElement(Popover2, null, /* @__PURE__ */ React40.createElement(PopoverTrigger2, { asChild: true }, /* @__PURE__ */ React40.createElement(Button10, { variant: "ghost", size: "xs", "aria-label": inPopover ? `More filters, ${inPopover} set` : "More filters" }, /* @__PURE__ */ React40.createElement(Codicon3, { name: "filter" }), "Filters", inPopover ? /* @__PURE__ */ React40.createElement(Badge8, { variant: "default", size: "xs" }, inPopover) : null)), /* @__PURE__ */ React40.createElement(PopoverContent2, { align: "start", className: "ho-tf-popover" }, /* @__PURE__ */ React40.createElement(MoreFilters, { filters, set, info })))), active.length ? /* @__PURE__ */ React40.createElement("div", { className: "ho-tf-chips", "aria-label": "Active filters" }, active.map((a) => /* @__PURE__ */ React40.createElement("span", { key: a.key, className: cn16("ho-tf-chip", ignored(sup(a.key)) && "ho-tf-chip-off") }, /* @__PURE__ */ React40.createElement("span", { className: a.key === "session" || a.key === "traceId" || a.key === "q" ? "ho-mono" : void 0 }, a.label), sup(a.key) === "none" ? /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-note" }, "ignored") : sup(a.key) === "client" ? /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-note" }, "after fetch") : null, /* @__PURE__ */ React40.createElement("button", { type: "button", className: "ho-tf-chip-x", "aria-label": `Remove ${a.label}`, onClick: () => onChange(clearTraceFilter(filters, a.key)) }, /* @__PURE__ */ React40.createElement(Codicon3, { name: "close" })))), /* @__PURE__ */ React40.createElement(Button10, { variant: "text", size: "xs", onClick: () => onChange(clearedFilters(filters)) }, "Clear filters")) : null);
+}
+
+// src/desktop/views/traces.tsx
+function Empty({ search, isLive, hiddenPings, narrowed }) {
+  const back = /* @__PURE__ */ React41.createElement(Button11, { variant: "outline", size: "xs", onClick: search.newer }, "Back to the newer page");
+  if (search.before) return /* @__PURE__ */ React41.createElement(Blank, { title: "No older traces", action: back });
+  if (hiddenPings) {
+    return /* @__PURE__ */ React41.createElement(Blank, { title: "Only keep-alive pings matched" }, `${hiddenPings} MCP keep-alive ping${hiddenPings === 1 ? "" : "s"} hidden: show them with the Pings switch below.`);
+  }
+  if (isLive && !narrowed) {
+    return /* @__PURE__ */ React41.createElement(Blank, { title: "No traces yet" }, "Run a Hermes turn. Each turn appears here as a trace you can open into its spans. No backend needed.");
+  }
+  return /* @__PURE__ */ React41.createElement(
+    Blank,
+    {
+      title: "Nothing matched",
+      action: /* @__PURE__ */ React41.createElement(Button11, { variant: "outline", size: "xs", onClick: () => $traceFilters.set(clearedFilters($traceFilters.get())) }, "Clear filters")
+    },
+    "Widen the lookback or clear a filter."
+  );
+}
+function TracesView() {
+  const info = useSourceInfo();
+  const live = useLiveStatus();
+  const filters = useValue12($traceFilters);
+  const open = useValue12($openTrace);
+  const { showPings } = useValue12($prefs);
+  const notice = sourceNotice(info, live.data);
+  const search = useTraceSearch({ filters, source: info.source, isLive: info.isLive, enabled: !notice });
+  const rows = search.page?.rows || [];
+  const shown = showPings ? rows : rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const hiddenPings = rows.length - shown.length;
+  let body;
+  if (notice) body = notice;
+  else if (search.loading) body = /* @__PURE__ */ React41.createElement(Busy, null);
+  else if (!shown.length)
+    body = search.error ? null : /* @__PURE__ */ React41.createElement(Empty, { search, isLive: info.isLive, hiddenPings, narrowed: activeTraceFilters(filters, !info.isLive).length > 0 });
+  else {
+    body = /* @__PURE__ */ React41.createElement("div", { className: "ho-rows" }, shown.map((row) => /* @__PURE__ */ React41.createElement(TurnRow, { key: row.traceId, row, compact: !!open, selected: open?.traceId === row.traceId, onOpen: (r) => openTrace(r.traceId, r, info.source) })));
+  }
+  const list = /* @__PURE__ */ React41.createElement(React41.Fragment, null, /* @__PURE__ */ React41.createElement(FilterBar, { filters, onChange: (f) => $traceFilters.set(f), info }), info.error && !notice ? /* @__PURE__ */ React41.createElement(Fault, { error: info.error }) : null, search.error && !notice ? /* @__PURE__ */ React41.createElement(Fault, { error: search.error, onRetry: () => void search.refetch() }) : null, body, notice || search.loading ? null : /* @__PURE__ */ React41.createElement(SearchFooter, { search, shown, hiddenPings, filters, isLive: info.isLive, backendName: info.backend?.name || null }));
+  return /* @__PURE__ */ React41.createElement(
+    Split,
+    {
+      open: !!open,
+      list,
+      detail: open ? /* @__PURE__ */ React41.createElement(TraceInspector, { traceId: open.traceId, row: open.row, source: open.source, onClose: closeTrace }) : null
+    }
+  );
+}
+
+// src/desktop/page.tsx
+var VIEW = {
+  live: () => /* @__PURE__ */ React42.createElement(LiveView, null),
+  traces: () => /* @__PURE__ */ React42.createElement(TracesView, null),
+  sessions: () => /* @__PURE__ */ React42.createElement(SessionsView, null),
+  metrics: () => /* @__PURE__ */ React42.createElement(MetricsView, null),
+  logs: () => /* @__PURE__ */ React42.createElement(LogsView, null),
+  setup: () => /* @__PURE__ */ React42.createElement(SetupView, null)
+};
+var NEEDS = { traces: "traces", sessions: "traces", metrics: "metrics", logs: "logs" };
+function StoreNote() {
+  const status2 = useLiveStatus();
+  const paused = useValue13($paused);
+  if (status2.isError) {
+    return /* @__PURE__ */ React42.createElement("span", { className: "ho-header-note" }, /* @__PURE__ */ React42.createElement(StateDot, { state: "error" }), " plugin API unreachable");
+  }
+  if (!status2.data) return null;
+  if (status2.data.live === false) {
+    return /* @__PURE__ */ React42.createElement("span", { className: "ho-header-note" }, /* @__PURE__ */ React42.createElement(StateDot, { state: "idle" }), " live store off");
+  }
+  return /* @__PURE__ */ React42.createElement("span", { className: "ho-header-note" }, /* @__PURE__ */ React42.createElement(StateDot, { state: paused ? "idle" : "running" }), " ", fmtInt(status2.data.spans), " spans buffered", paused ? ", paused" : "");
+}
+function Page() {
+  const stored = useValue13($view);
+  const paused = useValue13($paused);
+  const [started] = React42.useState(() => {
+    const start = $prefs.get().startView;
+    if (start !== "last" && start !== $view.get()) $view.set(start);
+    return true;
+  });
+  const view = started && stored in VIEW ? stored : "live";
+  const need = NEEDS[view];
+  return /* @__PURE__ */ React42.createElement("div", { className: "ho-root", "data-view": view }, /* @__PURE__ */ React42.createElement("header", { className: "ho-header" }, /* @__PURE__ */ React42.createElement("h1", { className: "ho-title" }, "OpenTelemetry"), /* @__PURE__ */ React42.createElement(StoreNote, null), /* @__PURE__ */ React42.createElement("div", { className: "ho-header-actions" }, need ? /* @__PURE__ */ React42.createElement(SourcePicker, { need }) : null, /* @__PURE__ */ React42.createElement(
+    IconButton,
+    {
+      codicon: paused ? "debug-start" : "debug-pause",
+      label: paused ? "Resume live updates" : "Pause live updates",
+      active: paused,
+      onClick: () => $paused.set(!paused)
+    }
+  ), /* @__PURE__ */ React42.createElement(IconButton, { codicon: "refresh", label: "Refresh", onClick: refreshAll }), /* @__PURE__ */ React42.createElement(IconButton, { codicon: "settings", label: "Plugin settings", onClick: () => host5.navigate(pluginSettingsHref2(PLUGIN_ID)) }))), /* @__PURE__ */ React42.createElement("nav", { className: "ho-tabs", role: "tablist", "aria-label": "OpenTelemetry views" }, VIEWS.map((v) => /* @__PURE__ */ React42.createElement("button", { key: v.id, type: "button", role: "tab", "aria-selected": view === v.id, className: cn17("ho-tab"), onClick: () => showView(v.id) }, /* @__PURE__ */ React42.createElement(Codicon4, { name: v.codicon }), v.label))), /* @__PURE__ */ React42.createElement("div", { className: "ho-body", role: "tabpanel", "aria-label": VIEWS.find((v) => v.id === view)?.label }, VIEW[view]()));
+}
+
+// src/desktop/styles/base.css
+var base_default = `/*
+ * base.css: tokens, the page frame and the shared building blocks (ui.tsx).
+ *
+ * Rules of the house (the app's DESIGN.md):
+ *   - colours, fonts and radii come from the app's theme tokens, never literals
+ *   - flat: one hairline between regions, no boxes inside boxes
+ *   - 12px body, 11px meta; monospace only for raw data (ids, attributes)
+ *   - status colour lives in a dot or one label, never in a row's fill
+ */
+
+:root {
+  /* text and lines */
+  --ho-text: var(--ui-text-primary);
+  --ho-text-2: var(--ui-text-secondary);
+  --ho-text-3: var(--ui-text-tertiary);
+  --ho-text-4: var(--ui-text-quaternary);
+  --ho-line: var(--ui-stroke-tertiary);
+  --ho-line-strong: var(--ui-stroke-secondary);
+  --ho-hover: var(--ui-row-hover-background, var(--chrome-action-hover));
+  --ho-selected: var(--ui-row-active-background, var(--ui-control-active-background));
+  --ho-fill: var(--ui-bg-quaternary);
+  --ho-accent: var(--dt-primary, var(--ui-accent));
+  --ho-mono: var(--dt-font-mono, ui-monospace, monospace);
+  --ho-radius: 3px;
+
+  /* status: the same fallback chains the app's own status colours use */
+  --ho-ok: var(--portal-status-online, var(--ui-success, var(--ui-green)));
+  --ho-warn: var(--portal-status-attention, var(--ui-status-warning, var(--ui-yellow)));
+  --ho-bad: var(--portal-text-danger, var(--dt-destructive, var(--ui-red)));
+
+  /* span kinds (core/lib.ts KIND_COLOR reads these names) and chart series */
+  --otel-kind-agent: var(--ui-green);
+  --otel-kind-llm: var(--ui-blue);
+  --otel-kind-api: var(--ui-cyan);
+  --otel-kind-tool: var(--ui-yellow);
+  --otel-kind-skill: color-mix(in oklab, var(--ui-green) 55%, var(--ui-cyan));
+  --otel-kind-approval: var(--ui-orange);
+  --otel-kind-subagent: var(--ui-purple);
+  --otel-kind-cron: color-mix(in oklab, var(--ui-purple) 55%, var(--ui-blue));
+  --otel-kind-other: var(--ui-text-quaternary);
+  --ho-series-1: var(--ui-blue);
+  --ho-series-2: var(--ui-orange);
+  --ho-series-3: var(--ui-green);
+  --ho-series-4: var(--ui-purple);
+  --ho-series-5: var(--ui-yellow);
+  --ho-series-6: var(--ui-cyan);
+  --ho-series-7: var(--ui-red);
+  --ho-series-8: var(--ui-text-tertiary);
+}
+
+:root[data-shell="portal"] {
+  --ho-radius: var(--portal-radius-control, 3px);
+}
+
+/* \u2500\u2500 page frame \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ho-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ho-root *,
+.ho-pane *,
+.ho-settings * {
+  box-sizing: border-box;
+}
+
+.ho-header {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 16px 0;
+}
+
+.ho-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.ho-header-note {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ho-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* The view tabs: plain text, the current one underlined in the accent. */
+.ho-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 6px 12px 0;
+  border-bottom: 1px solid var(--ho-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ho-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 6px 8px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ho-text-3);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ho-tab:hover {
+  color: var(--ho-text);
+}
+
+.ho-tab[aria-selected="true"] {
+  border-bottom-color: var(--ho-accent);
+  color: var(--ho-text);
+}
+
+.ho-tab:focus-visible,
+.ho-row:focus-visible,
+.ho-link:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: -2px;
+}
+
+.ho-tab .codicon {
+  font-size: 13px;
+}
+
+.ho-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* A view that scrolls as a whole (Live's overview, Metrics, Setup). */
+.ho-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px 20px;
+}
+
+/* \u2500\u2500 layout pieces \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 16px;
+}
+
+.ho-spacer {
+  flex: 1;
+}
+
+.ho-section {
+  margin-bottom: 20px;
+}
+
+.ho-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ho-section-title {
+  margin: 0;
+  color: var(--ho-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ho-section-hint {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.ho-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-split-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-split-open:not(.ho-split-narrow) > .ho-split-list {
+  flex: 0 0 clamp(300px, 36%, 460px);
+  border-right: 1px solid var(--ho-line);
+}
+
+.ho-split-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-center {
+  display: grid;
+  flex: 1;
+  min-height: 160px;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+}
+
+/* \u2500\u2500 states \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-fault {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 16px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, var(--ho-bad) 35%, transparent);
+  border-radius: var(--ho-radius);
+}
+
+.ho-fault-compact {
+  margin: 0;
+}
+
+.ho-fault-icon {
+  margin-top: 1px;
+  color: var(--ho-bad);
+}
+
+.ho-fault-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ho-fault-status {
+  margin-left: 6px;
+  color: var(--ho-text-3);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+.ho-fault-detail {
+  margin-top: 2px;
+  color: var(--ho-text-2);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.ho-fault-hint {
+  margin-top: 2px;
+  color: var(--ho-text-3);
+}
+
+/* \u2500\u2500 small pieces \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 4px 20px;
+}
+
+.ho-stat-label {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-stat-value {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.ho-stat-sub {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-tone-bad {
+  color: var(--ho-bad);
+}
+
+.ho-tone-warn {
+  color: var(--ho-warn);
+}
+
+.ho-kind-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+
+.ho-kind-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ho-text-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ho-state-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ho-text-4);
+}
+
+.ho-state-ok {
+  background: var(--ho-ok);
+}
+
+.ho-state-error {
+  background: var(--ho-bad);
+}
+
+.ho-state-running {
+  background: var(--ho-accent);
+  animation: ho-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ho-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ho-state-running {
+    animation: none;
+  }
+}
+
+.ho-mono {
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+.ho-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ho-text-2);
+}
+
+.ho-id-copy {
+  opacity: 0;
+}
+
+.ho-id:hover .ho-id-copy,
+.ho-id-copy:focus-visible {
+  opacity: 1;
+}
+
+.ho-active {
+  background: var(--ui-control-active-background);
+  color: var(--ho-text);
+}
+
+.ho-muted {
+  color: var(--ho-text-3);
+}
+
+.ho-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ho-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ho-link:hover {
+  text-decoration: underline;
+}
+
+.ho-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 36px;
+}
+
+.ho-bar {
+  flex: 1;
+  min-width: 2px;
+  border-radius: 1px;
+  background: var(--ho-line-strong);
+}
+
+.ho-bar-on {
+  background: var(--ho-accent);
+}
+
+.ho-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.ho-fact {
+  min-width: 0;
+}
+
+.ho-fact dt {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* \u2500\u2500 rows (trace, session and log lists share the frame) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.ho-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ho-row:hover {
+  background: var(--ho-hover);
+}
+
+.ho-row[aria-current="true"],
+.ho-row[aria-selected="true"] {
+  background: var(--ho-selected);
+}
+
+.ho-footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--ho-line);
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+`;
+
+// src/desktop/styles/inspector.css
+var inspector_default = `/* inspector.css: the trace inspector (inspector/): header, waterfall, the selected span and the value renderers. */
+
+/* \u2500\u2500 frame \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-insp {
+  --ho-wf-tree-w: clamp(160px, 40%, 340px);
+  --ho-wf-row-h: 22px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.ho-insp-head {
+  flex-shrink: 0;
+  max-height: 34%;
+  overflow: auto;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-insp-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.ho-insp-bare {
+  padding: 8px 16px;
+}
+
+.ho-insp-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-insp-notice {
+  margin: 8px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--ho-warn);
+  color: var(--ho-text-2);
+  font-size: 11px;
+}
+
+/* The turn's facts read as short label/value lines, so the waterfall keeps the room. */
+.ho-insp-head .ho-facts {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 3px 20px;
+  margin-top: 8px;
+}
+
+.ho-insp-head .ho-fact {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.ho-insp-head .ho-insp-table {
+  margin-top: 10px;
+}
+
+.ho-insp-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* \u2500\u2500 waterfall \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-wf {
+  display: flex;
+  flex: 2 1 0;
+  flex-direction: column;
+  min-height: 120px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-wf-bar-tools {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 16px;
+}
+
+.ho-wf-axis,
+.ho-wf-row {
+  display: grid;
+  grid-template-columns: var(--ho-wf-tree-w) minmax(0, 1fr);
+}
+
+.ho-wf-axis {
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--ho-line);
+  color: var(--ho-text-3);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-wf-tick {
+  position: absolute;
+  top: 0;
+  line-height: 18px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.ho-wf-tick-first {
+  transform: none;
+}
+
+.ho-wf-tick-last {
+  transform: translateX(-100%);
+}
+
+.ho-wf-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 4px;
+}
+
+.ho-wf-row.ho-row {
+  gap: 0;
+  height: var(--ho-wf-row-h);
+  padding: 0 16px;
+}
+
+.ho-wf-tree {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding-right: 8px;
+  overflow: hidden;
+}
+
+.ho-wf-guide {
+  flex: 0 0 12px;
+  align-self: stretch;
+  background: linear-gradient(var(--ho-line), var(--ho-line)) no-repeat 5px 0 / 1px 100%;
+}
+
+.ho-wf-twisty {
+  display: inline-grid;
+  flex: 0 0 14px;
+  height: 100%;
+  place-items: center;
+  color: var(--ho-text-3);
+}
+
+.ho-wf-tree .ho-kind-dot {
+  margin-right: 6px;
+}
+
+.ho-wf-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-wf-tree .ho-state-dot {
+  margin-left: 6px;
+}
+
+.ho-wf-context .ho-wf-name {
+  color: var(--ho-text-3);
+}
+
+/* Gridlines at the axis ticks (every fifth of the scale). */
+.ho-wf-time {
+  position: relative;
+  height: 100%;
+  background-image: linear-gradient(to right, var(--ho-line) 1px, transparent 1px);
+  background-size: 20% 100%;
+}
+
+.ho-wf-axis .ho-wf-time {
+  background: none;
+}
+
+.ho-wf-bar {
+  position: absolute;
+  top: 50%;
+  min-width: 2px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 2px;
+  opacity: 0.8;
+}
+
+.ho-wf-row[aria-selected="true"] .ho-wf-bar {
+  opacity: 1;
+}
+
+.ho-wf-bar-error {
+  outline: 1.5px solid var(--ho-bad);
+  outline-offset: 1px;
+}
+
+/* Still running: no end to the bar yet. */
+.ho-wf-bar-open {
+  border-radius: 2px 0 0 2px;
+  animation: ho-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ho-wf-bar-open {
+    animation: none;
+  }
+}
+
+.ho-wf-dur {
+  position: absolute;
+  top: 0;
+  color: var(--ho-text-3);
+  font-size: 10px;
+  line-height: var(--ho-wf-row-h);
+  white-space: nowrap;
+}
+
+/* A bar that reaches the right edge has no room after it: the label sits over its end. */
+.ho-wf-dur-over {
+  top: 50%;
+  margin-right: 3px;
+  padding: 0 4px;
+  border-radius: var(--ho-radius);
+  background: var(--dt-background);
+  color: var(--ho-text-2);
+  line-height: 14px;
+  transform: translateY(-50%);
+}
+
+.ho-insp-session {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-wf-empty {
+  margin: 0;
+  padding: 12px 16px;
+}
+
+.ho-twisty {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  border-left: 4.5px solid currentColor;
+}
+
+.ho-twisty-open {
+  transform: rotate(90deg);
+}
+
+/* \u2500\u2500 the selected span \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-insp-span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ho-insp-span-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 16px 4px;
+  font-size: 11px;
+}
+
+.ho-insp-span-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-insp-tabs {
+  flex-shrink: 0;
+  padding: 2px 16px 6px;
+}
+
+.ho-insp-span-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 16px 16px;
+}
+
+.ho-insp-summary,
+.ho-insp-attrs,
+.ho-insp-logs,
+.ho-insp-raw {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ho-insp-logs,
+.ho-insp-raw {
+  gap: 8px;
+}
+
+.ho-insp-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 11px;
+}
+
+.ho-insp-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.ho-insp-error > .ho-v-block {
+  align-self: stretch;
+}
+
+.ho-insp-logs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 11px;
+}
+
+/* Attribute and tool rows: key, value. */
+.ho-insp-kv {
+  display: grid;
+  grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.ho-insp-kv dt {
+  color: var(--ho-text-3);
+  overflow-wrap: anywhere;
+}
+
+.ho-insp-kv dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ho-insp-group .ho-section-title {
+  margin-bottom: 4px;
+}
+
+.ho-insp-value {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.ho-insp-value-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ho-insp-copy {
+  opacity: 0;
+}
+
+.ho-insp-value:hover .ho-insp-copy,
+.ho-insp-value:focus-within .ho-insp-copy {
+  opacity: 1;
+}
+
+.ho-insp-alias {
+  margin-left: 4px;
+  color: var(--ho-text-4);
+  font-size: 10px;
+  cursor: default;
+}
+
+.ho-insp-table {
+  border-collapse: collapse;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-insp-table th {
+  color: var(--ho-text-3);
+  font-weight: 500;
+  text-align: left;
+}
+
+.ho-insp-table th,
+.ho-insp-table td {
+  padding: 3px 14px 3px 0;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-insp-table .ho-num {
+  text-align: right;
+}
+
+.ho-insp-total td {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+/* \u2500\u2500 values \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-v-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ho-v-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ho-v-label {
+  color: var(--ho-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ho-v-switch {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.ho-v-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ho-v-pre {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--ho-radius);
+  background: color-mix(in oklab, var(--ho-fill) 60%, transparent);
+  color: var(--ho-text);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ho-v-prose {
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.ho-v-more {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.ho-v-long {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ho-v-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ho-v-chip {
+  padding: 0 6px;
+  border-radius: var(--ho-radius);
+  background: var(--ho-fill);
+  color: var(--ho-text-2);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.ho-v-yes {
+  color: var(--ho-ok);
+}
+
+.ho-v-break {
+  overflow-wrap: anywhere;
+}
+
+.ho-v-call {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 8px;
+  border-left: 2px solid var(--otel-kind-tool);
+}
+
+.ho-v-call-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A conversation: each message marked by its role's colour on the left. */
+.ho-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ho-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--ho-line-strong);
+}
+
+.ho-msg[data-role="user"] {
+  border-left-color: var(--ho-accent);
+}
+
+.ho-msg[data-role="assistant"] {
+  border-left-color: var(--otel-kind-llm);
+}
+
+.ho-msg[data-role="tool"] {
+  border-left-color: var(--otel-kind-tool);
+}
+
+.ho-msg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.ho-msg-role {
+  color: var(--ho-text-2);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Markdown. */
+.ho-md {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ho-md > * + * {
+  margin-top: 6px;
+}
+
+.ho-md-p,
+.ho-md-list,
+.ho-md-quote {
+  margin: 0;
+}
+
+.ho-md-h {
+  font-weight: 600;
+}
+
+.ho-md-list {
+  padding-left: 18px;
+}
+
+.ho-md-quote {
+  padding-left: 8px;
+  border-left: 2px solid var(--ho-line-strong);
+  color: var(--ho-text-2);
+}
+
+.ho-md-code {
+  padding: 0 3px;
+  border-radius: var(--ho-radius);
+  background: var(--ho-fill);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+.ho-md-rule {
+  border: 0;
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-md-tablewrap {
+  overflow-x: auto;
+}
+
+/* JSON tree. */
+.ho-json {
+  min-width: 0;
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+.ho-json-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 18px;
+  line-height: 18px;
+}
+
+.ho-json-row > .ho-v-long {
+  flex: 1;
+}
+
+.ho-json-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ho-json-toggle .ho-twisty {
+  color: var(--ho-text-3);
+}
+
+.ho-json-toggle:focus-visible,
+.ho-insp-alias:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: 1px;
+}
+
+.ho-json-key {
+  flex-shrink: 0;
+  color: var(--ho-text-2);
+}
+
+.ho-json-key::after {
+  content: ":";
+  color: var(--ho-text-4);
+}
+
+.ho-json-str {
+  color: var(--ho-text);
+  overflow-wrap: anywhere;
+}
+
+.ho-json-num {
+  color: var(--ho-series-1);
+}
+
+.ho-json-lit {
+  color: var(--ho-series-2);
+}
+
+.ho-json-null,
+.ho-json-meta {
+  color: var(--ho-text-3);
+}
+
+/* \u2500\u2500 narrow \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+@container (max-width: 520px) {
+  .ho-insp-body {
+    --ho-wf-tree-w: 55%;
+  }
+
+  .ho-insp-kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 12px;
+  }
+
+  .ho-insp-kv dd {
+    margin-bottom: 6px;
+  }
+}
+
+/* A narrow window: the column scrolls as one, nothing keeps its own scroll. */
+.ho-insp-narrow {
+  overflow: auto;
+}
+
+.ho-insp-narrow .ho-insp-head,
+.ho-insp-narrow .ho-wf {
+  max-height: none;
+}
+
+.ho-insp-narrow .ho-insp-body,
+.ho-insp-narrow .ho-insp-span {
+  flex: none;
+}
+
+.ho-insp-narrow .ho-wf-rows,
+.ho-insp-narrow .ho-insp-span-body {
+  overflow: visible;
+}
+`;
+
+// src/desktop/styles/lists.css
+var lists_default = "/* lists.css: the turn row (rows.tsx), the Live overview, the trace search and the session list. */\n\n/* \u2500\u2500 turn row \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-turn {\n  align-items: flex-start;\n  padding-top: 8px;\n  padding-bottom: 8px;\n}\n\n.ho-turn > .ho-state-dot {\n  margin-top: 6px;\n}\n\n.ho-turn-main {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.ho-turn-head {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n.ho-turn-name {\n  overflow: hidden;\n  font-weight: 500;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-turn-when {\n  display: flex;\n  flex-shrink: 0;\n  gap: 8px;\n  margin-left: auto;\n  padding-left: 8px;\n  font-size: 11px;\n}\n\n.ho-turn-preview {\n  overflow: hidden;\n  color: var(--ho-text-2);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-turn-out {\n  color: var(--ho-text-3);\n}\n\n.ho-turn-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0 10px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n}\n\n.ho-turn-meta:empty {\n  display: none;\n}\n\n/* \u2500\u2500 Live overview \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-live-top {\n  flex-shrink: 0;\n  padding: 12px 16px 10px;\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-live-activity {\n  display: flex;\n  align-items: flex-end;\n  gap: 16px;\n  margin-top: 12px;\n}\n\n.ho-live-activity .ho-bars {\n  flex: 1;\n  max-width: 420px;\n}\n\n.ho-live-kinds {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 2px 12px;\n  margin-left: auto;\n}\n\n.ho-list-caption {\n  display: flex;\n  flex-shrink: 0;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 10px;\n  padding: 8px 16px 4px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-inline-toggle {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  cursor: pointer;\n}\n\n/* \u2500\u2500 trace search (traces/filters.tsx, traces/footer.tsx) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-tf-toolbar {\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-tf-search {\n  flex: 1 1 180px;\n  min-width: 140px;\n}\n\n.ho-tf-kind {\n  width: 112px;\n}\n\n.ho-tf-pop {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 10px 12px;\n  font-size: 12px;\n}\n\n.ho-tf-field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.ho-tf-wide {\n  grid-column: 1 / -1;\n}\n\n.ho-tf-off {\n  opacity: 0.55;\n}\n\n.ho-tf-label {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-tf-note {\n  color: var(--ho-warn);\n  font-size: 11px;\n}\n\n.ho-tf-open {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.ho-tf-open > :first-child {\n  flex: 1;\n  min-width: 0;\n}\n\n.ho-tf-chips {\n  display: flex;\n  flex-shrink: 0;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 6px;\n  padding: 6px 16px;\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-tf-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n  padding: 1px 2px 1px 7px;\n  border-radius: var(--ho-radius);\n  background: var(--ho-fill);\n  color: var(--ho-text-2);\n  font-size: 11px;\n}\n\n.ho-tf-chip > span:first-child {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-tf-chip-off > span:first-child {\n  text-decoration: line-through;\n}\n\n.ho-tf-chip-x {\n  display: inline-grid;\n  width: 16px;\n  height: 16px;\n  padding: 0;\n  border: 0;\n  border-radius: var(--ho-radius);\n  background: none;\n  color: var(--ho-text-3);\n  font-size: 10px;\n  place-items: center;\n  cursor: pointer;\n}\n\n.ho-tf-chip-x:hover {\n  background: var(--chrome-action-hover);\n  color: var(--ho-text);\n}\n\n.ho-tf-chip-x:focus-visible {\n  outline: 1px solid var(--dt-ring, var(--ho-accent));\n}\n\n.ho-pager {\n  flex-wrap: wrap;\n  gap: 4px 12px;\n}\n\n.ho-pager-ignored {\n  color: var(--ho-warn);\n}\n\n.ho-pager-buttons {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n/* \u2500\u2500 sessions (views/sessions.tsx, traces/session-*.tsx) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-session-id {\n  overflow: hidden;\n  color: var(--ho-text);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-session-detail {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  min-height: 0;\n  min-width: 0;\n}\n\n.ho-session-head {\n  display: flex;\n  flex-shrink: 0;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  padding: 8px 12px 8px 16px;\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-session-figures {\n  display: flex;\n  flex-shrink: 0;\n  flex-direction: column;\n  gap: 12px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-session-back {\n  flex-shrink: 0;\n  padding: 6px 16px;\n  border-bottom: 1px solid var(--ho-line);\n  font-size: 11px;\n}\n\n.ho-session-back .ho-link {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n";
+
+// src/desktop/styles/logs.css
+var logs_default = '/* logs.css: the Logs view (views/logs.tsx) and the shared log line list (logs/). */\n\n/* \u2500\u2500 the view \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-logs {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  min-height: 0;\n  min-width: 0;\n}\n\n.ho-log-chips {\n  display: flex;\n  flex-shrink: 0;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 16px 6px;\n}\n\n.ho-log-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  max-width: 320px;\n  padding: 1px 6px;\n  border: 1px solid var(--ho-line-strong);\n  border-radius: var(--ho-radius);\n  background: none;\n  color: var(--ho-text-2);\n  font: inherit;\n  font-size: 11px;\n  cursor: pointer;\n}\n\n.ho-log-chip:hover {\n  background: var(--ho-hover);\n  color: var(--ho-text);\n}\n\n.ho-log-chip:focus-visible,\n.ho-log-main:focus-visible,\n.ho-log-trace:focus-visible {\n  outline: 2px solid var(--dt-ring, var(--ho-accent));\n  outline-offset: -2px;\n}\n\n.ho-log-chip-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-log-summary {\n  display: flex;\n  flex-shrink: 0;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 16px;\n  padding: 2px 16px 6px;\n  border-bottom: 1px solid var(--ho-line);\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-log-counts {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 2px 12px;\n}\n\n.ho-log-count {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  white-space: nowrap;\n}\n\n.ho-log-count-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: currentColor;\n}\n\n.ho-log-strip {\n  display: inline-flex;\n  align-items: flex-end;\n  gap: 1px;\n  width: 128px;\n  height: 14px;\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-log-strip-bar {\n  flex: 1;\n  min-width: 1px;\n  background: var(--ho-line-strong);\n}\n\n.ho-log-strip-bar.ho-lv-error {\n  background: var(--ho-bad);\n}\n\n.ho-log-strip-bar.ho-lv-warn {\n  background: var(--ho-warn);\n}\n\n.ho-log-context {\n  display: inline-flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-left: auto;\n  color: var(--ho-text-2);\n}\n\n.ho-log-scroll {\n  position: relative;\n  flex: 1;\n  min-height: 0;\n  overflow: auto;\n}\n\n.ho-log-jump {\n  display: flex;\n  flex-shrink: 0;\n  justify-content: center;\n  padding: 4px 0;\n  border-top: 1px solid var(--ho-line);\n}\n\n.ho-log-range {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* \u2500\u2500 the Filters popover \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-log-form {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12px;\n}\n\n.ho-log-field {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-log-field-inline {\n  flex-direction: row;\n  align-items: center;\n  gap: 8px;\n}\n\n.ho-log-form-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 6px;\n  padding-bottom: 8px;\n  border-bottom: 1px solid var(--ho-line);\n}\n\n/* \u2500\u2500 the line list \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-log-lines {\n  font-family: var(--ho-mono);\n  font-size: 11px;\n  line-height: 1.5;\n}\n\n.ho-log-line {\n  display: flex;\n  align-items: flex-start;\n  min-width: 0;\n}\n\n.ho-log-line:hover {\n  background: var(--ho-hover);\n}\n\n.ho-log-open > .ho-log-line {\n  background: var(--ho-selected);\n}\n\n.ho-log-main {\n  display: flex;\n  flex: 1;\n  align-items: baseline;\n  gap: 10px;\n  min-width: 0;\n  padding: 1px 8px 1px 16px;\n  border: 0;\n  background: none;\n  color: var(--ho-text-2);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.ho-log-main[aria-current="true"] {\n  box-shadow: inset 2px 0 0 var(--ho-accent);\n  color: var(--ho-text);\n}\n\n.ho-log-lines-compact .ho-log-main {\n  padding-left: 12px;\n}\n\n.ho-log-time {\n  flex: 0 0 auto;\n  min-width: 8ch;\n  color: var(--ho-text-4);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.ho-log-level {\n  flex: 0 0 5ch;\n  font-weight: 600;\n  color: var(--ho-text-4);\n}\n\n.ho-lv-error {\n  color: var(--ho-bad);\n}\n\n.ho-lv-warn {\n  color: var(--ho-warn);\n}\n\n.ho-lv-info {\n  color: var(--ho-accent);\n}\n\n.ho-lv-debug,\n.ho-lv-other {\n  color: var(--ho-text-4);\n}\n\n.ho-log-source {\n  flex: 0 0 18ch;\n  overflow: hidden;\n  color: var(--ho-text-3);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-log-event {\n  color: var(--ho-text-2);\n  font-style: italic;\n}\n\n.ho-log-msg {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--ho-text);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-log-wrap {\n  overflow: visible;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n.ho-log-trace {\n  flex-shrink: 0;\n  padding: 1px 16px 1px 4px;\n  border: 0;\n  background: none;\n  color: var(--ho-text-4);\n  font: inherit;\n  cursor: pointer;\n}\n\n.ho-log-trace:hover {\n  color: var(--ho-accent);\n  text-decoration: underline;\n}\n\n/* \u2500\u2500 one record, expanded \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-log-detail {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 8px 16px 12px calc(16px + 8ch + 10px);\n  border-bottom: 1px solid var(--ho-line);\n  font-family: var(--dt-font-sans, inherit);\n  font-size: 12px;\n}\n\n.ho-log-lines-compact .ho-log-detail {\n  padding-left: 12px;\n}\n\n.ho-log-facts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px 20px;\n  margin: 0;\n}\n\n.ho-log-facts dt {\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-log-facts dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n\n.ho-log-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px;\n}\n\n.ho-log-pre {\n  max-height: 320px;\n  margin: 0;\n  overflow: auto;\n  color: var(--ho-text);\n  font-family: var(--ho-mono);\n  font-size: 11px;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n.ho-log-body,\n.ho-log-stack {\n  padding: 6px 8px;\n  border-left: 2px solid var(--ho-line-strong);\n}\n\n.ho-log-stack {\n  border-left-color: color-mix(in oklab, var(--ho-bad) 60%, transparent);\n}\n\n.ho-log-groups {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));\n  gap: 8px 24px;\n}\n\n.ho-log-group {\n  min-width: 0;\n}\n\n.ho-log-group-title {\n  margin: 0 0 2px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n  font-weight: 600;\n}\n\n.ho-log-kv {\n  margin: 0;\n  font-family: var(--ho-mono);\n  font-size: 11px;\n}\n\n.ho-log-kv-row {\n  display: grid;\n  grid-template-columns: minmax(96px, 40%) 1fr;\n  gap: 8px;\n}\n\n.ho-log-kv dt {\n  overflow: hidden;\n  color: var(--ho-text-3);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-log-kv dd {\n  margin: 0;\n  min-width: 0;\n  color: var(--ho-text);\n  overflow-wrap: anywhere;\n}\n';
+
+// src/desktop/styles/metrics.css
+var metrics_default = "/*\n * metrics.css: the Metrics view (views/metrics.tsx, metrics/*) and the\n * plugin's charts (charts.tsx), which other surfaces may reuse.\n * A calm instrument panel: flat panels in a grid, separated by whitespace and\n * one hairline; series colours from --ho-series-*, axes in --ho-line / --ho-text-3.\n */\n\n/* \u2500\u2500 charts \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-chart {\n  position: relative;\n  width: 100%;\n  min-width: 0;\n  outline: none;\n  touch-action: pan-y;\n}\n\n.ho-chart:focus-visible {\n  border-radius: var(--ho-radius);\n  box-shadow: 0 0 0 2px var(--dt-ring, var(--ho-accent));\n}\n\n.ho-chart svg {\n  display: block;\n  overflow: visible;\n}\n\n.ho-chart-grid {\n  stroke: var(--ho-line);\n  stroke-width: 1;\n  shape-rendering: crispEdges;\n}\n\n.ho-chart-tick {\n  fill: var(--ho-text-3);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n}\n\n.ho-chart-line {\n  fill: none;\n  stroke-width: 1.5;\n  stroke-linejoin: round;\n  stroke-linecap: round;\n}\n\n.ho-chart-cross {\n  stroke: var(--ho-text-3);\n  stroke-width: 1;\n  stroke-dasharray: 2 2;\n}\n\n/* The readout floats beside the crosshair; past the middle it flips to the left. */\n.ho-chart-readout {\n  position: absolute;\n  top: 4px;\n  z-index: 2;\n  min-width: 140px;\n  max-width: 240px;\n  margin-left: 10px;\n  padding: 6px 8px;\n  border: 1px solid var(--ho-line-strong);\n  border-radius: var(--ho-radius);\n  background: var(--ui-bg-elevated, var(--dt-popover));\n  box-shadow: var(--portal-shadow-floating, var(--shadow-nous, none));\n  font-size: 11px;\n  pointer-events: none;\n}\n\n.ho-chart-readout-left {\n  margin-left: 0;\n  transform: translateX(calc(-100% - 10px));\n}\n\n.ho-chart-readout-time {\n  margin-bottom: 2px;\n  color: var(--ho-text-3);\n  font-variant-numeric: tabular-nums;\n}\n\n.ho-chart-readout-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.ho-chart-readout-label {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--ho-text-2);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-swatch {\n  flex-shrink: 0;\n  width: 8px;\n  height: 8px;\n  border-radius: 2px;\n}\n\n.ho-legend {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 2px 14px;\n  margin: 6px 0 0;\n  padding: 0;\n  list-style: none;\n  font-size: 11px;\n}\n\n.ho-legend li {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n.ho-legend-label {\n  max-width: 220px;\n  overflow: hidden;\n  color: var(--ho-text-2);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-legend-value {\n  color: var(--ho-text);\n}\n\n.ho-chart-note {\n  padding: 4px 0;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-spark {\n  display: block;\n}\n\n.ho-barlist ul {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.ho-barlist-row {\n  display: grid;\n  grid-template-columns: minmax(64px, 34%) 1fr auto;\n  align-items: center;\n  gap: 8px;\n  font-size: 11px;\n}\n\n.ho-barlist-label {\n  overflow: hidden;\n  color: var(--ho-text-2);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-barlist-track {\n  height: 6px;\n  border-radius: 1px;\n  background: color-mix(in oklab, var(--ho-line) 60%, transparent);\n  overflow: hidden;\n}\n\n.ho-barlist-bar {\n  display: block;\n  height: 100%;\n  border-radius: 1px;\n}\n\n.ho-barlist-value {\n  min-width: 48px;\n  color: var(--ho-text);\n  text-align: right;\n}\n\n/* \u2500\u2500 the view \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-metric-toolbar {\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-metric-headlines {\n  padding-bottom: 16px;\n}\n\n.ho-metric-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));\n  column-gap: 32px;\n}\n\n.ho-metric-panel {\n  min-width: 0;\n  padding: 12px 0 20px;\n  border-top: 1px solid var(--ho-line);\n}\n\n.ho-metric-panel .ho-center {\n  min-height: 120px;\n  padding: 8px;\n}\n\n.ho-metric-head {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n}\n\n.ho-metric-title {\n  margin: 0;\n  color: var(--ho-text-2);\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  text-transform: uppercase;\n}\n\n.ho-metric-subhead {\n  margin-top: 16px;\n  margin-bottom: 6px;\n}\n\n.ho-metric-sub {\n  margin-left: auto;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-metric-figure {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  margin: 2px 0 8px;\n  font-size: 18px;\n  font-weight: 600;\n  letter-spacing: -0.01em;\n}\n\n.ho-metric-unit {\n  color: var(--ho-text-3);\n  font-size: 11px;\n  font-weight: 400;\n  letter-spacing: 0;\n}\n\n.ho-metric-controls {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 8px;\n  padding-bottom: 12px;\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-metric-attr {\n  width: 140px;\n}\n\n.ho-metric-result {\n  padding-top: 12px;\n}\n";
+
+// src/desktop/styles/setup.css
+var setup_default = '/* setup.css: the Setup view (views/setup.tsx, setup/*) and the Settings \u2192 Plugins pages (surfaces/settings.tsx). */\n\n/* \u2500\u2500 frame: section list beside the section \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-setup {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n}\n\n.ho-setup-narrow {\n  flex-direction: column;\n}\n\n.ho-setup-nav {\n  display: flex;\n  flex: 0 0 176px;\n  flex-direction: column;\n  gap: 1px;\n  padding: 10px 8px;\n  border-right: 1px solid var(--ho-line);\n  overflow-y: auto;\n}\n\n.ho-setup-nav-strip {\n  flex: 0 0 auto;\n  flex-direction: row;\n  padding: 6px 12px;\n  border-right: 0;\n  border-bottom: 1px solid var(--ho-line);\n  overflow-x: auto;\n  overflow-y: hidden;\n  scrollbar-width: none;\n}\n\n.ho-setup-nav-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 5px 8px;\n  border: 0;\n  border-radius: var(--ho-radius);\n  background: none;\n  color: var(--ho-text-2);\n  font: inherit;\n  text-align: left;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.ho-setup-nav-item:hover {\n  background: var(--ho-hover);\n  color: var(--ho-text);\n}\n\n.ho-setup-nav-item[aria-current="true"] {\n  background: var(--ho-selected);\n  color: var(--ho-text);\n  font-weight: 500;\n}\n\n.ho-setup-nav-item:focus-visible {\n  outline: 2px solid var(--dt-ring, var(--ho-accent));\n  outline-offset: -2px;\n}\n\n.ho-setup-nav-label {\n  flex: 1;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.ho-setup-nav .ho-num {\n  font-size: 11px;\n}\n\n.ho-setup-main {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  min-height: 0;\n  min-width: 0;\n}\n\n.ho-setup-main > .ho-scroll {\n  max-width: 920px;\n}\n\n/* \u2500\u2500 overview \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-setup-health {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: 14px;\n  font-weight: 500;\n}\n\n.ho-problems {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.ho-problem {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  padding: 6px 0;\n}\n\n.ho-problem + .ho-problem {\n  border-top: 1px solid var(--ho-line);\n}\n\n.ho-problem > .ho-state-dot {\n  margin-top: 6px;\n}\n\n.ho-problem-body {\n  flex: 1;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.ho-dot-warn {\n  background: var(--ho-warn);\n}\n\n.ho-setup-precedence {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 10px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-setup-para {\n  margin: 0 0 8px;\n  overflow-wrap: anywhere;\n}\n\n.ho-setup-path {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin: 0 0 8px;\n}\n\n/* \u2500\u2500 values: origin label, copyable raw text, inline code \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-origin {\n  color: var(--ho-text-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.ho-origin-env {\n  color: var(--ho-accent);\n}\n\n.ho-copyable {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  min-width: 0;\n  color: var(--ho-text-2);\n  overflow-wrap: anywhere;\n}\n\n.ho-code {\n  font-family: var(--ho-mono);\n  font-size: 11px;\n}\n\n/* \u2500\u2500 option rows \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-fields {\n  display: flex;\n  flex-direction: column;\n}\n\n.ho-field {\n  display: grid;\n  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);\n  gap: 4px 20px;\n  padding: 8px 0;\n}\n\n.ho-field + .ho-field {\n  border-top: 1px solid var(--ho-line);\n}\n\n.ho-setup-narrow .ho-field,\n.ho-settings .ho-field {\n  grid-template-columns: minmax(0, 1fr);\n}\n\n.ho-field-name {\n  min-width: 0;\n}\n\n.ho-field-key {\n  margin-right: 8px;\n  color: var(--ho-text);\n}\n\n.ho-field-env {\n  color: var(--ho-text-4);\n  font-size: 11px;\n}\n\n.ho-field-desc {\n  margin-top: 2px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-field-value {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.ho-field-line {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 4px 8px;\n}\n\n.ho-field-on {\n  color: var(--ho-text);\n  font-weight: 500;\n}\n\n.ho-field-map {\n  display: flex;\n  flex-direction: column;\n}\n\n.ho-field-note {\n  margin-top: 2px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n/* \u2500\u2500 backends \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-backends {\n  display: flex;\n  flex-direction: column;\n}\n\n.ho-backend {\n  padding: 12px 0;\n}\n\n.ho-backend + .ho-backend {\n  border-top: 1px solid var(--ho-line);\n}\n\n.ho-backend:first-child {\n  padding-top: 0;\n}\n\n.ho-backend-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 8px;\n  margin-bottom: 6px;\n}\n\n.ho-backend-name {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.ho-backend-signals {\n  display: inline-flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n.ho-kv {\n  display: grid;\n  grid-template-columns: max-content minmax(0, 1fr);\n  gap: 3px 16px;\n  margin: 0;\n}\n\n.ho-kv + .ho-kv {\n  margin-top: 3px;\n}\n\n.ho-kv dt {\n  color: var(--ho-text-3);\n  font-size: 11px;\n  line-height: 18px;\n}\n\n.ho-kv dd {\n  min-width: 0;\n  margin: 0;\n  line-height: 18px;\n  overflow-wrap: anywhere;\n}\n\n.ho-kv-value {\n  display: inline-flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 4px 8px;\n  min-width: 0;\n}\n\n/* \u2500\u2500 config file and environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-setup-yaml-bar,\n.ho-setup-env-bar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 12px;\n  margin-bottom: 8px;\n  font-size: 11px;\n}\n\n.ho-setup-caption {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-yaml {\n  margin: 0;\n  padding: 8px 10px;\n  border: 1px solid var(--ho-line);\n  border-radius: var(--ho-radius);\n  color: var(--ho-text-2);\n  font-family: var(--ho-mono);\n  font-size: 11px;\n  line-height: 1.55;\n  overflow: auto;\n  white-space: pre;\n}\n\n.ho-mark {\n  background: color-mix(in oklab, var(--ho-accent) 22%, transparent);\n  color: var(--ho-text);\n}\n\n/* \u2500\u2500 Settings \u2192 Plugins \u2192 OpenTelemetry \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-settings {\n  color: var(--ho-text);\n  font-size: 12px;\n  line-height: 1.45;\n}\n\n.ho-settings .ho-section {\n  margin-bottom: 24px;\n}\n\n.ho-settings-commands {\n  margin: 4px 0 0;\n  padding: 0;\n  color: var(--ho-text-2);\n  list-style: none;\n}\n\n.ho-settings-commands li {\n  padding: 3px 0;\n}\n\n.ho-settings-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 16px;\n  margin-top: 12px;\n}\n';
+
+// src/desktop/styles/surfaces.css
+var surfaces_default = `/* surfaces.css: the chat pane (surfaces/pane.tsx, surfaces/session/) and the status-bar item (surfaces/statusbar.tsx). */
+
+/* \u2500\u2500 chat pane \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+/* The pane's body has no padding and the host scrolls it; the pane scrolls itself so its height is its own. */
+.ho-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  overflow: auto;
+  color: var(--ho-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ho-pane .ho-row {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* The turns scroll with the pane, not in a box of their own. */
+.ho-pane .ho-rows {
+  flex: none;
+  overflow: visible;
+}
+
+.ho-pane .ho-fault {
+  margin: 8px 12px;
+}
+
+.ho-pane-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-pane-head-state {
+  overflow: hidden;
+  color: var(--ho-text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-pane-label {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-pane-figures {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 0;
+  padding: 12px;
+}
+
+.ho-pane-figure {
+  min-width: 0;
+}
+
+.ho-pane-figure dt {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-pane-figure dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-pane-figure dd.ho-pane-figure-sub {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* \u2500\u2500 per-turn chart \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-pane-chart {
+  flex-shrink: 0;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--ho-line);
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-pane-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ho-pane-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 56px;
+}
+
+.ho-pane-bar {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  min-width: 2px;
+  max-width: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: none;
+  cursor: pointer;
+}
+
+.ho-pane-bar:hover,
+.ho-pane-bar:focus-visible {
+  background: var(--ho-hover);
+}
+
+.ho-pane-bar:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: 1px;
+}
+
+.ho-pane-bar-fill {
+  width: 100%;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ho-series-1);
+}
+
+.ho-pane-bar-error .ho-pane-bar-fill {
+  background: var(--ho-bad);
+}
+
+.ho-pane-bar-running .ho-pane-bar-fill {
+  background: var(--ho-accent);
+  animation: ho-pulse 1.4s ease-in-out infinite;
+}
+
+/* No value recorded: a faint stub, not a bar of zero. */
+.ho-pane-bar-none .ho-pane-bar-fill {
+  background: var(--ho-line-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ho-pane-bar-running .ho-pane-bar-fill {
+    animation: none;
+  }
+}
+
+.ho-pane-chart-caption {
+  min-height: 16px;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* \u2500\u2500 turns \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-pane-turns-label {
+  padding: 10px 12px 2px;
+}
+
+.ho-pane-foot {
+  margin-top: auto;
+  padding: 10px 12px 12px;
+  color: var(--ho-text-4);
+  font-size: 11px;
+}
+
+/* \u2500\u2500 status-bar item \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+/* One button, the slot's only element: the redesigned shell restyles it as a chip, so only the classic shell gets the bar's own look. */
+.ho-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:root:not([data-shell="portal"]) .ho-status {
+  height: 100%;
+  border-radius: 0;
+  color: var(--ui-text-tertiary);
+  transition:
+    color 100ms,
+    background-color 100ms;
+}
+
+:root:not([data-shell="portal"]) .ho-status:hover {
+  background: var(--chrome-action-hover);
+  color: var(--dt-foreground);
+}
+
+.ho-status:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: -2px;
+}
+
+.ho-status-bad {
+  color: var(--ho-bad);
+}
+
+.ho-status-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+`;
+
+// src/desktop/styles/index.ts
+var STYLE_ID = "hermes-otel-desktop-style";
+var CSS = [base_default, lists_default, inspector_default, logs_default, metrics_default, setup_default, surfaces_default].join("\n");
+
+// src/desktop/surfaces/pane.tsx
+import * as React45 from "react";
+import { atom as atom5, host as host6, useQuery as useQuery8, useValue as useValue14 } from "@hermes/plugin-sdk";
+
+// src/desktop/surfaces/session/chart.tsx
+import * as React43 from "react";
+import { SegmentedControl as SegmentedControl9, cn as cn18 } from "@hermes/plugin-sdk";
+var METRICS = [
+  { id: "duration", label: "Duration" },
+  { id: "tokens", label: "Tokens" }
+];
+var MAX_BARS = 60;
+function valueOf(row, metric) {
+  return metric === "duration" ? row.durationMs : deriveStats([row]).tokens;
+}
+function fmtValue(value2, metric) {
+  if (value2 == null) return metric === "tokens" ? "tokens not recorded" : "\u2014";
+  return metric === "duration" ? fmtDurationMs(value2) : `${fmtTokens(value2)} tok`;
+}
+function describe(row, metric) {
+  const turn2 = row.raw?.turn;
+  const state = turnState(row);
+  return [
+    turn2 != null ? `turn ${turn2}` : null,
+    row.rootName,
+    fmtClock(row.startNs),
+    fmtValue(valueOf(row, metric), metric),
+    state === "error" ? "failed" : state === "running" ? "in progress" : null
+  ].filter(Boolean).join(" \xB7 ");
+}
+function TurnChart({ rows, onOpen }) {
+  const [metric, setMetric] = React43.useState("duration");
+  const [pointed, setPointed] = React43.useState(null);
+  const shown = rows.slice().sort((a, b) => a.startNs - b.startNs).slice(-MAX_BARS);
+  const values = shown.map((r) => valueOf(r, metric));
+  const max = Math.max(0, ...values.map((v) => v ?? 0));
+  const hovered = shown.find((r) => r.traceId === pointed) || null;
+  const count = shown.length < rows.length ? `Newest ${shown.length} of ${rows.length} turns` : `${shown.length} turn${shown.length === 1 ? "" : "s"}`;
+  const caption = hovered ? describe(hovered, metric) : max ? `${count}, highest ${fmtValue(max, metric)}` : `${count}, ${fmtValue(null, metric)}`;
+  return /* @__PURE__ */ React43.createElement("div", { className: "ho-pane-chart" }, /* @__PURE__ */ React43.createElement("div", { className: "ho-pane-chart-head" }, /* @__PURE__ */ React43.createElement("span", { className: "ho-pane-label" }, "Per turn"), /* @__PURE__ */ React43.createElement(SegmentedControl9, { options: METRICS, value: metric, onChange: (id) => setMetric(id), sizing: "content" })), /* @__PURE__ */ React43.createElement("div", { className: "ho-pane-bars", onMouseLeave: () => setPointed(null) }, shown.map((row, i) => {
+    const v = values[i];
+    const state = turnState(row);
+    return /* @__PURE__ */ React43.createElement(
+      "button",
+      {
+        key: row.traceId,
+        type: "button",
+        className: cn18("ho-pane-bar", `ho-pane-bar-${state}`, v == null && "ho-pane-bar-none"),
+        "aria-label": `Open ${describe(row, metric)}`,
+        onMouseEnter: () => setPointed(row.traceId),
+        onFocus: () => setPointed(row.traceId),
+        onBlur: () => setPointed(null),
+        onClick: () => onOpen(row)
+      },
+      /* @__PURE__ */ React43.createElement("span", { className: "ho-pane-bar-fill", style: { height: v == null || !max ? void 0 : `${Math.max(4, v / max * 100)}%` } })
+    );
+  })), /* @__PURE__ */ React43.createElement("div", { className: "ho-pane-chart-caption", "aria-live": "polite" }, caption));
+}
+
+// src/desktop/surfaces/session/summary.tsx
+import * as React44 from "react";
+function sessionState(rows) {
+  if (rows.some((r) => r.partial)) return { state: "running", label: "a turn is in progress" };
+  const newest = rows.reduce((n, r) => !n || r.startNs > n.startNs ? r : n, null);
+  if (newest && turnState(newest) === "error") return { state: "error", label: "the last turn failed" };
+  return { state: "idle", label: "idle" };
+}
+function PaneHeader({ session, rows }) {
+  const { state, label } = sessionState(rows);
+  return /* @__PURE__ */ React44.createElement("header", { className: "ho-pane-head" }, /* @__PURE__ */ React44.createElement(StateDot, { state, label }), /* @__PURE__ */ React44.createElement(Id, { value: session, chars: 14, label: "Copy session id" }), /* @__PURE__ */ React44.createElement("span", { className: "ho-pane-head-state" }, state === "idle" ? null : label), /* @__PURE__ */ React44.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React44.createElement(IconButton, { codicon: "link-external", label: "Open this session on the OpenTelemetry page", onClick: () => revealSession(session) }), /* @__PURE__ */ React44.createElement(IconButton, { codicon: "output", label: "Open this session's logs", onClick: () => revealLogs(session) }));
+}
+function Figure({ label, value: value2, sub, bad }) {
+  return /* @__PURE__ */ React44.createElement("div", { className: "ho-pane-figure" }, /* @__PURE__ */ React44.createElement("dt", null, label), /* @__PURE__ */ React44.createElement("dd", { className: bad ? "ho-tone-bad" : void 0 }, value2 ?? "\u2014"), sub ? /* @__PURE__ */ React44.createElement("dd", { className: "ho-pane-figure-sub" }, sub) : null);
+}
+function SessionTotals({ rows, session }) {
+  const stats = deriveStats(rows);
+  const durations = rows.map((r) => r.durationMs);
+  const total = durations.reduce((sum, d) => sum + d, 0);
+  const subTokens = session?.subagentTokens ? fmtTokens(session.subagentTokens) : null;
+  return /* @__PURE__ */ React44.createElement("dl", { className: "ho-pane-figures" }, /* @__PURE__ */ React44.createElement(Figure, { label: "Turns", value: fmtInt(stats.turns) }), /* @__PURE__ */ React44.createElement(
+    Figure,
+    {
+      label: "Tokens",
+      value: stats.tokens != null ? fmtInt(stats.tokens) : null,
+      sub: subTokens ? `incl. ${subTokens} subagent` : stats.tokens == null ? "not recorded" : null
+    }
+  ), /* @__PURE__ */ React44.createElement(Figure, { label: "Cost", value: stats.cost != null ? fmtCost(stats.cost) : null, sub: stats.cost == null ? "no pricing data" : null }), /* @__PURE__ */ React44.createElement(Figure, { label: "Tool calls", value: session?.toolCalls != null ? fmtInt(session.toolCalls) : null }), /* @__PURE__ */ React44.createElement(Figure, { label: "Errors", value: fmtInt(stats.errors), sub: stats.errors ? `turn${stats.errors === 1 ? "" : "s"} failed` : null, bad: stats.errors > 0 }), /* @__PURE__ */ React44.createElement(Figure, { label: "Time", value: fmtDurationMs(total), sub: `${fmtDurationMs(total / rows.length)} per turn` }));
+}
+
+// src/desktop/surfaces/pane.tsx
+var LOOKBACK_HOURS = 168;
+var TURNS = 200;
+var SESSIONS = 50;
+var absent2 = atom5(null);
+function useFocusedSession() {
+  return useValue14(host6.state?.focusedStoredSessionId ?? absent2);
+}
+function useSessionTurns2(session, enabled) {
+  const scope = useScope();
+  return useQuery8({
+    queryKey: [...scope, "pane-turns", session, LOOKBACK_HOURS, TURNS],
+    queryFn: async () => {
+      const traces = await client.liveSessionTurns({ ...DEFAULT_FILTERS, lookback: LOOKBACK_HOURS }, session, TURNS);
+      return traces.map(rowFromLive).sort((a, b) => b.startNs - a.startNs);
+    },
+    enabled: enabled && !!session,
+    refetchInterval: usePollMs(),
+    staleTime: 0,
+    retry: 1,
+    placeholderData: (previous) => previous
+  });
+}
+function useSessionRow(session, enabled) {
+  const scope = useScope();
+  const pollMs = usePollMs();
+  const q = useQuery8({
+    queryKey: [...scope, "pane-sessions", LOOKBACK_HOURS, SESSIONS],
+    queryFn: () => client.liveSessions(LOOKBACK_HOURS, SESSIONS),
+    enabled: enabled && !!session,
+    refetchInterval: pollMs && Math.max(pollMs, 1e4),
+    staleTime: 0,
+    retry: 1,
+    placeholderData: (previous) => previous
+  });
+  const rows = q.data?.sessions || [];
+  return rows.find((r) => r.session === session) || null;
+}
+function SessionPane() {
+  const session = useFocusedSession();
+  const status2 = useLiveStatus();
+  const storeOn = status2.data?.live === true;
+  const turns = useSessionTurns2(session, storeOn);
+  const sessionRow = useSessionRow(session, storeOn);
+  const { showPings } = useValue14($prefs);
+  return /* @__PURE__ */ React45.createElement("div", { className: "ho-pane" }, body());
+  function body() {
+    if (status2.isError) {
+      return /* @__PURE__ */ React45.createElement(Blank, { title: "The OpenTelemetry plugin API is not reachable" }, "The Desktop half is loaded but the Python half is not answering. List ", /* @__PURE__ */ React45.createElement("span", { className: "ho-mono" }, "hermes_otel"), " under", " ", /* @__PURE__ */ React45.createElement("span", { className: "ho-mono" }, "plugins.enabled"), " in config.yaml, then restart the gateway.");
+    }
+    if (status2.data?.live === false) {
+      return /* @__PURE__ */ React45.createElement(Blank, { title: "The live store is off" }, status2.data.reason || "Set dashboard_live: true in hermes_otel.yaml (it is on by default), then run a turn.");
+    }
+    if (!session) return /* @__PURE__ */ React45.createElement(Blank, { title: "No turns yet" }, "Send a message: this chat's turns will appear here.");
+    if (status2.isLoading || turns.isLoading) return /* @__PURE__ */ React45.createElement(Busy, null);
+    const error = fault(turns.error);
+    const all = turns.data || [];
+    const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+    const open = (row) => revealTrace(row.traceId, LIVE);
+    return /* @__PURE__ */ React45.createElement(React45.Fragment, null, /* @__PURE__ */ React45.createElement(PaneHeader, { session, rows }), error ? /* @__PURE__ */ React45.createElement(Fault, { error, onRetry: () => void turns.refetch() }) : null, rows.length === 0 ? error ? null : /* @__PURE__ */ React45.createElement(Blank, { title: "No turns yet" }, "Send a message: this chat's turns will appear here.") : /* @__PURE__ */ React45.createElement(React45.Fragment, null, /* @__PURE__ */ React45.createElement(SessionTotals, { rows, session: sessionRow }), /* @__PURE__ */ React45.createElement(TurnChart, { rows, onOpen: open }), /* @__PURE__ */ React45.createElement("div", { className: "ho-pane-label ho-pane-turns-label" }, "Turns, newest first"), /* @__PURE__ */ React45.createElement("div", { className: "ho-rows" }, rows.map((row) => /* @__PURE__ */ React45.createElement(TurnRow, { key: row.traceId, row, compact: true, onOpen: open }))), /* @__PURE__ */ React45.createElement("div", { className: "ho-pane-foot" }, all.length >= TURNS ? `The newest ${TURNS} turns of the last 7 days. ` : "The last 7 days. ", "Turns from before a context compression carry the chat's earlier id and are not listed.")));
+  }
+}
+
+// src/desktop/surfaces/settings.tsx
+import * as React46 from "react";
+import { Button as Button12, KEYBINDS_AREA as KEYBINDS_AREA2, KbdGroup, ListRow, PALETTE_AREA as PALETTE_AREA2, SegmentedControl as SegmentedControl10, ToggleRow, useValue as useValue15 } from "@hermes/plugin-sdk";
+var MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+var KEY_NAMES = MAC ? { mod: "\u2318", alt: "\u2325", shift: "\u21E7", ctrl: "\u2303" } : { mod: "Ctrl", alt: "Alt", shift: "Shift", ctrl: "Ctrl" };
+function comboKeys(combo) {
+  return combo.split("+").map((k) => KEY_NAMES[k] ?? k.toUpperCase());
+}
+function shortcutsOf() {
+  const all = commands();
+  const key = all.find((c) => c.area === KEYBINDS_AREA2)?.data;
+  const palette = all.filter((c) => c.area === PALETTE_AREA2).map((c) => c.data);
+  return { key, palette };
+}
+var START_OPTIONS = [{ value: "last", label: "The last view shown" }, ...VIEWS.map((v) => ({ value: v.id, label: v.label }))];
+function Preferences() {
+  const prefs = useValue15($prefs);
+  const { key, palette } = shortcutsOf();
+  const isDefault = Object.keys(DEFAULT_PREFS).every((k) => prefs[k] === DEFAULT_PREFS[k]);
+  return /* @__PURE__ */ React46.createElement("div", { className: "ho-settings" }, /* @__PURE__ */ React46.createElement(Section, { title: "Views" }, /* @__PURE__ */ React46.createElement(
+    ListRow,
+    {
+      title: "Refresh every",
+      description: "How often the live views ask for new data. Pausing from the page header stops it.",
+      action: /* @__PURE__ */ React46.createElement(
+        SegmentedControl10,
+        {
+          options: POLL_CHOICES.map((n) => ({ id: String(n), label: `${n} s` })),
+          value: String(prefs.pollSeconds),
+          onChange: (id) => setPref("pollSeconds", Number(id)),
+          sizing: "content"
+        }
+      )
+    }
+  ), /* @__PURE__ */ React46.createElement(
+    ListRow,
+    {
+      title: "Open on",
+      description: "The view the page shows when it opens.",
+      action: /* @__PURE__ */ React46.createElement(Pick, { value: prefs.startView, onChange: (v) => setPref("startView", v), options: START_OPTIONS, label: "Open on", width: 180 })
+    }
+  ), /* @__PURE__ */ React46.createElement(
+    ToggleRow,
+    {
+      label: "Show MCP keep-alive pings",
+      description: "Hermes pings its MCP servers between turns. They are hidden from the turn lists unless this is on.",
+      checked: prefs.showPings,
+      onChange: (on) => setPref("showPings", on)
+    }
+  ), /* @__PURE__ */ React46.createElement(
+    ToggleRow,
+    {
+      label: "Status-bar item",
+      description: "Show the plugin's item in the status bar.",
+      checked: prefs.statusItem,
+      onChange: (on) => setPref("statusItem", on)
+    }
+  )), /* @__PURE__ */ React46.createElement(Section, { title: "Shortcut and commands" }, key ? /* @__PURE__ */ React46.createElement(ListRow, { title: key.label, description: "Default shortcut.", action: /* @__PURE__ */ React46.createElement(KbdGroup, { keys: comboKeys(key.defaults[0]), size: "sm" }) }) : null, /* @__PURE__ */ React46.createElement("ul", { className: "ho-settings-commands" }, palette.map((c) => /* @__PURE__ */ React46.createElement("li", { key: c.id }, c.label)))), /* @__PURE__ */ React46.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React46.createElement(Button12, { variant: "default", size: "sm", onClick: openPage }, "Open OpenTelemetry"), /* @__PURE__ */ React46.createElement(Button12, { variant: "outline", size: "sm", disabled: isDefault, onClick: () => $prefs.set(DEFAULT_PREFS) }, "Reset to defaults")));
+}
+function BackendsPage() {
+  const { report, loading, error, refetch } = useSettingsReport(false);
+  const info = useSourceInfo();
+  const backends = reportBackends(report);
+  return /* @__PURE__ */ React46.createElement("div", { className: "ho-settings" }, loading ? /* @__PURE__ */ React46.createElement(Busy, null) : null, error ? /* @__PURE__ */ React46.createElement(Fault, { error, onRetry: () => void refetch(), compact: true }) : null, report && !backends.length ? /* @__PURE__ */ React46.createElement(Blank, { title: "No backends configured" }, "Telemetry stays in the live store on this machine.") : null, backends.length ? /* @__PURE__ */ React46.createElement(BackendList2, { backends, infos: info.backends, source: info.source, onUse: info.setSource, compact: true }) : null, /* @__PURE__ */ React46.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React46.createElement(Button12, { variant: "outline", size: "sm", onClick: () => goTo("setup") }, "Open the Setup view")));
+}
+function AboutPage() {
+  const { report, error } = useSettingsReport(false);
+  return /* @__PURE__ */ React46.createElement("div", { className: "ho-settings" }, /* @__PURE__ */ React46.createElement("p", { className: "ho-setup-para" }, "hermes-otel is an OpenTelemetry plugin for Hermes Agent: it exports traces, metrics and logs of every turn to the backends you configure. This part of it shows that telemetry inside Hermes Desktop, from the plugin's live store or a backend it can query."), error ? /* @__PURE__ */ React46.createElement(Fault, { error, compact: true }) : null, report ? /* @__PURE__ */ React46.createElement(
+    Facts,
+    {
+      items: [
+        { label: "Version", value: report.process.plugin_version ? `hermes-otel ${report.process.plugin_version}` : null },
+        { label: "Config file", value: /* @__PURE__ */ React46.createElement(Copyable, { value: editablePath(report.config), label: "Copy the config file path" }) }
+      ]
+    }
+  ) : null, /* @__PURE__ */ React46.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React46.createElement(ExternalLink, { href: `${DOCS_BASE}/` }, "Documentation"), /* @__PURE__ */ React46.createElement(ExternalLink, { href: REPO_URL }, "GitHub repository")));
+}
+function registerSettings(ctx2) {
+  ctx2.registerSettingsPage?.({
+    id: "settings",
+    title: "OpenTelemetry",
+    icon: "broadcast",
+    order: 60,
+    render: () => /* @__PURE__ */ React46.createElement(Preferences, null),
+    children: [
+      { id: "backends", title: "Backends", render: () => /* @__PURE__ */ React46.createElement(BackendsPage, null) },
+      { id: "about", title: "About", render: () => /* @__PURE__ */ React46.createElement(AboutPage, null) }
+    ]
+  });
+}
+
+// src/desktop/surfaces/statusbar.tsx
+import * as React47 from "react";
+import { Tip as Tip9, useValue as useValue16 } from "@hermes/plugin-sdk";
+function StatusItem() {
+  const { statusItem } = useValue16($prefs);
+  return statusItem ? /* @__PURE__ */ React47.createElement(StatusChip, null) : null;
+}
+function StatusTip({
+  stats,
+  count,
+  capped,
+  running,
+  spans
+}) {
+  const tokens = fmtTokens(stats.tokens);
+  return /* @__PURE__ */ React47.createElement("div", { className: "ho-status-tip" }, /* @__PURE__ */ React47.createElement("div", null, "Last hour: ", count, " turn", stats.turns === 1 && !capped ? "" : "s", capped ? ` (figures over the newest ${RECENT_TURNS})` : ""), /* @__PURE__ */ React47.createElement("div", null, fmtInt(stats.errors), " failed \xB7 ", tokens ? `${tokens} tokens` : "tokens not recorded", " \xB7 ", stats.cost != null ? fmtCost(stats.cost) : "no pricing data"), spans != null ? /* @__PURE__ */ React47.createElement("div", null, fmtInt(spans), " spans buffered") : null, /* @__PURE__ */ React47.createElement("div", null, running ? "A turn is running. " : "", "Click to open OpenTelemetry."));
+}
+function StatusChip() {
+  const status2 = useLiveStatus();
+  const storeOn = status2.data?.live === true;
+  const turns = useRecentTurns(storeOn);
+  const { showPings } = useValue16($prefs);
+  if (!storeOn || status2.isError || !turns.data) return null;
+  const all = turns.data;
+  const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const stats = deriveStats(rows);
+  const running = rows.some((r) => r.partial);
+  const capped = all.length >= RECENT_TURNS;
+  const count = `${fmtInt(stats.turns)}${capped ? "+" : ""}`;
+  return /* @__PURE__ */ React47.createElement(Tip9, { label: /* @__PURE__ */ React47.createElement(StatusTip, { stats, count, capped, running, spans: status2.data.spans ?? null }) }, /* @__PURE__ */ React47.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ho-status",
+      "aria-label": running ? "OpenTelemetry: a turn is running" : `OpenTelemetry: ${count} turns in the last hour, ${stats.errors} failed`,
+      onClick: openPage
+    },
+    /* @__PURE__ */ React47.createElement(StateDot, { state: running ? "running" : stats.errors ? "error" : "ok" }),
+    running ? /* @__PURE__ */ React47.createElement("span", null, "running") : /* @__PURE__ */ React47.createElement(React47.Fragment, null, /* @__PURE__ */ React47.createElement("span", { className: "ho-num" }, count, " turn", stats.turns === 1 && !capped ? "" : "s"), stats.errors ? /* @__PURE__ */ React47.createElement("span", { className: "ho-num ho-status-bad" }, fmtInt(stats.errors), " failed") : null)
+  ));
+}
+
+// src/desktop/plugin.tsx
+function injectStyles(ctx2) {
+  document.getElementById(STYLE_ID)?.remove();
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = CSS;
+  document.head.appendChild(style);
+  ctx2.onDispose?.(() => style.remove());
+}
+var PANE_PLACEMENT = { placement: "right", minWidth: "21rem", dock: { pane: "portal-overview", pos: "center" } };
+var plugin_default = {
+  id: PLUGIN_ID,
+  name: "OpenTelemetry",
+  description: "Traces, sessions, metrics and logs of your Hermes agents, from the hermes-otel plugin.",
+  register(ctx2) {
+    bind(ctx2);
+    injectStyles(ctx2);
+    ctx2.registerMany([
+      { id: "page", area: ROUTES_AREA, title: "OpenTelemetry", data: { path: ROUTE }, render: () => /* @__PURE__ */ React48.createElement(Page, null) },
+      { id: "nav", area: SIDEBAR_NAV_AREA, order: 60, data: { path: ROUTE, label: "OpenTelemetry", codicon: "broadcast" } },
+      { id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => /* @__PURE__ */ React48.createElement(SessionPane, null) },
+      { id: "status", area: STATUSBAR_AREAS.right, order: 85, render: () => /* @__PURE__ */ React48.createElement(StatusItem, null) },
+      ...commands()
+    ]);
+    registerSettings(ctx2);
+  }
+};
+export {
+  plugin_default as default
+};

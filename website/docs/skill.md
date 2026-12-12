@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 6
 title: "The observability skill"
 description: "hermes_otel:observability, the bundled Hermes skill: a terminal query tool the agent runs from the chat to list turns, draw a trace as a span tree, total up tokens and cost, and read metrics and logs from the live store or any configured backend."
 ---

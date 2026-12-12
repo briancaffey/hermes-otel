@@ -1,0 +1,516 @@
+/*
+ * base.css: tokens, the page frame and the shared building blocks (ui.tsx).
+ *
+ * Rules of the house (the app's DESIGN.md):
+ *   - colours, fonts and radii come from the app's theme tokens, never literals
+ *   - flat: one hairline between regions, no boxes inside boxes
+ *   - 12px body, 11px meta; monospace only for raw data (ids, attributes)
+ *   - status colour lives in a dot or one label, never in a row's fill
+ */
+
+:root {
+  /* text and lines */
+  --ho-text: var(--ui-text-primary);
+  --ho-text-2: var(--ui-text-secondary);
+  --ho-text-3: var(--ui-text-tertiary);
+  --ho-text-4: var(--ui-text-quaternary);
+  --ho-line: var(--ui-stroke-tertiary);
+  --ho-line-strong: var(--ui-stroke-secondary);
+  --ho-hover: var(--ui-row-hover-background, var(--chrome-action-hover));
+  --ho-selected: var(--ui-row-active-background, var(--ui-control-active-background));
+  --ho-fill: var(--ui-bg-quaternary);
+  --ho-accent: var(--dt-primary, var(--ui-accent));
+  --ho-mono: var(--dt-font-mono, ui-monospace, monospace);
+  --ho-radius: 3px;
+
+  /* status: the same fallback chains the app's own status colours use */
+  --ho-ok: var(--portal-status-online, var(--ui-success, var(--ui-green)));
+  --ho-warn: var(--portal-status-attention, var(--ui-status-warning, var(--ui-yellow)));
+  --ho-bad: var(--portal-text-danger, var(--dt-destructive, var(--ui-red)));
+
+  /* span kinds (core/lib.ts KIND_COLOR reads these names) and chart series */
+  --otel-kind-agent: var(--ui-green);
+  --otel-kind-llm: var(--ui-blue);
+  --otel-kind-api: var(--ui-cyan);
+  --otel-kind-tool: var(--ui-yellow);
+  --otel-kind-skill: color-mix(in oklab, var(--ui-green) 55%, var(--ui-cyan));
+  --otel-kind-approval: var(--ui-orange);
+  --otel-kind-subagent: var(--ui-purple);
+  --otel-kind-cron: color-mix(in oklab, var(--ui-purple) 55%, var(--ui-blue));
+  --otel-kind-other: var(--ui-text-quaternary);
+  --ho-series-1: var(--ui-blue);
+  --ho-series-2: var(--ui-orange);
+  --ho-series-3: var(--ui-green);
+  --ho-series-4: var(--ui-purple);
+  --ho-series-5: var(--ui-yellow);
+  --ho-series-6: var(--ui-cyan);
+  --ho-series-7: var(--ui-red);
+  --ho-series-8: var(--ui-text-tertiary);
+}
+
+:root[data-shell="portal"] {
+  --ho-radius: var(--portal-radius-control, 3px);
+}
+
+/* ── page frame ─────────────────────────────────────────────────────────── */
+
+.ho-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ho-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ho-root *,
+.ho-pane *,
+.ho-settings * {
+  box-sizing: border-box;
+}
+
+.ho-header {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 16px 0;
+}
+
+.ho-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.ho-header-note {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ho-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* The view tabs: plain text, the current one underlined in the accent. */
+.ho-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 6px 12px 0;
+  border-bottom: 1px solid var(--ho-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ho-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 6px 8px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ho-text-3);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ho-tab:hover {
+  color: var(--ho-text);
+}
+
+.ho-tab[aria-selected="true"] {
+  border-bottom-color: var(--ho-accent);
+  color: var(--ho-text);
+}
+
+.ho-tab:focus-visible,
+.ho-row:focus-visible,
+.ho-link:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: -2px;
+}
+
+.ho-tab .codicon {
+  font-size: 13px;
+}
+
+.ho-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* A view that scrolls as a whole (Live's overview, Metrics, Setup). */
+.ho-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px 20px;
+}
+
+/* ── layout pieces ──────────────────────────────────────────────────────── */
+
+.ho-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 16px;
+}
+
+.ho-spacer {
+  flex: 1;
+}
+
+.ho-section {
+  margin-bottom: 20px;
+}
+
+.ho-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ho-section-title {
+  margin: 0;
+  color: var(--ho-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ho-section-hint {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.ho-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-split-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-split-open:not(.ho-split-narrow) > .ho-split-list {
+  flex: 0 0 clamp(300px, 36%, 460px);
+  border-right: 1px solid var(--ho-line);
+}
+
+.ho-split-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-center {
+  display: grid;
+  flex: 1;
+  min-height: 160px;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+}
+
+/* ── states ─────────────────────────────────────────────────────────────── */
+
+.ho-fault {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 16px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, var(--ho-bad) 35%, transparent);
+  border-radius: var(--ho-radius);
+}
+
+.ho-fault-compact {
+  margin: 0;
+}
+
+.ho-fault-icon {
+  margin-top: 1px;
+  color: var(--ho-bad);
+}
+
+.ho-fault-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ho-fault-status {
+  margin-left: 6px;
+  color: var(--ho-text-3);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+.ho-fault-detail {
+  margin-top: 2px;
+  color: var(--ho-text-2);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.ho-fault-hint {
+  margin-top: 2px;
+  color: var(--ho-text-3);
+}
+
+/* ── small pieces ───────────────────────────────────────────────────────── */
+
+.ho-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 4px 20px;
+}
+
+.ho-stat-label {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-stat-value {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.ho-stat-sub {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-tone-bad {
+  color: var(--ho-bad);
+}
+
+.ho-tone-warn {
+  color: var(--ho-warn);
+}
+
+.ho-kind-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+
+.ho-kind-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ho-text-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ho-state-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ho-text-4);
+}
+
+.ho-state-ok {
+  background: var(--ho-ok);
+}
+
+.ho-state-error {
+  background: var(--ho-bad);
+}
+
+.ho-state-running {
+  background: var(--ho-accent);
+  animation: ho-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ho-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ho-state-running {
+    animation: none;
+  }
+}
+
+.ho-mono {
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+.ho-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ho-text-2);
+}
+
+.ho-id-copy {
+  opacity: 0;
+}
+
+.ho-id:hover .ho-id-copy,
+.ho-id-copy:focus-visible {
+  opacity: 1;
+}
+
+.ho-active {
+  background: var(--ui-control-active-background);
+  color: var(--ho-text);
+}
+
+.ho-muted {
+  color: var(--ho-text-3);
+}
+
+.ho-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ho-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ho-link:hover {
+  text-decoration: underline;
+}
+
+.ho-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 36px;
+}
+
+.ho-bar {
+  flex: 1;
+  min-width: 2px;
+  border-radius: 1px;
+  background: var(--ho-line-strong);
+}
+
+.ho-bar-on {
+  background: var(--ho-accent);
+}
+
+.ho-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.ho-fact {
+  min-width: 0;
+}
+
+.ho-fact dt {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── rows (trace, session and log lists share the frame) ────────────────── */
+
+.ho-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.ho-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ho-row:hover {
+  background: var(--ho-hover);
+}
+
+.ho-row[aria-current="true"],
+.ho-row[aria-selected="true"] {
+  background: var(--ho-selected);
+}
+
+.ho-footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--ho-line);
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

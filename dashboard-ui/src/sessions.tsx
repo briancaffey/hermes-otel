@@ -1,7 +1,7 @@
 // Sessions view: one row per session id, expandable into its turns (#187, #282).
 import { React, useState, useEffect, useCallback, client, Badge, Button } from "./sdk";
 import { SessionRow, LiveTrace, TraceRow, fmtDurationMs, fmtTokens, fmtCostExact, fmtTimeAgo, fmtAbsTime, groupBySession } from "./core/lib";
-import { TraceFilters, lookbackLabel } from "./core/params";
+import { TraceFilters, lookbackLabel, sessionLookback } from "./core/params";
 import { TraceCard } from "./spantree";
 import { ErrorBanner, Clickable, Empty } from "./atoms";
 import { usePolling } from "./poll";
@@ -11,7 +11,7 @@ const POLL_MS = 10000;
 const PAGE = 50;
 
 function SessionCard({ row, open, onToggle, children, partial }: { row: SessionRow; open: boolean; onToggle: () => void; children?: any; partial?: boolean }) {
-  const lookback = Math.max(1, Math.ceil((Date.now() - row.startNs / 1e6) / 3600000) + 1);
+  const lookback = sessionLookback(row.startNs);
   return (
     <div className={row.errors ? "otel-card-bg border border-destructive/30" : "otel-card-bg border border-border"}>
       <Clickable
@@ -66,7 +66,7 @@ function SessionCard({ row, open, onToggle, children, partial }: { row: SessionR
             title="this session's log lines and events"
             onClick={(e: any) => {
               e.stopPropagation();
-              navigate({ tab: "logs", session: row.session, trace: "", lookback: String(Math.min(720, lookback)) });
+              navigate({ tab: "logs", session: row.session, trace: "", lookback: String(lookback) });
             }}
           >
             logs

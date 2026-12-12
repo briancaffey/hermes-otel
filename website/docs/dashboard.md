@@ -6,7 +6,7 @@ description: "The OTel tab in the Hermes web dashboard: live traces, metrics and
 
 # Dashboard tab
 
-Installing the plugin adds an **OTel** tab to the Hermes web dashboard (`hermes dashboard`). It has two data sources:
+Installing the plugin adds an **OTel** tab to the Hermes web dashboard (`hermes dashboard`). The Hermes Desktop app has its own page over the same data: see [Hermes Desktop](/desktop). The tab has two data sources:
 
 | Source | What it shows | Needs |
 |---|---|---|
@@ -124,7 +124,7 @@ All routes are under `/api/plugins/hermes_otel/`. The streaming views poll the c
 |---|---|
 | `GET /live/status` | Whether the store can be read (`live`, with a `reason` and the file `path` when not: the module failed to import, the store could not be created, or the file could not be opened), how full it is, and `write_error` / `pending` while a commit is being retried |
 | `GET /live/spans`, `/live/metrics`, `/live/logs` (`since`, `limit`) | Raw rows after a cursor, for streaming |
-| `GET /live/traces` (`lookback_hours` or `start_s`/`end_s`, `session`, `status`, `name`, `kind`, `text`, `trace_id`, `model`, `tool`, `min_duration_ms`, `limit`, `before_ns`, `offset`) | One row per trace, newest start first, with totals counted once: `{traces, total, has_more, next_before_ns}`. Pages are keyset-paged like logs: pass `next_before_ns` (the start of the oldest row shown) back as `before_ns` for the next (older) page, so a turn landing meanwhile never shifts it; `offset` still works. `total` ignores the cursor. A row carries `partial: true` while its root span is missing, and `subagents: {count, tokens, calls, cost}` when the turn delegated (else `null`). `kind` accepts every kind the tab shows, including `other`. A window with `start_s` after `end_s` is a `422` |
+| `GET /live/traces` (`lookback_hours` or `start_s`/`end_s`, `session`, `status`, `name`, `kind`, `text`, `trace_id`, `model`, `tool`, `min_duration_ms`, `limit`, `before_ns`, `offset`) | One row per trace, newest start first, with totals counted once: `{traces, total, has_more, next_before_ns}`. Pages are keyset-paged like logs: pass `next_before_ns` (the start of the oldest row shown) back as `before_ns` for the next (older) page, so a turn landing meanwhile never shifts it; `offset` still works. `total` ignores the cursor. A row carries `partial: true` while its root span is missing, and `subagents: {count, tokens, calls, cost}` when the turn delegated (else `null`). `input` and `output` are the first 240 characters of the root span's `input.value` / `output.value`, or `null` when content capture did not record them. `kind` accepts every kind the tab shows, including `other`. A window with `start_s` after `end_s` is a `422` |
 | `GET /live/traces/{trace_id}` | The trace's spans and its summary row (`partial` included) |
 | `GET /live/sessions` (`lookback_hours`, `limit`) | One row per session: turns, spans, errors, tokens, cost, tool calls, `subagentTokens` (the turns' delegations, on top of `tokens`), newest first; `has_more` when more sessions than `limit` exist in the window |
 | `GET /live/metrics/names` | Every instrument in the store with its point count (the whole buffer, not a window) |
@@ -148,5 +148,7 @@ All routes are under `/api/plugins/hermes_otel/`. The streaming views poll the c
 **Numbers differ between Live and Backend for the same turn.** They should not since 1.8.8. Open an issue with the trace id and both screenshots.
 
 ## Developing the tab
+
+`dashboard-ui/` builds two UIs from one package: this tab and the [Hermes Desktop](/desktop) page. They share the host-neutral logic in `src/core/`; `dashboard-ui/README.md` describes the layout and the rules that keep the two apart.
 
 Front-end sources are in `dashboard-ui/src` (TypeScript, built with esbuild into `hermes_otel/dashboard/dist/`, which is committed unminified so a PR diff of the bundle stays readable). `npm run build` rebuilds the bundle and CI fails if it is stale; `npm run check` runs the type checker, ESLint and Prettier; `npm test` runs the vitest suite: the pure helpers plus one rendered smoke test per page against a shimmed host SDK (`test/sdk-shim.ts`). `make ci-dashboard` runs all of it. The tab must not rely on Tailwind classes from the host dashboard: every class it uses is either in `dashboard-ui/host-classes.txt` (regenerated from the targeted Hermes release with `scripts/host_css_classes.py`) or defined in `dist/style.css`, and a unit test enforces that. Python routes are tested with a FastAPI test client in `tests/unit/test_dashboard_api.py`.

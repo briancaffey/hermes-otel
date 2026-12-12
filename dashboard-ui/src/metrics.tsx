@@ -3,8 +3,8 @@
 // store or a backend that serves metrics). Nothing is aggregated in the
 // browser. The explorer runs on Query only; the panels refresh on a slow
 // poll; range and explorer state live in the URL.
-import { React, useState, useEffect, useCallback, useMemo, client, Input, Select, SelectOption, Button } from "./sdk";
-import { fmtCost, fmtInt, fmtDurationMs, fmtAbsTime, fmtClock, metricOtlpName } from "./core/lib";
+import { React, useState, useEffect, useCallback, client, Input, Select, SelectOption, Button } from "./sdk";
+import { fmtInt } from "./core/lib";
 import { Stat, LineChart, MiniLabel, ErrorBanner, Empty, Series } from "./atoms";
 import { usePolling } from "./poll";
 import { useSource } from "./source";
@@ -12,7 +12,27 @@ import { SourceSelect } from "./sourceselect";
 import { readNav, writeNav } from "./nav";
 import { RANGES, AGGS, explorerFromNav, navFromExplorer, ExplorerState } from "./core/params";
 import { useActive } from "./index";
-import { Buckets, UNITS, GROUP_KEYS, seriesTotal, totalsByLabel, meanByLabel, rangeLabel, resolveInstrument } from "./core/metrics-lib";
+import {
+  Buckets,
+  GROUP_KEYS,
+  OVERVIEW_PANELS,
+  PANEL_QUERIES,
+  PanelData,
+  breakdown,
+  explorerSummary,
+  instrumentLabel,
+  labelName,
+  metricSources,
+  metricsQueryable,
+  overviewHeadlines,
+  panelRequest,
+  seriesTotal,
+  totalsByLabel,
+  meanByLabel,
+  rangeLabel,
+  resolveInstrument,
+} from "./core/metrics-lib";
+import { bucketAxisLabels, bucketTimes, chartSeries } from "./core/charts";
 export { seriesTotal, totalsByLabel, meanByLabel, rangeLabel, resolveInstrument };
 export type { Buckets };
 
@@ -36,12 +56,8 @@ function BarList({ rows, fmt, color }: { rows: { label: string; value: number }[
   return (
     <div className="space-y-1.5">
       {top.map((r) => (
-        <div
-          key={r.label}
-          className="flex items-center gap-2"
-          title={`${r.label === "_" ? "all" : r.label}: ${fmt ? fmt(r.value) : fmtInt(Math.round(r.value))}`}
-        >
-          <span className="otel-w-28 shrink-0 truncate font-mono text-[11px] text-muted-foreground">{r.label === "_" ? "all" : r.label}</span>
+        <div key={r.label} className="flex items-center gap-2" title={`${labelName(r.label)}: ${fmt ? fmt(r.value) : fmtInt(Math.round(r.value))}`}>
+          <span className="otel-w-28 shrink-0 truncate font-mono text-[11px] text-muted-foreground">{labelName(r.label)}</span>
           <div className="relative h-4 flex-1 bg-muted/30" role="img" aria-label={`${r.label}: ${fmt ? fmt(r.value) : fmtInt(Math.round(r.value))}`}>
             <div className="absolute inset-y-0 left-0" style={{ width: `${(r.value / max) * 100}%`, background: color || "var(--otel-chart-2)" }} />
           </div>
@@ -68,36 +84,19 @@ function Panel({ title, sub, children }: { title: string; sub?: string; children
 function Chart({ b, fmt, error }: { b: Buckets | null; fmt?: (n: number) => string; error?: unknown }) {
   if (error) return <ErrorBanner error={error} />;
   if (!b || !Object.keys(b.series).length) return <div className="py-3 text-xs text-muted-foreground">No data in this range.</div>;
-  const all = Object.keys(b.series);
-  const series: Series[] = all
-    .slice(0, 8)
-    .map((label, i) => ({ label: label === "_" ? b.name : label, color: PALETTE[i % PALETTE.length], points: b.series[label] }));
-  const n = b.buckets.length;
-  const withDate = b.bucketS >= 3600;
-  const labels = [0, Math.floor(n / 2), n - 1].map((i) => (withDate ? fmtAbsTime(b.buckets[i]).slice(5, 16) : fmtClock(b.buckets[i])));
-  const bucketLabels = b.buckets.map((t) => fmtAbsTime(t));
+  const { series: shown, total } = chartSeries(b);
+  const series: Series[] = shown.map((s, i) => ({ ...s, color: PALETTE[i % PALETTE.length] }));
   return (
     <div>
-      <LineChart series={series} labels={labels} fmt={fmt} bucketLabels={bucketLabels} />
-      {all.length > 8 ? <div className="text-[10px] text-muted-foreground">showing 8 of {all.length} series</div> : null}
+      <LineChart series={series} labels={bucketAxisLabels(b)} fmt={fmt} bucketLabels={bucketTimes(b)} />
+      {total > series.length ? (
+        <div className="text-[10px] text-muted-foreground">
+          showing {series.length} of {total} series
+        </div>
+      ) : null}
     </div>
   );
 }
-
-type PanelDef = { key: string; otlp: string; group: string; agg: { live: string; backend: string }; prefer?: string };
-const PANELS: PanelDef[] = [
-  { key: "tokens", otlp: "hermes.token.usage", group: "token_type", agg: { live: "sum", backend: "sum" } },
-  { key: "cost", otlp: "hermes.cost.usage", group: "", agg: { live: "sum", backend: "sum" } },
-  { key: "calls", otlp: "hermes.model.usage", group: "model", agg: { live: "count", backend: "sum" } },
-  // the duration histogram: its _sum on a backend, the raw points on live
-  { key: "tools", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "avg", backend: "sum" }, prefer: "_sum" },
-  // the histogram's _count is the number of tool calls on a backend
-  { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
-  { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
-  { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
-  { key: "cpu", otlp: "process.cpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
-  { key: "gpu", otlp: "hw.gpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
-];
 
 export function MetricsPage() {
   const { source, setSource, status, isLive } = useSource();
@@ -106,7 +105,7 @@ export function MetricsPage() {
   const range = ex.range;
   const [names, setNames] = useState<{ name: string; otlp_name?: string; count?: number; instrument?: string }[]>([]);
   const [error, setError] = useState<unknown>(null);
-  const [panels, setPanels] = useState<Record<string, Buckets | null>>({});
+  const [panels, setPanels] = useState<PanelData>({});
   const [panelErrors, setPanelErrors] = useState<Record<string, unknown>>({});
   const [loaded, setLoaded] = useState(false);
   // explorer draft (applied on Query)
@@ -115,9 +114,7 @@ export function MetricsPage() {
   const [exploreError, setExploreError] = useState<unknown>(null);
   const [exploring, setExploring] = useState(false);
 
-  const entry = (status?.available || []).find((b: any) => b.name === source) || null;
-  // The entry says what the type can do; the active adapter instance says what this entry does (lgtm vs tempo).
-  const canQuery = isLive || !!(entry?.metrics || (status?.active === source && status?.metrics));
+  const canQuery = metricsQueryable(status, source, isLive);
 
   useEffect(() => {
     if (active) writeNav(navFromExplorer(ex));
@@ -136,20 +133,17 @@ export function MetricsPage() {
       const list = await client.metricNames(source, range.hours);
       setNames(list);
       setError(null);
-      const out: Record<string, Buckets | null> = {};
+      const out: PanelData = {};
       const errs: Record<string, unknown> = {};
       await Promise.all(
-        PANELS.map(async (def) => {
-          const native = resolveInstrument(list, def.otlp, isLive ? undefined : def.prefer);
-          if (!native) {
+        PANEL_QUERIES.map(async (def) => {
+          const req = panelRequest(list, def, isLive);
+          if (!req) {
             out[def.key] = null;
             return;
           }
-          // A backend that keeps the histogram as one instrument (Uptrace,
-          // SigNoz) has no _count series: count its observations instead.
-          const aggregate = isLive ? def.agg.live : def.prefer === "_count" && !/[_.]count$/.test(native) ? "count" : def.agg.backend;
           try {
-            out[def.key] = await query(native, def.group, aggregate);
+            out[def.key] = await query(req.name, req.groupBy, req.agg);
           } catch (e) {
             out[def.key] = null;
             errs[def.key] = e;
@@ -193,24 +187,8 @@ export function MetricsPage() {
     }
   }, [ex.instrument, names.length, runExplore, ranOnce]);
 
-  const tokens = panels.tokens || null;
-  const cost = panels.cost || null;
-  const calls = panels.calls || null;
-  const tools = panels.tools || null;
-  const toolCallsB = panels.toolcalls || null;
-  const toolCalls = isLive ? (tools ? fmtInt(tools.points) : null) : toolCallsB ? fmtInt(Math.round(seriesTotal(toolCallsB))) : null;
-  const approvals = panels.approvals || null;
-  const cache = panels.cache || null;
-  const totalTokens = tokens ? seriesTotal(tokens) : null;
-  const totalCost = cost && cost.points ? seriesTotal(cost) : null;
-  // Cache-read share: the hermes.token.usage series carries a cacheRead token
-  // type next to input; hermes.prompt_cache.tokens (when recorded) is the same fact.
-  const tokenRows = useMemo(() => totalsByLabel(tokens), [tokens]);
-  const cacheRows = useMemo(() => totalsByLabel(cache), [cache]);
-  const cacheRead = tokenRows.find((r) => /cache/i.test(r.label))?.value ?? cacheRows.find((r) => /read|hit/i.test(r.label))?.value ?? null;
-  const cacheAll = tokenRows.find((r) => r.label === "input")?.value ?? cacheRows.reduce((a, r) => a + r.value, 0);
-  const unit = (n: string) => UNITS[n] || UNITS[metricOtlpName(n)] || "";
-  const availableSources = (status?.available || []).filter((b: any) => b.metrics).map((b: any) => b.name);
+  const headlines = overviewHeadlines(panels, isLive);
+  const availableSources = metricSources(status);
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -256,52 +234,25 @@ export function MetricsPage() {
       ) : (
         <>
           <div className="otel-kpi-grid">
-            <Stat label="Tokens" value={totalTokens != null ? fmtInt(Math.round(totalTokens)) : null} unknownText="not recorded" />
-            <Stat label="Cost" value={totalCost != null ? fmtCost(totalCost) : null} unknownText="no pricing data" accent="cost" />
-            <Stat label="Model calls" value={calls ? fmtInt(Math.round(seriesTotal(calls))) : null} unknownText="not recorded" />
-            <Stat
-              label="Tool calls"
-              value={toolCalls}
-              unknownText="not recorded"
-              sub={isLive ? "duration points, one per call" : "from the duration histogram's count"}
-            />
-            <Stat
-              label="Cache read"
-              value={cacheRead != null && cacheAll ? `${Math.round((cacheRead / cacheAll) * 100)}%` : null}
-              sub={cacheRead != null ? `${fmtInt(Math.round(cacheRead))} of ${fmtInt(Math.round(cacheAll))} input tokens` : undefined}
-              unknownText="no cache data"
-            />
+            {headlines.map((h) => (
+              <Stat key={h.label} label={h.label} value={h.value} unknownText={h.unknown} sub={h.sub} accent={h.accent} />
+            ))}
           </div>
 
           <div className="grid gap-3 lg:grid-cols-2">
-            <Panel title="Tokens over time" sub={`by token_type · per ${range.bucket}s`}>
-              <Chart b={tokens} error={panelErrors.tokens} />
-            </Panel>
-            <Panel title="Cost over time" sub={cost && cost.points ? `USD · per ${range.bucket}s` : "no pricing data for the models used"}>
-              <Chart b={cost} fmt={fmtCost} error={panelErrors.cost} />
-            </Panel>
-            <Panel title="Tokens by type">
-              <BarList rows={totalsByLabel(tokens)} color="var(--otel-chart-1)" />
-            </Panel>
-            <Panel title="Calls by model">
-              <BarList rows={totalsByLabel(calls)} color="var(--otel-chart-4)" />
-            </Panel>
-            <Panel title={isLive ? "Avg tool duration" : "Tool duration (sum)"} sub="ms">
-              <BarList rows={isLive ? meanByLabel(tools) : totalsByLabel(tools)} fmt={fmtDurationMs} color="var(--otel-chart-3)" />
-            </Panel>
-            <Panel title="Approvals by choice">
-              <BarList rows={totalsByLabel(approvals)} color="var(--otel-chart-5)" />
-            </Panel>
-            {panels.cpu ? (
-              <Panel title="CPU" sub="utilisation ratio, avg per bucket">
-                <Chart b={panels.cpu} error={panelErrors.cpu} />
-              </Panel>
-            ) : null}
-            {panels.gpu ? (
-              <Panel title="GPU" sub="utilisation ratio, avg per bucket">
-                <Chart b={panels.gpu} error={panelErrors.gpu} />
-              </Panel>
-            ) : null}
+            {OVERVIEW_PANELS.map((p) => {
+              const b = panels[p.query] || null;
+              if (p.onlyWithData && !b) return null;
+              return (
+                <Panel key={p.id} title={p.title(isLive)} sub={p.sub?.(isLive, b, range.bucket)}>
+                  {p.chart === "line" ? (
+                    <Chart b={b} fmt={p.fmt} error={panelErrors[p.query]} />
+                  ) : (
+                    <BarList rows={breakdown(b, p.rows(isLive))} fmt={p.fmt} color={`var(--otel-chart-${p.color || 2})`} />
+                  )}
+                </Panel>
+              );
+            })}
           </div>
 
           <Panel title="Explore any instrument" sub="server-side buckets; group by an attribute">
@@ -317,7 +268,7 @@ export function MetricsPage() {
                 <SelectOption value="">pick an instrument…</SelectOption>
                 {names.map((n) => (
                   <SelectOption key={n.name} value={n.name}>
-                    {`${n.name}${n.count != null ? ` (${n.count})` : ""}${unit(n.otlp_name || n.name) ? ` · ${unit(n.otlp_name || n.name)}` : ""}`}
+                    {instrumentLabel(n)}
                   </SelectOption>
                 ))}
               </Select>
@@ -354,14 +305,8 @@ export function MetricsPage() {
             {ex.instrument ? (
               <div className="mt-3 space-y-3">
                 <Chart b={explore} error={exploreError} />
-                <div className="text-[11px] text-muted-foreground">
-                  {explore
-                    ? `${explore.points} point${explore.points === 1 ? "" : "s"} · ${Object.keys(explore.series).length} series · ${explore.agg} per ${explore.bucketS}s${unit(ex.instrument) ? ` · ${unit(ex.instrument)}` : ""}${explore.cumulative ? " · cumulative counter shown as increases" : ""}${explore.instrument ? ` · ${explore.instrument}` : ""}`
-                    : exploreError
-                      ? ""
-                      : "press Query"}
-                </div>
-                <BarList rows={ex.agg === "avg" ? meanByLabel(explore) : totalsByLabel(explore)} />
+                <div className="text-[11px] text-muted-foreground">{explore ? explorerSummary(explore, ex.instrument) : exploreError ? "" : "press Query"}</div>
+                <BarList rows={breakdown(explore, ex.agg === "avg" ? "mean" : "total")} />
               </div>
             ) : null}
           </Panel>

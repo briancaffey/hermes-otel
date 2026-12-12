@@ -17,6 +17,7 @@
 //     `disabled` and `title` are ignored, so an unusable entry must not be an
 //     option at all (sourceselect.tsx).
 //   - Checkbox is a role=switch button with checked / onCheckedChange.
+// eslint-disable-next-line no-restricted-imports -- types only: the value comes from the host below
 import type * as ReactTypes from "react";
 import { ApiParams, createClient, queryString } from "./core/api";
 

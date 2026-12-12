@@ -1,0 +1,293 @@
+/* lists.css: the turn row (rows.tsx), the Live overview, the trace search and the session list. */
+
+/* ── turn row ───────────────────────────────────────────────────────────── */
+
+.ho-turn {
+  align-items: flex-start;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.ho-turn > .ho-state-dot {
+  margin-top: 6px;
+}
+
+.ho-turn-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ho-turn-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ho-turn-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-turn-when {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 11px;
+}
+
+.ho-turn-preview {
+  overflow: hidden;
+  color: var(--ho-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-turn-out {
+  color: var(--ho-text-3);
+}
+
+.ho-turn-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-turn-meta:empty {
+  display: none;
+}
+
+/* ── Live overview ──────────────────────────────────────────────────────── */
+
+.ho-live-top {
+  flex-shrink: 0;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-live-activity {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.ho-live-activity .ho-bars {
+  flex: 1;
+  max-width: 420px;
+}
+
+.ho-live-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-left: auto;
+}
+
+.ho-list-caption {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 16px 4px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-inline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* ── trace search (traces/filters.tsx, traces/footer.tsx) ───────────────── */
+
+.ho-tf-toolbar {
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-tf-search {
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+
+.ho-tf-kind {
+  width: 112px;
+}
+
+.ho-tf-pop {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+  font-size: 12px;
+}
+
+.ho-tf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ho-tf-wide {
+  grid-column: 1 / -1;
+}
+
+.ho-tf-off {
+  opacity: 0.55;
+}
+
+.ho-tf-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-tf-note {
+  color: var(--ho-warn);
+  font-size: 11px;
+}
+
+.ho-tf-open {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ho-tf-open > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.ho-tf-chips {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-tf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 2px 1px 7px;
+  border-radius: var(--ho-radius);
+  background: var(--ho-fill);
+  color: var(--ho-text-2);
+  font-size: 11px;
+}
+
+.ho-tf-chip > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-tf-chip-off > span:first-child {
+  text-decoration: line-through;
+}
+
+.ho-tf-chip-x {
+  display: inline-grid;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ho-radius);
+  background: none;
+  color: var(--ho-text-3);
+  font-size: 10px;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ho-tf-chip-x:hover {
+  background: var(--chrome-action-hover);
+  color: var(--ho-text);
+}
+
+.ho-tf-chip-x:focus-visible {
+  outline: 1px solid var(--dt-ring, var(--ho-accent));
+}
+
+.ho-pager {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.ho-pager-ignored {
+  color: var(--ho-warn);
+}
+
+.ho-pager-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* ── sessions (views/sessions.tsx, traces/session-*.tsx) ────────────────── */
+
+.ho-session-id {
+  overflow: hidden;
+  color: var(--ho-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-session-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-session-head {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 12px 8px 16px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-session-figures {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-session-back {
+  flex-shrink: 0;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--ho-line);
+  font-size: 11px;
+}
+
+.ho-session-back .ho-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

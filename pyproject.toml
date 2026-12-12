@@ -191,7 +191,7 @@ packages = ["hermes_otel", "hermes_otel.hooks"]
 
 [tool.setuptools.package-data]
 # Ship everything the installed plugin needs (bundled skill, manifest, and
-# the dashboard tab) in wheels; source/editable installs resolve them via
+# the dashboard tab and the Hermes Desktop plugin) in wheels; source/editable installs resolve them via
 # __file__. This mirrors exactly what `hermes plugins install` unpacks.
 hermes_otel = [
     "plugin.yaml",
@@ -203,4 +203,5 @@ hermes_otel = [
     "dashboard/*.py",
     "dashboard/backends/*.py",
     "dashboard/dist/*",
+    "desktop/plugin.js",
 ]

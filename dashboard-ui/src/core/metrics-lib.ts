@@ -2,7 +2,8 @@
 // (contract §6), totals per series, the units of the instruments the plugin
 // emits, and how a canonical instrument name maps onto a source's catalogue.
 // No React and no host import: both UIs (dashboard tab, Desktop plugin) use it.
-import { metricOtlpName } from "./lib";
+import { fmtAxis } from "./charts";
+import { fmtCost, fmtDurationMs, fmtInt, metricOtlpName } from "./lib";
 
 export type Buckets = {
   name: string;
@@ -106,4 +107,230 @@ export function resolveInstrument(names: { name: string; otlp_name?: string }[],
 /** The unit of an instrument, whichever spelling the source uses. */
 export function unitOf(name: string): string {
   return UNITS[name] || UNITS[metricOtlpName(name)] || "";
+}
+
+// ── what the source can serve ──────────────────────────────────────────────
+
+/** Whether the selected source answers metric queries. The entry says what the
+ *  backend type can do; the active adapter instance says what this entry does
+ *  (an LGTM entry serves metrics, a Tempo-only one does not). */
+export function metricsQueryable(
+  status: { active?: string | null; metrics?: unknown; available?: { name: string; metrics: boolean }[] } | null,
+  source: string,
+  isLive: boolean
+): boolean {
+  if (isLive) return true;
+  const entry = (status?.available || []).find((b) => b.name === source) || null;
+  return !!(entry?.metrics || (status?.active === source && status?.metrics));
+}
+
+/** The configured backends that do serve metrics, for "pick one of these". */
+export function metricSources(status: { available?: { name: string; metrics: boolean }[] } | null): string[] {
+  return (status?.available || []).filter((b) => b.metrics).map((b) => b.name);
+}
+
+// ── the overview: what each panel queries ──────────────────────────────────
+
+export type PanelKey = "tokens" | "cost" | "calls" | "tools" | "toolcalls" | "approvals" | "cache" | "cpu" | "gpu";
+
+/** One overview query: the canonical instrument, the attribute it groups by,
+ *  the aggregation on the live store and on a backend, and which histogram
+ *  stream (``_sum`` / ``_count``) a backend should answer with. */
+export type PanelQuery = { key: PanelKey; otlp: string; group: string; agg: { live: string; backend: string }; prefer?: string };
+
+export const PANEL_QUERIES: PanelQuery[] = [
+  { key: "tokens", otlp: "hermes.token.usage", group: "token_type", agg: { live: "sum", backend: "sum" } },
+  { key: "cost", otlp: "hermes.cost.usage", group: "", agg: { live: "sum", backend: "sum" } },
+  { key: "calls", otlp: "hermes.model.usage", group: "model", agg: { live: "count", backend: "sum" } },
+  // the duration histogram: its _sum on a backend, the raw points on live
+  { key: "tools", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "avg", backend: "sum" }, prefer: "_sum" },
+  // the histogram's _count is the number of tool calls on a backend
+  { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
+  { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
+  { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
+  { key: "cpu", otlp: "process.cpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
+  { key: "gpu", otlp: "hw.gpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
+];
+
+/** The query to send for a panel on this source, or null when the source has
+ *  no such instrument. */
+export function panelRequest(
+  names: { name: string; otlp_name?: string }[],
+  def: PanelQuery,
+  isLive: boolean
+): { name: string; agg: string; groupBy: string } | null {
+  const native = resolveInstrument(names, def.otlp, isLive ? undefined : def.prefer);
+  if (!native) return null;
+  // A backend that keeps the histogram as one instrument (Uptrace, SigNoz)
+  // has no _count series: count its observations instead.
+  const agg = isLive ? def.agg.live : def.prefer === "_count" && !/[_.]count$/.test(native) ? "count" : def.agg.backend;
+  return { name: native, agg, groupBy: def.group };
+}
+
+export type PanelData = Partial<Record<PanelKey, Buckets | null>>;
+
+/** Per-label figures for a breakdown: the mean of the buckets for an average,
+ *  the total otherwise. */
+export function breakdown(b: Buckets | null, mode: "total" | "mean"): { label: string; value: number }[] {
+  return mode === "mean" ? meanByLabel(b) : totalsByLabel(b);
+}
+
+/** How a series label reads: the "_" of an ungrouped query is "all". */
+export function labelName(label: string): string {
+  return label === "_" ? "all" : label;
+}
+
+// ── the overview: what each panel shows ────────────────────────────────────
+
+export type OverviewPanel = {
+  id: string;
+  query: PanelKey;
+  /** A line over time, or a bar per label. */
+  chart: "line" | "bars";
+  title: (isLive: boolean) => string;
+  /** A short note beside the title (what is plotted, per what). */
+  sub?: (isLive: boolean, b: Buckets | null, bucketS: number) => string | undefined;
+  unit: string;
+  fmt?: (n: number) => string;
+  /** Totals per label, or the mean of the per-bucket averages. */
+  rows: (isLive: boolean) => "total" | "mean";
+  /** 1-based series colour for a bar list. */
+  color?: number;
+  /** Drawn only when the source records the instrument (host resources). */
+  onlyWithData?: boolean;
+};
+
+const per = (bucketS: number) => `per ${bucketS}s`;
+
+export const OVERVIEW_PANELS: OverviewPanel[] = [
+  {
+    id: "tokens-time",
+    query: "tokens",
+    chart: "line",
+    title: () => "Tokens over time",
+    sub: (_l, _b, s) => `by token_type · ${per(s)}`,
+    unit: "tokens",
+    rows: () => "total",
+  },
+  {
+    id: "cost-time",
+    query: "cost",
+    chart: "line",
+    title: () => "Cost over time",
+    sub: (_l, b, s) => (b && b.points ? `USD · ${per(s)}` : "no pricing data for the models used"),
+    unit: "USD",
+    fmt: fmtCost,
+    rows: () => "total",
+  },
+  { id: "tokens-type", query: "tokens", chart: "bars", title: () => "Tokens by type", unit: "tokens", rows: () => "total", color: 1 },
+  { id: "calls-model", query: "calls", chart: "bars", title: () => "Calls by model", unit: "calls", rows: () => "total", color: 4 },
+  {
+    id: "tool-duration",
+    query: "tools",
+    chart: "bars",
+    title: (live) => (live ? "Avg tool duration" : "Tool duration (sum)"),
+    sub: () => "ms",
+    unit: "ms",
+    fmt: fmtDurationMs,
+    rows: (live) => (live ? "mean" : "total"),
+    color: 3,
+  },
+  { id: "approvals", query: "approvals", chart: "bars", title: () => "Approvals by choice", unit: "approvals", rows: () => "total", color: 5 },
+  {
+    id: "cpu",
+    query: "cpu",
+    chart: "line",
+    title: () => "CPU",
+    sub: () => "utilisation ratio, avg per bucket",
+    unit: "ratio",
+    rows: () => "mean",
+    onlyWithData: true,
+  },
+  {
+    id: "gpu",
+    query: "gpu",
+    chart: "line",
+    title: () => "GPU",
+    sub: () => "utilisation ratio, avg per bucket",
+    unit: "ratio",
+    rows: () => "mean",
+    onlyWithData: true,
+  },
+];
+
+/** A panel's one figure over the range: the total, or for an average the mean
+ *  of the buckets that have data. Null when nothing was recorded. */
+export function panelFigure(panel: OverviewPanel, b: Buckets | null, isLive: boolean): number | null {
+  if (!b || !b.points || !Object.keys(b.series).length) return null;
+  if (panel.rows(isLive) === "total") return seriesTotal(b);
+  const vals = Object.values(b.series).flatMap((s) => s.filter((v): v is number => v != null));
+  return vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null;
+}
+
+/** How a panel's figures read: its own formatter, else whole numbers for
+ *  totals and two decimals for averages (a utilisation ratio). */
+export function panelFormat(panel: OverviewPanel, isLive: boolean): (n: number) => string {
+  if (panel.fmt) return panel.fmt;
+  return panel.rows(isLive) === "mean" ? fmtAxis : (n) => fmtInt(Math.round(n));
+}
+
+// ── the overview: headline figures ─────────────────────────────────────────
+
+export type Headline = { label: string; value: string | null; sub?: string; unknown: string; accent?: "cost" };
+
+/** The figures above the panels: tokens, cost, model calls, tool calls and the
+ *  cache-read share. A figure the source did not record is null, never 0. */
+export function overviewHeadlines(panels: PanelData, isLive: boolean): Headline[] {
+  const tokens = panels.tokens || null;
+  const cost = panels.cost || null;
+  const calls = panels.calls || null;
+  const tools = panels.tools || null;
+  const toolCallsB = panels.toolcalls || null;
+  const toolCalls = isLive ? (tools ? fmtInt(tools.points) : null) : toolCallsB ? fmtInt(Math.round(seriesTotal(toolCallsB))) : null;
+  const totalCost = cost && cost.points ? seriesTotal(cost) : null;
+  // Cache-read share: the hermes.token.usage series carries a cacheRead token
+  // type next to input; hermes.prompt_cache.tokens (when recorded) is the same fact.
+  const tokenRows = totalsByLabel(tokens);
+  const cacheRows = totalsByLabel(panels.cache || null);
+  const cacheRead = tokenRows.find((r) => /cache/i.test(r.label))?.value ?? cacheRows.find((r) => /read|hit/i.test(r.label))?.value ?? null;
+  const cacheAll = tokenRows.find((r) => r.label === "input")?.value ?? cacheRows.reduce((a, r) => a + r.value, 0);
+  return [
+    { label: "Tokens", value: tokens ? fmtInt(Math.round(seriesTotal(tokens))) : null, unknown: "not recorded" },
+    { label: "Cost", value: totalCost != null ? fmtCost(totalCost) : null, unknown: "no pricing data", accent: "cost" },
+    { label: "Model calls", value: calls ? fmtInt(Math.round(seriesTotal(calls))) : null, unknown: "not recorded" },
+    {
+      label: "Tool calls",
+      value: toolCalls,
+      unknown: "not recorded",
+      sub: isLive ? "duration points, one per call" : "from the duration histogram's count",
+    },
+    {
+      label: "Cache read",
+      value: cacheRead != null && cacheAll ? `${Math.round((cacheRead / cacheAll) * 100)}%` : null,
+      sub: cacheRead != null ? `${fmtInt(Math.round(cacheRead))} of ${fmtInt(Math.round(cacheAll))} input tokens` : undefined,
+      unknown: "no cache data",
+    },
+  ];
+}
+
+// ── the explorer ───────────────────────────────────────────────────────────
+
+/** An instrument as the explorer lists it: name, how many points, unit. */
+export function instrumentLabel(n: { name: string; otlp_name?: string; count?: number }): string {
+  const u = unitOf(n.otlp_name || n.name);
+  return `${n.name}${n.count != null ? ` (${n.count})` : ""}${u ? ` · ${u}` : ""}`;
+}
+
+/** What an explorer answer holds, in one line. */
+export function explorerSummary(b: Buckets, instrument: string): string {
+  const u = unitOf(instrument);
+  const parts = [
+    `${b.points} point${b.points === 1 ? "" : "s"}`,
+    `${Object.keys(b.series).length} series`,
+    `${b.agg} per ${b.bucketS}s`,
+    u,
+    b.cumulative ? "cumulative counter shown as increases" : "",
+    b.instrument || "",
+  ];
+  return parts.filter(Boolean).join(" · ");
 }

@@ -1,0 +1,736 @@
+/* inspector.css: the trace inspector (inspector/): header, waterfall, the selected span and the value renderers. */
+
+/* ── frame ──────────────────────────────────────────────────────────────── */
+
+.ho-insp {
+  --ho-wf-tree-w: clamp(160px, 40%, 340px);
+  --ho-wf-row-h: 22px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.ho-insp-head {
+  flex-shrink: 0;
+  max-height: 34%;
+  overflow: auto;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-insp-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.ho-insp-bare {
+  padding: 8px 16px;
+}
+
+.ho-insp-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-insp-notice {
+  margin: 8px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--ho-warn);
+  color: var(--ho-text-2);
+  font-size: 11px;
+}
+
+/* The turn's facts read as short label/value lines, so the waterfall keeps the room. */
+.ho-insp-head .ho-facts {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 3px 20px;
+  margin-top: 8px;
+}
+
+.ho-insp-head .ho-fact {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.ho-insp-head .ho-insp-table {
+  margin-top: 10px;
+}
+
+.ho-insp-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ── waterfall ──────────────────────────────────────────────────────────── */
+
+.ho-wf {
+  display: flex;
+  flex: 2 1 0;
+  flex-direction: column;
+  min-height: 120px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-wf-bar-tools {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 16px;
+}
+
+.ho-wf-axis,
+.ho-wf-row {
+  display: grid;
+  grid-template-columns: var(--ho-wf-tree-w) minmax(0, 1fr);
+}
+
+.ho-wf-axis {
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--ho-line);
+  color: var(--ho-text-3);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-wf-tick {
+  position: absolute;
+  top: 0;
+  line-height: 18px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.ho-wf-tick-first {
+  transform: none;
+}
+
+.ho-wf-tick-last {
+  transform: translateX(-100%);
+}
+
+.ho-wf-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 4px;
+}
+
+.ho-wf-row.ho-row {
+  gap: 0;
+  height: var(--ho-wf-row-h);
+  padding: 0 16px;
+}
+
+.ho-wf-tree {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding-right: 8px;
+  overflow: hidden;
+}
+
+.ho-wf-guide {
+  flex: 0 0 12px;
+  align-self: stretch;
+  background: linear-gradient(var(--ho-line), var(--ho-line)) no-repeat 5px 0 / 1px 100%;
+}
+
+.ho-wf-twisty {
+  display: inline-grid;
+  flex: 0 0 14px;
+  height: 100%;
+  place-items: center;
+  color: var(--ho-text-3);
+}
+
+.ho-wf-tree .ho-kind-dot {
+  margin-right: 6px;
+}
+
+.ho-wf-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-wf-tree .ho-state-dot {
+  margin-left: 6px;
+}
+
+.ho-wf-context .ho-wf-name {
+  color: var(--ho-text-3);
+}
+
+/* Gridlines at the axis ticks (every fifth of the scale). */
+.ho-wf-time {
+  position: relative;
+  height: 100%;
+  background-image: linear-gradient(to right, var(--ho-line) 1px, transparent 1px);
+  background-size: 20% 100%;
+}
+
+.ho-wf-axis .ho-wf-time {
+  background: none;
+}
+
+.ho-wf-bar {
+  position: absolute;
+  top: 50%;
+  min-width: 2px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 2px;
+  opacity: 0.8;
+}
+
+.ho-wf-row[aria-selected="true"] .ho-wf-bar {
+  opacity: 1;
+}
+
+.ho-wf-bar-error {
+  outline: 1.5px solid var(--ho-bad);
+  outline-offset: 1px;
+}
+
+/* Still running: no end to the bar yet. */
+.ho-wf-bar-open {
+  border-radius: 2px 0 0 2px;
+  animation: ho-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ho-wf-bar-open {
+    animation: none;
+  }
+}
+
+.ho-wf-dur {
+  position: absolute;
+  top: 0;
+  color: var(--ho-text-3);
+  font-size: 10px;
+  line-height: var(--ho-wf-row-h);
+  white-space: nowrap;
+}
+
+/* A bar that reaches the right edge has no room after it: the label sits over its end. */
+.ho-wf-dur-over {
+  top: 50%;
+  margin-right: 3px;
+  padding: 0 4px;
+  border-radius: var(--ho-radius);
+  background: var(--dt-background);
+  color: var(--ho-text-2);
+  line-height: 14px;
+  transform: translateY(-50%);
+}
+
+.ho-insp-session {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-wf-empty {
+  margin: 0;
+  padding: 12px 16px;
+}
+
+.ho-twisty {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  border-left: 4.5px solid currentColor;
+}
+
+.ho-twisty-open {
+  transform: rotate(90deg);
+}
+
+/* ── the selected span ──────────────────────────────────────────────────── */
+
+.ho-insp-span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ho-insp-span-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 16px 4px;
+  font-size: 11px;
+}
+
+.ho-insp-span-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-insp-tabs {
+  flex-shrink: 0;
+  padding: 2px 16px 6px;
+}
+
+.ho-insp-span-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 16px 16px;
+}
+
+.ho-insp-summary,
+.ho-insp-attrs,
+.ho-insp-logs,
+.ho-insp-raw {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ho-insp-logs,
+.ho-insp-raw {
+  gap: 8px;
+}
+
+.ho-insp-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 11px;
+}
+
+.ho-insp-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.ho-insp-error > .ho-v-block {
+  align-self: stretch;
+}
+
+.ho-insp-logs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 11px;
+}
+
+/* Attribute and tool rows: key, value. */
+.ho-insp-kv {
+  display: grid;
+  grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.ho-insp-kv dt {
+  color: var(--ho-text-3);
+  overflow-wrap: anywhere;
+}
+
+.ho-insp-kv dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ho-insp-group .ho-section-title {
+  margin-bottom: 4px;
+}
+
+.ho-insp-value {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.ho-insp-value-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ho-insp-copy {
+  opacity: 0;
+}
+
+.ho-insp-value:hover .ho-insp-copy,
+.ho-insp-value:focus-within .ho-insp-copy {
+  opacity: 1;
+}
+
+.ho-insp-alias {
+  margin-left: 4px;
+  color: var(--ho-text-4);
+  font-size: 10px;
+  cursor: default;
+}
+
+.ho-insp-table {
+  border-collapse: collapse;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-insp-table th {
+  color: var(--ho-text-3);
+  font-weight: 500;
+  text-align: left;
+}
+
+.ho-insp-table th,
+.ho-insp-table td {
+  padding: 3px 14px 3px 0;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-insp-table .ho-num {
+  text-align: right;
+}
+
+.ho-insp-total td {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+/* ── values ─────────────────────────────────────────────────────────────── */
+
+.ho-v-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ho-v-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ho-v-label {
+  color: var(--ho-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ho-v-switch {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.ho-v-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ho-v-pre {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--ho-radius);
+  background: color-mix(in oklab, var(--ho-fill) 60%, transparent);
+  color: var(--ho-text);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ho-v-prose {
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.ho-v-more {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.ho-v-long {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ho-v-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ho-v-chip {
+  padding: 0 6px;
+  border-radius: var(--ho-radius);
+  background: var(--ho-fill);
+  color: var(--ho-text-2);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.ho-v-yes {
+  color: var(--ho-ok);
+}
+
+.ho-v-break {
+  overflow-wrap: anywhere;
+}
+
+.ho-v-call {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 8px;
+  border-left: 2px solid var(--otel-kind-tool);
+}
+
+.ho-v-call-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A conversation: each message marked by its role's colour on the left. */
+.ho-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ho-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--ho-line-strong);
+}
+
+.ho-msg[data-role="user"] {
+  border-left-color: var(--ho-accent);
+}
+
+.ho-msg[data-role="assistant"] {
+  border-left-color: var(--otel-kind-llm);
+}
+
+.ho-msg[data-role="tool"] {
+  border-left-color: var(--otel-kind-tool);
+}
+
+.ho-msg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.ho-msg-role {
+  color: var(--ho-text-2);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Markdown. */
+.ho-md {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ho-md > * + * {
+  margin-top: 6px;
+}
+
+.ho-md-p,
+.ho-md-list,
+.ho-md-quote {
+  margin: 0;
+}
+
+.ho-md-h {
+  font-weight: 600;
+}
+
+.ho-md-list {
+  padding-left: 18px;
+}
+
+.ho-md-quote {
+  padding-left: 8px;
+  border-left: 2px solid var(--ho-line-strong);
+  color: var(--ho-text-2);
+}
+
+.ho-md-code {
+  padding: 0 3px;
+  border-radius: var(--ho-radius);
+  background: var(--ho-fill);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+.ho-md-rule {
+  border: 0;
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-md-tablewrap {
+  overflow-x: auto;
+}
+
+/* JSON tree. */
+.ho-json {
+  min-width: 0;
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+.ho-json-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 18px;
+  line-height: 18px;
+}
+
+.ho-json-row > .ho-v-long {
+  flex: 1;
+}
+
+.ho-json-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ho-json-toggle .ho-twisty {
+  color: var(--ho-text-3);
+}
+
+.ho-json-toggle:focus-visible,
+.ho-insp-alias:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: 1px;
+}
+
+.ho-json-key {
+  flex-shrink: 0;
+  color: var(--ho-text-2);
+}
+
+.ho-json-key::after {
+  content: ":";
+  color: var(--ho-text-4);
+}
+
+.ho-json-str {
+  color: var(--ho-text);
+  overflow-wrap: anywhere;
+}
+
+.ho-json-num {
+  color: var(--ho-series-1);
+}
+
+.ho-json-lit {
+  color: var(--ho-series-2);
+}
+
+.ho-json-null,
+.ho-json-meta {
+  color: var(--ho-text-3);
+}
+
+/* ── narrow ─────────────────────────────────────────────────────────────── */
+
+@container (max-width: 520px) {
+  .ho-insp-body {
+    --ho-wf-tree-w: 55%;
+  }
+
+  .ho-insp-kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 12px;
+  }
+
+  .ho-insp-kv dd {
+    margin-bottom: 6px;
+  }
+}
+
+/* A narrow window: the column scrolls as one, nothing keeps its own scroll. */
+.ho-insp-narrow {
+  overflow: auto;
+}
+
+.ho-insp-narrow .ho-insp-head,
+.ho-insp-narrow .ho-wf {
+  max-height: none;
+}
+
+.ho-insp-narrow .ho-insp-body,
+.ho-insp-narrow .ho-insp-span {
+  flex: none;
+}
+
+.ho-insp-narrow .ho-wf-rows,
+.ho-insp-narrow .ho-insp-span-body {
+  overflow: visible;
+}

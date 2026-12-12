@@ -98,3 +98,33 @@ describe("groupBySession", () => {
     expect(sessionOfCard({ spanSets: [] })).toBeNull();
   });
 });
+
+describe("trace filter chips and paging helpers", () => {
+  it("lists the fields that narrow a search, backend-only fields only for a backend", async () => {
+    const { activeTraceFilters, clearTraceFilter, clearedFilters } = await import("../src/core/params");
+    const f = { ...F, q: "x", rootsOnly: false, minDurationMs: "0" };
+    expect(activeTraceFilters(f, false).map((a) => a.key)).toEqual(["status", "kind", "tool", "model", "session", "text"]);
+    expect(activeTraceFilters(f, true).map((a) => a.label)).toContain("every matching span");
+    expect(activeTraceFilters(DEFAULT_FILTERS, true)).toEqual([]);
+    expect(clearTraceFilter(F, "model").model).toBe("");
+    expect(clearedFilters({ ...F, rootsOnly: false })).toEqual({ ...DEFAULT_FILTERS, lookback: 6, rootsOnly: false });
+  });
+
+  it("keeps a stack of keyset cursors", async () => {
+    const { cursorOf, olderCursors, newerCursors } = await import("../src/core/params");
+    expect(cursorOf([])).toBeNull();
+    expect(olderCursors([], null)).toEqual([]);
+    const two = olderCursors(olderCursors([], "9"), "5");
+    expect(cursorOf(two)).toBe("5");
+    expect(newerCursors(two)).toEqual(["9"]);
+  });
+
+  it("finds the lookback that still reaches a session", async () => {
+    const { sessionLookback, lookbackCovering } = await import("../src/core/params");
+    const now = Date.now();
+    expect(sessionLookback((now - 30 * 60_000) * 1e6, now)).toBe(2);
+    expect(sessionLookback((now - 90 * 86_400_000) * 1e6, now)).toBe(720);
+    expect(lookbackCovering(2)).toBe(6);
+    expect(lookbackCovering(5000)).toBe(720);
+  });
+});

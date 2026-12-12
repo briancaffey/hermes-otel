@@ -3,7 +3,7 @@
 // selected source's `filters` capability (contract §1) says which fields it
 // honours, and the bar says so on each field instead of silently ignoring it.
 import { React, Input, Label, Select, SelectOption, Button, cn } from "./sdk";
-import { TraceFilters, DEFAULT_FILTERS, KINDS, LOOKBACKS, FilterSupport, fieldSupport } from "./core/params";
+import { TraceFilters, KINDS, LOOKBACKS, FilterSupport, fieldSupport, clearedFilters } from "./core/params";
 export { TraceFilters, DEFAULT_FILTERS, liveParams, backendParams, isDefaultFilters } from "./core/params";
 
 const SUPPORT_NOTE: Record<string, string> = {
@@ -178,7 +178,7 @@ export function FilterBar({
           variant="outline"
           size="sm"
           title="clear every field; keeps the lookback and roots-only"
-          onClick={() => onChange({ ...DEFAULT_FILTERS, lookback: filters.lookback, rootsOnly: filters.rootsOnly })}
+          onClick={() => onChange(clearedFilters(filters))}
         >
           Clear
         </Button>

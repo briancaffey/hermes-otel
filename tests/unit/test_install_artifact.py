@@ -90,6 +90,8 @@ class TestArtifactContents:
             "dashboard/backends/__init__.py",
             "dashboard/dist/index.js",
             "dashboard/dist/style.css",
+            # Hermes Desktop plugin, loaded by the Desktop app (#710).
+            "desktop/plugin.js",
         ],
     )
     def test_required_file_ships(self, rel):
@@ -186,6 +188,11 @@ class TestArtifactHasNoDevFiles:
         assert (ui / "build.mjs").exists() and (ui / "src" / "index.tsx").exists()
         build = (ui / "build.mjs").read_text(encoding="utf-8")
         assert "../hermes_otel/dashboard/dist/index.js" in build
+
+    def test_desktop_sources_live_in_dashboard_ui(self):
+        ui = REPO_ROOT / "dashboard-ui"
+        assert (ui / "src" / "desktop" / "plugin.tsx").exists()
+        assert "../hermes_otel/desktop/plugin.js" in (ui / "build.mjs").read_text(encoding="utf-8")
 
     def test_live_store_default_is_outside_the_plugin_dir(self, tmp_path):
         # The root fixture monkeypatches ``_default_db_path`` itself (so real
