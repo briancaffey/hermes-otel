@@ -189,6 +189,7 @@ const turn: Builder = (a) => {
       status(a["hermes.turn.final_status"]),
       !!a["hermes.session.kind"] && badge(a["hermes.session.kind"]),
       isTrue(a["hermes.session.is_subagent"]) && badge("sub-agent"),
+      isTrue(a["hermes.turn.fork"]) && badge("background", { hint: "a turn Hermes ran on its own, such as the background memory and skill review" }),
       isTrue(a["hermes.session.interrupted"]) && badge("interrupted", { tone: "bad" }),
       isTrue(a["hermes.session.failed"]) && badge("failed", { tone: "bad" }),
       isTrue(a["hermes.session.synthesized"]) && badge("synthesized", { hint: "root recreated by the plugin after a restart" }),

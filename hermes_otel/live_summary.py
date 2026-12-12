@@ -220,6 +220,8 @@ def summarize_trace(spans: List[Dict[str, Any]]) -> Dict[str, Any]:
         "turn": optional_number(rattrs.get("hermes.turn.number")),
         "platform": rattrs.get("hermes.platform"),
         "partial": partial,
+        # A turn Hermes ran on its own (the background memory and skill review).
+        "fork": rattrs.get("hermes.turn.fork") in (True, "true", "True"),
         "subagents": subagent_totals(spans) if own else None,
         # Present only when content capture recorded them on the root span.
         "input": None if partial else _preview(rattrs.get("input.value")),
