@@ -269,6 +269,9 @@ def _backend_summary(
         fallbacks = type_fallbacks.get(f, ())
         if getattr(bc, f, None) or getattr(bc, f"{f}_env", None) or _any_env_set(fallbacks):
             credentials.append(_credential_report(bc, f, raw, reveal, fallbacks))
+    helper_row = _helper_credential_report(bc, spec, credentials)
+    if helper_row is not None:
+        credentials.append(helper_row)
     query_fields = {k: raw[k] for k in _QUERY_FIELDS if raw.get(k) not in (None, "")}
     return {
         "type": bc.type,
@@ -285,6 +288,32 @@ def _backend_summary(
         "credentials": credentials,
         # Per-backend log settings from the entry's ``logs:`` mapping (#266).
         "log_overrides": _overrides_as_yaml(bc.log_overrides),
+    }
+
+
+def _helper_credential_report(
+    bc: BackendConfig, spec: Any, credentials: List[Dict[str, Any]]
+) -> Optional[Dict[str, Any]]:
+    """The card's credential row for an entry whose ``headers_helper`` stands
+    in for the type's static credential (#583, #600): without it a helper-only
+    entry showed no credential at all, as if nothing authenticated it. Only
+    when none of the type's secret fields (and ``user``, the other half of a
+    Basic pair) is set: a ``project`` or ``entity`` names where the data goes,
+    not who sends it. The helper's command itself is listed under ``fields``."""
+    if not (bc.headers_helper or "").strip() or spec is None:
+        return None
+    auth_fields = [
+        c.field for c in spec.credentials if c.field == "user" or is_secret_name(c.field)
+    ]
+    if not auth_fields:
+        return None
+    if any(c.get("set") and c["field"] in auth_fields for c in credentials):
+        return None
+    names = " / ".join(auth_fields)
+    return {
+        "field": "credential",
+        "set": True,
+        "source": f"minted by headers_helper (in place of {names})",
     }
 
 

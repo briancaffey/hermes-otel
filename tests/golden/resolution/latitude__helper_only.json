@@ -50,6 +50,11 @@
     "set": true,
     "source": "file (inline)",
     "value": "<secret>"
+   },
+   {
+    "field": "credential",
+    "set": true,
+    "source": "minted by headers_helper (in place of api_key)"
    }
   ],
   "display_type": "Latitude",
