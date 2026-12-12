@@ -1,5 +1,6 @@
-// Pure helpers for the Logs tab (#268): severity summary, time buckets for the
-// sparkline, attribute grouping for the expanded row, and the context window.
+// Pure helpers for the Logs tab (#268), shared by the dashboard and Desktop:
+// severity naming and summary, time buckets for the sparkline, attribute
+// grouping for the expanded row, the context window, row keys and paging notes.
 /** One log record, as /live/logs and a backend's /logs/search answer it (contract §7). */
 export type LogRec = {
   seq?: number;
@@ -31,6 +32,29 @@ const SEVERITY_OF: Record<string, Severity> = {
 
 export function severityOf(level: string | null | undefined): Severity {
   return SEVERITY_OF[String(level || "").toUpperCase()] || "OTHER";
+}
+
+/** The level as the record spells it, upper-cased; "" when the record has none. */
+export function levelName(level: string | null | undefined): string {
+  return String(level || "").toUpperCase();
+}
+
+/** A stable key for a row within a page: its id or sequence, else time, logger and position. */
+export function logKey(l: LogRec, index: number): string {
+  return String(l.id ?? l.seq ?? `${l.time_unix_nano || 0}:${l.logger || ""}:${index}`);
+}
+
+/** The time range a page covers. Pages are newest first, so the oldest row is the last. */
+export function logsSpan(rows: LogRec[]): { oldestNs: number; newestNs: number } | null {
+  if (!rows.length) return null;
+  return { oldestNs: rows[rows.length - 1].time_unix_nano || 0, newestNs: rows[0].time_unix_nano || 0 };
+}
+
+/** "page 3 · older page, not following": where the reader is in the keyset paging. */
+export function logPageNote(page: number, paused: boolean): string {
+  const parts = page > 1 ? [`page ${page}`] : [];
+  parts.push(page > 1 ? "older page, not following" : paused ? "paused" : "following");
+  return parts.join(" · ");
 }
 
 /** Counts per severity band plus the number of structured events, for the rows shown. */
@@ -81,20 +105,28 @@ export function timeBuckets(rows: LogRec[], n: number, startNs?: number, endNs?:
 
 export type AttrGroup = { label: string; entries: [string, any][] };
 
-const GROUP_ORDER = ["event", "hermes", "gen_ai", "exception", "code", "other"] as const;
+const GROUP_ORDER = ["event", "hermes", "gen_ai", "exception", "code", "resource", "other"] as const;
 const GROUP_LABEL: Record<(typeof GROUP_ORDER)[number], string> = {
   event: "Event",
   hermes: "Hermes",
   gen_ai: "GenAI",
   exception: "Exception",
   code: "Code location",
+  resource: "Resource",
   other: "Other",
 };
 
+/** Semantic-convention prefixes of resource attributes, which backends flatten into a record's attributes. */
+const RESOURCE_KEY = /^(service|host|process|os|telemetry|deployment|container|k8s|cloud)\./;
+
 /** The expanded row's attribute table: grouped by prefix, stable order, the
- *  exception stack trace kept out (it gets its own block). */
-export function groupLogAttributes(attrs: Record<string, any> | null | undefined): { groups: AttrGroup[]; stacktrace: string | null } {
-  const buckets: Record<string, [string, any][]> = { event: [], hermes: [], gen_ai: [], exception: [], code: [], other: [] };
+ *  exception stack trace kept out (it gets its own block). With `resource`,
+ *  resource attributes (service.*, host.*, ...) get their own group instead of "Other". */
+export function groupLogAttributes(
+  attrs: Record<string, any> | null | undefined,
+  opts: { resource?: boolean } = {}
+): { groups: AttrGroup[]; stacktrace: string | null } {
+  const buckets: Record<string, [string, any][]> = { event: [], hermes: [], gen_ai: [], exception: [], code: [], resource: [], other: [] };
   let stacktrace: string | null = null;
   for (const [k, v] of Object.entries(attrs || {}).sort(([a], [b]) => a.localeCompare(b))) {
     if (k === "exception.stacktrace") {
@@ -106,12 +138,23 @@ export function groupLogAttributes(attrs: Record<string, any> | null | undefined
     else if (k.startsWith("exception.")) buckets.exception.push([k, v]);
     else if (k.startsWith("code.")) buckets.code.push([k, v]);
     else if (k === "event.name" || k === "event_name") buckets.event.push([k, v]);
+    else if (opts.resource && RESOURCE_KEY.test(k)) buckets.resource.push([k, v]);
     else buckets.other.push([k, v]);
   }
   return {
     groups: GROUP_ORDER.filter((g) => buckets[g].length).map((g) => ({ label: GROUP_LABEL[g], entries: buckets[g] })),
     stacktrace,
   };
+}
+
+// Attribute keys whose values are content (prompts, tool I/O): the expanded
+// row shows them as a block rather than inline (#285).
+const RICH_KEY =
+  /^(gen_ai\.(input|output)\.messages|gen_ai\.(prompt|completion)|gen_ai\.tool\.call\.(arguments|result)|input\.value|output\.value|hermes\.tool\.(command|output)|exception\.message)$/;
+
+/** Whether an attribute value is content to show as a block: a known content key, or a long string. */
+export function isRichLogValue(key: string, value: unknown): boolean {
+  return RICH_KEY.test(key) || (typeof value === "string" && value.length > 200);
 }
 
 /** `code.file.path:code.line.number` (and the function) when the record carries them. */

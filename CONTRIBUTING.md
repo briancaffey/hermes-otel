@@ -70,9 +70,10 @@ ln -s "$PWD/hermes_otel" ~/.hermes/plugins/hermes_otel
 Runtime code lives in `hermes_otel/`; everything else is development material.
 
 ```text
-hermes_otel/        ← the install artifact: modules, plugin.yaml, skill, dashboard
+hermes_otel/        ← the install artifact: modules, plugin.yaml, skill, dashboard, desktop
 tests/              unit / integration / e2e_ci / e2e / smoke, plus golden/ and helpers/
 website/            Docusaurus docs site
+dashboard-ui/       sources of the dashboard tab and the Hermes Desktop page (see its README)
 docker-compose/     example backend stacks
 scripts/            dev + CI utilities
 ```

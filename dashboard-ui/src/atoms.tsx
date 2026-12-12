@@ -2,7 +2,7 @@
 // plugin's own classes in dist/style.css (#180), never custom rounding.
 import { React, useState, useRef, cn } from "./sdk";
 import { ApiError, describeError } from "./core/errors";
-import { yTicks } from "./core/charts";
+import { yTicks, yScale, fmtAxis, linePath, isolatedPoints, nearestIndex, shares } from "./core/charts";
 export { yTicks };
 import { IconAlert, IconCopy, IconCheck, IconSkipBack, IconArrowLeft, IconArrowRight } from "./icons";
 
@@ -153,14 +153,14 @@ export function Pulse({ active }: { active: boolean }) {
 
 // Tiny hand-rolled SVG bar sparkline (host ships no chart lib).
 export function Sparkline({ values, height = 30, color, label }: { values: number[]; height?: number; color?: string; label?: string }) {
-  const max = Math.max(1, ...values);
+  const share = shares(values);
   const w = values.length || 1;
   const bw = 100 / w;
   const fill = color || "var(--otel-kind-agent)";
   return (
     <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" style={{ width: "100%", height }} role="img" aria-label={label || "activity over time"}>
-      {values.map((v, i) => {
-        const h = (v / max) * (height - 2);
+      {share.map((f, i) => {
+        const h = f * (height - 2);
         return <rect key={i} x={i * bw + 0.25} y={height - h} width={Math.max(0.5, bw - 0.5)} height={h || 0.5} fill={fill} opacity={0.3 + 0.7 * (i / w)} />;
       })}
     </svg>
@@ -190,33 +190,16 @@ export function LineChart({
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<any>(null);
   const n = Math.max(1, ...series.map((s) => s.points.length));
-  const vals = series.flatMap((s) => s.points.filter((v): v is number => v != null));
-  const rawMax = vals.length ? Math.max(...vals, 0) : 0;
-  const ticks = yTicks(rawMax);
-  const max = Math.max(ticks[ticks.length - 1] || 0, rawMax) || 1;
-  const fmtY = (v: number) => (fmt ? fmt(v) : v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : v.toFixed(v < 10 && v !== Math.round(v) ? 2 : 0));
+  const { ticks, max } = yScale(series.map((s) => s.points));
+  const fmtY = fmt || fmtAxis;
   const W = 100;
   const PAD = 3;
   const x = (i: number) => (i / Math.max(1, n - 1)) * W;
   const y = (v: number) => height - (v / max) * (height - 2 * PAD) - PAD;
-  const path = (pts: (number | null)[]) => {
-    let d = "";
-    let pen = false;
-    pts.forEach((v, i) => {
-      if (v == null) {
-        pen = false;
-        return;
-      }
-      d += `${pen ? "L" : "M"} ${x(i).toFixed(2)} ${y(v).toFixed(2)} `;
-      pen = true;
-    });
-    return d;
-  };
   const onMove = (e: any) => {
     const r = box.current?.getBoundingClientRect?.();
     if (!r || !r.width) return;
-    const i = Math.round(((e.clientX - r.left) / r.width) * (n - 1));
-    setHover(Math.max(0, Math.min(n - 1, i)));
+    setHover(nearestIndex((e.clientX - r.left) / r.width, n));
   };
   return (
     <div className="otel-chart">
@@ -242,15 +225,11 @@ export function LineChart({
             <line key={t} x1={0} x2={W} y1={y(t)} y2={y(t)} stroke="var(--color-border)" strokeWidth={0.3} vectorEffect="non-scaling-stroke" />
           ))}
           {series.map((s) => (
-            <path key={s.label} d={path(s.points)} fill="none" stroke={s.color} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+            <path key={s.label} d={linePath(s.points, x, y)} fill="none" stroke={s.color} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
           ))}
           {/* a point with no neighbour on either side has no segment to show it: draw a dot */}
           {series.map((s) =>
-            s.points.map((v, i) =>
-              v != null && s.points[i - 1] == null && s.points[i + 1] == null ? (
-                <circle key={`${s.label}-${i}`} cx={x(i)} cy={y(v)} r={1.2} fill={s.color} />
-              ) : null
-            )
+            isolatedPoints(s.points).map((i) => <circle key={`${s.label}-${i}`} cx={x(i)} cy={y(s.points[i] as number)} r={1.2} fill={s.color} />)
           )}
           {hover != null ? (
             <line

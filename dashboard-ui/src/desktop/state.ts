@@ -1,0 +1,111 @@
+// What the plugin's surfaces are showing, as small stores every surface can
+// read (`useValue($view)`) and change through the actions below. The page, the
+// chat pane, the status-bar item and the command palette all go through these,
+// so "open this trace" means the same thing wherever it is asked.
+import { atom } from "@hermes/plugin-sdk";
+
+import type { TraceRow } from "../core/lib";
+import { DEFAULT_FILTERS, DEFAULT_LOG_FILTERS, LIVE, RANGES, type ExplorerState, type LogFilters, type TraceFilters } from "../core/params";
+
+import { openPage, persisted } from "./host";
+
+export const VIEWS = [
+  { id: "live", label: "Live", codicon: "pulse" },
+  { id: "traces", label: "Traces", codicon: "list-tree" },
+  { id: "sessions", label: "Sessions", codicon: "comment-discussion" },
+  { id: "metrics", label: "Metrics", codicon: "graph-line" },
+  { id: "logs", label: "Logs", codicon: "output" },
+  { id: "setup", label: "Setup", codicon: "settings-gear" },
+] as const;
+export type ViewId = (typeof VIEWS)[number]["id"];
+
+/** Preferences, kept across restarts (Settings → Plugins → OpenTelemetry edits them). */
+export type Prefs = {
+  /** Seconds between refreshes of the live views. */
+  pollSeconds: number;
+  /** Show the MCP keep-alive pings Hermes sends between turns. */
+  showPings: boolean;
+  /** The view the page opens on; "last" reopens the one that was showing. */
+  startView: ViewId | "last";
+  /** Show the status-bar item. */
+  statusItem: boolean;
+};
+export const DEFAULT_PREFS: Prefs = { pollSeconds: 3, showPings: false, startView: "last", statusItem: true };
+export const POLL_CHOICES = [2, 3, 5, 10, 30];
+
+export const $prefs = persisted<Prefs>("prefs", DEFAULT_PREFS);
+export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
+  $prefs.set({ ...$prefs.get(), [key]: value });
+}
+
+/** The view the page shows. */
+export const $view = persisted<ViewId>("view", "live");
+/** Where the data comes from: the in-process live store (`LIVE`) or a configured backend's name. */
+export const $source = persisted<string>("source", LIVE);
+/** Live views stop refreshing while paused. */
+export const $paused = atom(false);
+
+/** The trace open in the inspector, with the list row it was opened from when there is one. */
+export type OpenTrace = { traceId: string; row: TraceRow | null; source: string };
+export const $openTrace = atom<OpenTrace | null>(null);
+/** The session open in the Sessions view. */
+export const $openSession = atom<string | null>(null);
+
+export const $traceFilters = atom<TraceFilters>(DEFAULT_FILTERS);
+export const $logFilters = atom<LogFilters>(DEFAULT_LOG_FILTERS);
+export const $explorer = atom<ExplorerState>({ range: RANGES[1], instrument: "", groupBy: "", agg: "sum" });
+
+// ── actions ────────────────────────────────────────────────────────────────
+
+export function showView(view: ViewId): void {
+  if ($view.get() !== view) $openTrace.set(null);
+  $view.set(view);
+}
+
+/** Open the page on a view (from the palette, the status bar or the chat pane). */
+export function goTo(view: ViewId): void {
+  showView(view);
+  openPage();
+}
+
+/** Open a trace in the inspector of the current view (Live and Traces both have one). */
+export function openTrace(traceId: string, row: TraceRow | null = null, source = $source.get()): void {
+  $openTrace.set({ traceId, row, source });
+}
+
+export function closeTrace(): void {
+  $openTrace.set(null);
+}
+
+/** Open a trace from anywhere outside the page: lands on Traces with the inspector open. */
+export function revealTrace(traceId: string, source = $source.get()): void {
+  if ($view.get() !== "live" && $view.get() !== "traces") $view.set("traces");
+  $openTrace.set({ traceId, row: null, source });
+  openPage();
+}
+
+/** Open the Sessions view on one session. */
+export function revealSession(session: string): void {
+  $openTrace.set(null);
+  $openSession.set(session);
+  $view.set("sessions");
+  openPage();
+}
+
+/** Show the trace list narrowed to one session. `lookback` (hours) widens the search when the session is older than the current window. */
+export function showSessionTraces(session: string, lookback = 0): void {
+  $traceFilters.set({ ...DEFAULT_FILTERS, lookback: Math.max($traceFilters.get().lookback, lookback), session });
+  showView("traces");
+}
+
+/** Show the log lines of one trace, or of one session, over the last `lookback` hours. */
+export function showLogsFor(target: { traceId?: string; session?: string }, lookback = 24): void {
+  $logFilters.set({ ...DEFAULT_LOG_FILTERS, lookback, traceId: target.traceId || "", session: target.session || "" });
+  showView("logs");
+}
+
+/** Open the page on the log lines of one session (from the chat pane). */
+export function revealLogs(session: string): void {
+  showLogsFor({ session });
+  openPage();
+}

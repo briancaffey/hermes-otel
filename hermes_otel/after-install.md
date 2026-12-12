@@ -84,6 +84,10 @@ lower on an older Hermes that lacks some hooks):
 [hermes-otel] Registered 35 hooks
 ```
 
+Two UIs show what was recorded, with no backend needed: the **OTel** tab of
+`hermes dashboard`, and the **OpenTelemetry** page of the Hermes Desktop app
+(switch it on under Settings → Plugins in the app).
+
 Nothing showing up? `export HERMES_OTEL_DEBUG=true` writes a per-span log to
 `debug.log` in this directory.
 

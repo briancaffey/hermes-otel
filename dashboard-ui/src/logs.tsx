@@ -26,11 +26,29 @@ import {
   logPageSizeFromNav,
   cursorsFromNav,
   navFromCursors,
+  logFiltersForSession,
+  logFiltersAround,
+  logFiltersForEvent,
+  withoutLogContext,
 } from "./core/params";
+import { servesLogs, logSources } from "./core/sources";
 import { ErrorBanner, CopyButton, Pager, Empty, Toggle, Clickable } from "./atoms";
 import { IconPause, IconPlay } from "./icons";
 import { ValueView } from "./render";
-import { severityCounts, timeBuckets, groupLogAttributes, codeLocation, attributionHint, severityOf, type Bucket } from "./core/logs-lib";
+import {
+  severityCounts,
+  timeBuckets,
+  groupLogAttributes,
+  codeLocation,
+  attributionHint,
+  severityOf,
+  levelName,
+  logKey,
+  logsSpan,
+  logPageNote,
+  isRichLogValue,
+  type Bucket,
+} from "./core/logs-lib";
 import { useActive } from "./index";
 import { dedupe, type LogRec } from "./core/logs-lib";
 export { dedupe };
@@ -53,11 +71,6 @@ export type LogRowActions = {
   onEvent?: (name: string) => void;
 };
 
-// Attribute keys whose values are content (prompts, tool I/O): the expanded
-// row renders them with the trace detail's structured views (#285).
-const RICH_KEY =
-  /^(gen_ai\.(input|output)\.messages|gen_ai\.(prompt|completion)|gen_ai\.tool\.call\.(arguments|result)|input\.value|output\.value|hermes\.tool\.(command|output)|exception\.message)$/;
-
 /** One log line; click to expand its attributes, exception and code location (#268). */
 export function LogRow({
   l,
@@ -74,7 +87,7 @@ export function LogRow({
   onToggle?: () => void;
   actions?: LogRowActions;
 }) {
-  const lvl = (l.level || "INFO").toUpperCase();
+  const lvl = levelName(l.level) || "INFO";
   const sev = severityOf(lvl);
   const ts = l.time_unix_nano || 0;
   const attrs = (l.attributes || {}) as Record<string, any>;
@@ -181,13 +194,7 @@ function LogDetail({ l, actions }: { l: LogRec; actions?: LogRowActions }) {
                     <tr key={k}>
                       <td className="otel-kv text-muted-foreground">{k}</td>
                       <td className="break-all text-foreground/90">
-                        {RICH_KEY.test(k) || (typeof v === "string" && v.length > 200) ? (
-                          <ValueView attrKey={k} value={v} />
-                        ) : typeof v === "string" ? (
-                          v
-                        ) : (
-                          JSON.stringify(v)
-                        )}
+                        {isRichLogValue(k, v) ? <ValueView attrKey={k} value={v} /> : typeof v === "string" ? v : JSON.stringify(v)}
                       </td>
                     </tr>
                   ))}
@@ -290,8 +297,7 @@ export function LogsPage() {
   const inflight = useRef(false);
   const before = cursors.length ? cursors[cursors.length - 1] : null;
   const onNewestPage = cursors.length === 0;
-  const entry = (status?.available || []).find((b: any) => b.name === source) || null;
-  const canQuery = isLive || !!(entry?.logs || (status?.active === source && status?.logs));
+  const canQuery = servesLogs(status, source, isLive);
 
   // Keep the URL in step with what is applied: filters, page size, cursor stack.
   useEffect(() => {
@@ -359,22 +365,21 @@ export function LogsPage() {
   const newest = () => setCursors([]);
   const openTrace = (id: string) => navigate({ tab: "traces", source, trace: id, view: "turns" });
   const showSession = (id: string) => {
-    const f = { ...DEFAULT_LOG_FILTERS, session: id, lookback: applied.lookback };
+    const f = logFiltersForSession(id, applied.lookback);
     setFilters(f);
     apply(f);
   };
   const showContext = (l: LogRec) => {
-    const f = { ...DEFAULT_LOG_FILTERS, centerNs: String(l.time_unix_nano || ""), windowS: 30, lookback: applied.lookback };
+    const f = logFiltersAround(l.time_unix_nano, applied.lookback, 30);
     setFilters(f);
     apply(f);
   };
   const showEvent = (name: string) => {
-    const f = { ...filters, eventName: name, eventsOnly: true };
+    const f = logFiltersForEvent(filters, name);
     setFilters(f);
     apply(f);
   };
   const actions: LogRowActions = { onTrace: openTrace, onSession: showSession, onContext: showContext, onEvent: showEvent };
-  const rowKey = (l: LogRec, i: number) => String(l.id ?? l.seq ?? `${l.time_unix_nano || 0}:${l.logger || ""}:${i}`);
   const ordered = useMemo(() => (follow ? [...logs].reverse() : logs), [logs, follow]);
   const buckets = useMemo(() => timeBuckets(logs, 24), [logs]);
   // Follow mode keeps the end in view only while the person has not scrolled away (#285).
@@ -392,8 +397,7 @@ export function LogsPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, [follow]);
   const permalink = typeof window !== "undefined" ? window.location.href : "";
-  const oldestShown = logs.length ? logs[logs.length - 1].time_unix_nano || 0 : 0;
-  const newestShown = logs.length ? logs[0].time_unix_nano || 0 : 0;
+  const span = logsSpan(logs);
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -401,8 +405,7 @@ export function LogsPage() {
         <SourceSelect source={source} onChange={setSource} status={status} need="logs" />
         <span className="text-xs text-muted-foreground">
           {logs.length} line{logs.length === 1 ? "" : "s"}
-          {cursors.length ? ` · page ${cursors.length + 1}` : ""}
-          {onNewestPage ? (paused ? " · paused" : " · following") : " · older page, not following"}
+          {` · ${logPageNote(cursors.length + 1, paused)}`}
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-3">
@@ -444,7 +447,7 @@ export function LogsPage() {
       </div>
     </div>
   );
-  const availableSources = (status?.available || []).filter((b: any) => b.logs).map((b: any) => b.name);
+  const availableSources = logSources(status);
   if (!canQuery)
     return (
       <div className="space-y-3">
@@ -462,7 +465,7 @@ export function LogsPage() {
       onNewest={newest}
       onNewer={newer}
       onOlder={older}
-      range={logs.length ? `${fmtAbsTime(oldestShown)} → ${fmtAbsTime(newestShown)}` : ""}
+      range={span ? `${fmtAbsTime(span.oldestNs)} → ${fmtAbsTime(span.newestNs)}` : ""}
     />
   );
 
@@ -571,7 +574,7 @@ export function LogsPage() {
                   type="button"
                   className="otel-link"
                   onClick={() => {
-                    const f = { ...applied, centerNs: "" };
+                    const f = withoutLogContext(applied);
                     setFilters(f);
                     apply(f);
                   }}
@@ -584,7 +587,7 @@ export function LogsPage() {
           {pager}
           <div className="otel-card-bg overflow-hidden border border-border font-mono text-xs" ref={listBox}>
             {ordered.map((l, i) => {
-              const k = rowKey(l, i);
+              const k = logKey(l, i);
               return (
                 <LogRow
                   key={k}

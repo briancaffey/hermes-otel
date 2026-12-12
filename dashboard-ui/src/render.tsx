@@ -7,22 +7,23 @@ import { fmtDurationMs } from "./core/lib";
 import { Markdown } from "./markdown";
 import {
   classify,
+  CLAMP_CHARS,
   fmtCount,
-  looksLikeCode,
-  looksLikeMarkdown,
+  HUGE_CHARS,
+  isBadStatus,
+  isRich,
   Message,
-  parseJsonish,
+  messageText,
+  messageTextView,
   pretty,
   readViewMode,
-  splitToolResult,
+  roleLabel,
+  SYSTEM_CLAMP_CHARS,
   ToolCall,
+  toolResultView,
   ViewMode,
   writeViewMode,
 } from "./core/values";
-
-const CLAMP_CHARS = 1600;
-/** Above this a value is offered for copying rather than rendered in full (#283). */
-const HUGE_CHARS = 200_000;
 
 // One structured / raw preference for the whole tab, held by
 // ViewModeProvider's context (#283) and remembered per browser. Nothing
@@ -148,8 +149,6 @@ export function ToolCalls({ calls }: { calls: ToolCall[] }) {
   );
 }
 
-const ROLE_LABEL: Record<string, string> = { system: "system", user: "user", assistant: "assistant", tool: "tool result", developer: "developer" };
-
 /** Messages as a conversation: role, then each part (prose as markdown, tool calls as cards). */
 export function Chat({ messages }: { messages: Message[] }) {
   const [openSystem, setOpenSystem] = useState(false);
@@ -157,16 +156,13 @@ export function Chat({ messages }: { messages: Message[] }) {
     <div className="otel-chat">
       {messages.map((m, i) => {
         const role = m.role.toLowerCase();
-        const text = m.parts
-          .filter((p) => p.type === "text")
-          .map((p: any) => p.text)
-          .join("\n");
+        const text = messageText(m);
         const isSystem = role === "system" || role === "developer";
-        const collapsed = isSystem && !openSystem && text.length > 400;
+        const collapsed = isSystem && !openSystem && text.length > SYSTEM_CLAMP_CHARS;
         return (
           <div key={i} className={cn("otel-msg", `otel-msg-${role}`)}>
             <div className="otel-msg-head">
-              <span className={cn("otel-role", `otel-role-${role}`)}>{ROLE_LABEL[role] || role}</span>
+              <span className={cn("otel-role", `otel-role-${role}`)}>{roleLabel(role)}</span>
               {m.name ? <span className="font-mono text-[10px] text-muted-foreground">{m.name}</span> : null}
               {m.toolCallId ? (
                 <span className="font-mono text-[10px] text-muted-foreground" title="answers this tool call">
@@ -181,9 +177,10 @@ export function Chat({ messages }: { messages: Message[] }) {
             </div>
             {m.parts.map((p, j) => {
               if (p.type === "text") {
-                const body = collapsed ? p.text.slice(0, 400) + " …" : p.text;
-                if (role === "tool") return <ToolResultBody key={j} raw={body} />;
-                return looksLikeMarkdown(body) || role === "assistant" ? (
+                const body = collapsed ? p.text.slice(0, SYSTEM_CLAMP_CHARS) + " …" : p.text;
+                const view = messageTextView(role, body);
+                if (view === "tool_result") return <ToolResultBody key={j} raw={body} />;
+                return view === "markdown" ? (
                   <Markdown key={j} text={body} />
                 ) : (
                   <pre key={j} className="otel-pre otel-prose">
@@ -208,20 +205,17 @@ export function Chat({ messages }: { messages: Message[] }) {
 
 /** A tool's result: JSON `{output, ...}` shows the output as text and the rest as rows. */
 export function ToolResultBody({ raw }: { raw: any }) {
-  const v = parseJsonish(raw);
-  if (Array.isArray(v)) return <pre className="otel-pre">{JSON.stringify(v, null, 2)}</pre>;
-  const { output, rest } = splitToolResult(raw);
-  if (v && typeof v === "object") {
+  const v = toolResultView(raw);
+  if (v.t === "list") return <pre className="otel-pre">{JSON.stringify(v.value, null, 2)}</pre>;
+  if (v.t === "fields") {
     return (
       <div className="otel-toolresult">
-        {output != null ? <LongText text={output} mono={!looksLikeMarkdown(output)} markdown={looksLikeMarkdown(output)} /> : null}
-        {rest ? <KvTable value={rest} /> : null}
+        {v.output != null ? <LongText text={v.output} mono={!v.markdown} markdown={v.markdown} /> : null}
+        {v.rest ? <KvTable value={v.rest} /> : null}
       </div>
     );
   }
-  const text = String(v ?? "");
-  const md = looksLikeMarkdown(text) && !looksLikeCode(text);
-  return <LongText text={text} mono={!md} markdown={md} />;
+  return <LongText text={v.text} mono={!v.markdown} markdown={v.markdown} />;
 }
 
 /** The structured / raw switch shown next to a rich value. */
@@ -248,7 +242,7 @@ function ModeToggle({ mode, onChange }: { mode: ViewMode; onChange: (m: ViewMode
 export function ValueView({ attrKey, value, label, onSessionClick }: { attrKey: string; value: any; label?: string; onSessionClick?: (id: string) => void }) {
   const [mode, change] = useViewMode();
   const c = classify(attrKey, value);
-  const rich = c.kind === "messages" || c.kind === "tool_calls" || c.kind === "json" || c.kind === "markdown";
+  const rich = isRich(c.kind);
   const head =
     label || rich ? (
       <div className="otel-value-head">
@@ -343,8 +337,7 @@ export function Facts({ items }: { items: { label: string; value: any; mono?: bo
 
 export function StatusBadge({ value }: { value: any }) {
   if (value == null || value === "") return null;
-  const s = String(value).toLowerCase();
-  const bad = /error|fail|denied|timed?_?out|cancel/.test(s);
+  const bad = isBadStatus(value);
   return (
     <Badge variant={bad ? "destructive" : "secondary"} className="text-[10px]">
       {String(value)}

@@ -104,6 +104,20 @@ class TestHelpers:
         assert s["rootName"] == "agent" and s["rootKind"] == "agent" and s["error"] is True
         assert s["session"] == "s" and s["model"] == "m" and s["turn"] == 3 and s["spanCount"] == 2
 
+    def test_summarize_trace_previews_the_root_content(self):
+        long = "x" * 600
+        s = summarize_trace(
+            [_span("t", "agent", "r", None, {"input.value": "  hello  ", "output.value": long})]
+        )
+        assert s["input"] == "hello" and s["output"] == "x" * 240
+
+    def test_summarize_trace_has_no_preview_without_content(self):
+        s = summarize_trace([_span("t", "agent", "r", None, {"input.value": "  "})])
+        assert s["input"] is None and s["output"] is None
+        # A turn in flight has no root span, so there is nothing to preview.
+        partial = summarize_trace([_span("t", "tool.x", "c", "missing", {"input.value": "args"})])
+        assert partial["partial"] is True and partial["input"] is None
+
     def test_span_kind(self):
         assert span_kind("api.gpt") == "api" and span_kind("cron:x") == "cron"
         assert span_kind("x", {"hermes.span_kind": "approval"}) == "approval"

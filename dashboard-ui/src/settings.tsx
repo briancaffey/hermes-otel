@@ -24,6 +24,14 @@ import {
   envCounts,
   pathSourceLabel,
   sourceNote,
+  SOURCE_TITLES,
+  displayValue,
+  defaultHint,
+  reportBackends,
+  queryCapabilities,
+  invalidEnvNotes,
+  matchingLineCount,
+  configFileWarnings,
 } from "./core/settings-lib";
 
 type View = "structured" | "raw" | "env";
@@ -54,9 +62,8 @@ function Description({ text }: { text: string }) {
 }
 
 function SourceBadge({ source }: { source: SettingField["source"] }) {
-  const title = source === "env" ? "set by a HERMES_OTEL_* environment variable" : source === "file" ? "set in the config file" : "the built-in default";
   return (
-    <span className={cn("otel-src", `otel-src-${source}`)} title={title}>
+    <span className={cn("otel-src", `otel-src-${source}`)} title={SOURCE_TITLES[source]}>
       {source}
     </span>
   );
@@ -65,7 +72,7 @@ function SourceBadge({ source }: { source: SettingField["source"] }) {
 function Value({ f }: { f: SettingField }) {
   const v = f.value;
   if (v == null) return <span className="otel-unset">unset</span>;
-  if (f.kind === "bool") return <span className={cn("otel-pill", v ? "otel-pill-on" : "otel-pill-off")}>{v ? "on" : "off"}</span>;
+  if (f.kind === "bool") return <span className={cn("otel-pill", v ? "otel-pill-on" : "otel-pill-off")}>{displayValue(f)}</span>;
   if (f.kind === "map")
     return (
       <div className="otel-kv">
@@ -76,18 +83,13 @@ function Value({ f }: { f: SettingField }) {
         ))}
       </div>
     );
-  if (f.kind === "backends") {
-    const n = Array.isArray(v) ? v.length : 0;
-    return <span className="font-mono text-xs">{n} configured</span>;
-  }
-  return <span className="font-mono text-xs break-all">{String(v)}</span>;
+  if (f.kind === "backends") return <span className="font-mono text-xs">{displayValue(f)}</span>;
+  return <span className="font-mono text-xs break-all">{displayValue(f)}</span>;
 }
 
 function DefaultHint({ f }: { f: SettingField }) {
-  if (!f.changed || f.kind === "backends" || f.kind === "map") return null;
-  const d = f.default;
-  const text = d == null ? "unset" : f.kind === "bool" ? (d ? "on" : "off") : String(d);
-  return <span className="text-[11px] text-muted-foreground">default {text}</span>;
+  const hint = defaultHint(f);
+  return hint ? <span className="text-[11px] text-muted-foreground">{hint}</span> : null;
 }
 
 function FieldRow({ f }: { f: SettingField }) {
@@ -259,8 +261,11 @@ function ConfigFileLine({ r }: { r: SettingsReport }) {
             edited {fmtTimeAgo(c.mtime * 1e9)}
           </span>
         ) : null}
-        {c.path && !c.exists ? <span className="otel-warn">file does not exist; defaults and environment variables apply</span> : null}
-        {c.exists && !c.parse_ok ? <span className="otel-warn">file could not be parsed; defaults and environment variables apply</span> : null}
+        {configFileWarnings(c).map((w) => (
+          <span key={w} className="otel-warn">
+            {w}
+          </span>
+        ))}
       </div>
       {!c.path ? (
         <div className="mt-1 text-muted-foreground">
@@ -343,23 +348,15 @@ export function SettingsPage() {
   const fields = report?.fields || [];
   const shown = useMemo(() => filterFields(fields, { query, changedOnly }), [fields, query, changedOnly]);
   const groups = useMemo(() => groupFields(shown, report?.groups || []), [shown, report]);
-  const backends: BackendSummary[] = (fields.find((f) => f.key === "backends")?.value as BackendSummary[]) || [];
-  const invalidEnv = useMemo(() => {
-    const out: Record<string, string> = {};
-    for (const f of fields) if (f.env_invalid && f.env_var) out[f.env_var] = `not a valid ${f.kind}; ignored`;
-    return out;
-  }, [fields]);
+  const backends: BackendSummary[] = reportBackends(report);
+  const invalidEnv = useMemo(() => invalidEnvNotes(fields), [fields]);
   const cap = report?.capture_summary;
   // What the dashboard can query from each backend (adapter present, metrics,
   // logs) comes from /status, the same view the source selector uses.
-  const queryCaps = useMemo(() => {
-    const out: Record<string, QueryCapability> = {};
-    for (const a of status?.available || []) out[a.name] = { supported: a.supported, metrics: a.metrics, logs: a.logs };
-    return out;
-  }, [status]);
+  const queryCaps = useMemo(() => queryCapabilities(status?.available), [status]);
   const q = query.trim().toLowerCase();
   const rawText = rawMode === "file" ? report?.config.raw || "" : report?.effective_yaml || "";
-  const rawMatches = q ? rawText.split("\n").filter((l) => l.toLowerCase().includes(q)).length : 0;
+  const rawMatches = matchingLineCount(rawText, q);
 
   return (
     <div className="space-y-3">

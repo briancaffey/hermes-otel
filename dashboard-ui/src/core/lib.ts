@@ -381,6 +381,9 @@ export type LiveTrace = {
   partial?: boolean;
   /** the turn's top-level delegations (#447); set only when the root carries the turn's own totals */
   subagents?: SubagentTotals | null;
+  /** the start of the root span's input and output, when content capture recorded them */
+  input?: string | null;
+  output?: string | null;
 };
 
 /** What a turn's top-level delegations cost (#447): the parent's root keeps only its own calls. */
@@ -428,8 +431,8 @@ export function rowFromLive(t: LiveTrace): TraceRow {
     session: t.session,
     partial: !!t.partial,
     toolName: null,
-    inPreview: null,
-    outPreview: null,
+    inPreview: clip(t.input != null ? extractInputPreview({ "input.value": t.input }) : null, 140),
+    outPreview: clip(t.output, 140),
     raw: t,
     subagents: t.subagents || null,
   };

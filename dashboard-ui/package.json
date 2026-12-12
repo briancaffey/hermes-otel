@@ -2,7 +2,7 @@
   "name": "hermes-otel-dashboard",
   "private": true,
   "version": "0.2.0",
-  "description": "Frontend for the hermes-otel dashboard tab. Dev-time build only: `npm run build` writes ../hermes_otel/dashboard/dist/index.js (committed; the install artifact ships only dist/). CI rebuilds and fails if dist/ is stale, then runs `npm run check` (tsc, eslint, prettier) and `npm test` (vitest: pure helpers plus a rendered smoke test per page).",
+  "description": "Front ends of the hermes-otel plugin: the dashboard tab and the Hermes Desktop page, over one shared core (see README.md). Dev-time build only: `npm run build` writes ../hermes_otel/dashboard/dist/index.js and ../hermes_otel/desktop/plugin.js (committed; the install artifact ships only the bundles). CI rebuilds and fails if a bundle is stale, then runs `npm run check` (tsc, eslint, prettier) and `npm test` (vitest: the shared logic plus rendered tests of both UIs).",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",

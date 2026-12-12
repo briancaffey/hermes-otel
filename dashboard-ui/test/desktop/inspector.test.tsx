@@ -1,0 +1,275 @@
+// The trace inspector, rendered against fixture routes: the header's figures,
+// the waterfall (rows, filter, folding, keys), the selected span's tabs, and
+// a backend trace's link, notices and logs.
+import React from "react";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { TraceInspector } from "../../src/desktop/inspector";
+import { $logFilters, $openSession, $view } from "../../src/desktop/state";
+import { serve } from "../desktop-harness";
+import { NOW_NS, STATUS, liveSpan, liveTrace } from "./fixtures";
+import { click, mount, type Mounted } from "./mount";
+
+let view: Mounted | null = null;
+afterEach(() => {
+  view?.unmount();
+  view = null;
+  $view.set("live");
+  $openSession.set(null);
+});
+
+const T0 = NOW_NS - 5e9;
+const span = (id: string, parent: string | null, name: string, startMs: number, endMs: number, attributes: Record<string, any>, status = "OK") =>
+  liveSpan({
+    span_id: id,
+    parent_span_id: parent,
+    name,
+    start_time_unix_nano: T0 + startMs * 1e6,
+    end_time_unix_nano: T0 + endMs * 1e6,
+    duration_ms: endMs - startMs,
+    status,
+    attributes,
+  });
+
+const SPANS = [
+  span("root", null, "agent", 0, 4000, {
+    "hermes.session_id": "sess-1",
+    "gen_ai.request.model": "gpt-4o-mini",
+    "gen_ai.usage.total_tokens": 1500,
+    "gen_ai.usage.input_tokens": 1200,
+    "gen_ai.usage.output_tokens": 300,
+    "hermes.cost.usage": 0.0123,
+    "hermes.turn.tools": "terminal",
+    "hermes.turn.final_status": "completed",
+    "hermes.turn.exit_reason": "done",
+    "hermes.turn.number": 3,
+    "hermes.platform": "cli",
+    "input.value": "list the files",
+    "output.value": "Here they are.",
+  }),
+  span("llm", "root", "api.chat", 100, 1500, {
+    "gen_ai.request.model": "gpt-4o-mini",
+    "gen_ai.usage.total_tokens": 900,
+    "llm.input_messages": JSON.stringify([
+      { role: "user", content: "list the files" },
+      { role: "assistant", content: "", tool_calls: [{ id: "c1", function: { name: "terminal", arguments: '{"cmd":"ls"}' } }] },
+    ]),
+  }),
+  span(
+    "tool",
+    "root",
+    "tool.terminal",
+    1600,
+    2600,
+    { "tool.name": "terminal", "hermes.tool.outcome": "error", "error.message": "permission denied", "input.value": '{"cmd":"ls /root"}' },
+    "ERROR"
+  ),
+  span("grand", "tool", "subprocess", 1700, 2500, { "openinference.span.kind": "CHAIN" }),
+];
+
+const LIVE_ROUTES = {
+  "/status": STATUS,
+  "/live/traces/t1": { trace: liveTrace({ rootName: "agent", error: true, durationMs: 4000, spanCount: 4 }), spans: SPANS },
+  "/live/logs/search": {
+    logs: [
+      { seq: 1, time_unix_nano: T0 + 1.7e9, level: "ERROR", logger: "tools", body: "terminal failed", trace_id: "t1", span_id: "tool" },
+      { seq: 2, time_unix_nano: T0 + 0.2e9, level: "INFO", logger: "agent", body: "calling the model", trace_id: "t1", span_id: "llm" },
+    ],
+  },
+};
+
+async function open(routes: Record<string, unknown> = LIVE_ROUTES, props: Partial<React.ComponentProps<typeof TraceInspector>> = {}) {
+  const calls = serve(routes).calls;
+  view = await mount(<TraceInspector traceId="t1" row={null} source="live" onClose={() => undefined} {...props} />);
+  return calls;
+}
+
+const rows = () => [...view!.el.querySelectorAll("[role=treeitem]")].map((r) => r.querySelector(".ho-wf-name")?.textContent);
+const selectedRow = () => view!.el.querySelector("[role=treeitem][aria-selected=true] .ho-wf-name")?.textContent;
+const panelName = () => view!.el.querySelector(".ho-insp-span-name")?.textContent;
+
+async function type(label: string, value: string) {
+  const input = view!.el.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+async function key(k: string) {
+  const target = view!.el.querySelector("[role=treeitem][aria-selected=true]")!;
+  await act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
+}
+
+describe("TraceInspector header", () => {
+  it("shows the trace, how it went and the turn's figures", async () => {
+    await open();
+    const text = view!.text();
+    expect(view!.el.querySelector(".ho-insp-title")?.textContent).toBe("agent");
+    expect(text).toContain("error");
+    expect(text).toContain("4.00s");
+    expect(text).toContain("gpt-4o-mini");
+    expect(text).toContain("1,500 (in 1,200 · out 300)");
+    expect(text).toContain("$0.0123");
+    expect(text).toContain("completed · done");
+    expect(text).toContain("terminal");
+    expect(text).not.toContain("by agent");
+  });
+
+  it("links the session to the Sessions view and the logs to the Logs view", async () => {
+    await open();
+    await click(view!, "sess-1");
+    expect($view.get()).toBe("sessions");
+    expect($openSession.get()).toBe("sess-1");
+    await click(view!, "Show this trace's logs");
+    expect($view.get()).toBe("logs");
+    expect($logFilters.get().traceId).toBe("t1");
+  });
+
+  it("says when the cost was not priced rather than showing a figure", async () => {
+    const root = { ...SPANS[0], attributes: { ...SPANS[0].attributes, "hermes.cost.usage": undefined, "hermes.cost.status": "unknown" } };
+    await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [root] } });
+    expect(view!.text()).toContain("no pricing data");
+  });
+
+  it("closes", async () => {
+    const onClose = vi.fn();
+    await open(LIVE_ROUTES, { onClose });
+    await click(view!, "Close");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("draws the agent breakdown when the turn delegated", async () => {
+    const sub = span("sub", "root", "subagent.planner", 200, 900, {
+      "hermes.subagent.role": "planner",
+      "hermes.subagent.usage.total_tokens": 400,
+      "hermes.subagent.cost.usage": 0.01,
+    });
+    await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub] } });
+    const table = view!.el.querySelector("table[aria-label='Cost and tokens by agent']");
+    expect(table?.textContent).toContain("planner");
+    expect(table?.textContent).toContain("whole run");
+    expect(view!.text()).toContain("tokens (main)");
+  });
+});
+
+describe("TraceInspector waterfall", () => {
+  it("draws one row per span in tree order with the root selected", async () => {
+    await open();
+    expect(rows()).toEqual(["agent", "api.chat", "tool.terminal", "subprocess"]);
+    expect(selectedRow()).toBe("agent");
+    expect(panelName()).toBe("agent");
+    expect(view!.el.querySelectorAll(".ho-wf-bar-error")).toHaveLength(1);
+    expect(view!.el.querySelector(".ho-wf-axis")?.textContent).toContain("4.00s");
+  });
+
+  it("filters by name and to errors, keeping ancestors for context", async () => {
+    await open();
+    await type("Filter spans", "subproc");
+    expect(rows()).toEqual(["agent", "tool.terminal", "subprocess"]);
+    expect(view!.el.querySelectorAll(".ho-wf-context")).toHaveLength(2);
+    await type("Filter spans", "");
+    await click(view!, "Errors 1");
+    expect(rows()).toEqual(["agent", "tool.terminal"]);
+  });
+
+  it("folds a subtree from the keyboard and moves the selection with the arrows", async () => {
+    await open();
+    await key("ArrowDown");
+    expect(selectedRow()).toBe("api.chat");
+    await key("ArrowDown");
+    expect(selectedRow()).toBe("tool.terminal");
+    expect(panelName()).toBe("tool.terminal");
+    await key("ArrowLeft");
+    expect(rows()).toEqual(["agent", "api.chat", "tool.terminal"]);
+    await key("ArrowRight");
+    expect(rows()).toContain("subprocess");
+    await click(view!, "Collapse all");
+    expect(rows()).toEqual(["agent"]);
+    await click(view!, "Expand all");
+    expect(rows()).toHaveLength(4);
+  });
+});
+
+describe("TraceInspector span tabs", () => {
+  it("summarises the selected span with the shared model", async () => {
+    await open();
+    expect(view!.text()).toContain("user message");
+    expect(view!.text()).toContain("list the files");
+    await click(view!, /tool\.terminal/);
+    expect(view!.text()).toContain("permission denied");
+    expect(view!.text()).toContain("arguments");
+    await click(view!, /api\.chat/);
+    expect(view!.el.querySelectorAll(".ho-msg")).toHaveLength(2);
+    expect(view!.el.querySelector(".ho-msg[data-role=assistant] .ho-v-call")?.textContent).toContain("terminal");
+  });
+
+  it("lists every attribute grouped by prefix, with a filter", async () => {
+    await open();
+    await click(view!, "Attributes");
+    const groups = [...view!.el.querySelectorAll(".ho-insp-group h3")].map((h) => h.textContent);
+    expect(groups.slice(0, 2)).toEqual(["hermes", "gen_ai"]);
+    expect(view!.text()).toContain("hermes.turn.number");
+    await type("Filter attributes", "platform");
+    expect(view!.text()).toContain("hermes.platform");
+    expect(view!.text()).not.toContain("hermes.turn.number");
+  });
+
+  it("shows the trace's log lines narrowed to the selected span", async () => {
+    const calls = await open();
+    await click(view!, /tool\.terminal/);
+    await click(view!, "Logs");
+    expect(calls.some((c) => c.startsWith("/live/logs/search") && c.includes("trace_id=t1"))).toBe(true);
+    expect(view!.text()).toContain("terminal failed");
+    expect(view!.text()).not.toContain("calling the model");
+    expect(view!.text()).toContain("1 line of 2 in this trace");
+    await click(view!, "Whole trace");
+    expect(view!.text()).toContain("calling the model");
+  });
+
+  it("shows the span as the source recorded it", async () => {
+    await open();
+    await click(view!, "Raw");
+    expect(view!.el.querySelector(".ho-insp-raw pre")?.textContent).toContain('"span_id": "root"');
+  });
+});
+
+describe("TraceInspector on a backend", () => {
+  const otlp = (spanId: string, parent: string | null, name: string, startMs: number, endMs: number) => ({
+    spanId,
+    parentSpanId: parent,
+    name,
+    startTimeUnixNano: String(T0 + startMs * 1e6),
+    endTimeUnixNano: String(T0 + endMs * 1e6),
+    attributes: [{ key: "gen_ai.request.model", value: { stringValue: "m-1" } }],
+  });
+  const ROUTES = {
+    "/status": STATUS,
+    "/traces/t1": {
+      batches: [{ scopeSpans: [{ spans: [otlp("a", null, "agent", 0, 1000), otlp("b", "a", "api.chat", 10, 900)] }] }],
+      ui_url: "http://jaeger.local/trace/t1",
+      truncated: true,
+      span_count: 40,
+    },
+  };
+
+  it("offers the backend's own page and says the trace was cut short", async () => {
+    await open(ROUTES, { source: "jaeger-local" });
+    expect(rows()).toEqual(["agent", "api.chat"]);
+    expect(view!.el.querySelector("[aria-label='Open in jaeger-local']")).not.toBeNull();
+    expect(view!.text()).toContain("only the first spans of 40");
+  });
+
+  it("explains that the backend serves no logs", async () => {
+    await open(ROUTES, { source: "jaeger-local" });
+    await click(view!, "Logs");
+    expect(view!.text()).toContain("No logs from this backend");
+  });
+
+  it("reads a failed request as an error", async () => {
+    await open({ ...ROUTES, "/traces/t1": new Error('502: {"detail":"jaeger unreachable","kind":"backend"}') }, { source: "jaeger-local" });
+    expect(view!.el.querySelector("[role=alert]")?.textContent).toContain("jaeger unreachable");
+  });
+});

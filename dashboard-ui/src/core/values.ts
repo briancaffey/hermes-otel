@@ -278,6 +278,63 @@ export function turnTools(a: Record<string, any>): TurnTools {
   };
 }
 
+// ── how a value is drawn (both UIs) ─────────────────────────────────────
+
+/** Long text shows this many characters until the person asks for all of it. */
+export const CLAMP_CHARS = 1600;
+/** Above this a value is offered for copying rather than rendered in full (#283). */
+export const HUGE_CHARS = 200_000;
+/** A system or developer message longer than this starts collapsed. */
+export const SYSTEM_CLAMP_CHARS = 400;
+
+/** Kinds that have a structured reading worth a structured / raw switch. */
+export function isRich(kind: ValueKind): boolean {
+  return kind === "messages" || kind === "tool_calls" || kind === "json" || kind === "markdown";
+}
+
+/** An outcome or status that reads as a failure (error, failed, denied, timed out, cancelled). */
+export function isBadStatus(value: any): boolean {
+  return /error|fail|denied|timed?_?out|cancel/.test(String(value).toLowerCase());
+}
+
+const ROLE_LABEL: Record<string, string> = { system: "system", user: "user", assistant: "assistant", tool: "tool result", developer: "developer" };
+
+/** A chat role as a person reads it ("tool" is a tool result). */
+export function roleLabel(role: string): string {
+  return ROLE_LABEL[role] || role;
+}
+
+/** The text parts of a message, joined. */
+export function messageText(m: Message): string {
+  return m.parts
+    .filter((p) => p.type === "text")
+    .map((p: any) => p.text)
+    .join("\n");
+}
+
+/** How one text part of a message reads: a tool result, markdown, or plain prose. */
+export function messageTextView(role: string, text: string): "tool_result" | "markdown" | "prose" {
+  if (role === "tool") return "tool_result";
+  return looksLikeMarkdown(text) || role === "assistant" ? "markdown" : "prose";
+}
+
+/** A tool's result: a JSON list, `{output, ...}` fields, or text. */
+export type ToolResultView =
+  | { t: "list"; value: any[] }
+  | { t: "fields"; output: string | null; markdown: boolean; rest: Record<string, any> | null }
+  | { t: "text"; text: string; markdown: boolean };
+
+export function toolResultView(raw: any): ToolResultView {
+  const v = parseJsonish(raw);
+  if (Array.isArray(v)) return { t: "list", value: v };
+  if (v && typeof v === "object") {
+    const { output, rest } = splitToolResult(raw);
+    return { t: "fields", output, markdown: output != null && looksLikeMarkdown(output), rest };
+  }
+  const text = String(v ?? "");
+  return { t: "text", text, markdown: looksLikeMarkdown(text) && !looksLikeCode(text) };
+}
+
 export type ViewMode = "structured" | "raw";
 const MODE_KEY = "hermes_otel.attr_view";
 

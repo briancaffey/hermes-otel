@@ -2,6 +2,7 @@
 // they map onto the live store's /live/* queries and a backend adapter's
 // /traces/search, and how they round-trip through the URL (nav.ts).
 // No SDK import, so the vitest suite can load it.
+import { fmtAbsTime } from "./lib";
 import { contextWindow } from "./logs-lib";
 import type { NavState } from "./nav-state";
 
@@ -46,6 +47,44 @@ export const DEFAULT_FILTERS: TraceFilters = {
 
 export function isDefaultFilters(f: TraceFilters): boolean {
   return Object.keys(DEFAULT_FILTERS).every((k) => (DEFAULT_FILTERS as any)[k] === (f as any)[k]);
+}
+
+/** Every field cleared; the lookback and roots-only stay as they were (both bars' Clear). */
+export function clearedFilters(f: TraceFilters): TraceFilters {
+  return { ...DEFAULT_FILTERS, lookback: f.lookback, rootsOnly: f.rootsOnly };
+}
+
+/** The backend-only fields: the live store has no raw query, service or roots-only switch. */
+export const BACKEND_ONLY_FILTERS: (keyof TraceFilters)[] = ["q", "service", "rootsOnly"];
+
+/**
+ * The fields that narrow a search, one entry each with a short label, for
+ * chips and a count. The lookback is left out (it always applies), and so are
+ * the backend-only fields when `backend` is false.
+ */
+export function activeTraceFilters(f: TraceFilters, backend: boolean): { key: keyof TraceFilters; label: string }[] {
+  const out: { key: keyof TraceFilters; label: string }[] = [];
+  const add = (key: keyof TraceFilters, label: string) => {
+    if (backend || !BACKEND_ONLY_FILTERS.includes(key)) out.push({ key, label });
+  };
+  if (f.status) add("status", f.status === "error" ? "errors only" : "ok only");
+  if (f.kind) add("kind", `kind ${f.kind}`);
+  if (f.tool.trim()) add("tool", `tool ${f.tool.trim()}`);
+  if (f.model.trim()) add("model", `model ${f.model.trim()}`);
+  if (f.session.trim()) add("session", `session ${f.session.trim()}`);
+  // A minimum of 0 sends nothing (liveParams / backendParams), so it is not a filter.
+  if (Number(f.minDurationMs) > 0) add("minDurationMs", `≥ ${Math.floor(Number(f.minDurationMs))} ms`);
+  if (f.text.trim()) add("text", `"${f.text.trim()}"`);
+  if (f.traceId.trim()) add("traceId", `trace ${f.traceId.trim()}`);
+  if (f.q.trim()) add("q", `query ${f.q.trim()}`);
+  if (f.service.trim()) add("service", `service ${f.service.trim()}`);
+  if (f.rootsOnly !== DEFAULT_FILTERS.rootsOnly) add("rootsOnly", "every matching span");
+  return out;
+}
+
+/** The filters with one field back at its default. */
+export function clearTraceFilter(f: TraceFilters, key: keyof TraceFilters): TraceFilters {
+  return { ...f, [key]: DEFAULT_FILTERS[key] };
 }
 
 /** One lookback list for every tab (hours). */
@@ -217,6 +256,56 @@ export const LOG_LEVELS: { value: string; label: string; otel: number }[] = [
   { value: "40", label: "ERROR+ (sev 17)", otel: 17 },
 ];
 
+/** The lines of one session (a line's "session" link): every other filter cleared, the lookback kept. */
+export function logFiltersForSession(session: string, lookback: number): LogFilters {
+  return { ...DEFAULT_LOG_FILTERS, session, lookback };
+}
+
+/** The context window around one line: every line within `windowS` seconds of it, whatever its filters. */
+export function logFiltersAround(timeUnixNano: number | null | undefined, lookback: number, windowS = DEFAULT_LOG_FILTERS.windowS): LogFilters {
+  return { ...DEFAULT_LOG_FILTERS, centerNs: String(timeUnixNano || ""), windowS, lookback };
+}
+
+/** Narrow the filters to one structured event (a line's event chip). */
+export function logFiltersForEvent(f: LogFilters, eventName: string): LogFilters {
+  return { ...f, eventName, eventsOnly: true };
+}
+
+/** Leave the context window, keeping the other filters. */
+export function withoutLogContext(f: LogFilters): LogFilters {
+  return { ...f, centerNs: "" };
+}
+
+export type LogFilterKey = "minLevel" | "logger" | "session" | "traceId" | "text" | "events" | "context";
+
+/** The filters that narrow the lines (the lookback aside), one entry each, for chips and a count. */
+export function activeLogFilters(f: LogFilters): { key: LogFilterKey; label: string }[] {
+  const out: { key: LogFilterKey; label: string }[] = [];
+  if (Number(f.minLevel) > 0) out.push({ key: "minLevel", label: LOG_LEVELS.find((l) => l.value === f.minLevel)?.label || `level ${f.minLevel}+` });
+  if (f.logger.trim()) out.push({ key: "logger", label: `logger ${f.logger.trim()}` });
+  if (f.session.trim()) out.push({ key: "session", label: `session ${f.session.trim()}` });
+  if (f.traceId.trim()) out.push({ key: "traceId", label: `trace ${f.traceId.trim()}` });
+  if (f.text.trim()) out.push({ key: "text", label: `"${f.text.trim()}"` });
+  if (f.eventName.trim()) out.push({ key: "events", label: `event ${f.eventName.trim()}` });
+  else if (f.eventsOnly) out.push({ key: "events", label: "events only" });
+  if (f.centerNs) out.push({ key: "context", label: `±${f.windowS} s around ${fmtAbsTime(Number(f.centerNs))}` });
+  return out;
+}
+
+/** The filters with one of `activeLogFilters` removed. */
+export function clearLogFilter(f: LogFilters, key: LogFilterKey): LogFilters {
+  switch (key) {
+    case "minLevel":
+      return { ...f, minLevel: DEFAULT_LOG_FILTERS.minLevel };
+    case "events":
+      return { ...f, eventsOnly: false, eventName: "" };
+    case "context":
+      return withoutLogContext(f);
+    default:
+      return { ...f, [key]: "" };
+  }
+}
+
 /** Query for /logs/search: the filters, the page size and, past the first
  *  page, the keyset cursor (only rows strictly older than `beforeNs`). */
 export function logParams(f: LogFilters, source: string, limit: number, beforeNs?: string | null): URLSearchParams {
@@ -304,6 +393,31 @@ export function cursorsFromNav(before?: string): string[] {
 }
 export function navFromCursors(cursors: string[]): string {
   return cursors.join(",");
+}
+
+// Keyset paging keeps a stack of `before` cursors: empty on the newest page,
+// one more for each step to an older page.
+/** The cursor of the page showing, or null on the newest page. */
+export function cursorOf(cursors: string[]): string | null {
+  return cursors.length ? cursors[cursors.length - 1] : null;
+}
+/** One page older; unchanged when the page said there is nothing past it. */
+export function olderCursors(cursors: string[], next: string | null): string[] {
+  return next ? [...cursors, next] : cursors;
+}
+/** One page newer. */
+export function newerCursors(cursors: string[]): string[] {
+  return cursors.slice(0, -1);
+}
+
+/** The shortest lookback choice that covers `hours` (the longest when none does). */
+export function lookbackCovering(hours: number): number {
+  return (LOOKBACKS.find((l) => l.hours >= hours) || LOOKBACKS[LOOKBACKS.length - 1]).hours;
+}
+
+/** The lookback (hours) that still reaches a session that started at `startNs`, within the longest choice. */
+export function sessionLookback(startNs: number, now = Date.now()): number {
+  return Math.min(720, Math.max(1, Math.ceil((now - startNs / 1e6) / 3600000) + 1));
 }
 
 // ── metrics tab (#284) ───────────────────────────────────────────────────

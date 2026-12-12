@@ -1,0 +1,393 @@
+/* logs.css: the Logs view (views/logs.tsx) and the shared log line list (logs/). */
+
+/* ── the view ───────────────────────────────────────────────────────────── */
+
+.ho-logs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-log-chips {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 16px 6px;
+}
+
+.ho-log-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  padding: 1px 6px;
+  border: 1px solid var(--ho-line-strong);
+  border-radius: var(--ho-radius);
+  background: none;
+  color: var(--ho-text-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ho-log-chip:hover {
+  background: var(--ho-hover);
+  color: var(--ho-text);
+}
+
+.ho-log-chip:focus-visible,
+.ho-log-main:focus-visible,
+.ho-log-trace:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: -2px;
+}
+
+.ho-log-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-log-summary {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 2px 16px 6px;
+  border-bottom: 1px solid var(--ho-line);
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-log-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.ho-log-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ho-log-count-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ho-log-strip {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+  width: 128px;
+  height: 14px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-log-strip-bar {
+  flex: 1;
+  min-width: 1px;
+  background: var(--ho-line-strong);
+}
+
+.ho-log-strip-bar.ho-lv-error {
+  background: var(--ho-bad);
+}
+
+.ho-log-strip-bar.ho-lv-warn {
+  background: var(--ho-warn);
+}
+
+.ho-log-context {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--ho-text-2);
+}
+
+.ho-log-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.ho-log-jump {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 4px 0;
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-log-range {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── the Filters popover ────────────────────────────────────────────────── */
+
+.ho-log-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ho-log-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-log-field-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.ho-log-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+/* ── the line list ──────────────────────────────────────────────────────── */
+
+.ho-log-lines {
+  font-family: var(--ho-mono);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ho-log-line {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.ho-log-line:hover {
+  background: var(--ho-hover);
+}
+
+.ho-log-open > .ho-log-line {
+  background: var(--ho-selected);
+}
+
+.ho-log-main {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 1px 8px 1px 16px;
+  border: 0;
+  background: none;
+  color: var(--ho-text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ho-log-main[aria-current="true"] {
+  box-shadow: inset 2px 0 0 var(--ho-accent);
+  color: var(--ho-text);
+}
+
+.ho-log-lines-compact .ho-log-main {
+  padding-left: 12px;
+}
+
+.ho-log-time {
+  flex: 0 0 auto;
+  min-width: 8ch;
+  color: var(--ho-text-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ho-log-level {
+  flex: 0 0 5ch;
+  font-weight: 600;
+  color: var(--ho-text-4);
+}
+
+.ho-lv-error {
+  color: var(--ho-bad);
+}
+
+.ho-lv-warn {
+  color: var(--ho-warn);
+}
+
+.ho-lv-info {
+  color: var(--ho-accent);
+}
+
+.ho-lv-debug,
+.ho-lv-other {
+  color: var(--ho-text-4);
+}
+
+.ho-log-source {
+  flex: 0 0 18ch;
+  overflow: hidden;
+  color: var(--ho-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-log-event {
+  color: var(--ho-text-2);
+  font-style: italic;
+}
+
+.ho-log-msg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ho-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-log-wrap {
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ho-log-trace {
+  flex-shrink: 0;
+  padding: 1px 16px 1px 4px;
+  border: 0;
+  background: none;
+  color: var(--ho-text-4);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ho-log-trace:hover {
+  color: var(--ho-accent);
+  text-decoration: underline;
+}
+
+/* ── one record, expanded ───────────────────────────────────────────────── */
+
+.ho-log-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 16px 12px calc(16px + 8ch + 10px);
+  border-bottom: 1px solid var(--ho-line);
+  font-family: var(--dt-font-sans, inherit);
+  font-size: 12px;
+}
+
+.ho-log-lines-compact .ho-log-detail {
+  padding-left: 12px;
+}
+
+.ho-log-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+}
+
+.ho-log-facts dt {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-log-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ho-log-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.ho-log-pre {
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  color: var(--ho-text);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ho-log-body,
+.ho-log-stack {
+  padding: 6px 8px;
+  border-left: 2px solid var(--ho-line-strong);
+}
+
+.ho-log-stack {
+  border-left-color: color-mix(in oklab, var(--ho-bad) 60%, transparent);
+}
+
+.ho-log-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px 24px;
+}
+
+.ho-log-group {
+  min-width: 0;
+}
+
+.ho-log-group-title {
+  margin: 0 0 2px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ho-log-kv {
+  margin: 0;
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+.ho-log-kv-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 40%) 1fr;
+  gap: 8px;
+}
+
+.ho-log-kv dt {
+  overflow: hidden;
+  color: var(--ho-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-log-kv dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--ho-text);
+  overflow-wrap: anywhere;
+}

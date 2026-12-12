@@ -1,0 +1,190 @@
+// The trace's spans as a waterfall: a tree on the left (indent guides, fold,
+// kind colour, name) and each span's bar on the trace's shared time axis on
+// the right. One row per span; arrow keys move the selection, left and right
+// fold and unfold, and a filter narrows the rows to matching spans.
+import * as React from "react";
+import { SearchField, SegmentedControl, cn } from "@hermes/plugin-sdk";
+
+import { axisTicks } from "../../core/charts";
+import { KIND_COLOR, flatten, fmtDurationMs, kindOf, type TreeSpan } from "../../core/lib";
+
+import { IconButton } from "../ui";
+import { barOf, isErrorSpan, timeScale, visibleRows, type Scale, type WfRow } from "./tree";
+
+function Row({
+  row,
+  scale,
+  selected,
+  focusable,
+  onSelect,
+  onFold,
+  folded,
+}: {
+  row: WfRow;
+  scale: Scale;
+  selected: boolean;
+  focusable: boolean;
+  onSelect: () => void;
+  onFold: () => void;
+  folded: boolean;
+}) {
+  const { span, depth, hasKids, match } = row;
+  const kind = kindOf(span.name, span._attrs);
+  const error = isErrorSpan(span);
+  const bar = barOf(span, scale);
+  const label = bar.open ? "running" : fmtDurationMs(span.durationMs);
+  return (
+    <button
+      type="button"
+      role="treeitem"
+      data-span={span.spanId}
+      aria-level={depth + 1}
+      aria-selected={selected}
+      aria-expanded={hasKids ? !folded : undefined}
+      tabIndex={focusable ? 0 : -1}
+      className={cn("ho-row ho-wf-row", !match && "ho-wf-context")}
+      onClick={(e) => ((e.target as HTMLElement).closest(".ho-wf-twisty") ? onFold() : onSelect())}
+    >
+      <span className="ho-wf-tree">
+        {Array.from({ length: depth }, (_, i) => (
+          <span key={i} className="ho-wf-guide" aria-hidden="true" />
+        ))}
+        <span className="ho-wf-twisty" aria-hidden="true">
+          {hasKids ? <span className={cn("ho-twisty", !folded && "ho-twisty-open")} /> : null}
+        </span>
+        <span className="ho-kind-dot" style={{ background: KIND_COLOR[kind] }} aria-hidden="true" />
+        <span className="ho-wf-name ho-mono">{span.name}</span>
+        {error ? <span className="ho-state-dot ho-state-error" role="img" aria-label="error" /> : null}
+      </span>
+      <span className="ho-wf-time">
+        <span
+          className={cn("ho-wf-bar", error && "ho-wf-bar-error", bar.open && "ho-wf-bar-open")}
+          style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: KIND_COLOR[kind] }}
+        />
+        <span
+          className={cn("ho-wf-dur ho-num", bar.left + bar.width > 78 && "ho-wf-dur-over")}
+          style={bar.left + bar.width > 78 ? { right: `${100 - bar.left - bar.width}%` } : { left: `${bar.left + bar.width}%`, paddingLeft: 4 }}
+        >
+          {label}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function Axis({ scale }: { scale: Scale }) {
+  const ticks = axisTicks(scale.totalNs / 1e6);
+  return (
+    <div className="ho-wf-axis" aria-hidden="true">
+      <span className="ho-wf-tree" />
+      <span className="ho-wf-time">
+        {ticks.map((t, i) => (
+          <span
+            key={t.pct}
+            className={cn("ho-wf-tick", i === 0 && "ho-wf-tick-first", i === ticks.length - 1 && "ho-wf-tick-last")}
+            style={{ left: `${t.pct}%` }}
+          >
+            {t.label}
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+export function Waterfall({
+  roots,
+  all,
+  selectedId,
+  onSelect,
+  running,
+}: {
+  roots: TreeSpan[];
+  all: TreeSpan[];
+  selectedId: string | null;
+  onSelect: (spanId: string) => void;
+  running: boolean;
+}) {
+  const [folded, setFolded] = React.useState<Set<string>>(() => new Set());
+  const [text, setText] = React.useState("");
+  const [errorsOnly, setErrorsOnly] = React.useState(false);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const flat = React.useMemo(() => flatten(roots), [roots]);
+  const rows = React.useMemo(() => visibleRows(flat, folded, { text, errorsOnly }), [flat, folded, text, errorsOnly]);
+  const scale = timeScale(all, running, Date.now() * 1e6);
+  const errors = React.useMemo(() => all.filter(isErrorSpan).length, [all]);
+  // Tab lands on the selected row, or on the first one while the selection is filtered out.
+  const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
+
+  const fold = (id: string, on?: boolean) =>
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (on ?? !next.has(id)) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  // The row the keyboard moved to takes focus (it is already drawn), so the arrows keep working.
+  const move = (id: string) => {
+    onSelect(id);
+    const rowEls = listRef.current ? Array.from(listRef.current.querySelectorAll<HTMLElement>("[data-span]")) : [];
+    rowEls.find((el) => el.dataset.span === id)?.focus();
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const at = rows.findIndex((r) => r.span.spanId === selectedId);
+    const cur = rows[at];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const next = rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+      if (next) move(next.span.spanId);
+    } else if (e.key === "ArrowRight" && cur?.hasKids) {
+      if (folded.has(cur.span.spanId)) fold(cur.span.spanId, false);
+      else if (rows[at + 1]) move(rows[at + 1].span.spanId);
+    } else if (e.key === "ArrowLeft" && cur) {
+      if (cur.hasKids && !folded.has(cur.span.spanId)) fold(cur.span.spanId, true);
+      else if (cur.span.parentSpanId && rows.some((r) => r.span.spanId === cur.span.parentSpanId)) move(cur.span.parentSpanId);
+    } else if (e.key === "Home" && rows[0]) move(rows[0].span.spanId);
+    else if (e.key === "End" && rows.length) move(rows[rows.length - 1].span.spanId);
+    else return;
+    e.preventDefault();
+  };
+
+  return (
+    <section className="ho-wf" aria-label="Spans">
+      <div className="ho-wf-bar-tools">
+        <SearchField placeholder="Filter spans" value={text} onChange={setText} onClear={() => setText("")} aria-label="Filter spans" />
+        <SegmentedControl
+          options={[
+            { id: "all", label: `All ${all.length}` },
+            { id: "errors", label: `Errors ${errors}` },
+          ]}
+          value={errorsOnly ? "errors" : "all"}
+          onChange={(id: string) => setErrorsOnly(id === "errors")}
+          sizing="content"
+        />
+        <span className="ho-spacer" />
+        <IconButton codicon="expand-all" label="Expand all" onClick={() => setFolded(new Set())} />
+        <IconButton codicon="collapse-all" label="Collapse all" onClick={() => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId)))} />
+      </div>
+      <Axis scale={scale} />
+      <div className="ho-wf-rows" role="tree" aria-label="Span tree" ref={listRef} onKeyDown={onKeyDown}>
+        {rows.length === 0 ? (
+          <p className="ho-wf-empty ho-muted">{errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter."}</p>
+        ) : (
+          rows.map((r) => (
+            <Row
+              key={r.span.spanId}
+              row={r}
+              scale={scale}
+              selected={r.span.spanId === selectedId}
+              focusable={r.span.spanId === focusId}
+              folded={folded.has(r.span.spanId)}
+              onSelect={() => onSelect(r.span.spanId)}
+              onFold={() => fold(r.span.spanId)}
+            />
+          ))
+        )}
+      </div>
+    </section>
+  );
+}

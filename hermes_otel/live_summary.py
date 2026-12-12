@@ -158,6 +158,20 @@ def subagent_totals(spans: Iterable[Dict[str, Any]]) -> Optional[Dict[str, Any]]
     }
 
 
+# A list row shows the start of what the turn was asked and answered; the
+# whole text is on the root span, one request away.
+_PREVIEW_CHARS = 240
+
+
+def _preview(value: Any) -> Optional[str]:
+    """The first ``_PREVIEW_CHARS`` characters of a recorded value, or None when there is none."""
+    if value is None:
+        return None
+    text = value if isinstance(value, str) else str(value)
+    text = text.strip()
+    return text[:_PREVIEW_CHARS] if text else None
+
+
 def summarize_trace(spans: List[Dict[str, Any]]) -> Dict[str, Any]:
     """One trace-list row from its spans (the shape ``LiveTrace`` uses in the UI).
 
@@ -207,4 +221,7 @@ def summarize_trace(spans: List[Dict[str, Any]]) -> Dict[str, Any]:
         "platform": rattrs.get("hermes.platform"),
         "partial": partial,
         "subagents": subagent_totals(spans) if own else None,
+        # Present only when content capture recorded them on the root span.
+        "input": None if partial else _preview(rattrs.get("input.value")),
+        "output": None if partial else _preview(rattrs.get("output.value")),
     }

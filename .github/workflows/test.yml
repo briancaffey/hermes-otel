@@ -221,9 +221,10 @@ jobs:
         run: make ci-e2e
 
   dashboard-dist:
-    # hermes_otel/dashboard/dist/ is committed build output of dashboard-ui/src.
-    # Rebuild it and fail if a PR changed the TSX without rebuilding (#100).
-    name: Dashboard bundle is up to date
+    # hermes_otel/dashboard/dist/ (the dashboard tab) and hermes_otel/desktop/
+    # (the Hermes Desktop plugin) are committed build output of dashboard-ui/src.
+    # Rebuild both and fail if a PR changed the TSX without rebuilding (#100).
+    name: Dashboard and Desktop bundles are up to date
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -235,7 +236,7 @@ jobs:
       - name: Build
         run: cd dashboard-ui && npm ci && npm run build
       - name: Fail on a stale bundle
-        run: git diff --exit-code -- hermes_otel/dashboard/dist
+        run: git diff --exit-code -- hermes_otel/dashboard/dist hermes_otel/desktop
       - name: Type check, lint, format (tsc, eslint, prettier)
         run: cd dashboard-ui && npm run check
       - name: Front-end unit tests (pure helpers + rendered page smoke tests)
@@ -270,6 +271,6 @@ jobs:
         run: |
           set -e
           listing=$(unzip -l dist/*.whl)
-          for f in hermes_otel/plugin.yaml hermes_otel/dashboard/dist/index.js hermes_otel/skills/observability/SKILL.md hermes_otel/hooks/__init__.py hermes_otel/hooks/tools.py; do
+          for f in hermes_otel/plugin.yaml hermes_otel/dashboard/dist/index.js hermes_otel/desktop/plugin.js hermes_otel/skills/observability/SKILL.md hermes_otel/hooks/__init__.py hermes_otel/hooks/tools.py; do
             echo "$listing" | grep -q "$f" || { echo "missing from wheel: $f"; exit 1; }
           done

@@ -1,0 +1,231 @@
+/* surfaces.css: the chat pane (surfaces/pane.tsx, surfaces/session/) and the status-bar item (surfaces/statusbar.tsx). */
+
+/* ── chat pane ──────────────────────────────────────────────────────────── */
+
+/* The pane's body has no padding and the host scrolls it; the pane scrolls itself so its height is its own. */
+.ho-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  overflow: auto;
+  color: var(--ho-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ho-pane .ho-row {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* The turns scroll with the pane, not in a box of their own. */
+.ho-pane .ho-rows {
+  flex: none;
+  overflow: visible;
+}
+
+.ho-pane .ho-fault {
+  margin: 8px 12px;
+}
+
+.ho-pane-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-pane-head-state {
+  overflow: hidden;
+  color: var(--ho-text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-pane-label {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-pane-figures {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 0;
+  padding: 12px;
+}
+
+.ho-pane-figure {
+  min-width: 0;
+}
+
+.ho-pane-figure dt {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-pane-figure dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-pane-figure dd.ho-pane-figure-sub {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* ── per-turn chart ─────────────────────────────────────────────────────── */
+
+.ho-pane-chart {
+  flex-shrink: 0;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--ho-line);
+  border-bottom: 1px solid var(--ho-line);
+}
+
+.ho-pane-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ho-pane-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 56px;
+}
+
+.ho-pane-bar {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  min-width: 2px;
+  max-width: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: none;
+  cursor: pointer;
+}
+
+.ho-pane-bar:hover,
+.ho-pane-bar:focus-visible {
+  background: var(--ho-hover);
+}
+
+.ho-pane-bar:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: 1px;
+}
+
+.ho-pane-bar-fill {
+  width: 100%;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ho-series-1);
+}
+
+.ho-pane-bar-error .ho-pane-bar-fill {
+  background: var(--ho-bad);
+}
+
+.ho-pane-bar-running .ho-pane-bar-fill {
+  background: var(--ho-accent);
+  animation: ho-pulse 1.4s ease-in-out infinite;
+}
+
+/* No value recorded: a faint stub, not a bar of zero. */
+.ho-pane-bar-none .ho-pane-bar-fill {
+  background: var(--ho-line-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ho-pane-bar-running .ho-pane-bar-fill {
+    animation: none;
+  }
+}
+
+.ho-pane-chart-caption {
+  min-height: 16px;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── turns ──────────────────────────────────────────────────────────────── */
+
+.ho-pane-turns-label {
+  padding: 10px 12px 2px;
+}
+
+.ho-pane-foot {
+  margin-top: auto;
+  padding: 10px 12px 12px;
+  color: var(--ho-text-4);
+  font-size: 11px;
+}
+
+/* ── status-bar item ────────────────────────────────────────────────────── */
+
+/* One button, the slot's only element: the redesigned shell restyles it as a chip, so only the classic shell gets the bar's own look. */
+.ho-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:root:not([data-shell="portal"]) .ho-status {
+  height: 100%;
+  border-radius: 0;
+  color: var(--ui-text-tertiary);
+  transition:
+    color 100ms,
+    background-color 100ms;
+}
+
+:root:not([data-shell="portal"]) .ho-status:hover {
+  background: var(--chrome-action-hover);
+  color: var(--dt-foreground);
+}
+
+.ho-status:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: -2px;
+}
+
+.ho-status-bad {
+  color: var(--ho-bad);
+}
+
+.ho-status-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}

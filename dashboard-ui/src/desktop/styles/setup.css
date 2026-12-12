@@ -1,0 +1,388 @@
+/* setup.css: the Setup view (views/setup.tsx, setup/*) and the Settings → Plugins pages (surfaces/settings.tsx). */
+
+/* ── frame: section list beside the section ─────────────────────────────── */
+
+.ho-setup {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-setup-narrow {
+  flex-direction: column;
+}
+
+.ho-setup-nav {
+  display: flex;
+  flex: 0 0 176px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 8px;
+  border-right: 1px solid var(--ho-line);
+  overflow-y: auto;
+}
+
+.ho-setup-nav-strip {
+  flex: 0 0 auto;
+  flex-direction: row;
+  padding: 6px 12px;
+  border-right: 0;
+  border-bottom: 1px solid var(--ho-line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.ho-setup-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--ho-radius);
+  background: none;
+  color: var(--ho-text-2);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ho-setup-nav-item:hover {
+  background: var(--ho-hover);
+  color: var(--ho-text);
+}
+
+.ho-setup-nav-item[aria-current="true"] {
+  background: var(--ho-selected);
+  color: var(--ho-text);
+  font-weight: 500;
+}
+
+.ho-setup-nav-item:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: -2px;
+}
+
+.ho-setup-nav-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ho-setup-nav .ho-num {
+  font-size: 11px;
+}
+
+.ho-setup-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-setup-main > .ho-scroll {
+  max-width: 920px;
+}
+
+/* ── overview ───────────────────────────────────────────────────────────── */
+
+.ho-setup-health {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ho-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ho-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.ho-problem + .ho-problem {
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-problem > .ho-state-dot {
+  margin-top: 6px;
+}
+
+.ho-problem-body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ho-dot-warn {
+  background: var(--ho-warn);
+}
+
+.ho-setup-precedence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-setup-para {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.ho-setup-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+/* ── values: origin label, copyable raw text, inline code ───────────────── */
+
+.ho-origin {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ho-origin-env {
+  color: var(--ho-accent);
+}
+
+.ho-copyable {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  color: var(--ho-text-2);
+  overflow-wrap: anywhere;
+}
+
+.ho-code {
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+/* ── option rows ────────────────────────────────────────────────────────── */
+
+.ho-fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.ho-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 8px 0;
+}
+
+.ho-field + .ho-field {
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-setup-narrow .ho-field,
+.ho-settings .ho-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ho-field-name {
+  min-width: 0;
+}
+
+.ho-field-key {
+  margin-right: 8px;
+  color: var(--ho-text);
+}
+
+.ho-field-env {
+  color: var(--ho-text-4);
+  font-size: 11px;
+}
+
+.ho-field-desc {
+  margin-top: 2px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-field-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ho-field-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.ho-field-on {
+  color: var(--ho-text);
+  font-weight: 500;
+}
+
+.ho-field-map {
+  display: flex;
+  flex-direction: column;
+}
+
+.ho-field-note {
+  margin-top: 2px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+/* ── backends ───────────────────────────────────────────────────────────── */
+
+.ho-backends {
+  display: flex;
+  flex-direction: column;
+}
+
+.ho-backend {
+  padding: 12px 0;
+}
+
+.ho-backend + .ho-backend {
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-backend:first-child {
+  padding-top: 0;
+}
+
+.ho-backend-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+}
+
+.ho-backend-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ho-backend-signals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ho-kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 16px;
+  margin: 0;
+}
+
+.ho-kv + .ho-kv {
+  margin-top: 3px;
+}
+
+.ho-kv dt {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.ho-kv dd {
+  min-width: 0;
+  margin: 0;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.ho-kv-value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+/* ── config file and environment ────────────────────────────────────────── */
+
+.ho-setup-yaml-bar,
+.ho-setup-env-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+
+.ho-setup-caption {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-yaml {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ho-line);
+  border-radius: var(--ho-radius);
+  color: var(--ho-text-2);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+  line-height: 1.55;
+  overflow: auto;
+  white-space: pre;
+}
+
+.ho-mark {
+  background: color-mix(in oklab, var(--ho-accent) 22%, transparent);
+  color: var(--ho-text);
+}
+
+/* ── Settings → Plugins → OpenTelemetry ─────────────────────────────────── */
+
+.ho-settings {
+  color: var(--ho-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ho-settings .ho-section {
+  margin-bottom: 24px;
+}
+
+.ho-settings-commands {
+  margin: 4px 0 0;
+  padding: 0;
+  color: var(--ho-text-2);
+  list-style: none;
+}
+
+.ho-settings-commands li {
+  padding: 3px 0;
+}
+
+.ho-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+}

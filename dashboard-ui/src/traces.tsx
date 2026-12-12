@@ -13,7 +13,7 @@ import { usePolling } from "./poll";
 import { useSource } from "./source";
 import { SourceSelect } from "./sourceselect";
 import { FilterBar, TraceFilters, DEFAULT_FILTERS, isDefaultFilters } from "./filters";
-import { traceFiltersFromNav, navFromTraceFilters, cursorsFromNav, navFromCursors, lookbackLabel } from "./core/params";
+import { traceFiltersFromNav, navFromTraceFilters, cursorsFromNav, navFromCursors, lookbackLabel, cursorOf, olderCursors, newerCursors } from "./core/params";
 import { LiveSessions, BackendSessions } from "./sessions";
 import { TraceHeader, TraceTabs } from "./detail";
 import { readNav, writeNav, NAV_EVENT, NavState } from "./nav";
@@ -39,7 +39,7 @@ function useTracePaging(initialNav: NavState) {
   const [filters, setFilters] = useState<TraceFilters>(() => traceFiltersFromNav(initialNav));
   const [applied, setApplied] = useState<TraceFilters>(() => traceFiltersFromNav(initialNav));
   const [cursors, setCursors] = useState<string[]>(() => cursorsFromNav(initialNav.before));
-  const before = cursors.length ? cursors[cursors.length - 1] : null;
+  const before = cursorOf(cursors);
   useEffect(() => {
     writeNav({ ...navFromTraceFilters(applied), before: navFromCursors(cursors) });
   }, [applied, cursors]);
@@ -47,10 +47,8 @@ function useTracePaging(initialNav: NavState) {
     setApplied(filters);
     setCursors([]);
   };
-  const older = (next: string | null) => {
-    if (next) setCursors((c) => [...c, next]);
-  };
-  const newer = () => setCursors((c) => c.slice(0, -1));
+  const older = (next: string | null) => setCursors((c) => olderCursors(c, next));
+  const newer = () => setCursors(newerCursors);
   const newest = () => setCursors([]);
   return { filters, setFilters, applied, submit, cursors, before, older, newer, newest, page: cursors.length + 1 };
 }
