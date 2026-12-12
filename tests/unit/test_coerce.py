@@ -46,6 +46,15 @@ class TestToInt:
     def test_list_returns_zero(self):
         assert to_int([1, 2]) == 0
 
+    def test_nanosecond_timestamp_string_is_exact(self):
+        # OTLP/JSON sends uint64 nanosecond timestamps as strings; a float
+        # round trip rounded this one to ...768.
+        assert to_int("1733000000123456789") == 1733000000123456789
+
+    @pytest.mark.parametrize("value", [float("inf"), float("nan"), "inf", "-inf", "nan", "1e400"])
+    def test_non_finite_values_return_zero(self, value):
+        assert to_int(value) == 0
+
 
 class TestToOptionalInt:
     @pytest.mark.parametrize(
@@ -61,6 +70,11 @@ class TestToOptionalInt:
             ("nope", None),
             (True, None),  # bools are not status codes
             (False, None),
+            ("1733000000123456789", 1733000000123456789),
+            (float("inf"), None),
+            (float("nan"), None),
+            ("inf", None),
+            ("1e400", None),
         ],
     )
     def test_parsing(self, value, expected):

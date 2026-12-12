@@ -16,19 +16,38 @@ _TRUE_STRINGS = frozenset({"1", "true", "t", "yes", "y", "on"})
 _FALSE_STRINGS = frozenset({"0", "false", "f", "no", "n", "off", ""})
 
 
+def _int_from_text(text: str) -> int:
+    """``int(text)``, or the integer part of a decimal or exponent spelling.
+
+    Digits are read as an int first: OTLP/JSON sends 64-bit nanosecond
+    timestamps as strings, and a float keeps only 53 bits, so
+    ``int(float("1733000000123456789"))`` is off by 21 ns. Raises ValueError
+    or OverflowError ("inf", "nan", "1e400") for the callers to map.
+    """
+    try:
+        return int(text)
+    except ValueError:
+        return int(float(text))
+
+
 def to_int(value: Any) -> int:
     """Best-effort integer conversion for usage counters (never raises)."""
     if isinstance(value, bool) or value is None:
         return 0
-    if isinstance(value, (int, float)):
-        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        try:
+            return int(value)
+        except (OverflowError, ValueError):  # inf, nan
+            return 0
     if isinstance(value, str):
         text = value.strip()
         if not text:
             return 0
         try:
-            return int(float(text))
-        except ValueError:
+            return _int_from_text(text)
+        except (OverflowError, ValueError):
             return 0
     return 0
 
@@ -44,14 +63,17 @@ def to_optional_int(value: Any) -> Optional[int]:
     if isinstance(value, int):
         return value
     if isinstance(value, float):
-        return int(value)
+        try:
+            return int(value)
+        except (OverflowError, ValueError):  # inf, nan
+            return None
     if isinstance(value, str):
         text = value.strip()
         if not text:
             return None
         try:
-            return int(float(text))
-        except ValueError:
+            return _int_from_text(text)
+        except (OverflowError, ValueError):
             return None
     return None
 
