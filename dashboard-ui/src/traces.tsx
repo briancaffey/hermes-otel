@@ -3,26 +3,16 @@
 // (/live/traces, #184) or a backend adapter (/traces/search); both answer
 // the same page shape (contract §3) and the cards are built from one
 // normalised row (lib.TraceRow).
-import { React, useState, useEffect, useRef, useCallback, useMemo, api, Card, CardHeader, CardContent, Badge, Button, cn } from "./sdk";
-import {
-  buildSpanTree,
-  liveTreeFromSpans,
-  LiveSpan,
-  LiveTrace,
-  TraceRow,
-  rowFromLive,
-  rowFromBackend,
-  isMcpKeepalivePing,
-  traceAttrs,
-  findRoot,
-} from "./core/lib";
+import { React, useState, useEffect, useRef, useCallback, useMemo, client, Card, CardHeader, CardContent, Badge, Button, cn } from "./sdk";
+import { buildSpanTree, liveTreeFromSpans, LiveSpan, LiveTrace, TraceRow, isMcpKeepalivePing, traceAttrs, findRoot } from "./core/lib";
+import { EMPTY_PAGE, TracePage } from "./core/api";
 import { MiniLabel, ErrorBanner, Pager, Segmented, Empty, Toggle } from "./atoms";
 import { IconPause, IconPlay } from "./icons";
 import { SpanTreeView, TraceCard, LiveTraceDetail } from "./spantree";
 import { usePolling } from "./poll";
-import { useSource, withBackend } from "./source";
+import { useSource } from "./source";
 import { SourceSelect } from "./sourceselect";
-import { FilterBar, TraceFilters, DEFAULT_FILTERS, liveParams, backendParams, isDefaultFilters } from "./filters";
+import { FilterBar, TraceFilters, DEFAULT_FILTERS, isDefaultFilters } from "./filters";
 import { traceFiltersFromNav, navFromTraceFilters, cursorsFromNav, navFromCursors, lookbackLabel } from "./core/params";
 import { LiveSessions, BackendSessions } from "./sessions";
 import { TraceHeader, TraceTabs } from "./detail";
@@ -42,8 +32,7 @@ function readView(): "turns" | "sessions" {
   }
 }
 
-type Page = { rows: TraceRow[]; total: number | null; hasMore: boolean; nextBefore: string | null; ignored: string[] };
-const EMPTY_PAGE: Page = { rows: [], total: null, hasMore: false, nextBefore: null, ignored: [] };
+type Page = TracePage;
 
 /** Shared paging + URL state for a list of traces, whichever source answers. */
 function useTracePaging(initialNav: NavState) {
@@ -83,15 +72,7 @@ function LiveTraces({ view, wanted, active }: { view: "turns" | "sessions"; want
     if (inflight.current) return;
     inflight.current = true;
     try {
-      const r = await api("/live/traces", liveParams(applied, PAGE, before));
-      const rows: TraceRow[] = (r.traces || []).map(rowFromLive);
-      setPage({
-        rows,
-        total: typeof r.total === "number" ? r.total : null,
-        hasMore: !!r.has_more,
-        nextBefore: r.next_before_ns != null ? String(r.next_before_ns) : rows.length === PAGE ? String(rows[rows.length - 1].startNs) : null,
-        ignored: [],
-      });
+      setPage(await client.liveTraces(applied, PAGE, before));
       setError(null);
     } catch (e: unknown) {
       setError(e);
@@ -108,8 +89,7 @@ function LiveTraces({ view, wanted, active }: { view: "turns" | "sessions"; want
   usePolling(load, POLL_MS, active && !paused && !selected && view === "turns" && !before);
 
   const loadDetail = useCallback(async (id: string) => {
-    const r = await api(`/live/traces/${encodeURIComponent(id)}`);
-    return r;
+    return client.liveTrace(id);
   }, []);
   useEffect(() => {
     if (!selected) return;
@@ -409,15 +389,7 @@ function BackendTraces({
     setLoading(true);
     setError(null);
     try {
-      const r = await api("/traces/search", backendParams(applied, source, PAGE, before));
-      const rows: TraceRow[] = (r.traces || []).map(rowFromBackend);
-      setPage({
-        rows,
-        total: null,
-        hasMore: !!r.has_more,
-        nextBefore: r.next_before_ns != null ? String(r.next_before_ns) : null,
-        ignored: r.ignored_filters || [],
-      });
+      setPage(await client.searchTraces(applied, source, PAGE, before));
     } catch (e: unknown) {
       setError(e);
       setPage(EMPTY_PAGE);
@@ -448,8 +420,8 @@ function BackendTraces({
     setDetail(null);
     setDetailError(null);
     setDetailLoading(true);
-    const p = withBackend(new URLSearchParams(), source);
-    api(`/traces/${encodeURIComponent(selected.traceId)}`, p)
+    client
+      .backendTrace(source, selected.traceId)
       .then(setDetail)
       .catch((e: unknown) => setDetailError(e))
       .finally(() => setDetailLoading(false));

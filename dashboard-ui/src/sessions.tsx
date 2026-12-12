@@ -1,7 +1,7 @@
 // Sessions view: one row per session id, expandable into its turns (#187, #282).
-import { React, useState, useEffect, useCallback, api, Badge, Button } from "./sdk";
+import { React, useState, useEffect, useCallback, client, Badge, Button } from "./sdk";
 import { SessionRow, LiveTrace, TraceRow, fmtDurationMs, fmtTokens, fmtCostExact, fmtTimeAgo, fmtAbsTime, groupBySession } from "./core/lib";
-import { liveParams, TraceFilters, lookbackLabel } from "./core/params";
+import { TraceFilters, lookbackLabel } from "./core/params";
 import { TraceCard } from "./spantree";
 import { ErrorBanner, Clickable, Empty } from "./atoms";
 import { usePolling } from "./poll";
@@ -104,7 +104,7 @@ export function LiveSessions({
 
   const load = useCallback(async () => {
     try {
-      const r = await api("/live/sessions", { lookback_hours: filters.lookback, limit });
+      const r = await client.liveSessions(filters.lookback, limit);
       setRows(r.sessions || []);
       setHasMore(!!r.has_more);
       setError(null);
@@ -121,10 +121,9 @@ export function LiveSessions({
 
   const loadTurns = useCallback(
     async (sid: string) => {
-      const p = liveParams({ ...filters, session: sid }, 200);
       try {
-        const r = await api("/live/traces", p);
-        setTurns((prev) => ({ ...prev, [sid]: r.traces || [] }));
+        const traces = await client.liveSessionTurns(filters, sid, 200);
+        setTurns((prev) => ({ ...prev, [sid]: traces }));
       } catch {
         setTurns((prev) => ({ ...prev, [sid]: [] }));
       }

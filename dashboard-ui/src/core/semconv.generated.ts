@@ -2,29 +2,11 @@
 // The plugin's telemetry vocabulary: fallback key chains and the span-kind table
 // lib.ts reads, plus the answers Python's span_kind gives for KIND_EXAMPLES.
 
-export const SESSION_KEYS: readonly string[] = [
-  "hermes.session_id",
-  "session.id",
-  "session_id",
-] as const;
-export const CARD_SESSION_KEYS: readonly string[] = [
-  "hermes.session_id",
-  "langfuse.sessionId",
-  "session.id",
-  "session_id",
-] as const;
-export const MODEL_KEYS: readonly string[] = [
-  "gen_ai.request.model",
-  "llm.model_name",
-  "gen_ai.response.model",
-] as const;
-export const TOTAL_TOKEN_KEYS: readonly string[] = [
-  "gen_ai.usage.total_tokens",
-  "llm.token_count.total",
-] as const;
-export const COST_KEYS: readonly string[] = [
-  "hermes.cost.usage",
-] as const;
+export const SESSION_KEYS: readonly string[] = ["hermes.session_id", "session.id", "session_id"] as const;
+export const CARD_SESSION_KEYS: readonly string[] = ["hermes.session_id", "langfuse.sessionId", "session.id", "session_id"] as const;
+export const MODEL_KEYS: readonly string[] = ["gen_ai.request.model", "llm.model_name", "gen_ai.response.model"] as const;
+export const TOTAL_TOKEN_KEYS: readonly string[] = ["gen_ai.usage.total_tokens", "llm.token_count.total"] as const;
+export const COST_KEYS: readonly string[] = ["hermes.cost.usage"] as const;
 export const TURN_TOTAL_KEYS: readonly string[] = [
   "gen_ai.usage.total_tokens",
   "gen_ai.usage.input_tokens",
@@ -36,215 +18,189 @@ export const TURN_TOTAL_KEYS: readonly string[] = [
 ] as const;
 export const COST_STATUS_KEY = "hermes.cost.status";
 export const KIND_OVERRIDE_ATTR = "hermes.span_kind";
-export const KIND_OVERRIDES: readonly string[] = [
-  "skill",
-  "approval",
-  "human_input",
-] as const;
+export const KIND_OVERRIDES: readonly string[] = ["skill", "approval", "human_input"] as const;
 export type KindRule = { kind: string; prefixes: readonly string[]; exact: readonly string[] };
 export const KIND_RULES: readonly KindRule[] = [
   {
-    "kind": "agent",
-    "prefixes": [
-      "agent."
-    ],
-    "exact": [
-      "agent"
-    ]
+    kind: "agent",
+    prefixes: ["agent."],
+    exact: ["agent"],
   },
   {
-    "kind": "cron",
-    "prefixes": [
-      "cron"
-    ],
-    "exact": []
+    kind: "cron",
+    prefixes: ["cron"],
+    exact: [],
   },
   {
-    "kind": "session",
-    "prefixes": [
-      "session"
-    ],
-    "exact": []
+    kind: "session",
+    prefixes: ["session"],
+    exact: [],
   },
   {
-    "kind": "skill",
-    "prefixes": [
-      "skill."
-    ],
-    "exact": []
+    kind: "skill",
+    prefixes: ["skill."],
+    exact: [],
   },
   {
-    "kind": "approval",
-    "prefixes": [
-      "approval"
-    ],
-    "exact": []
+    kind: "approval",
+    prefixes: ["approval"],
+    exact: [],
   },
   {
-    "kind": "human_input",
-    "prefixes": [
-      "human_input."
-    ],
-    "exact": []
+    kind: "human_input",
+    prefixes: ["human_input."],
+    exact: [],
   },
   {
-    "kind": "subagent",
-    "prefixes": [
-      "subagent"
-    ],
-    "exact": []
+    kind: "subagent",
+    prefixes: ["subagent"],
+    exact: [],
   },
   {
-    "kind": "llm",
-    "prefixes": [
-      "llm."
-    ],
-    "exact": []
+    kind: "llm",
+    prefixes: ["llm."],
+    exact: [],
   },
   {
-    "kind": "api",
-    "prefixes": [
-      "api."
-    ],
-    "exact": []
+    kind: "api",
+    prefixes: ["api."],
+    exact: [],
   },
   {
-    "kind": "tool",
-    "prefixes": [
-      "tool."
-    ],
-    "exact": []
-  }
+    kind: "tool",
+    prefixes: ["tool."],
+    exact: [],
+  },
 ];
 export const KIND_EXAMPLES: readonly { name: string; attrs: Record<string, string>; kind: string }[] = [
   {
-    "name": "agent",
-    "attrs": {},
-    "kind": "agent"
+    name: "agent",
+    attrs: {},
+    kind: "agent",
   },
   {
-    "name": "agent.main",
-    "attrs": {},
-    "kind": "agent"
+    name: "agent.main",
+    attrs: {},
+    kind: "agent",
   },
   {
-    "name": "agentic-thing",
-    "attrs": {},
-    "kind": "other"
+    name: "agentic-thing",
+    attrs: {},
+    kind: "other",
   },
   {
-    "name": "cron",
-    "attrs": {},
-    "kind": "cron"
+    name: "cron",
+    attrs: {},
+    kind: "cron",
   },
   {
-    "name": "cron.nightly",
-    "attrs": {},
-    "kind": "cron"
+    name: "cron.nightly",
+    attrs: {},
+    kind: "cron",
   },
   {
-    "name": "session",
-    "attrs": {},
-    "kind": "session"
+    name: "session",
+    attrs: {},
+    kind: "session",
   },
   {
-    "name": "session:abc",
-    "attrs": {},
-    "kind": "session"
+    name: "session:abc",
+    attrs: {},
+    kind: "session",
   },
   {
-    "name": "skill.observability",
-    "attrs": {},
-    "kind": "skill"
+    name: "skill.observability",
+    attrs: {},
+    kind: "skill",
   },
   {
-    "name": "tool.skill_view",
-    "attrs": {
-      "hermes.span_kind": "skill"
+    name: "tool.skill_view",
+    attrs: {
+      "hermes.span_kind": "skill",
     },
-    "kind": "skill"
+    kind: "skill",
   },
   {
-    "name": "approval",
-    "attrs": {},
-    "kind": "approval"
+    name: "approval",
+    attrs: {},
+    kind: "approval",
   },
   {
-    "name": "approval.rm_rf",
-    "attrs": {},
-    "kind": "approval"
+    name: "approval.rm_rf",
+    attrs: {},
+    kind: "approval",
   },
   {
-    "name": "tool.terminal",
-    "attrs": {
-      "hermes.span_kind": "approval"
+    name: "tool.terminal",
+    attrs: {
+      "hermes.span_kind": "approval",
     },
-    "kind": "approval"
+    kind: "approval",
   },
   {
-    "name": "human_input.clarify",
-    "attrs": {},
-    "kind": "human_input"
+    name: "human_input.clarify",
+    attrs: {},
+    kind: "human_input",
   },
   {
-    "name": "human_input.approval",
-    "attrs": {
-      "hermes.span_kind": "human_input"
+    name: "human_input.approval",
+    attrs: {
+      "hermes.span_kind": "human_input",
     },
-    "kind": "human_input"
+    kind: "human_input",
   },
   {
-    "name": "subagent",
-    "attrs": {},
-    "kind": "subagent"
+    name: "subagent",
+    attrs: {},
+    kind: "subagent",
   },
   {
-    "name": "subagent.researcher",
-    "attrs": {},
-    "kind": "subagent"
+    name: "subagent.researcher",
+    attrs: {},
+    kind: "subagent",
   },
   {
-    "name": "llm.gpt-4",
-    "attrs": {},
-    "kind": "llm"
+    name: "llm.gpt-4",
+    attrs: {},
+    kind: "llm",
   },
   {
-    "name": "api.gpt-4",
-    "attrs": {},
-    "kind": "api"
+    name: "api.gpt-4",
+    attrs: {},
+    kind: "api",
   },
   {
-    "name": "api.error",
-    "attrs": {},
-    "kind": "api"
+    name: "api.error",
+    attrs: {},
+    kind: "api",
   },
   {
-    "name": "tool.terminal",
-    "attrs": {},
-    "kind": "tool"
+    name: "tool.terminal",
+    attrs: {},
+    kind: "tool",
   },
   {
-    "name": "tool.read_file",
-    "attrs": {
-      "hermes.span_kind": "nonsense"
+    name: "tool.read_file",
+    attrs: {
+      "hermes.span_kind": "nonsense",
     },
-    "kind": "tool"
+    kind: "tool",
   },
   {
-    "name": "kanban.claim",
-    "attrs": {},
-    "kind": "other"
+    name: "kanban.claim",
+    attrs: {},
+    kind: "other",
   },
   {
-    "name": "MCP send ping",
-    "attrs": {},
-    "kind": "other"
+    name: "MCP send ping",
+    attrs: {},
+    kind: "other",
   },
   {
-    "name": "",
-    "attrs": {},
-    "kind": "other"
-  }
+    name: "",
+    attrs: {},
+    kind: "other",
+  },
 ];
 export const ATTRIBUTE_NAMES: readonly string[] = [
   "service.name",

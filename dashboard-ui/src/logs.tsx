@@ -9,7 +9,7 @@
 // polling; browsing older pages pauses it. Filters, page size and the whole
 // cursor stack live in the URL, so refresh, back and a pasted link land on
 // the same page with the same page number.
-import { React, useState, useEffect, useCallback, useMemo, useRef, api, Button, Input, Select, SelectOption, Checkbox, cn } from "./sdk";
+import { React, useState, useEffect, useCallback, useMemo, useRef, client, Button, Input, Select, SelectOption, Checkbox, cn } from "./sdk";
 import { fmtTimeAgo, fmtAbsTime } from "./core/lib";
 import { usePolling } from "./poll";
 import { useSource } from "./source";
@@ -21,13 +21,11 @@ import {
   LOG_PAGE_SIZES,
   LOG_LEVELS,
   LOOKBACKS,
-  logParams,
   logFiltersFromNav,
   navFromLogFilters,
   logPageSizeFromNav,
   cursorsFromNav,
   navFromCursors,
-  withBackend,
 } from "./core/params";
 import { ErrorBanner, CopyButton, Pager, Empty, Toggle, Clickable } from "./atoms";
 import { IconPause, IconPlay } from "./icons";
@@ -292,7 +290,6 @@ export function LogsPage() {
   const inflight = useRef(false);
   const before = cursors.length ? cursors[cursors.length - 1] : null;
   const onNewestPage = cursors.length === 0;
-  const base = isLive ? "/live" : "";
   const entry = (status?.available || []).find((b: any) => b.name === source) || null;
   const canQuery = isLive || !!(entry?.logs || (status?.active === source && status?.logs));
 
@@ -320,14 +317,14 @@ export function LogsPage() {
     inflight.current = true;
     try {
       if (isLive) {
-        const st = await api("/live/status");
+        const st = await client.liveStatus();
         setLive(st && st.live !== false);
         if (!st || st.live === false) return;
       }
-      const r = await api(`${base}/logs/search`, logParams(applied, source, pageSize, before));
-      setLogs(dedupe(r.logs || []));
-      setNextBefore(r.next_before_ns != null ? String(r.next_before_ns) : null);
-      setHasMore(!!r.has_more);
+      const r = await client.logs(source, applied, pageSize, before);
+      setLogs(r.logs);
+      setNextBefore(r.nextBefore);
+      setHasMore(r.hasMore);
       setError(null);
     } catch (e: unknown) {
       setError(e);
@@ -335,7 +332,7 @@ export function LogsPage() {
       inflight.current = false;
       setLoaded(true);
     }
-  }, [applied, base, before, canQuery, isLive, pageSize, source]);
+  }, [applied, before, canQuery, isLive, pageSize, source]);
   useEffect(() => {
     load();
   }, [load]);
@@ -344,11 +341,11 @@ export function LogsPage() {
   // The logger list follows the lookback and the source.
   useEffect(() => {
     if (!canQuery) return;
-    const p = withBackend(new URLSearchParams({ lookback_hours: String(applied.lookback) }), source);
-    api(`${base}/loggers`, p)
-      .then((r: any) => setLoggers(r.loggers || []))
+    client
+      .loggers(source, applied.lookback)
+      .then(setLoggers)
       .catch(() => setLoggers([]));
-  }, [base, canQuery, source, applied.lookback]);
+  }, [canQuery, source, applied.lookback]);
 
   const set = (k: keyof LogFilters, v: any) => setFilters({ ...filters, [k]: v });
   const apply = (f: LogFilters) => {
