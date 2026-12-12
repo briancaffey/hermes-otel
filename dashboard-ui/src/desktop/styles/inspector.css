@@ -120,7 +120,7 @@
 /* ── waterfall ──────────────────────────────────────────────────────────── */
 
 /* As tall as its rows, up to a share of the column: a short trace leaves the
-   rest to the selected span. Dragging the line under it sets a height. */
+   rest to the selected span. Dragging the line under it sets that limit. */
 .ho-wf {
   display: flex;
   flex: 0 1 auto;
@@ -129,9 +129,10 @@
   max-height: 45%;
 }
 
+/* A dragged height is the most the waterfall takes: it never holds empty
+   room below its rows, and the span under it keeps 220px. */
 .ho-wf-sized {
-  flex: 0 0 var(--ho-wf-h);
-  max-height: calc(100% - 150px);
+  max-height: min(var(--ho-wf-h), calc(100% - 220px));
 }
 
 /* The waterfall put away: the span's ancestors, root first. */
@@ -272,6 +273,32 @@
   height: 100%;
   background-image: linear-gradient(to right, var(--ho-line) 1px, transparent 1px);
   background-size: 20% 100%;
+}
+
+/* Where the turn ended, when a background sub-agent ran on after it. */
+.ho-wf-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--ho-warn);
+}
+
+.ho-wf-note {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 16px 6px;
+  color: var(--ho-text-2);
+  font-size: 11px;
+}
+
+.ho-wf-mark-key {
+  flex: 0 0 0;
+  height: 12px;
+  border-left: 1px dashed var(--ho-warn);
 }
 
 .ho-wf-axis .ho-wf-time {
@@ -539,9 +566,67 @@
   text-transform: uppercase;
 }
 
-.ho-v-switch {
-  margin-left: auto;
+.ho-v-note {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--ho-warn);
+  color: var(--ho-text-2);
   font-size: 11px;
+}
+
+.ho-v-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Diffs and numbered file content: one element per line. */
+.ho-v-lines {
+  padding: 4px 0;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.ho-v-line {
+  display: flex;
+  min-height: 1.5em;
+  padding: 0 8px;
+}
+
+.ho-v-lineno {
+  flex: 0 0 4ch;
+  margin-right: 10px;
+  color: var(--ho-text-4);
+  text-align: right;
+  user-select: none;
+}
+
+.ho-numbered .ho-v-line > span:last-child {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ho-diff-add {
+  background: color-mix(in oklab, var(--ho-ok) 16%, transparent);
+}
+
+.ho-diff-del {
+  background: color-mix(in oklab, var(--ho-bad) 16%, transparent);
+}
+
+.ho-diff-hunk,
+.ho-diff-file {
+  color: var(--ho-text-3);
+}
+
+/* Markdown found inside a value: set off from the fields around it. */
+.ho-v-md {
+  padding: 6px 10px;
+  border-left: 2px solid var(--ho-line-strong);
+  font-family: var(--dt-font-sans, inherit);
+  font-size: 12px;
 }
 
 .ho-v-stack {
@@ -729,6 +814,36 @@
 
 .ho-json-row > .ho-v-long {
   flex: 1;
+}
+
+/* A field whose value is a block: the key on its own line, the block under it. */
+.ho-json-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 6px;
+  min-width: 0;
+}
+
+.ho-json-tag {
+  padding: 0 5px;
+  border-radius: var(--ho-radius);
+  background: var(--ho-fill);
+  color: var(--ho-text-3);
+  font-size: 10px;
+}
+
+.ho-json-code {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.ho-json-key-c {
+  color: var(--ho-series-6);
+}
+
+.ho-json-punct {
+  color: var(--ho-text-3);
 }
 
 .ho-json-toggle {

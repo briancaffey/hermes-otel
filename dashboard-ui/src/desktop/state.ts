@@ -5,6 +5,7 @@
 import { atom } from "@hermes/plugin-sdk";
 
 import type { TraceRow } from "../core/lib";
+import type { ValueView } from "../core/values";
 import { DEFAULT_FILTERS, DEFAULT_LOG_FILTERS, LIVE, RANGES, type ExplorerState, type LogFilters, type TraceFilters } from "../core/params";
 
 import { openPage, persisted } from "./host";
@@ -44,7 +45,7 @@ export type Layout = {
   listWidth: number | null;
   /** The list is put away while a detail is open. */
   listHidden: boolean;
-  /** Height in px of the inspector's waterfall. */
+  /** The most height in px the inspector's waterfall may take. */
   waterfallHeight: number | null;
   /** The waterfall is put away, leaving the span's place in the trace as a path. */
   waterfallHidden: boolean;
@@ -56,6 +57,9 @@ export const $layout = persisted<Layout>("layout", DEFAULT_LAYOUT);
 export function setLayout(patch: Partial<Layout>): void {
   $layout.set({ ...$layout.get(), ...patch });
 }
+
+/** How rich span values read in the inspector (core/values.ts `ValueView`); one choice for every value. */
+export const $valueView = persisted<ValueView>("valueView", "structured");
 
 /** The view the page shows. */
 export const $view = persisted<ViewId>("view", "live");
