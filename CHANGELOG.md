@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.5](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.33.4...hermes-otel-v1.33.5) (2026-12-12)
+
+
+### Bug Fixes
+
+* **dashboard:** a helper that mints only an ingest header is not a query credential ([1eeb05c](https://github.com/briancaffey/hermes-otel/commit/1eeb05c62259b29f229df28e9e7cb4c76a46d5e3)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+* **dashboard:** re-mint a headers_helper's headers when a read is refused ([46ad26a](https://github.com/briancaffey/hermes-otel/commit/46ad26a2761d4b5b75f0108d2c3a46ec4cf49c1b)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+* **dashboard:** read a headers_helper backend with the helper's headers ([1c339b2](https://github.com/briancaffey/hermes-otel/commit/1c339b2869c00d4a0d6fbdc352f47271e83b0054)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+* **dashboard:** remember a failed headers_helper run for 10 seconds ([1324530](https://github.com/briancaffey/hermes-otel/commit/1324530e5494020e4168323cc5f7c9129a65bb2a)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+* **mcp_config:** resolve an alias backend type to its canonical spec ([33e1f41](https://github.com/briancaffey/hermes-otel/commit/33e1f410efac90bdccb43c9bd2bb81c344c44cae)), closes [#594](https://github.com/briancaffey/hermes-otel/issues/594)
+* **settings:** claim the helper as the credential only where the type requires one ([2366366](https://github.com/briancaffey/hermes-otel/commit/236636603f2e10cd5027d441646a5b5288882a0a)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+* **settings:** show a headers_helper as the credential of a helper-only entry ([a25eab9](https://github.com/briancaffey/hermes-otel/commit/a25eab982b5c71ffa14aea411e81af03e1a915fa)), closes [#600](https://github.com/briancaffey/hermes-otel/issues/600)
+* **usage:** resolve the pricing key through Hermes's get_secret, not the environment ([#714](https://github.com/briancaffey/hermes-otel/issues/714)) ([4d5a94e](https://github.com/briancaffey/hermes-otel/commit/4d5a94e75603710050f6620d958f7127d6f92400))
+
 ## [1.33.4](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.33.3...hermes-otel-v1.33.4) (2026-12-09)
 
 
