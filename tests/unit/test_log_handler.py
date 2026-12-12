@@ -881,6 +881,10 @@ class TestHermesLogProcessor:
             + _fake("sk-proj-", "abcdefghijklmnopqrstuvwxyz0123456789"),
             extra={
                 "request_headers": "x-api-key: " + _fake("hcaik_", "0123456789abcdef"),
+                "header_lines": [
+                    "accept: */*",
+                    "x-api-key: " + _fake("hcaik_", "0123456789abcdef"),
+                ],
                 "count": 3,
             },
         )
@@ -889,6 +893,8 @@ class TestHermesLogProcessor:
         assert _fake("sk-proj-", "abcdefghijklmnopqrstuvwxyz0123456789") not in r.body
         assert r.body.startswith("calling with Authorization: Bearer sk-pro")
         assert _fake("hcaik_", "0123456789abcdef") not in r.attributes["request_headers"]
+        assert r.attributes["header_lines"][0] == "accept: */*"
+        assert _fake("hcaik_", "0123456789abcdef") not in r.attributes["header_lines"][1]
         assert r.attributes["count"] == 3
 
     def test_redaction_can_be_disabled_for_the_processor(self, span):

@@ -211,16 +211,17 @@ def redact_value(value: Any) -> Any:
 
 
 def redact_attributes(attrs: Optional[MutableMapping[str, Any]]) -> None:
-    """Redact every string value in *attrs* in place; other value types are left alone."""
+    """Redact every string value in *attrs* in place, and the strings inside a
+    sequence value (as :func:`redact_value` does for spans); other value types
+    are left alone."""
     if not attrs:
         return
     try:
         for key in list(attrs.keys()):
             value = attrs[key]
-            if isinstance(value, str) and value:
-                redacted = redact_content(value)
-                if redacted != value:
-                    attrs[key] = redacted
+            redacted = redact_value(value)
+            if redacted is not value and redacted != value:
+                attrs[key] = redacted
     except Exception:
         pass
 

@@ -112,6 +112,16 @@ class TestBuiltinFallback:
         assert attrs["n"] == 7 and attrs["b"] == "" and attrs["c"] is None
         r.redact_attributes(None)  # no-op
 
+    def test_strings_inside_a_sequence_attribute_are_redacted(self):
+        # A log attribute may be a sequence of strings; span attributes already
+        # go through redact_value, which covers them.
+        secret = "hcaik_" + "0123456789abcdef"
+        attrs = {"t": ("ok", "x-api-key: " + secret), "l": ["x-api-key: " + secret, 3], "n": (1, 2)}
+        r.redact_attributes(attrs)
+        assert isinstance(attrs["t"], tuple) and attrs["t"][0] == "ok"
+        assert secret not in attrs["t"][1] and secret not in attrs["l"][0]
+        assert attrs["l"][1] == 3 and attrs["n"] == (1, 2)
+
 
 class TestHermesRedactor:
     def test_hermes_redactor_is_preferred_when_importable(self, monkeypatch):
