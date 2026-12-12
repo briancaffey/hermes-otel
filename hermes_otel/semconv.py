@@ -12,7 +12,7 @@ What derives from this module:
 * The tables of ``website/docs/reference/span-attributes.md`` are rendered
   from :data:`ROWS` by ``scripts/gen_semconv.py`` (``--check`` fails when they
   drift, #523); the page keeps its prose.
-* ``dashboard-ui/src/semconv.generated.ts`` carries the key chains and the
+* ``dashboard-ui/src/core/semconv.generated.ts`` carries the key chains and the
   span-kind table for ``lib.ts``, written by ``scripts/gen_semconv.py``.
 * ``hermes_otel/dashboard/backends/_attrs.KNOWN_ATTRIBUTES`` is
   :data:`ATTRIBUTE_NAMES`.

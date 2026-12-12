@@ -1,7 +1,7 @@
 // Cost and tokens per agent (#447): the root keeps the parent's own calls, each
 // top-level subagent.* span carries its child's whole subtree.
 import { describe, expect, it } from "vitest";
-import { agentBreakdown, topLevelSubagents, rowFromLive, rowFromBackend, NamedAttrs } from "../src/lib";
+import { agentBreakdown, topLevelSubagents, rowFromLive, rowFromBackend, NamedAttrs } from "../src/core/lib";
 import { deriveStats } from "../src/live";
 import { act } from "react";
 import { createRoot } from "react-dom/client";

@@ -1,7 +1,7 @@
 // Sessions view: one row per session id, expandable into its turns (#187, #282).
 import { React, useState, useEffect, useCallback, api, Badge, Button } from "./sdk";
-import { SessionRow, LiveTrace, TraceRow, fmtDurationMs, fmtTokens, fmtCostExact, fmtTimeAgo, fmtAbsTime, groupBySession } from "./lib";
-import { liveParams, TraceFilters, lookbackLabel } from "./params";
+import { SessionRow, LiveTrace, TraceRow, fmtDurationMs, fmtTokens, fmtCostExact, fmtTimeAgo, fmtAbsTime, groupBySession } from "./core/lib";
+import { liveParams, TraceFilters, lookbackLabel } from "./core/params";
 import { TraceCard } from "./spantree";
 import { ErrorBanner, Clickable, Empty } from "./atoms";
 import { usePolling } from "./poll";
@@ -207,7 +207,7 @@ export function LiveSessions({
 
 // rowFromLive under a local name: the session's turns above render through
 // TraceCard directly, not spantree's LiveTraceCard wrapper.
-import { rowFromLive as rowFromLiveLocal } from "./lib";
+import { rowFromLive as rowFromLiveLocal } from "./core/lib";
 
 // Backend source: the page of search results grouped client-side by the
 // session id the adapter put on each card. The rows say so: they are not

@@ -11,38 +11,8 @@
 // the Traces tab is the trace the Logs tab pre-filters on when a link asks
 // for it (`navigate`), and the host's `profile` is left alone.
 
-export type NavState = {
-  tab?: string;
-  source?: string;
-  trace?: string;
-  session?: string;
-  view?: string;
-  // Traces tab search bar (#281)
-  status?: string;
-  kind?: string;
-  tool?: string;
-  model?: string;
-  mindur?: string;
-  text?: string;
-  q?: string;
-  service?: string;
-  roots?: string; // "0" = roots only off
-  lookback?: string;
-  before?: string; // keyset cursor, unix ns (traces and logs)
-  // Logs tab filters and paging (#186)
-  level?: string;
-  logger?: string;
-  events?: string; // "1" = events only (logs.events)
-  event?: string; // one event name
-  center?: string; // context window centre, unix ns
-  win?: string; // context window half-width, seconds
-  size?: string;
-  // Metrics tab (#284)
-  range?: string;
-  inst?: string;
-  group?: string;
-  agg?: string;
-};
+import type { NavState } from "./core/nav-state";
+export type { NavState };
 
 export const SHARED_KEYS = ["tab", "source", "trace", "session"] as const;
 export const TAB_KEYS: Record<string, readonly (keyof NavState)[]> = {

@@ -59,7 +59,7 @@
   }
   var sdkOk = Boolean(SDK && SDK.React && PLUGINS && PLUGINS.register);
 
-  // src/semconv.generated.ts
+  // src/core/semconv.generated.ts
   var CARD_SESSION_KEYS = [
     "hermes.session_id",
     "langfuse.sessionId",
@@ -168,7 +168,7 @@
     }
   ];
 
-  // src/lib.ts
+  // src/core/lib.ts
   function decodeAttrValue(v) {
     if (v == null) return null;
     if (typeof v !== "object") return v;
@@ -715,7 +715,7 @@
     return base.replace(/_/g, ".");
   }
 
-  // src/errors.ts
+  // src/core/errors.ts
   var KIND_TEXT = {
     not_found: "Not found",
     auth: "The backend rejected the credentials",
@@ -766,6 +766,26 @@
     }
     const hint = kind === "auth" ? "Check the credential on the backend entry in the Settings tab." : kind === "config" ? "Check the backend entry in the Settings tab." : kind === "backend" ? "The Live source needs no backend and always works." : kind === "network" ? "Is the Hermes dashboard still running?" : null;
     return { status, kind, detail, text: KIND_TEXT[kind], hint };
+  }
+
+  // src/core/charts.ts
+  function yTicks(max, n = 3) {
+    if (!(max > 0)) return [0];
+    const raw = max / n;
+    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) || raw;
+    const out = [];
+    for (let v = 0; ; v += step) {
+      out.push(Number(v.toFixed(10)));
+      if (v >= max - 1e-9) break;
+    }
+    return out;
+  }
+  function axisTicks(totalMs, n = 5) {
+    if (!(totalMs > 0)) return [];
+    const out = [];
+    for (let i = 0; i <= n; i++) out.push({ pct: i / n * 100, label: fmtDurationMs(totalMs * i / n) });
+    return out;
   }
 
   // src/icons.tsx
@@ -989,18 +1009,6 @@
       return /* @__PURE__ */ React.createElement("rect", { key: i, x: i * bw + 0.25, y: height - h, width: Math.max(0.5, bw - 0.5), height: h || 0.5, fill, opacity: 0.3 + 0.7 * (i / w) });
     }));
   }
-  function yTicks(max, n = 3) {
-    if (!(max > 0)) return [0];
-    const raw = max / n;
-    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
-    const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) || raw;
-    const out = [];
-    for (let v = 0; ; v += step) {
-      out.push(Number(v.toFixed(10)));
-      if (v >= max - 1e-9) break;
-    }
-    return out;
-  }
   function LineChart({
     series,
     height = 120,
@@ -1121,7 +1129,7 @@
     return /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1.5 text-[11px] text-muted-foreground", title }, Switch ? /* @__PURE__ */ React.createElement(Switch, { checked, onCheckedChange: onChange, id: id.current }) : /* @__PURE__ */ React.createElement("input", { id: id.current, type: "checkbox", checked, onChange: (e) => onChange(e.target.checked) }), /* @__PURE__ */ React.createElement("label", { htmlFor: id.current, className: "cursor-pointer" }, label));
   }
 
-  // src/md.ts
+  // src/core/md.ts
   var SAFE_HREF = /^(https?:\/\/|mailto:|#|\/)/i;
   function parseInline(src) {
     const out = [];
@@ -1313,7 +1321,7 @@
     return /* @__PURE__ */ React.createElement("div", { className: "otel-md" }, blocks.map((b, i) => /* @__PURE__ */ React.createElement(BlockView, { key: i, b })));
   }
 
-  // src/values.ts
+  // src/core/values.ts
   function parseJsonish(raw) {
     if (typeof raw !== "string") return raw;
     const t = raw.trim();
@@ -1694,7 +1702,7 @@
     return /* @__PURE__ */ React.createElement(Badge, { variant: bad ? "destructive" : "secondary", className: "text-[10px]" }, String(value));
   }
 
-  // src/logs-lib.ts
+  // src/core/logs-lib.ts
   var SEVERITY_OF = {
     FATAL: "ERROR",
     CRITICAL: "ERROR",
@@ -1799,8 +1807,19 @@
     };
     return { text: String(tier).replace("_", " "), title: titles[String(tier)] || String(tier) };
   }
+  function dedupe(rows) {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const r of rows) {
+      const k = r.id != null ? `id:${r.id}` : r.seq != null ? `seq:${r.seq}` : `${r.time_unix_nano || 0}|${r.logger || ""}|${r.body || ""}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(r);
+    }
+    return out;
+  }
 
-  // src/params.ts
+  // src/core/params.ts
   var LIVE = "live";
   function withBackend(params, source) {
     if (source && source !== LIVE) params.set("backend", source);
@@ -2037,6 +2056,35 @@
     };
   }
 
+  // src/core/sources.ts
+  function backendUsable(b, need) {
+    if (!b.supported) return false;
+    if (need === "metrics") return b.metrics;
+    if (need === "logs") return b.logs;
+    return true;
+  }
+  function unusableReason(b, need) {
+    if (!b.supported) return `no dashboard adapter for type ${b.type}`;
+    if (need === "metrics" && !b.metrics) return "does not serve metrics to the tab";
+    if (need === "logs" && !b.logs) return "does not serve logs to the tab";
+    return null;
+  }
+  var LIVE_FILTERS = {
+    service: "none",
+    name: "server",
+    model: "server",
+    session: "server",
+    tool: "server",
+    min_duration: "server",
+    status_error: "server",
+    status_ok: "server",
+    free_text: "server",
+    trace_id: "server",
+    raw: "none",
+    roots_only: "none",
+    lookback: "server"
+  };
+
   // src/nav.ts
   var SHARED_KEYS = ["tab", "source", "trace", "session"];
   var TAB_KEYS = {
@@ -2093,12 +2141,6 @@
 
   // src/source.ts
   var KEY = "hermes_otel.source";
-  function backendUsable(b, need) {
-    if (!b.supported) return false;
-    if (need === "metrics") return b.metrics;
-    if (need === "logs") return b.logs;
-    return true;
-  }
   function readSource(search) {
     const fromUrl = readNav(search).source;
     if (fromUrl) return fromUrl;
@@ -2115,21 +2157,6 @@
     }
     writeNav({ source: v === LIVE ? "" : v });
   }
-  var LIVE_FILTERS = {
-    service: "none",
-    name: "server",
-    model: "server",
-    session: "server",
-    tool: "server",
-    min_duration: "server",
-    status_error: "server",
-    status_ok: "server",
-    free_text: "server",
-    trace_id: "server",
-    raw: "none",
-    roots_only: "none",
-    lookback: "server"
-  };
   var SourceContext = createContext ? createContext(null) : null;
   function useSourceState(enabled = true) {
     var _a;
@@ -2194,12 +2221,6 @@
   }
 
   // src/sourceselect.tsx
-  function unusableReason(b, need) {
-    if (!b.supported) return `no dashboard adapter for type ${b.type}`;
-    if (need === "metrics" && !b.metrics) return "does not serve metrics to the tab";
-    if (need === "logs" && !b.logs) return "does not serve logs to the tab";
-    return null;
-  }
   function SourceSelect({
     source,
     onChange,
@@ -2598,17 +2619,6 @@
       "\u2193 Jump to newest"
     )) : null, pager));
   }
-  function dedupe(rows) {
-    const seen = /* @__PURE__ */ new Set();
-    const out = [];
-    for (const r of rows) {
-      const k = r.id != null ? `id:${r.id}` : r.seq != null ? `seq:${r.seq}` : `${r.time_unix_nano || 0}|${r.logger || ""}|${r.body || ""}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      out.push(r);
-    }
-    return out;
-  }
 
   // src/detail.tsx
   function Fact({ label, children }) {
@@ -2917,12 +2927,6 @@
       /* @__PURE__ */ React.createElement("div", { className: "ml-auto flex shrink-0 items-center gap-3 text-[11px] text-muted-foreground" }, tokens ? /* @__PURE__ */ React.createElement("span", { className: "tabular-nums" }, fmtTokens(tokens), " tok") : null, cost != null ? /* @__PURE__ */ React.createElement("span", { className: "tabular-nums otel-c-cost" }, fmtCostExact(Number(cost))) : null, startMs > 0.5 ? /* @__PURE__ */ React.createElement("span", { className: "tabular-nums", title: "start offset from trace begin" }, "+", fmtDurationMs(startMs)) : null, /* @__PURE__ */ React.createElement("span", { className: "otel-w-14 text-right font-medium tabular-nums text-foreground" }, fmtDurationMs(span.durationMs)))
     ), open ? /* @__PURE__ */ React.createElement("div", { className: "space-y-3 border-t border-border/60 bg-muted/20 px-3 py-3" }, /* @__PURE__ */ React.createElement(SpanSummary, { span, source }), /* @__PURE__ */ React.createElement("details", { className: "otel-details" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer text-[11px] font-medium uppercase tracking-wide text-muted-foreground" }, "all attributes"), /* @__PURE__ */ React.createElement("div", { className: "mt-2" }, /* @__PURE__ */ React.createElement(AttrGroups, { attrs: span._attrs, source })))) : null);
   }
-  function axisTicks(totalMs, n = 5) {
-    if (!(totalMs > 0)) return [];
-    const out = [];
-    for (let i = 0; i <= n; i++) out.push({ pct: i / n * 100, label: fmtDurationMs(totalMs * i / n) });
-    return out;
-  }
   function SpanTreeView({ roots, defaultOpen, source }) {
     const flat = useMemo(() => flatten(roots), [roots]);
     const [openIds, setOpenIds] = useState(() => defaultOpen ? Object.fromEntries(flat.map((n) => [n.span.spanId, true])) : {});
@@ -3023,10 +3027,7 @@
     )));
   }
 
-  // src/live.tsx
-  var POLL_MS2 = 2e3;
-  var WINDOW_H = 1;
-  var PAGE = 50;
+  // src/core/live-stats.ts
   var BUCKETS = 50;
   var BUCKET_S = 2;
   function deriveStats(rows) {
@@ -3058,6 +3059,11 @@
     }
     return buckets;
   }
+
+  // src/live.tsx
+  var POLL_MS2 = 2e3;
+  var WINDOW_H = 1;
+  var PAGE = 50;
   function LivePage() {
     const active = useActive();
     const [rows, setRows] = useState([]);
@@ -3716,8 +3722,7 @@
     )), isLive ? /* @__PURE__ */ React.createElement(MiniLabel, null, "queried from the in-process store") : null), isLive ? /* @__PURE__ */ React.createElement(LiveTraces, { key, view, wanted: nav, active }) : /* @__PURE__ */ React.createElement(BackendTraces, { key, status, onRefresh: refresh, source, view, wanted: nav, support: filters, active }));
   }
 
-  // src/metrics.tsx
-  var POLL_MS5 = 3e4;
+  // src/core/metrics-lib.ts
   var UNITS = {
     "hermes.token.usage": "tokens",
     "hermes.cost.usage": "USD",
@@ -3783,6 +3788,9 @@
     }
     return matches.find((n) => n === otlp) || matches.find((n) => !/[_.](sum|count|bucket|total)$/.test(n)) || matches[0];
   }
+
+  // src/metrics.tsx
+  var POLL_MS5 = 3e4;
   var PALETTE = [
     "var(--otel-chart-1)",
     "var(--otel-chart-2)",
@@ -4004,7 +4012,7 @@
     ), ex.instrument ? /* @__PURE__ */ React.createElement("div", { className: "mt-3 space-y-3" }, /* @__PURE__ */ React.createElement(Chart, { b: explore, error: exploreError }), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-muted-foreground" }, explore ? `${explore.points} point${explore.points === 1 ? "" : "s"} \xB7 ${Object.keys(explore.series).length} series \xB7 ${explore.agg} per ${explore.bucketS}s${unit(ex.instrument) ? ` \xB7 ${unit(ex.instrument)}` : ""}${explore.cumulative ? " \xB7 cumulative counter shown as increases" : ""}${explore.instrument ? ` \xB7 ${explore.instrument}` : ""}` : exploreError ? "" : "press Query"), /* @__PURE__ */ React.createElement(BarList, { rows: ex.agg === "avg" ? meanByLabel(explore) : totalsByLabel(explore) })) : null)));
   }
 
-  // src/settings-lib.ts
+  // src/core/settings-lib.ts
   var SIGNALS = ["traces", "metrics", "logs"];
   function signalPill(signal, s, typeName) {
     const how = s.configured === "auto" ? "by default" : `${signal}: ${s.configured === "on"} in the config file`;

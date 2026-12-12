@@ -11,7 +11,7 @@ import { SettingsPage } from "./settings";
 import { IconActivity, IconList, IconChart, IconSettings, IconScrollText, IconAlert } from "./icons";
 import { readNav, writeNav, clearOtherTabs, NAV_EVENT, TAB_KEYS } from "./nav";
 import { SourceProvider } from "./source";
-import { localTimezone } from "./lib";
+import { localTimezone } from "./core/lib";
 
 const TABS = [
   { id: "live", label: "Live", Icon: IconActivity, Page: LivePage },

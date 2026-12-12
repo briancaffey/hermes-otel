@@ -1,7 +1,7 @@
 // Search-bar parameter mapping and session grouping (#183, #187).
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FILTERS, liveParams, backendParams, isDefaultFilters } from "../src/params";
-import { groupBySession, sessionOfCard } from "../src/lib";
+import { DEFAULT_FILTERS, liveParams, backendParams, isDefaultFilters } from "../src/core/params";
+import { groupBySession, sessionOfCard } from "../src/core/lib";
 
 const F = {
   ...DEFAULT_FILTERS,

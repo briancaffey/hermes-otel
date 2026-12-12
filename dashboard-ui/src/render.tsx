@@ -3,7 +3,7 @@
 // structured / raw toggle on every rich value (the choice is remembered per
 // browser).
 import { React, useState, useContext, createContext, Badge, cn } from "./sdk";
-import { fmtDurationMs } from "./lib";
+import { fmtDurationMs } from "./core/lib";
 import { Markdown } from "./markdown";
 import {
   classify,
@@ -18,7 +18,7 @@ import {
   ToolCall,
   ViewMode,
   writeViewMode,
-} from "./values";
+} from "./core/values";
 
 const CLAMP_CHARS = 1600;
 /** Above this a value is offered for copying rather than rendered in full (#283). */

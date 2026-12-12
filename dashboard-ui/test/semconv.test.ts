@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { kindOf, rowFromBackend, sessionOfCard, traceAttrs } from "../src/lib";
-import { ATTRIBUTE_NAMES, KIND_EXAMPLES, KIND_RULES, MODEL_KEYS, SESSION_KEYS, TOTAL_TOKEN_KEYS, TURN_TOTAL_KEYS } from "../src/semconv.generated";
+import { kindOf, rowFromBackend, sessionOfCard, traceAttrs } from "../src/core/lib";
+import { ATTRIBUTE_NAMES, KIND_EXAMPLES, KIND_RULES, MODEL_KEYS, SESSION_KEYS, TOTAL_TOKEN_KEYS, TURN_TOTAL_KEYS } from "../src/core/semconv.generated";
 
 describe("semconv.generated.ts (from hermes_otel/semconv.py)", () => {
   it("kindOf agrees with Python span_kind for every recorded example", () => {

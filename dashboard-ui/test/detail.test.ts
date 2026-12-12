@@ -1,8 +1,8 @@
 // Detail helpers, URL state and log parameters (#185, #186).
 import { describe, expect, it } from "vitest";
-import { groupAttrs, headerFacts } from "../src/lib";
+import { groupAttrs, headerFacts } from "../src/core/lib";
 import { readNav, navSearch } from "../src/nav";
-import { logParams, DEFAULT_LOG_FILTERS } from "../src/params";
+import { logParams, DEFAULT_LOG_FILTERS } from "../src/core/params";
 
 describe("groupAttrs", () => {
   it("groups by prefix and folds duplicate conventions", () => {

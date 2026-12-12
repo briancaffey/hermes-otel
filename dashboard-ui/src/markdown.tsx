@@ -1,6 +1,6 @@
 // React renderer for md.ts: every node becomes an element, never HTML.
 import { React } from "./sdk";
-import { Block, Inline, parseBlocks } from "./md";
+import { Block, Inline, parseBlocks } from "./core/md";
 
 function Inlines({ nodes }: { nodes: Inline[] }) {
   return (

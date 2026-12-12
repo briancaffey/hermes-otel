@@ -6,41 +6,13 @@
 // `source` wins.
 import { React, useState, useEffect, useCallback, useContext, createContext, api } from "./sdk";
 
-import { LIVE, withBackend, FilterSupport } from "./params";
+import { LIVE, withBackend, FilterSupport } from "./core/params";
+import { BackendInfo, SourceStatus, Need, backendUsable, LIVE_FILTERS } from "./core/sources";
+export { backendUsable };
+export type { BackendInfo, SourceStatus, Need };
 import { readNav, writeNav } from "./nav";
 export { LIVE, withBackend };
 const KEY = "hermes_otel.source";
-
-export type BackendInfo = {
-  name: string;
-  type: string;
-  endpoint?: string;
-  supported: boolean;
-  metrics: boolean;
-  logs: boolean;
-  /** contract §1: which search fields the adapter honours */
-  filters?: FilterSupport;
-};
-
-export type SourceStatus = {
-  configured: boolean;
-  active: string | null;
-  available: BackendInfo[];
-  reason?: string;
-  queryable_types?: string[];
-  query_backend_pin?: string | null;
-  filters?: FilterSupport;
-  [k: string]: any;
-};
-
-export type Need = "traces" | "metrics" | "logs";
-
-export function backendUsable(b: { supported: boolean; metrics: boolean; logs: boolean }, need: Need): boolean {
-  if (!b.supported) return false;
-  if (need === "metrics") return b.metrics;
-  if (need === "logs") return b.logs;
-  return true;
-}
 
 /** The source to start from: the URL's `source` (a pasted link wins), else the remembered one. */
 export function readSource(search?: string): string {
@@ -72,22 +44,6 @@ export type SourceContextValue = {
   isLive: boolean;
   /** Filter support of the selected source (live: everything server-side). */
   filters: FilterSupport | null;
-};
-
-const LIVE_FILTERS: FilterSupport = {
-  service: "none",
-  name: "server",
-  model: "server",
-  session: "server",
-  tool: "server",
-  min_duration: "server",
-  status_error: "server",
-  status_ok: "server",
-  free_text: "server",
-  trace_id: "server",
-  raw: "none",
-  roots_only: "none",
-  lookback: "server",
 };
 
 const SourceContext: any = createContext ? createContext<SourceContextValue | null>(null) : null;

@@ -1,6 +1,6 @@
 // Logs tab URL state and keyset paging params (#186).
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LOG_FILTERS, logParams, logFiltersFromNav, navFromLogFilters, logPageSizeFromNav } from "../src/params";
+import { DEFAULT_LOG_FILTERS, logParams, logFiltersFromNav, navFromLogFilters, logPageSizeFromNav } from "../src/core/params";
 import { readNav, navSearch } from "../src/nav";
 
 const F = {

@@ -13,10 +13,10 @@ import {
   fieldSupport,
   liveParams,
   backendParams,
-} from "../src/params";
+} from "../src/core/params";
 import { navSearch, readNav, clearOtherTabs } from "../src/nav";
-import { rowFromBackend, rowFromLive, fmtCost, fmtInt } from "../src/lib";
-import { describeError } from "../src/errors";
+import { rowFromBackend, rowFromLive, fmtCost, fmtInt } from "../src/core/lib";
+import { describeError } from "../src/core/errors";
 import { schemeOf } from "../src/index";
 import { resolveInstrument } from "../src/metrics";
 import { unusableReason } from "../src/sourceselect";

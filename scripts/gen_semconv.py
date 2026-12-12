@@ -4,7 +4,7 @@
     python scripts/gen_semconv.py            # write the TypeScript and the reference tables
     python scripts/gen_semconv.py --check    # exit 1 when either drifted
 
-The TypeScript file ``dashboard-ui/src/semconv.generated.ts`` carries the
+The TypeScript file ``dashboard-ui/src/core/semconv.generated.ts`` carries the
 fallback key chains, the span-kind table and the answers Python's ``span_kind``
 gives for ``KIND_EXAMPLES``, so ``lib.ts`` reads the same data and its vitest
 proves the two classifiers agree.
@@ -31,7 +31,7 @@ from gen_config_docs import _splice  # noqa: E402
 
 from hermes_otel import semconv  # noqa: E402
 
-TS_OUT = ROOT / "dashboard-ui" / "src" / "semconv.generated.ts"
+TS_OUT = ROOT / "dashboard-ui" / "src" / "core" / "semconv.generated.ts"
 DOC = ROOT / "website" / "docs" / "reference" / "span-attributes.md"
 
 # The page's tables in page order: marker name, the ``Row.where`` it lists.

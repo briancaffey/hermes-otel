@@ -1,6 +1,6 @@
 // The safe markdown parser (src/markdown.ts).
 import { describe, expect, it } from "vitest";
-import { inlineText, parseBlocks, parseInline } from "../src/md";
+import { inlineText, parseBlocks, parseInline } from "../src/core/md";
 
 describe("parseInline", () => {
   it("tokenises code, bold, italic, links and bare urls", () => {

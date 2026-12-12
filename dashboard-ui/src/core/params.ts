@@ -3,7 +3,7 @@
 // /traces/search, and how they round-trip through the URL (nav.ts).
 // No SDK import, so the vitest suite can load it.
 import { contextWindow } from "./logs-lib";
-import type { NavState } from "./nav";
+import type { NavState } from "./nav-state";
 
 export const LIVE = "live";
 

@@ -1,6 +1,20 @@
 // Pure helpers for the Logs tab (#268): severity summary, time buckets for the
 // sparkline, attribute grouping for the expanded row, and the context window.
-import type { LogRec } from "./logs";
+/** One log record, as /live/logs and a backend's /logs/search answer it (contract §7). */
+export type LogRec = {
+  seq?: number;
+  id?: string;
+  time_unix_nano?: number;
+  level?: string;
+  severity_number?: number | null;
+  logger?: string;
+  body?: string;
+  trace_id?: string | null;
+  span_id?: string | null;
+  session_id?: string | null;
+  event_name?: string | null;
+  attributes?: Record<string, unknown> | null;
+};
 
 export type Severity = "ERROR" | "WARN" | "INFO" | "DEBUG" | "OTHER";
 
@@ -126,4 +140,19 @@ export function attributionHint(attrs: Record<string, any> | null | undefined): 
     single_session: "the one session with a turn in flight",
   };
   return { text: String(tier).replace("_", " "), title: titles[String(tier)] || String(tier) };
+}
+
+/** Backends that bound time coarser than a nanosecond can hand back a row the
+ *  cursor was taken from; drop exact repeats within a page defensively. A row
+ *  with its own id is never merged with another. */
+export function dedupe(rows: LogRec[]): LogRec[] {
+  const seen = new Set<string>();
+  const out: LogRec[] = [];
+  for (const r of rows) {
+    const k = r.id != null ? `id:${r.id}` : r.seq != null ? `seq:${r.seq}` : `${r.time_unix_nano || 0}|${r.logger || ""}|${r.body || ""}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+  }
+  return out;
 }

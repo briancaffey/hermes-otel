@@ -69,7 +69,7 @@ def trace_totals(spans: Iterable[Dict[str, Any]]) -> Dict[str, Optional[float]]:
     span carries its own call, so summing all spans doubled every turn. Use
     the root's figure when it has one; otherwise sum the ``api.*`` spans only
     (``llm.*`` spans mirror the API spans). Mirrors ``traceTotals`` in
-    ``dashboard-ui/src/lib.ts``. A partial trace (no root yet) always sums
+    ``dashboard-ui/src/core/lib.ts``. A partial trace (no root yet) always sums
     the ``api.*`` spans.
     """
     spans = list(spans)

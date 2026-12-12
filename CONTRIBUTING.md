@@ -285,8 +285,8 @@ kept for one release. `hooks/__init__.py` exports only the `on_*` callbacks,
 Every attribute name the plugin emits, the fallback chains readers use
 (`SESSION_KEYS`, `MODEL_KEYS`, `TOTAL_TOKEN_KEYS`, ...), the span-kind table
 and the event names live in `hermes_otel/semconv.py` (#404). The live store,
-the query CLI, the OpenObserve column table and `dashboard-ui/src/lib.ts`
-read it; `scripts/gen_semconv.py` writes `dashboard-ui/src/semconv.generated.ts`
+the query CLI, the OpenObserve column table and `dashboard-ui/src/core/lib.ts`
+read it; `scripts/gen_semconv.py` writes `dashboard-ui/src/core/semconv.generated.ts`
 and the tables of `website/docs/reference/span-attributes.md` (from the
 registry's `ROWS`, between marker comments; the page's prose is hand-written),
 and `--check` (run by `make ci-semconv` and CI) fails when either is stale. To

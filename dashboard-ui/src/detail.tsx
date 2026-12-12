@@ -15,9 +15,9 @@ import {
   KIND_COLOR,
   agentBreakdown,
   AgentBreakdown,
-} from "./lib";
+} from "./core/lib";
 import { ValueView, Facts, StatusBadge, Chips } from "./render";
-import { splitList, turnTools, fmtCount } from "./values";
+import { splitList, turnTools, fmtCount } from "./core/values";
 import { withBackend } from "./source";
 import { navigate } from "./nav";
 import { api } from "./sdk";

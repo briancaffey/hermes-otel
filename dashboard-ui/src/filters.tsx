@@ -3,8 +3,8 @@
 // selected source's `filters` capability (contract §1) says which fields it
 // honours, and the bar says so on each field instead of silently ignoring it.
 import { React, Input, Label, Select, SelectOption, Button, cn } from "./sdk";
-import { TraceFilters, DEFAULT_FILTERS, KINDS, LOOKBACKS, FilterSupport, fieldSupport } from "./params";
-export { TraceFilters, DEFAULT_FILTERS, liveParams, backendParams, isDefaultFilters } from "./params";
+import { TraceFilters, DEFAULT_FILTERS, KINDS, LOOKBACKS, FilterSupport, fieldSupport } from "./core/params";
+export { TraceFilters, DEFAULT_FILTERS, liveParams, backendParams, isDefaultFilters } from "./core/params";
 
 const SUPPORT_NOTE: Record<string, string> = {
   client: "applied after the backend answers: a page can come back short",

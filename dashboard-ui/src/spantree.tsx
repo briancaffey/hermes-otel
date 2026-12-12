@@ -23,10 +23,12 @@ import {
   rowFromLive,
   findRoot,
   SubagentTotals,
-} from "./lib";
+} from "./core/lib";
 import { kindIcon, IconChevronRight } from "./icons";
 import { TraceHeader, TraceTabs, SpanSummary, AttrGroups } from "./detail";
 import { Clickable } from "./atoms";
+import { axisTicks } from "./core/charts";
+export { axisTicks };
 
 // One span per line = a full-width collapsible card. The coloured LINE along the
 // top is the flamegraph bar: positioned by offset and sized by duration, all
@@ -119,14 +121,6 @@ function SpanSection({
       ) : null}
     </div>
   );
-}
-
-/** Tick marks for the waterfall's shared time scale. */
-export function axisTicks(totalMs: number, n = 5): { pct: number; label: string }[] {
-  if (!(totalMs > 0)) return [];
-  const out: { pct: number; label: string }[] = [];
-  for (let i = 0; i <= n; i++) out.push({ pct: (i / n) * 100, label: fmtDurationMs((totalMs * i) / n) });
-  return out;
 }
 
 // Reusable span tree: collapsible cards, each topped by its kind colour.

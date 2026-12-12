@@ -5,14 +5,9 @@
 // selector with the reason instead.
 import { React, Select, SelectOption, cn } from "./sdk";
 import { LIVE, SourceStatus, Need, backendUsable } from "./source";
+import { unusableReason } from "./core/sources";
+export { unusableReason };
 import { IconZap, IconDatabase } from "./icons";
-
-export function unusableReason(b: { supported: boolean; metrics: boolean; logs: boolean; type: string }, need: Need): string | null {
-  if (!b.supported) return `no dashboard adapter for type ${b.type}`;
-  if (need === "metrics" && !b.metrics) return "does not serve metrics to the tab";
-  if (need === "logs" && !b.logs) return "does not serve logs to the tab";
-  return null;
-}
 
 export function SourceSelect({
   source,
