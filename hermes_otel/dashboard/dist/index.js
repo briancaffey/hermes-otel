@@ -1,83 +1,11 @@
 /* hermes-otel dashboard — built from dashboard-ui/src (esbuild). Edit the TSX, not this file. */
 "use strict";
 (() => {
-  // src/sdk.ts
-  var SDK = window.__HERMES_PLUGIN_SDK__ || {};
-  var PLUGINS = window.__HERMES_PLUGINS__ || {};
-  var React = SDK.React;
-  var hooks = SDK.hooks || {};
-  var useState = hooks.useState;
-  var useEffect = hooks.useEffect;
-  var useCallback = hooks.useCallback;
-  var useMemo = hooks.useMemo;
-  var useRef = hooks.useRef;
-  var useContext = hooks.useContext || SDK.React && SDK.React.useContext;
-  var createContext = hooks.createContext || SDK.React && SDK.React.createContext;
-  var useTheme = SDK.useTheme;
-  var C = SDK.components || {};
-  var { Card, CardHeader, CardContent, Badge, Button, Input, Label, SelectOption, Checkbox } = C;
-  var HostSelect = C.Select;
-  function Select({ "aria-label": ariaLabel, ...props }) {
-    const el = React.createElement(HostSelect, props);
-    if (!ariaLabel) return el;
-    return React.createElement("label", { className: "otel-select-label" }, React.createElement("span", { className: "otel-sr-only" }, ariaLabel), el);
-  }
-  var API = "/api/plugins/hermes_otel";
-  function pageProfile() {
-    try {
-      return new URLSearchParams(window.location.search).get("profile") || "";
-    } catch {
-      return "";
-    }
-  }
-  function withProfile(url) {
-    const p = pageProfile();
-    if (!p || /[?&]profile=/.test(url)) return url;
-    return `${url}${url.includes("?") ? "&" : "?"}profile=${encodeURIComponent(p)}`;
-  }
-  var hostFetch = SDK.fetchJSON;
-  var fetchJSON = hostFetch ? (url, opts) => hostFetch(withProfile(url), opts) : async () => {
-    throw new Error("0: dashboard SDK unavailable");
-  };
-  function api(path, params) {
-    let q = "";
-    if (params instanceof URLSearchParams) q = params.toString();
-    else if (params) {
-      const sp = new URLSearchParams();
-      for (const [k, v] of Object.entries(params)) if (v != null && v !== "") sp.set(k, String(v));
-      q = sp.toString();
-    }
-    return fetchJSON(`${API}${path}${q ? `?${q}` : ""}`);
-  }
-  var cn = SDK.utils && SDK.utils.cn || ((...a) => a.filter(Boolean).join(" "));
-  function register(name, component) {
-    if (PLUGINS && typeof PLUGINS.register === "function") {
-      PLUGINS.register(name, component);
-    } else {
-      console.error("[hermes_otel] dashboard plugin registry unavailable");
-    }
-  }
-  var sdkOk = Boolean(SDK && SDK.React && PLUGINS && PLUGINS.register);
-
   // src/core/semconv.generated.ts
-  var CARD_SESSION_KEYS = [
-    "hermes.session_id",
-    "langfuse.sessionId",
-    "session.id",
-    "session_id"
-  ];
-  var MODEL_KEYS = [
-    "gen_ai.request.model",
-    "llm.model_name",
-    "gen_ai.response.model"
-  ];
-  var TOTAL_TOKEN_KEYS = [
-    "gen_ai.usage.total_tokens",
-    "llm.token_count.total"
-  ];
-  var COST_KEYS = [
-    "hermes.cost.usage"
-  ];
+  var CARD_SESSION_KEYS = ["hermes.session_id", "langfuse.sessionId", "session.id", "session_id"];
+  var MODEL_KEYS = ["gen_ai.request.model", "llm.model_name", "gen_ai.response.model"];
+  var TOTAL_TOKEN_KEYS = ["gen_ai.usage.total_tokens", "llm.token_count.total"];
+  var COST_KEYS = ["hermes.cost.usage"];
   var TURN_TOTAL_KEYS = [
     "gen_ai.usage.total_tokens",
     "gen_ai.usage.input_tokens",
@@ -88,83 +16,57 @@
     "hermes.cost.usage"
   ];
   var KIND_OVERRIDE_ATTR = "hermes.span_kind";
-  var KIND_OVERRIDES = [
-    "skill",
-    "approval",
-    "human_input"
-  ];
+  var KIND_OVERRIDES = ["skill", "approval", "human_input"];
   var KIND_RULES = [
     {
-      "kind": "agent",
-      "prefixes": [
-        "agent."
-      ],
-      "exact": [
-        "agent"
-      ]
+      kind: "agent",
+      prefixes: ["agent."],
+      exact: ["agent"]
     },
     {
-      "kind": "cron",
-      "prefixes": [
-        "cron"
-      ],
-      "exact": []
+      kind: "cron",
+      prefixes: ["cron"],
+      exact: []
     },
     {
-      "kind": "session",
-      "prefixes": [
-        "session"
-      ],
-      "exact": []
+      kind: "session",
+      prefixes: ["session"],
+      exact: []
     },
     {
-      "kind": "skill",
-      "prefixes": [
-        "skill."
-      ],
-      "exact": []
+      kind: "skill",
+      prefixes: ["skill."],
+      exact: []
     },
     {
-      "kind": "approval",
-      "prefixes": [
-        "approval"
-      ],
-      "exact": []
+      kind: "approval",
+      prefixes: ["approval"],
+      exact: []
     },
     {
-      "kind": "human_input",
-      "prefixes": [
-        "human_input."
-      ],
-      "exact": []
+      kind: "human_input",
+      prefixes: ["human_input."],
+      exact: []
     },
     {
-      "kind": "subagent",
-      "prefixes": [
-        "subagent"
-      ],
-      "exact": []
+      kind: "subagent",
+      prefixes: ["subagent"],
+      exact: []
     },
     {
-      "kind": "llm",
-      "prefixes": [
-        "llm."
-      ],
-      "exact": []
+      kind: "llm",
+      prefixes: ["llm."],
+      exact: []
     },
     {
-      "kind": "api",
-      "prefixes": [
-        "api."
-      ],
-      "exact": []
+      kind: "api",
+      prefixes: ["api."],
+      exact: []
     },
     {
-      "kind": "tool",
-      "prefixes": [
-        "tool."
-      ],
-      "exact": []
+      kind: "tool",
+      prefixes: ["tool."],
+      exact: []
     }
   ];
 
@@ -710,10 +612,517 @@
   }
   function metricOtlpName(n) {
     if (n.includes(".")) return n;
-    const base = n.replace(/_(sum|count|bucket|total)$/, "");
-    if (base.startsWith("hermes_prompt_cache_")) return "hermes.prompt_cache." + base.slice("hermes_prompt_cache_".length);
-    return base.replace(/_/g, ".");
+    const base2 = n.replace(/_(sum|count|bucket|total)$/, "");
+    if (base2.startsWith("hermes_prompt_cache_")) return "hermes.prompt_cache." + base2.slice("hermes_prompt_cache_".length);
+    return base2.replace(/_/g, ".");
   }
+
+  // src/core/logs-lib.ts
+  var SEVERITY_OF = {
+    FATAL: "ERROR",
+    CRITICAL: "ERROR",
+    ERROR: "ERROR",
+    WARN: "WARN",
+    WARNING: "WARN",
+    INFO: "INFO",
+    DEBUG: "DEBUG",
+    TRACE: "DEBUG"
+  };
+  function severityOf(level) {
+    return SEVERITY_OF[String(level || "").toUpperCase()] || "OTHER";
+  }
+  function severityCounts(rows) {
+    const bySeverity = { ERROR: 0, WARN: 0, INFO: 0, DEBUG: 0, OTHER: 0 };
+    let events = 0;
+    for (const r of rows) {
+      bySeverity[severityOf(r.level)] += 1;
+      if (r.event_name) events += 1;
+    }
+    return { total: rows.length, events, bySeverity };
+  }
+  function timeBuckets(rows, n, startNs, endNs) {
+    const times = rows.map((r) => Number(r.time_unix_nano || 0)).filter((t) => t > 0);
+    if (!n || n < 1) return [];
+    const lo = startNs != null ? startNs : times.length ? Math.min(...times) : 0;
+    const hi = endNs != null ? endNs : times.length ? Math.max(...times) : 0;
+    if (!(hi > lo)) {
+      const one = { startNs: lo, total: 0, errors: 0, warns: 0 };
+      for (const r of rows) {
+        one.total += 1;
+        const s = severityOf(r.level);
+        if (s === "ERROR") one.errors += 1;
+        else if (s === "WARN") one.warns += 1;
+      }
+      return [one];
+    }
+    const width = (hi - lo) / n;
+    const out = Array.from({ length: n }, (_, i) => ({ startNs: Math.round(lo + i * width), total: 0, errors: 0, warns: 0 }));
+    for (const r of rows) {
+      const t = Number(r.time_unix_nano || 0);
+      if (!t) continue;
+      let i = Math.floor((t - lo) / width);
+      if (i >= n) i = n - 1;
+      if (i < 0) i = 0;
+      out[i].total += 1;
+      const s = severityOf(r.level);
+      if (s === "ERROR") out[i].errors += 1;
+      else if (s === "WARN") out[i].warns += 1;
+    }
+    return out;
+  }
+  var GROUP_ORDER = ["event", "hermes", "gen_ai", "exception", "code", "other"];
+  var GROUP_LABEL = {
+    event: "Event",
+    hermes: "Hermes",
+    gen_ai: "GenAI",
+    exception: "Exception",
+    code: "Code location",
+    other: "Other"
+  };
+  function groupLogAttributes(attrs) {
+    const buckets = { event: [], hermes: [], gen_ai: [], exception: [], code: [], other: [] };
+    let stacktrace = null;
+    for (const [k, v] of Object.entries(attrs || {}).sort(([a], [b]) => a.localeCompare(b))) {
+      if (k === "exception.stacktrace") {
+        stacktrace = String(v);
+        continue;
+      }
+      if (k.startsWith("hermes.")) buckets.hermes.push([k, v]);
+      else if (k.startsWith("gen_ai.")) buckets.gen_ai.push([k, v]);
+      else if (k.startsWith("exception.")) buckets.exception.push([k, v]);
+      else if (k.startsWith("code.")) buckets.code.push([k, v]);
+      else if (k === "event.name" || k === "event_name") buckets.event.push([k, v]);
+      else buckets.other.push([k, v]);
+    }
+    return {
+      groups: GROUP_ORDER.filter((g) => buckets[g].length).map((g) => ({ label: GROUP_LABEL[g], entries: buckets[g] })),
+      stacktrace
+    };
+  }
+  function codeLocation(attrs) {
+    var _a;
+    const a = attrs || {};
+    const file = a["code.file.path"] || a["code.filepath"];
+    if (!file) return null;
+    const line = (_a = a["code.line.number"]) != null ? _a : a["code.lineno"];
+    const fn = a["code.function.name"] || a["code.function"];
+    return `${String(file).split("/").slice(-2).join("/")}${line != null ? `:${line}` : ""}${fn ? ` (${fn})` : ""}`;
+  }
+  function contextWindow(timeUnixNano, windowS) {
+    const centerS = Math.floor(Number(timeUnixNano || 0) / 1e9);
+    return { startS: Math.max(0, centerS - windowS), endS: centerS + windowS + 1 };
+  }
+  function attributionHint(attrs) {
+    const tier = (attrs || {})["hermes.log.attribution"];
+    if (!tier) return null;
+    const titles = {
+      context: "a span was current on the logging thread",
+      session_tag: "Hermes's own session tag on the record",
+      single_session: "the one session with a turn in flight"
+    };
+    return { text: String(tier).replace("_", " "), title: titles[String(tier)] || String(tier) };
+  }
+  function dedupe(rows) {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const r of rows) {
+      const k = r.id != null ? `id:${r.id}` : r.seq != null ? `seq:${r.seq}` : `${r.time_unix_nano || 0}|${r.logger || ""}|${r.body || ""}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(r);
+    }
+    return out;
+  }
+
+  // src/core/params.ts
+  var LIVE = "live";
+  function withBackend(params, source) {
+    if (source && source !== LIVE) params.set("backend", source);
+    return params;
+  }
+  var DEFAULT_FILTERS = {
+    lookback: 1,
+    status: "",
+    kind: "",
+    tool: "",
+    model: "",
+    session: "",
+    minDurationMs: "",
+    text: "",
+    traceId: "",
+    q: "",
+    service: "",
+    rootsOnly: true
+  };
+  function isDefaultFilters(f) {
+    return Object.keys(DEFAULT_FILTERS).every((k) => DEFAULT_FILTERS[k] === f[k]);
+  }
+  var LOOKBACKS = [
+    { label: "15m", hours: 0.25 },
+    { label: "1h", hours: 1 },
+    { label: "6h", hours: 6 },
+    { label: "24h", hours: 24 },
+    { label: "3d", hours: 72 },
+    { label: "7d", hours: 168 },
+    { label: "30d", hours: 720 }
+  ];
+  function lookbackLabel(hours) {
+    const l = LOOKBACKS.find((x) => x.hours === hours);
+    if (l) return l.label;
+    if (hours < 1) return `${Math.round(hours * 60)}m`;
+    if (hours % 24 === 0) return `${hours / 24}d`;
+    return `${hours}h`;
+  }
+  var KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
+  var KIND_PREFIX = {
+    agent: "agent",
+    cron: "cron",
+    subagent: "subagent",
+    tool: "tool.",
+    llm: "llm.",
+    api: "api.",
+    approval: "approval",
+    human_input: "human_input.",
+    skill: "skill.",
+    session: "session"
+  };
+  function liveParams(f, limit = 50, beforeNs) {
+    const p = new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) });
+    if (f.status) p.set("status", f.status);
+    if (f.kind) p.set("kind", f.kind);
+    if (f.tool.trim()) p.set("tool", f.tool.trim());
+    if (f.model.trim()) p.set("model", f.model.trim());
+    if (f.session.trim()) p.set("session", f.session.trim());
+    if (Number(f.minDurationMs) > 0) p.set("min_duration_ms", String(Math.floor(Number(f.minDurationMs))));
+    if (f.text.trim()) p.set("text", f.text.trim());
+    if (f.traceId.trim()) p.set("trace_id", f.traceId.trim());
+    if (beforeNs && /^\d+$/.test(beforeNs)) p.set("before_ns", beforeNs);
+    return p;
+  }
+  function backendParams(f, source, limit = 50, beforeNs) {
+    const p = withBackend(new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) }), source);
+    const rootsOnly = f.rootsOnly && !f.kind && !f.tool.trim();
+    p.set("roots_only", String(rootsOnly));
+    if (f.status) p.set("status", f.status);
+    if (f.kind && KIND_PREFIX[f.kind]) p.set("name_prefix", KIND_PREFIX[f.kind]);
+    if (f.tool.trim()) p.set("tool", f.tool.trim());
+    if (f.model.trim()) p.set("model", f.model.trim());
+    if (f.session.trim()) p.set("session", f.session.trim());
+    if (Number(f.minDurationMs) > 0) p.set("min_duration_ms", String(Math.floor(Number(f.minDurationMs))));
+    if (f.text.trim()) p.set("free_text", f.text.trim());
+    if (f.q.trim()) p.set("q", f.q.trim());
+    if (f.service.trim()) p.set("service", f.service.trim());
+    if (beforeNs && /^\d+$/.test(beforeNs)) p.set("before_ns", beforeNs);
+    return p;
+  }
+  function traceFiltersFromNav(nav) {
+    const lookback = Number(nav.lookback);
+    const status = nav.status === "ok" || nav.status === "error" ? nav.status : "";
+    return {
+      lookback: lookback > 0 ? lookback : nav.session || nav.trace ? 168 : DEFAULT_FILTERS.lookback,
+      status,
+      kind: nav.kind && KINDS.includes(nav.kind) ? nav.kind : "",
+      tool: nav.tool || "",
+      model: nav.model || "",
+      session: nav.session || "",
+      minDurationMs: nav.mindur && /^\d+$/.test(nav.mindur) ? nav.mindur : "",
+      text: nav.text || "",
+      traceId: "",
+      q: nav.q || "",
+      service: nav.service || "",
+      rootsOnly: nav.roots !== "0"
+    };
+  }
+  function navFromTraceFilters(f) {
+    return {
+      status: f.status,
+      kind: f.kind,
+      tool: f.tool.trim(),
+      model: f.model.trim(),
+      session: f.session.trim(),
+      mindur: Number(f.minDurationMs) > 0 ? String(Math.floor(Number(f.minDurationMs))) : "",
+      text: f.text.trim(),
+      q: f.q.trim(),
+      service: f.service.trim(),
+      roots: f.rootsOnly ? "" : "0",
+      lookback: f.lookback !== DEFAULT_FILTERS.lookback ? String(f.lookback) : ""
+    };
+  }
+  var FILTER_FIELD_OF = {
+    lookback: "lookback",
+    status: "status_error",
+    kind: "name",
+    tool: "tool",
+    model: "model",
+    session: "session",
+    minDurationMs: "min_duration",
+    text: "free_text",
+    traceId: "trace_id",
+    q: "raw",
+    service: "service",
+    rootsOnly: "roots_only"
+  };
+  function fieldSupport(support, field) {
+    var _a;
+    if (!support) return "unknown";
+    const key = FILTER_FIELD_OF[field];
+    const v = support[key];
+    if (field === "status" && v === void 0) return (_a = support["status_ok"]) != null ? _a : "unknown";
+    return v != null ? v : "unknown";
+  }
+  var DEFAULT_LOG_FILTERS = {
+    minLevel: "0",
+    logger: "",
+    session: "",
+    traceId: "",
+    text: "",
+    lookback: 1,
+    eventsOnly: false,
+    eventName: "",
+    centerNs: "",
+    windowS: 30
+  };
+  var LOG_PAGE_SIZES = [100, 200, 500, 1e3];
+  var DEFAULT_LOG_PAGE = 200;
+  var LOG_LEVELS = [
+    { value: "0", label: "All levels", otel: 0 },
+    { value: "10", label: "DEBUG+ (sev 5)", otel: 5 },
+    { value: "20", label: "INFO+ (sev 9)", otel: 9 },
+    { value: "30", label: "WARN+ (sev 13)", otel: 13 },
+    { value: "40", label: "ERROR+ (sev 17)", otel: 17 }
+  ];
+  function logParams(f, source, limit, beforeNs) {
+    const p = withBackend(new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) }), source);
+    if (Number(f.minLevel) > 0) p.set("min_level", f.minLevel);
+    if (f.logger.trim()) p.set("logger", f.logger.trim());
+    if (f.session.trim()) p.set("session", f.session.trim());
+    if (f.traceId.trim()) p.set("trace_id", f.traceId.trim());
+    if (f.text.trim()) p.set("text", f.text.trim());
+    if (f.eventName.trim()) p.set("event_name", f.eventName.trim());
+    else if (f.eventsOnly) p.set("events_only", "1");
+    if (f.centerNs && /^\d+$/.test(f.centerNs)) {
+      const { startS, endS } = contextWindow(Number(f.centerNs), f.windowS);
+      p.set("start_s", String(startS));
+      p.set("end_s", String(endS));
+    }
+    if (beforeNs && /^\d+$/.test(beforeNs)) p.set("before_ns", beforeNs);
+    return p;
+  }
+  function logFiltersFromNav(nav) {
+    const lookback = Number(nav.lookback);
+    return {
+      minLevel: nav.level && /^\d+$/.test(nav.level) ? nav.level : DEFAULT_LOG_FILTERS.minLevel,
+      logger: nav.logger || "",
+      session: nav.session || "",
+      traceId: nav.trace || "",
+      text: nav.text || "",
+      lookback: lookback > 0 ? lookback : DEFAULT_LOG_FILTERS.lookback,
+      eventsOnly: nav.events === "1",
+      eventName: nav.event || "",
+      centerNs: nav.center && /^\d+$/.test(nav.center) ? nav.center : "",
+      windowS: nav.win && /^\d+$/.test(nav.win) && Number(nav.win) > 0 ? Number(nav.win) : DEFAULT_LOG_FILTERS.windowS
+    };
+  }
+  function navFromLogFilters(f) {
+    return {
+      level: Number(f.minLevel) > 0 ? f.minLevel : "",
+      logger: f.logger.trim(),
+      session: f.session.trim(),
+      trace: f.traceId.trim(),
+      text: f.text.trim(),
+      lookback: f.lookback !== DEFAULT_LOG_FILTERS.lookback ? String(f.lookback) : "",
+      events: f.eventsOnly ? "1" : "",
+      event: f.eventName.trim(),
+      center: f.centerNs || "",
+      win: f.centerNs && f.windowS !== DEFAULT_LOG_FILTERS.windowS ? String(f.windowS) : ""
+    };
+  }
+  function logPageSizeFromNav(size) {
+    const n = Number(size);
+    return LOG_PAGE_SIZES.includes(n) ? n : DEFAULT_LOG_PAGE;
+  }
+  function cursorsFromNav(before) {
+    if (!before) return [];
+    return before.split(",").filter((c) => /^\d+$/.test(c));
+  }
+  function navFromCursors(cursors) {
+    return cursors.join(",");
+  }
+  var RANGES = [
+    { label: "15m", hours: 0.25, bucket: 15 },
+    { label: "1h", hours: 1, bucket: 60 },
+    { label: "6h", hours: 6, bucket: 300 },
+    { label: "24h", hours: 24, bucket: 900 },
+    { label: "3d", hours: 72, bucket: 3600 },
+    { label: "7d", hours: 168, bucket: 3600 * 3 },
+    { label: "30d", hours: 720, bucket: 3600 * 12 }
+  ];
+  var AGGS = ["sum", "count", "avg", "max", "last"];
+  function explorerFromNav(nav) {
+    const range = RANGES.find((r) => String(r.hours) === nav.range) || RANGES[1];
+    return { range, instrument: nav.inst || "", groupBy: nav.group || "", agg: nav.agg && AGGS.includes(nav.agg) ? nav.agg : "sum" };
+  }
+  function navFromExplorer(s) {
+    return {
+      range: s.range.hours !== RANGES[1].hours ? String(s.range.hours) : "",
+      inst: s.instrument,
+      group: s.groupBy,
+      agg: s.agg !== "sum" ? s.agg : ""
+    };
+  }
+
+  // src/core/api.ts
+  function queryString(params) {
+    let q = "";
+    if (params instanceof URLSearchParams) q = params.toString();
+    else if (params) {
+      const sp = new URLSearchParams();
+      for (const [k, v] of Object.entries(params)) if (v != null && v !== "") sp.set(k, String(v));
+      q = sp.toString();
+    }
+    return q ? `?${q}` : "";
+  }
+  var EMPTY_PAGE = { rows: [], total: null, hasMore: false, nextBefore: null, ignored: [] };
+  var base = (source) => source === LIVE ? "/live" : "";
+  var cursor = (v) => v != null ? String(v) : null;
+  function traceLogParams(source, traceId, windowNs, limit = 500) {
+    const p = withBackend(new URLSearchParams({ trace_id: traceId, limit: String(limit) }), source);
+    const [startNs, endNs] = windowNs || [0, 0];
+    if (startNs > 0 && endNs > 0) {
+      p.set("start_s", String(Math.max(0, Math.floor(startNs / 1e9) - 300)));
+      p.set("end_s", String(Math.ceil(endNs / 1e9) + 300));
+    } else {
+      p.set("lookback_hours", "720");
+    }
+    return p;
+  }
+  function createClient(api2) {
+    return {
+      /** What is configured, and what the selected backend can serve. */
+      status: (source) => api2("/status", withBackend(new URLSearchParams(), source)),
+      /** The effective configuration report (credentials masked unless `reveal`). */
+      settings: (reveal = false) => api2("/settings", { reveal: reveal ? "true" : "false" }),
+      // ── live store ────────────────────────────────────────────────────────
+      /** Whether the in-process store is on, and how much it holds. */
+      liveStatus: () => api2("/live/status"),
+      /** The newest turns of the last `lookbackHours`, unfiltered (the Live view). */
+      async liveRecent(lookbackHours, limit) {
+        const r = await api2("/live/traces", { lookback_hours: lookbackHours, limit });
+        return (r.traces || []).map(rowFromLive);
+      },
+      /** One page of the live store's traces for a search. */
+      async liveTraces(filters, limit, before) {
+        const r = await api2("/live/traces", liveParams(filters, limit, before));
+        const rows = (r.traces || []).map(rowFromLive);
+        return {
+          rows,
+          total: typeof r.total === "number" ? r.total : null,
+          hasMore: !!r.has_more,
+          nextBefore: r.next_before_ns != null ? String(r.next_before_ns) : rows.length === limit ? String(rows[rows.length - 1].startNs) : null,
+          ignored: []
+        };
+      },
+      /** The raw live rows of one session, oldest window first as the store answers them. */
+      async liveSessionTurns(filters, session, limit = 200) {
+        const r = await api2("/live/traces", liveParams({ ...filters, session }, limit));
+        return r.traces || [];
+      },
+      /** One live trace: `{trace, spans}`. */
+      liveTrace: (traceId) => api2(`/live/traces/${encodeURIComponent(traceId)}`),
+      /** Session aggregates from the live store: `{sessions, has_more}`. */
+      liveSessions: (lookbackHours, limit) => api2("/live/sessions", { lookback_hours: lookbackHours, limit }),
+      // ── backend adapters ──────────────────────────────────────────────────
+      /** One page of a backend's traces for a search. */
+      async searchTraces(filters, source, limit, before) {
+        const r = await api2("/traces/search", backendParams(filters, source, limit, before));
+        return {
+          rows: (r.traces || []).map(rowFromBackend),
+          total: null,
+          hasMore: !!r.has_more,
+          nextBefore: cursor(r.next_before_ns),
+          ignored: r.ignored_filters || []
+        };
+      },
+      /** One backend trace in OTLP batches, with `ui_url`, `truncated`, `span_count`. */
+      backendTrace: (source, traceId) => api2(`/traces/${encodeURIComponent(traceId)}`, withBackend(new URLSearchParams(), source)),
+      // ── logs ──────────────────────────────────────────────────────────────
+      async logs(source, filters, limit, before) {
+        const r = await api2(`${base(source)}/logs/search`, logParams(filters, source, limit, before));
+        return { logs: dedupe(r.logs || []), hasMore: !!r.has_more, nextBefore: cursor(r.next_before_ns) };
+      },
+      /** The log lines recorded during one trace. */
+      async traceLogs(source, traceId, windowNs) {
+        const r = await api2(`${base(source)}/logs/search`, traceLogParams(source, traceId, windowNs));
+        return r.logs || [];
+      },
+      async loggers(source, lookbackHours) {
+        const r = await api2(`${base(source)}/loggers`, withBackend(new URLSearchParams({ lookback_hours: String(lookbackHours) }), source));
+        return r.loggers || [];
+      },
+      // ── metrics ───────────────────────────────────────────────────────────
+      async metricNames(source, lookbackHours) {
+        const r = await api2(`${base(source)}/metrics/names`, withBackend(new URLSearchParams({ lookback_hours: String(lookbackHours) }), source));
+        return r.names || [];
+      },
+      metricQuery(source, q) {
+        const p = withBackend(new URLSearchParams({ name: q.name, agg: q.agg, lookback_hours: String(q.lookbackHours), bucket_s: String(q.bucketS) }), source);
+        if (q.groupBy) p.set("group_by", q.groupBy);
+        return api2(`${base(source)}/metrics/query`, p);
+      }
+    };
+  }
+
+  // src/sdk.ts
+  var SDK = window.__HERMES_PLUGIN_SDK__ || {};
+  var PLUGINS = window.__HERMES_PLUGINS__ || {};
+  var React = SDK.React;
+  var hooks = SDK.hooks || {};
+  var useState = hooks.useState;
+  var useEffect = hooks.useEffect;
+  var useCallback = hooks.useCallback;
+  var useMemo = hooks.useMemo;
+  var useRef = hooks.useRef;
+  var useContext = hooks.useContext || SDK.React && SDK.React.useContext;
+  var createContext = hooks.createContext || SDK.React && SDK.React.createContext;
+  var useTheme = SDK.useTheme;
+  var C = SDK.components || {};
+  var { Card, CardHeader, CardContent, Badge, Button, Input, Label, SelectOption, Checkbox } = C;
+  var HostSelect = C.Select;
+  function Select({ "aria-label": ariaLabel, ...props }) {
+    const el = React.createElement(HostSelect, props);
+    if (!ariaLabel) return el;
+    return React.createElement("label", { className: "otel-select-label" }, React.createElement("span", { className: "otel-sr-only" }, ariaLabel), el);
+  }
+  var API = "/api/plugins/hermes_otel";
+  function pageProfile() {
+    try {
+      return new URLSearchParams(window.location.search).get("profile") || "";
+    } catch {
+      return "";
+    }
+  }
+  function withProfile(url) {
+    const p = pageProfile();
+    if (!p || /[?&]profile=/.test(url)) return url;
+    return `${url}${url.includes("?") ? "&" : "?"}profile=${encodeURIComponent(p)}`;
+  }
+  var hostFetch = SDK.fetchJSON;
+  var fetchJSON = hostFetch ? (url, opts) => hostFetch(withProfile(url), opts) : async () => {
+    throw new Error("0: dashboard SDK unavailable");
+  };
+  function api(path, params) {
+    return fetchJSON(`${API}${path}${queryString(params)}`);
+  }
+  var client = createClient(api);
+  var cn = SDK.utils && SDK.utils.cn || ((...a) => a.filter(Boolean).join(" "));
+  function register(name, component) {
+    if (PLUGINS && typeof PLUGINS.register === "function") {
+      PLUGINS.register(name, component);
+    } else {
+      console.error("[hermes_otel] dashboard plugin registry unavailable");
+    }
+  }
+  var sdkOk = Boolean(SDK && SDK.React && PLUGINS && PLUGINS.register);
 
   // src/core/errors.ts
   var KIND_TEXT = {
@@ -1702,389 +2111,6 @@
     return /* @__PURE__ */ React.createElement(Badge, { variant: bad ? "destructive" : "secondary", className: "text-[10px]" }, String(value));
   }
 
-  // src/core/logs-lib.ts
-  var SEVERITY_OF = {
-    FATAL: "ERROR",
-    CRITICAL: "ERROR",
-    ERROR: "ERROR",
-    WARN: "WARN",
-    WARNING: "WARN",
-    INFO: "INFO",
-    DEBUG: "DEBUG",
-    TRACE: "DEBUG"
-  };
-  function severityOf(level) {
-    return SEVERITY_OF[String(level || "").toUpperCase()] || "OTHER";
-  }
-  function severityCounts(rows) {
-    const bySeverity = { ERROR: 0, WARN: 0, INFO: 0, DEBUG: 0, OTHER: 0 };
-    let events = 0;
-    for (const r of rows) {
-      bySeverity[severityOf(r.level)] += 1;
-      if (r.event_name) events += 1;
-    }
-    return { total: rows.length, events, bySeverity };
-  }
-  function timeBuckets(rows, n, startNs, endNs) {
-    const times = rows.map((r) => Number(r.time_unix_nano || 0)).filter((t) => t > 0);
-    if (!n || n < 1) return [];
-    const lo = startNs != null ? startNs : times.length ? Math.min(...times) : 0;
-    const hi = endNs != null ? endNs : times.length ? Math.max(...times) : 0;
-    if (!(hi > lo)) {
-      const one = { startNs: lo, total: 0, errors: 0, warns: 0 };
-      for (const r of rows) {
-        one.total += 1;
-        const s = severityOf(r.level);
-        if (s === "ERROR") one.errors += 1;
-        else if (s === "WARN") one.warns += 1;
-      }
-      return [one];
-    }
-    const width = (hi - lo) / n;
-    const out = Array.from({ length: n }, (_, i) => ({ startNs: Math.round(lo + i * width), total: 0, errors: 0, warns: 0 }));
-    for (const r of rows) {
-      const t = Number(r.time_unix_nano || 0);
-      if (!t) continue;
-      let i = Math.floor((t - lo) / width);
-      if (i >= n) i = n - 1;
-      if (i < 0) i = 0;
-      out[i].total += 1;
-      const s = severityOf(r.level);
-      if (s === "ERROR") out[i].errors += 1;
-      else if (s === "WARN") out[i].warns += 1;
-    }
-    return out;
-  }
-  var GROUP_ORDER = ["event", "hermes", "gen_ai", "exception", "code", "other"];
-  var GROUP_LABEL = {
-    event: "Event",
-    hermes: "Hermes",
-    gen_ai: "GenAI",
-    exception: "Exception",
-    code: "Code location",
-    other: "Other"
-  };
-  function groupLogAttributes(attrs) {
-    const buckets = { event: [], hermes: [], gen_ai: [], exception: [], code: [], other: [] };
-    let stacktrace = null;
-    for (const [k, v] of Object.entries(attrs || {}).sort(([a], [b]) => a.localeCompare(b))) {
-      if (k === "exception.stacktrace") {
-        stacktrace = String(v);
-        continue;
-      }
-      if (k.startsWith("hermes.")) buckets.hermes.push([k, v]);
-      else if (k.startsWith("gen_ai.")) buckets.gen_ai.push([k, v]);
-      else if (k.startsWith("exception.")) buckets.exception.push([k, v]);
-      else if (k.startsWith("code.")) buckets.code.push([k, v]);
-      else if (k === "event.name" || k === "event_name") buckets.event.push([k, v]);
-      else buckets.other.push([k, v]);
-    }
-    return {
-      groups: GROUP_ORDER.filter((g) => buckets[g].length).map((g) => ({ label: GROUP_LABEL[g], entries: buckets[g] })),
-      stacktrace
-    };
-  }
-  function codeLocation(attrs) {
-    var _a;
-    const a = attrs || {};
-    const file = a["code.file.path"] || a["code.filepath"];
-    if (!file) return null;
-    const line = (_a = a["code.line.number"]) != null ? _a : a["code.lineno"];
-    const fn = a["code.function.name"] || a["code.function"];
-    return `${String(file).split("/").slice(-2).join("/")}${line != null ? `:${line}` : ""}${fn ? ` (${fn})` : ""}`;
-  }
-  function contextWindow(timeUnixNano, windowS) {
-    const centerS = Math.floor(Number(timeUnixNano || 0) / 1e9);
-    return { startS: Math.max(0, centerS - windowS), endS: centerS + windowS + 1 };
-  }
-  function attributionHint(attrs) {
-    const tier = (attrs || {})["hermes.log.attribution"];
-    if (!tier) return null;
-    const titles = {
-      context: "a span was current on the logging thread",
-      session_tag: "Hermes's own session tag on the record",
-      single_session: "the one session with a turn in flight"
-    };
-    return { text: String(tier).replace("_", " "), title: titles[String(tier)] || String(tier) };
-  }
-  function dedupe(rows) {
-    const seen = /* @__PURE__ */ new Set();
-    const out = [];
-    for (const r of rows) {
-      const k = r.id != null ? `id:${r.id}` : r.seq != null ? `seq:${r.seq}` : `${r.time_unix_nano || 0}|${r.logger || ""}|${r.body || ""}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      out.push(r);
-    }
-    return out;
-  }
-
-  // src/core/params.ts
-  var LIVE = "live";
-  function withBackend(params, source) {
-    if (source && source !== LIVE) params.set("backend", source);
-    return params;
-  }
-  var DEFAULT_FILTERS = {
-    lookback: 1,
-    status: "",
-    kind: "",
-    tool: "",
-    model: "",
-    session: "",
-    minDurationMs: "",
-    text: "",
-    traceId: "",
-    q: "",
-    service: "",
-    rootsOnly: true
-  };
-  function isDefaultFilters(f) {
-    return Object.keys(DEFAULT_FILTERS).every((k) => DEFAULT_FILTERS[k] === f[k]);
-  }
-  var LOOKBACKS = [
-    { label: "15m", hours: 0.25 },
-    { label: "1h", hours: 1 },
-    { label: "6h", hours: 6 },
-    { label: "24h", hours: 24 },
-    { label: "3d", hours: 72 },
-    { label: "7d", hours: 168 },
-    { label: "30d", hours: 720 }
-  ];
-  function lookbackLabel(hours) {
-    const l = LOOKBACKS.find((x) => x.hours === hours);
-    if (l) return l.label;
-    if (hours < 1) return `${Math.round(hours * 60)}m`;
-    if (hours % 24 === 0) return `${hours / 24}d`;
-    return `${hours}h`;
-  }
-  var KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
-  var KIND_PREFIX = {
-    agent: "agent",
-    cron: "cron",
-    subagent: "subagent",
-    tool: "tool.",
-    llm: "llm.",
-    api: "api.",
-    approval: "approval",
-    human_input: "human_input.",
-    skill: "skill.",
-    session: "session"
-  };
-  function liveParams(f, limit = 50, beforeNs) {
-    const p = new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) });
-    if (f.status) p.set("status", f.status);
-    if (f.kind) p.set("kind", f.kind);
-    if (f.tool.trim()) p.set("tool", f.tool.trim());
-    if (f.model.trim()) p.set("model", f.model.trim());
-    if (f.session.trim()) p.set("session", f.session.trim());
-    if (Number(f.minDurationMs) > 0) p.set("min_duration_ms", String(Math.floor(Number(f.minDurationMs))));
-    if (f.text.trim()) p.set("text", f.text.trim());
-    if (f.traceId.trim()) p.set("trace_id", f.traceId.trim());
-    if (beforeNs && /^\d+$/.test(beforeNs)) p.set("before_ns", beforeNs);
-    return p;
-  }
-  function backendParams(f, source, limit = 50, beforeNs) {
-    const p = withBackend(new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) }), source);
-    const rootsOnly = f.rootsOnly && !f.kind && !f.tool.trim();
-    p.set("roots_only", String(rootsOnly));
-    if (f.status) p.set("status", f.status);
-    if (f.kind && KIND_PREFIX[f.kind]) p.set("name_prefix", KIND_PREFIX[f.kind]);
-    if (f.tool.trim()) p.set("tool", f.tool.trim());
-    if (f.model.trim()) p.set("model", f.model.trim());
-    if (f.session.trim()) p.set("session", f.session.trim());
-    if (Number(f.minDurationMs) > 0) p.set("min_duration_ms", String(Math.floor(Number(f.minDurationMs))));
-    if (f.text.trim()) p.set("free_text", f.text.trim());
-    if (f.q.trim()) p.set("q", f.q.trim());
-    if (f.service.trim()) p.set("service", f.service.trim());
-    if (beforeNs && /^\d+$/.test(beforeNs)) p.set("before_ns", beforeNs);
-    return p;
-  }
-  function traceFiltersFromNav(nav) {
-    const lookback = Number(nav.lookback);
-    const status = nav.status === "ok" || nav.status === "error" ? nav.status : "";
-    return {
-      lookback: lookback > 0 ? lookback : nav.session || nav.trace ? 168 : DEFAULT_FILTERS.lookback,
-      status,
-      kind: nav.kind && KINDS.includes(nav.kind) ? nav.kind : "",
-      tool: nav.tool || "",
-      model: nav.model || "",
-      session: nav.session || "",
-      minDurationMs: nav.mindur && /^\d+$/.test(nav.mindur) ? nav.mindur : "",
-      text: nav.text || "",
-      traceId: "",
-      q: nav.q || "",
-      service: nav.service || "",
-      rootsOnly: nav.roots !== "0"
-    };
-  }
-  function navFromTraceFilters(f) {
-    return {
-      status: f.status,
-      kind: f.kind,
-      tool: f.tool.trim(),
-      model: f.model.trim(),
-      session: f.session.trim(),
-      mindur: Number(f.minDurationMs) > 0 ? String(Math.floor(Number(f.minDurationMs))) : "",
-      text: f.text.trim(),
-      q: f.q.trim(),
-      service: f.service.trim(),
-      roots: f.rootsOnly ? "" : "0",
-      lookback: f.lookback !== DEFAULT_FILTERS.lookback ? String(f.lookback) : ""
-    };
-  }
-  var FILTER_FIELD_OF = {
-    lookback: "lookback",
-    status: "status_error",
-    kind: "name",
-    tool: "tool",
-    model: "model",
-    session: "session",
-    minDurationMs: "min_duration",
-    text: "free_text",
-    traceId: "trace_id",
-    q: "raw",
-    service: "service",
-    rootsOnly: "roots_only"
-  };
-  function fieldSupport(support, field) {
-    var _a;
-    if (!support) return "unknown";
-    const key = FILTER_FIELD_OF[field];
-    const v = support[key];
-    if (field === "status" && v === void 0) return (_a = support["status_ok"]) != null ? _a : "unknown";
-    return v != null ? v : "unknown";
-  }
-  var DEFAULT_LOG_FILTERS = {
-    minLevel: "0",
-    logger: "",
-    session: "",
-    traceId: "",
-    text: "",
-    lookback: 1,
-    eventsOnly: false,
-    eventName: "",
-    centerNs: "",
-    windowS: 30
-  };
-  var LOG_PAGE_SIZES = [100, 200, 500, 1e3];
-  var DEFAULT_LOG_PAGE = 200;
-  var LOG_LEVELS = [
-    { value: "0", label: "All levels", otel: 0 },
-    { value: "10", label: "DEBUG+ (sev 5)", otel: 5 },
-    { value: "20", label: "INFO+ (sev 9)", otel: 9 },
-    { value: "30", label: "WARN+ (sev 13)", otel: 13 },
-    { value: "40", label: "ERROR+ (sev 17)", otel: 17 }
-  ];
-  function logParams(f, source, limit, beforeNs) {
-    const p = withBackend(new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) }), source);
-    if (Number(f.minLevel) > 0) p.set("min_level", f.minLevel);
-    if (f.logger.trim()) p.set("logger", f.logger.trim());
-    if (f.session.trim()) p.set("session", f.session.trim());
-    if (f.traceId.trim()) p.set("trace_id", f.traceId.trim());
-    if (f.text.trim()) p.set("text", f.text.trim());
-    if (f.eventName.trim()) p.set("event_name", f.eventName.trim());
-    else if (f.eventsOnly) p.set("events_only", "1");
-    if (f.centerNs && /^\d+$/.test(f.centerNs)) {
-      const { startS, endS } = contextWindow(Number(f.centerNs), f.windowS);
-      p.set("start_s", String(startS));
-      p.set("end_s", String(endS));
-    }
-    if (beforeNs && /^\d+$/.test(beforeNs)) p.set("before_ns", beforeNs);
-    return p;
-  }
-  function logFiltersFromNav(nav) {
-    const lookback = Number(nav.lookback);
-    return {
-      minLevel: nav.level && /^\d+$/.test(nav.level) ? nav.level : DEFAULT_LOG_FILTERS.minLevel,
-      logger: nav.logger || "",
-      session: nav.session || "",
-      traceId: nav.trace || "",
-      text: nav.text || "",
-      lookback: lookback > 0 ? lookback : DEFAULT_LOG_FILTERS.lookback,
-      eventsOnly: nav.events === "1",
-      eventName: nav.event || "",
-      centerNs: nav.center && /^\d+$/.test(nav.center) ? nav.center : "",
-      windowS: nav.win && /^\d+$/.test(nav.win) && Number(nav.win) > 0 ? Number(nav.win) : DEFAULT_LOG_FILTERS.windowS
-    };
-  }
-  function navFromLogFilters(f) {
-    return {
-      level: Number(f.minLevel) > 0 ? f.minLevel : "",
-      logger: f.logger.trim(),
-      session: f.session.trim(),
-      trace: f.traceId.trim(),
-      text: f.text.trim(),
-      lookback: f.lookback !== DEFAULT_LOG_FILTERS.lookback ? String(f.lookback) : "",
-      events: f.eventsOnly ? "1" : "",
-      event: f.eventName.trim(),
-      center: f.centerNs || "",
-      win: f.centerNs && f.windowS !== DEFAULT_LOG_FILTERS.windowS ? String(f.windowS) : ""
-    };
-  }
-  function logPageSizeFromNav(size) {
-    const n = Number(size);
-    return LOG_PAGE_SIZES.includes(n) ? n : DEFAULT_LOG_PAGE;
-  }
-  function cursorsFromNav(before) {
-    if (!before) return [];
-    return before.split(",").filter((c) => /^\d+$/.test(c));
-  }
-  function navFromCursors(cursors) {
-    return cursors.join(",");
-  }
-  var RANGES = [
-    { label: "15m", hours: 0.25, bucket: 15 },
-    { label: "1h", hours: 1, bucket: 60 },
-    { label: "6h", hours: 6, bucket: 300 },
-    { label: "24h", hours: 24, bucket: 900 },
-    { label: "3d", hours: 72, bucket: 3600 },
-    { label: "7d", hours: 168, bucket: 3600 * 3 },
-    { label: "30d", hours: 720, bucket: 3600 * 12 }
-  ];
-  var AGGS = ["sum", "count", "avg", "max", "last"];
-  function explorerFromNav(nav) {
-    const range = RANGES.find((r) => String(r.hours) === nav.range) || RANGES[1];
-    return { range, instrument: nav.inst || "", groupBy: nav.group || "", agg: nav.agg && AGGS.includes(nav.agg) ? nav.agg : "sum" };
-  }
-  function navFromExplorer(s) {
-    return {
-      range: s.range.hours !== RANGES[1].hours ? String(s.range.hours) : "",
-      inst: s.instrument,
-      group: s.groupBy,
-      agg: s.agg !== "sum" ? s.agg : ""
-    };
-  }
-
-  // src/core/sources.ts
-  function backendUsable(b, need) {
-    if (!b.supported) return false;
-    if (need === "metrics") return b.metrics;
-    if (need === "logs") return b.logs;
-    return true;
-  }
-  function unusableReason(b, need) {
-    if (!b.supported) return `no dashboard adapter for type ${b.type}`;
-    if (need === "metrics" && !b.metrics) return "does not serve metrics to the tab";
-    if (need === "logs" && !b.logs) return "does not serve logs to the tab";
-    return null;
-  }
-  var LIVE_FILTERS = {
-    service: "none",
-    name: "server",
-    model: "server",
-    session: "server",
-    tool: "server",
-    min_duration: "server",
-    status_error: "server",
-    status_ok: "server",
-    free_text: "server",
-    trace_id: "server",
-    raw: "none",
-    roots_only: "none",
-    lookback: "server"
-  };
-
   // src/nav.ts
   var SHARED_KEYS = ["tab", "source", "trace", "session"];
   var TAB_KEYS = {
@@ -2105,8 +2131,8 @@
     }
     return out;
   }
-  function navSearch(state, base) {
-    const q = new URLSearchParams(base != null ? base : typeof window !== "undefined" ? window.location.search : "");
+  function navSearch(state, base2) {
+    const q = new URLSearchParams(base2 != null ? base2 : typeof window !== "undefined" ? window.location.search : "");
     for (const k of NAV_KEYS) {
       if (!(k in state)) continue;
       const v = state[k];
@@ -2139,6 +2165,54 @@
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(NAV_EVENT, { detail: patch }));
   }
 
+  // src/poll.ts
+  function usePolling(fn, ms, enabled) {
+    useEffect(() => {
+      if (!enabled) return;
+      const tick = () => {
+        if (!document.hidden) fn();
+      };
+      const id = setInterval(tick, ms);
+      const onVisible = () => {
+        if (!document.hidden) fn();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      return () => {
+        clearInterval(id);
+        document.removeEventListener("visibilitychange", onVisible);
+      };
+    }, [fn, ms, enabled]);
+  }
+
+  // src/core/sources.ts
+  function backendUsable(b, need) {
+    if (!b.supported) return false;
+    if (need === "metrics") return b.metrics;
+    if (need === "logs") return b.logs;
+    return true;
+  }
+  function unusableReason(b, need) {
+    if (!b.supported) return `no dashboard adapter for type ${b.type}`;
+    if (need === "metrics" && !b.metrics) return "does not serve metrics to the tab";
+    if (need === "logs" && !b.logs) return "does not serve logs to the tab";
+    return null;
+  }
+  var LIVE_FILTERS = {
+    service: "none",
+    name: "server",
+    model: "server",
+    session: "server",
+    tool: "server",
+    min_duration: "server",
+    status_error: "server",
+    status_ok: "server",
+    free_text: "server",
+    trace_id: "server",
+    raw: "none",
+    roots_only: "none",
+    lookback: "server"
+  };
+
   // src/source.ts
   var KEY = "hermes_otel.source";
   function readSource(search) {
@@ -2163,8 +2237,7 @@
     const [source, setSourceState] = useState(readSource());
     const [status, setStatus] = useState(null);
     const refresh = useCallback(() => {
-      const p = withBackend(new URLSearchParams(), source);
-      api("/status", p).then((st) => {
+      client.status(source).then((st) => {
         setStatus(st);
         if (source !== LIVE && !(st.available || []).some((b) => b.name === source)) {
           setSourceState(LIVE);
@@ -2199,25 +2272,6 @@
     const ctx = SourceContext && useContext ? useContext(SourceContext) : null;
     const own = useSourceState(!ctx);
     return ctx || own;
-  }
-
-  // src/poll.ts
-  function usePolling(fn, ms, enabled) {
-    useEffect(() => {
-      if (!enabled) return;
-      const tick = () => {
-        if (!document.hidden) fn();
-      };
-      const id = setInterval(tick, ms);
-      const onVisible = () => {
-        if (!document.hidden) fn();
-      };
-      document.addEventListener("visibilitychange", onVisible);
-      return () => {
-        clearInterval(id);
-        document.removeEventListener("visibilitychange", onVisible);
-      };
-    }, [fn, ms, enabled]);
   }
 
   // src/sourceselect.tsx
@@ -2378,7 +2432,6 @@
     const inflight = useRef(false);
     const before = cursors.length ? cursors[cursors.length - 1] : null;
     const onNewestPage = cursors.length === 0;
-    const base = isLive ? "/live" : "";
     const entry = ((status == null ? void 0 : status.available) || []).find((b) => b.name === source) || null;
     const canQuery = isLive || !!((entry == null ? void 0 : entry.logs) || (status == null ? void 0 : status.active) === source && (status == null ? void 0 : status.logs));
     useEffect(() => {
@@ -2402,14 +2455,14 @@
       inflight.current = true;
       try {
         if (isLive) {
-          const st = await api("/live/status");
+          const st = await client.liveStatus();
           setLive(st && st.live !== false);
           if (!st || st.live === false) return;
         }
-        const r = await api(`${base}/logs/search`, logParams(applied, source, pageSize, before));
-        setLogs(dedupe(r.logs || []));
-        setNextBefore(r.next_before_ns != null ? String(r.next_before_ns) : null);
-        setHasMore(!!r.has_more);
+        const r = await client.logs(source, applied, pageSize, before);
+        setLogs(r.logs);
+        setNextBefore(r.nextBefore);
+        setHasMore(r.hasMore);
         setError(null);
       } catch (e) {
         setError(e);
@@ -2417,16 +2470,15 @@
         inflight.current = false;
         setLoaded(true);
       }
-    }, [applied, base, before, canQuery, isLive, pageSize, source]);
+    }, [applied, before, canQuery, isLive, pageSize, source]);
     useEffect(() => {
       load();
     }, [load]);
     usePolling(load, POLL_MS, active && !paused && canQuery && onNewestPage);
     useEffect(() => {
       if (!canQuery) return;
-      const p = withBackend(new URLSearchParams({ lookback_hours: String(applied.lookback) }), source);
-      api(`${base}/loggers`, p).then((r) => setLoggers(r.loggers || [])).catch(() => setLoggers([]));
-    }, [base, canQuery, source, applied.lookback]);
+      client.loggers(source, applied.lookback).then(setLoggers).catch(() => setLoggers([]));
+    }, [canQuery, source, applied.lookback]);
     const set = (k, v) => setFilters({ ...filters, [k]: v });
     const apply = (f) => {
       setApplied(f);
@@ -2846,15 +2898,7 @@
     const [error, setError] = useState(null);
     useEffect(() => {
       if (tab !== "logs" || logs !== null) return;
-      const p = withBackend(new URLSearchParams({ trace_id: traceId, limit: "500" }), source);
-      const [startNs, endNs] = windowNs || [0, 0];
-      if (startNs > 0 && endNs > 0) {
-        p.set("start_s", String(Math.max(0, Math.floor(startNs / 1e9) - 300)));
-        p.set("end_s", String(Math.ceil(endNs / 1e9) + 300));
-      } else {
-        p.set("lookback_hours", "720");
-      }
-      api(source === "live" ? "/live/logs/search" : "/logs/search", p).then((r) => setLogs(r.logs || [])).catch((e) => {
+      client.traceLogs(source, traceId, windowNs).then(setLogs).catch((e) => {
         setError(e);
         setLogs([]);
       });
@@ -3079,11 +3123,10 @@
       if (inflight.current) return;
       inflight.current = true;
       try {
-        const st = await api("/live/status");
+        const st = await client.liveStatus();
         setStatus(st);
         if (!st || st.live === false) return;
-        const r = await api("/live/traces", { lookback_hours: WINDOW_H, limit: PAGE });
-        setRows((r.traces || []).map(rowFromLive));
+        setRows(await client.liveRecent(WINDOW_H, PAGE));
         setError(null);
       } catch (e) {
         setError(e);
@@ -3096,7 +3139,7 @@
       poll();
     }, [poll]);
     usePolling(poll, POLL_MS2, active && !paused && !selected);
-    const loadDetail = useCallback(async (id) => api(`/live/traces/${encodeURIComponent(id)}`), []);
+    const loadDetail = useCallback(async (id) => client.liveTrace(id), []);
     useEffect(() => {
       if (!selected) return;
       setDetailSpans(null);
@@ -3284,7 +3327,7 @@
     const [loaded, setLoaded] = useState(false);
     const load = useCallback(async () => {
       try {
-        const r = await api("/live/sessions", { lookback_hours: filters.lookback, limit });
+        const r = await client.liveSessions(filters.lookback, limit);
         setRows(r.sessions || []);
         setHasMore(!!r.has_more);
         setError(null);
@@ -3300,10 +3343,9 @@
     usePolling(load, POLL_MS3, active);
     const loadTurns = useCallback(
       async (sid) => {
-        const p = liveParams({ ...filters, session: sid }, 200);
         try {
-          const r = await api("/live/traces", p);
-          setTurns((prev) => ({ ...prev, [sid]: r.traces || [] }));
+          const traces = await client.liveSessionTurns(filters, sid, 200);
+          setTurns((prev) => ({ ...prev, [sid]: traces }));
         } catch {
           setTurns((prev) => ({ ...prev, [sid]: [] }));
         }
@@ -3353,7 +3395,6 @@
       return "turns";
     }
   }
-  var EMPTY_PAGE = { rows: [], total: null, hasMore: false, nextBefore: null, ignored: [] };
   function useTracePaging(initialNav) {
     const [filters, setFilters] = useState(() => traceFiltersFromNav(initialNav));
     const [applied, setApplied] = useState(() => traceFiltersFromNav(initialNav));
@@ -3388,15 +3429,7 @@
       if (inflight.current) return;
       inflight.current = true;
       try {
-        const r = await api("/live/traces", liveParams(applied, PAGE3, before));
-        const rows = (r.traces || []).map(rowFromLive);
-        setPage({
-          rows,
-          total: typeof r.total === "number" ? r.total : null,
-          hasMore: !!r.has_more,
-          nextBefore: r.next_before_ns != null ? String(r.next_before_ns) : rows.length === PAGE3 ? String(rows[rows.length - 1].startNs) : null,
-          ignored: []
-        });
+        setPage(await client.liveTraces(applied, PAGE3, before));
         setError(null);
       } catch (e) {
         setError(e);
@@ -3411,8 +3444,7 @@
     }, [load]);
     usePolling(load, POLL_MS4, active && !paused && !selected && view === "turns" && !before);
     const loadDetail = useCallback(async (id) => {
-      const r = await api(`/live/traces/${encodeURIComponent(id)}`);
-      return r;
+      return client.liveTrace(id);
     }, []);
     useEffect(() => {
       if (!selected) return;
@@ -3601,15 +3633,7 @@
       setLoading(true);
       setError(null);
       try {
-        const r = await api("/traces/search", backendParams(applied, source, PAGE3, before));
-        const rows2 = (r.traces || []).map(rowFromBackend);
-        setPage({
-          rows: rows2,
-          total: null,
-          hasMore: !!r.has_more,
-          nextBefore: r.next_before_ns != null ? String(r.next_before_ns) : null,
-          ignored: r.ignored_filters || []
-        });
+        setPage(await client.searchTraces(applied, source, PAGE3, before));
       } catch (e) {
         setError(e);
         setPage(EMPTY_PAGE);
@@ -3635,8 +3659,7 @@
       setDetail(null);
       setDetailError(null);
       setDetailLoading(true);
-      const p = withBackend(new URLSearchParams(), source);
-      api(`/traces/${encodeURIComponent(selected.traceId)}`, p).then(setDetail).catch((e) => setDetailError(e)).finally(() => setDetailLoading(false));
+      client.backendTrace(source, selected.traceId).then(setDetail).catch((e) => setDetailError(e)).finally(() => setDetailLoading(false));
     }, [selected, source]);
     if (!(status == null ? void 0 : status.configured))
       return /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-2 pt-4 text-sm text-muted-foreground" }, /* @__PURE__ */ React.createElement("p", null, (status == null ? void 0 : status.reason) || "No queryable trace backend configured."), /* @__PURE__ */ React.createElement("p", { className: "text-xs" }, "That's fine \u2014 the ", /* @__PURE__ */ React.createElement("span", { className: "font-medium text-foreground" }, "Live"), " source needs no backend. Add a backend of a queryable type to browse historical traces here: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, ((status == null ? void 0 : status.queryable_types) || []).join(", ") || "none available"), ".")));
@@ -3859,7 +3882,6 @@
     const [explore, setExplore] = useState(null);
     const [exploreError, setExploreError] = useState(null);
     const [exploring, setExploring] = useState(false);
-    const base = isLive ? "/live" : "";
     const entry = ((status == null ? void 0 : status.available) || []).find((b) => b.name === source) || null;
     const canQuery = isLive || !!((entry == null ? void 0 : entry.metrics) || (status == null ? void 0 : status.active) === source && (status == null ? void 0 : status.metrics));
     useEffect(() => {
@@ -3867,18 +3889,14 @@
     }, [ex, active]);
     const query = useCallback(
       async (name, group, aggregate) => {
-        const p = withBackend(new URLSearchParams({ name, agg: aggregate, lookback_hours: String(range.hours), bucket_s: String(range.bucket) }), source);
-        if (group) p.set("group_by", group);
-        return api(`${base}/metrics/query`, p);
+        return client.metricQuery(source, { name, agg: aggregate, groupBy: group, lookbackHours: range.hours, bucketS: range.bucket });
       },
-      [base, range, source]
+      [range, source]
     );
     const load = useCallback(async () => {
       if (!canQuery) return;
       try {
-        const p = withBackend(new URLSearchParams({ lookback_hours: String(range.hours) }), source);
-        const r = await api(`${base}/metrics/names`, p);
-        const list = r.names || [];
+        const list = await client.metricNames(source, range.hours);
         setNames(list);
         setError(null);
         const out = {};
@@ -3906,7 +3924,7 @@
       } finally {
         setLoaded(true);
       }
-    }, [base, canQuery, isLive, query, range.hours, source]);
+    }, [canQuery, isLive, query, range.hours, source]);
     useEffect(() => {
       setLoaded(false);
       load();
@@ -4222,7 +4240,7 @@
     const load = useCallback(async () => {
       setLoading(true);
       try {
-        const r = await api("/settings", { reveal: reveal ? "true" : "false" });
+        const r = await client.settings(reveal);
         setReport(r);
         setError(null);
       } catch (e) {

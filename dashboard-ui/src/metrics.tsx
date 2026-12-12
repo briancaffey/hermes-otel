@@ -3,11 +3,11 @@
 // store or a backend that serves metrics). Nothing is aggregated in the
 // browser. The explorer runs on Query only; the panels refresh on a slow
 // poll; range and explorer state live in the URL.
-import { React, useState, useEffect, useCallback, useMemo, api, Input, Select, SelectOption, Button } from "./sdk";
+import { React, useState, useEffect, useCallback, useMemo, client, Input, Select, SelectOption, Button } from "./sdk";
 import { fmtCost, fmtInt, fmtDurationMs, fmtAbsTime, fmtClock, metricOtlpName } from "./core/lib";
 import { Stat, LineChart, MiniLabel, ErrorBanner, Empty, Series } from "./atoms";
 import { usePolling } from "./poll";
-import { useSource, withBackend } from "./source";
+import { useSource } from "./source";
 import { SourceSelect } from "./sourceselect";
 import { readNav, writeNav } from "./nav";
 import { RANGES, AGGS, explorerFromNav, navFromExplorer, ExplorerState } from "./core/params";
@@ -115,7 +115,6 @@ export function MetricsPage() {
   const [exploreError, setExploreError] = useState<unknown>(null);
   const [exploring, setExploring] = useState(false);
 
-  const base = isLive ? "/live" : "";
   const entry = (status?.available || []).find((b: any) => b.name === source) || null;
   // The entry says what the type can do; the active adapter instance says what this entry does (lgtm vs tempo).
   const canQuery = isLive || !!(entry?.metrics || (status?.active === source && status?.metrics));
@@ -126,19 +125,15 @@ export function MetricsPage() {
 
   const query = useCallback(
     async (name: string, group: string, aggregate: string): Promise<Buckets> => {
-      const p = withBackend(new URLSearchParams({ name, agg: aggregate, lookback_hours: String(range.hours), bucket_s: String(range.bucket) }), source);
-      if (group) p.set("group_by", group);
-      return api(`${base}/metrics/query`, p);
+      return client.metricQuery(source, { name, agg: aggregate, groupBy: group, lookbackHours: range.hours, bucketS: range.bucket });
     },
-    [base, range, source]
+    [range, source]
   );
 
   const load = useCallback(async () => {
     if (!canQuery) return;
     try {
-      const p = withBackend(new URLSearchParams({ lookback_hours: String(range.hours) }), source);
-      const r = await api(`${base}/metrics/names`, p);
-      const list: { name: string; otlp_name?: string; count?: number }[] = r.names || [];
+      const list = await client.metricNames(source, range.hours);
       setNames(list);
       setError(null);
       const out: Record<string, Buckets | null> = {};
@@ -168,7 +163,7 @@ export function MetricsPage() {
     } finally {
       setLoaded(true);
     }
-  }, [base, canQuery, isLive, query, range.hours, source]);
+  }, [canQuery, isLive, query, range.hours, source]);
 
   useEffect(() => {
     setLoaded(false);

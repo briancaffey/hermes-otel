@@ -18,9 +18,8 @@ import {
 } from "./core/lib";
 import { ValueView, Facts, StatusBadge, Chips } from "./render";
 import { splitList, turnTools, fmtCount } from "./core/values";
-import { withBackend } from "./source";
 import { navigate } from "./nav";
-import { api } from "./sdk";
+import { client } from "./sdk";
 import { LogRec, LogRow } from "./logs";
 import { MiniLabel, ErrorBanner, CopyButton, Segmented } from "./atoms";
 
@@ -607,17 +606,9 @@ export function TraceTabs({
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
     if (tab !== "logs" || logs !== null) return;
-    const p = withBackend(new URLSearchParams({ trace_id: traceId, limit: "500" }), source);
-    const [startNs, endNs] = windowNs || [0, 0];
-    if (startNs > 0 && endNs > 0) {
-      // five minutes of margin on each side: lines logged around the turn
-      p.set("start_s", String(Math.max(0, Math.floor(startNs / 1e9) - 300)));
-      p.set("end_s", String(Math.ceil(endNs / 1e9) + 300));
-    } else {
-      p.set("lookback_hours", "720");
-    }
-    api(source === "live" ? "/live/logs/search" : "/logs/search", p)
-      .then((r: any) => setLogs(r.logs || []))
+    client
+      .traceLogs(source, traceId, windowNs)
+      .then(setLogs)
       .catch((e: unknown) => {
         setError(e);
         setLogs([]);

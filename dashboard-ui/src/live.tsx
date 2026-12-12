@@ -3,8 +3,8 @@
 // that window, an activity sparkline built from the rows, and one card per
 // turn. Nothing is assembled from raw spans in the browser any more, so a
 // turn never renders from a partial span set and the first load is one page.
-import { React, useState, useEffect, useRef, useCallback, api, Button, Checkbox } from "./sdk";
-import { LiveSpan, LiveTrace, TraceRow, rowFromLive, Kind, KIND_COLOR, liveTreeFromSpans, isMcpKeepalivePing, fmtCost, fmtInt, findRoot } from "./core/lib";
+import { React, useState, useEffect, useRef, useCallback, client, Button, Checkbox } from "./sdk";
+import { LiveSpan, LiveTrace, TraceRow, Kind, KIND_COLOR, liveTreeFromSpans, isMcpKeepalivePing, fmtCost, fmtInt, findRoot } from "./core/lib";
 import { Stat, Sparkline, Pulse, MiniLabel, ErrorBanner, Empty, Toggle } from "./atoms";
 import { IconPause, IconPlay } from "./icons";
 import { TraceCard, LiveTraceDetail } from "./spantree";
@@ -34,11 +34,10 @@ export function LivePage() {
     if (inflight.current) return;
     inflight.current = true;
     try {
-      const st = await api("/live/status");
+      const st = await client.liveStatus();
       setStatus(st);
       if (!st || st.live === false) return;
-      const r = await api("/live/traces", { lookback_hours: WINDOW_H, limit: PAGE });
-      setRows((r.traces || []).map(rowFromLive));
+      setRows(await client.liveRecent(WINDOW_H, PAGE));
       setError(null);
     } catch (e: unknown) {
       setError(e);
@@ -53,7 +52,7 @@ export function LivePage() {
   usePolling(poll, POLL_MS, active && !paused && !selected);
 
   // Detail: the trace's spans, refreshed while the turn is still running.
-  const loadDetail = useCallback(async (id: string) => api(`/live/traces/${encodeURIComponent(id)}`), []);
+  const loadDetail = useCallback(async (id: string) => client.liveTrace(id), []);
   useEffect(() => {
     if (!selected) return;
     setDetailSpans(null);

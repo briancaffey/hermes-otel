@@ -4,7 +4,7 @@
 // server's view of what is available (#287); pages read it through
 // useSource(). Remembered per browser in localStorage; a pasted link's
 // `source` wins.
-import { React, useState, useEffect, useCallback, useContext, createContext, api } from "./sdk";
+import { React, useState, useEffect, useCallback, useContext, createContext, client } from "./sdk";
 
 import { LIVE, withBackend, FilterSupport } from "./core/params";
 import { BackendInfo, SourceStatus, Need, backendUsable, LIVE_FILTERS } from "./core/sources";
@@ -54,8 +54,8 @@ export function useSourceState(enabled = true): SourceContextValue {
   const [status, setStatus] = useState<SourceStatus | null>(null);
 
   const refresh = useCallback(() => {
-    const p = withBackend(new URLSearchParams(), source);
-    api("/status", p)
+    client
+      .status(source)
       .then((st: SourceStatus) => {
         setStatus(st);
         // A remembered backend that is no longer configured falls back to live.

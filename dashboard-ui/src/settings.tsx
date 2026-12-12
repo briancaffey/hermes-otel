@@ -2,7 +2,7 @@
 // from (env var, config file, default) and a one-line description; the config
 // file raw and as an effective YAML; and the environment variables the plugin
 // honours. Read-only: the file is edited outside the dashboard.
-import { React, useState, useEffect, useCallback, useMemo, api, Button, Input, Badge, cn } from "./sdk";
+import { React, useState, useEffect, useCallback, useMemo, client, Button, Input, Badge, cn } from "./sdk";
 import { fmtAbsTime, fmtTimeAgo } from "./core/lib";
 import { MiniLabel, ErrorBanner, Stat, CopyButton, Segmented } from "./atoms";
 import { IconRefresh, IconExternal } from "./icons";
@@ -326,7 +326,7 @@ export function SettingsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const r = await api("/settings", { reveal: reveal ? "true" : "false" });
+      const r = await client.settings(reveal);
       setReport(r);
       setError(null);
     } catch (e: unknown) {

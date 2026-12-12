@@ -18,6 +18,7 @@
 //     option at all (sourceselect.tsx).
 //   - Checkbox is a role=switch button with checked / onCheckedChange.
 import type * as ReactTypes from "react";
+import { ApiParams, createClient, queryString } from "./core/api";
 
 const SDK: any = (window as any).__HERMES_PLUGIN_SDK__ || {};
 const PLUGINS: any = (window as any).__HERMES_PLUGINS__ || {};
@@ -78,16 +79,12 @@ export const fetchJSON: (url: string, opts?: any) => Promise<any> = hostFetch
     };
 
 /** `fetchJSON` for a plugin route: `api("/live/status", {limit: 5})`. */
-export function api(path: string, params?: URLSearchParams | Record<string, string | number | boolean | null | undefined>): Promise<any> {
-  let q = "";
-  if (params instanceof URLSearchParams) q = params.toString();
-  else if (params) {
-    const sp = new URLSearchParams();
-    for (const [k, v] of Object.entries(params)) if (v != null && v !== "") sp.set(k, String(v));
-    q = sp.toString();
-  }
-  return fetchJSON(`${API}${path}${q ? `?${q}` : ""}`);
+export function api(path: string, params?: ApiParams): Promise<any> {
+  return fetchJSON(`${API}${path}${queryString(params)}`);
 }
+
+/** The plugin's routes by name, over this host's transport (core/api.ts). */
+export const client = createClient(api);
 
 export const cn: (...a: any[]) => string = (SDK.utils && SDK.utils.cn) || ((...a: any[]) => a.filter(Boolean).join(" "));
 
