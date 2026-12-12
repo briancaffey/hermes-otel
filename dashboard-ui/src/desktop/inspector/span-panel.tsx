@@ -62,7 +62,7 @@ function RawTab({ span, detail }: { span: TreeSpan; detail: TraceDetail }) {
   );
 }
 
-export function SpanPanel({ span, detail, source }: { span: TreeSpan; detail: TraceDetail; source: string }) {
+export function SpanPanel({ span, detail, source, tools }: { span: TreeSpan; detail: TraceDetail; source: string; tools?: React.ReactNode }) {
   const [tab, setTab] = React.useState<Tab>("summary");
   const kind = kindOf(span.name, span._attrs);
   const error = statusCode(span.status) === "error";
@@ -79,6 +79,7 @@ export function SpanPanel({ span, detail, source }: { span: TreeSpan; detail: Tr
           {fmtDurationMs(span.durationMs)}
         </span>
         <Id value={span.spanId} chars={8} label="Copy span id" />
+        {tools}
       </header>
       <div className="ho-insp-tabs">
         <SegmentedControl options={TABS} value={tab} onChange={(id: Tab) => setTab(id)} sizing="content" />

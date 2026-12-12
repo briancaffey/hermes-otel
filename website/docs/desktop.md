@@ -40,9 +40,11 @@ The page has six views. The header carries the source picker (the live store, or
 
 Opening a turn in Live, Traces or Sessions shows it beside the list:
 
-- **Header**: model, tokens with the input, output, reasoning and cache split, cost, tools used, outcome, and links to the session and to the trace's log lines. When the turn delegated, a table breaks the totals down per agent.
+- **Header**: one line with the model, tokens and outcome. **Turn details** opens the rest: model, tokens with the input, output, reasoning and cache split, cost, tools used, outcome, and links to the session and to the trace's log lines. When the turn delegated, a table breaks the totals down per agent.
 - **Waterfall**: the span tree against a timeline, coloured by span kind, with errors marked. Filter spans by name, show only errors, fold subtrees, and move with the arrow keys.
 - **Selected span**: a summary written for the span's kind (the conversation of a model call, the arguments and result of a tool call, the outcome of an approval), every attribute grouped by namespace, the log lines recorded during the span, and the raw record.
+
+The selected span gets most of the room. The waterfall is only as tall as its spans, and the lines between the list, the waterfall and the span drag to resize them (double-click a line to reset it). The arrow in the header puts the list away; the chevron on the span puts the waterfall away, leaving the span's path from the root and previous/next buttons. The layout is remembered.
 
 ![The Metrics view in Hermes Desktop](/img/desktop/desktop-metrics.png)
 

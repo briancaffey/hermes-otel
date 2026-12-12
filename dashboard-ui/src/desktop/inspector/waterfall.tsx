@@ -98,12 +98,18 @@ export function Waterfall({
   selectedId,
   onSelect,
   running,
+  rootRef,
+  height,
 }: {
   roots: TreeSpan[];
   all: TreeSpan[];
   selectedId: string | null;
   onSelect: (spanId: string) => void;
   running: boolean;
+  /** The section's element, for the divider under it. */
+  rootRef?: React.Ref<HTMLElement>;
+  /** A height in px the reader chose by dragging; without one the rows set it. */
+  height?: number | null;
 }) {
   const [folded, setFolded] = React.useState<Set<string>>(() => new Set());
   const [text, setText] = React.useState("");
@@ -150,7 +156,12 @@ export function Waterfall({
   };
 
   return (
-    <section className="ho-wf" aria-label="Spans">
+    <section
+      className={cn("ho-wf", height ? "ho-wf-sized" : null)}
+      aria-label="Spans"
+      ref={rootRef}
+      style={height ? ({ "--ho-wf-h": `${height}px` } as React.CSSProperties) : undefined}
+    >
       <div className="ho-wf-bar-tools">
         <SearchField placeholder="Filter spans" value={text} onChange={setText} onClear={() => setText("")} aria-label="Filter spans" />
         <SegmentedControl

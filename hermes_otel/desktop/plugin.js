@@ -1847,6 +1847,11 @@ var $prefs = persisted("prefs", DEFAULT_PREFS);
 function setPref(key, value2) {
   $prefs.set({ ...$prefs.get(), [key]: value2 });
 }
+var DEFAULT_LAYOUT = { listWidth: null, listHidden: false, waterfallHeight: null, waterfallHidden: false, turnFacts: false };
+var $layout = persisted("layout", DEFAULT_LAYOUT);
+function setLayout(patch) {
+  $layout.set({ ...$layout.get(), ...patch });
+}
 var $view = persisted("view", "live");
 var $source = persisted("source", LIVE);
 var $paused = atom2(false);
@@ -2005,7 +2010,7 @@ function commands() {
 
 // src/desktop/page.tsx
 import * as React42 from "react";
-import { Codicon as Codicon4, cn as cn17, pluginSettingsHref as pluginSettingsHref2, useValue as useValue13 } from "@hermes/plugin-sdk";
+import { Codicon as Codicon5, cn as cn17, pluginSettingsHref as pluginSettingsHref2, useValue as useValue15 } from "@hermes/plugin-sdk";
 import { host as host5 } from "@hermes/plugin-sdk";
 
 // src/desktop/ui.tsx
@@ -2046,9 +2051,73 @@ var wide = atom4(false);
 function useNarrow() {
   return !!useValue2(host4.state?.viewport?.narrow ?? wide);
 }
+function Resizer({
+  axis,
+  label,
+  target,
+  onSize,
+  onReset
+}) {
+  const [dragging, setDragging] = React.useState(false);
+  const size = () => {
+    const r = target.current?.getBoundingClientRect();
+    return r ? axis === "x" ? r.width : r.height : 0;
+  };
+  const onPointerDown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const start = axis === "x" ? e.clientX : e.clientY;
+    const from = size();
+    const move = (ev) => onSize(Math.round(from + (axis === "x" ? ev.clientX : ev.clientY) - start));
+    const stop = () => {
+      setDragging(false);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    setDragging(true);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  };
+  const onKeyDown = (e) => {
+    const [less, more] = axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+    if (e.key === less || e.key === more) onSize(Math.round(size() + (e.key === more ? 24 : -24)));
+    else if (e.key === "Enter") onReset();
+    else return;
+    e.preventDefault();
+  };
+  return /* @__PURE__ */ React.createElement(
+    "div",
+    {
+      className: cn("ho-resizer", `ho-resizer-${axis}`, dragging && "ho-resizer-on"),
+      role: "separator",
+      "aria-orientation": axis === "x" ? "vertical" : "horizontal",
+      "aria-label": label,
+      title: `${label}: drag, or double-click to reset`,
+      tabIndex: 0,
+      onPointerDown,
+      onDoubleClick: onReset,
+      onKeyDown
+    }
+  );
+}
 function Split({ list, detail, open }) {
   const narrow = useNarrow();
-  return /* @__PURE__ */ React.createElement("div", { className: cn("ho-split", open && "ho-split-open", narrow && "ho-split-narrow") }, open && narrow ? null : /* @__PURE__ */ React.createElement("div", { className: "ho-split-list" }, list), open ? /* @__PURE__ */ React.createElement("div", { className: "ho-split-detail" }, detail) : null);
+  const { listWidth, listHidden } = useValue2($layout);
+  const listRef = React.useRef(null);
+  const beside = open && !narrow;
+  const showList = !open || !narrow && !listHidden;
+  return /* @__PURE__ */ React.createElement("div", { className: cn("ho-split", open && "ho-split-open", narrow && "ho-split-narrow") }, showList ? /* @__PURE__ */ React.createElement("div", { className: "ho-split-list", ref: listRef, style: beside && listWidth ? { "--ho-list-w": `${listWidth}px` } : void 0 }, list) : null, beside && showList ? /* @__PURE__ */ React.createElement(
+    Resizer,
+    {
+      axis: "x",
+      label: "Resize the list",
+      target: listRef,
+      onSize: (px) => setLayout({ listWidth: Math.max(220, px) }),
+      onReset: () => setLayout({ listWidth: null })
+    }
+  ) : null, open ? /* @__PURE__ */ React.createElement("div", { className: "ho-split-detail" }, detail) : null);
 }
 function Busy({ label }) {
   return /* @__PURE__ */ React.createElement("div", { className: "ho-center" }, /* @__PURE__ */ React.createElement(Loader, { type: "lemniscate-bloom", label: label || "Loading" }));
@@ -2127,7 +2196,7 @@ function SourcePicker({ need }) {
 
 // src/desktop/views/live.tsx
 import * as React18 from "react";
-import { Switch, useValue as useValue3 } from "@hermes/plugin-sdk";
+import { Switch, useValue as useValue5 } from "@hermes/plugin-sdk";
 
 // src/core/live-stats.ts
 var BUCKETS = 50;
@@ -2163,11 +2232,11 @@ function activityBuckets(rows, now = Date.now()) {
 
 // src/desktop/inspector/index.tsx
 import * as React16 from "react";
-import { cn as cn8 } from "@hermes/plugin-sdk";
+import { cn as cn8, useValue as useValue4 } from "@hermes/plugin-sdk";
 
 // src/desktop/inspector/header.tsx
 import * as React2 from "react";
-import { Badge } from "@hermes/plugin-sdk";
+import { Badge, Codicon as Codicon2, useValue as useValue3 } from "@hermes/plugin-sdk";
 var STATE_LABEL = { running: "in progress", error: "error", ok: "ok" };
 var dash = /* @__PURE__ */ React2.createElement("span", { className: "ho-muted" }, "\u2014");
 function AgentTable({ b }) {
@@ -2178,11 +2247,21 @@ function InspectorHeader({ detail, uiLabel, onClose }) {
   const f = React2.useMemo(() => headerFacts(detail.rootAttrs, detail.named), [detail.rootAttrs, detail.named]);
   const breakdown2 = React2.useMemo(() => agentBreakdown(detail.rootAttrs, detail.named), [detail.rootAttrs, detail.named]);
   const state = traceState(detail);
+  const { turnFacts, listHidden } = useValue3($layout);
+  const narrow = useNarrow();
+  const brief = [f.requestModel, turnTokensText(f), outcomeText(f)].filter(Boolean).join(" \xB7 ");
   const copySummary = () => {
     copyText(traceSummaryText(detail));
     notify("Trace summary copied", "success");
   };
-  return /* @__PURE__ */ React2.createElement("header", { className: "ho-insp-head" }, /* @__PURE__ */ React2.createElement("div", { className: "ho-insp-title-row" }, /* @__PURE__ */ React2.createElement(StateDot, { state, label: STATE_LABEL[state] }), /* @__PURE__ */ React2.createElement("h2", { className: "ho-insp-title" }, detail.title), /* @__PURE__ */ React2.createElement("span", { className: state === "error" ? "ho-tone-bad" : "ho-muted" }, STATE_LABEL[state]), /* @__PURE__ */ React2.createElement("span", { className: "ho-num" }, fmtDurationMs(detail.durationMs)), /* @__PURE__ */ React2.createElement(Id, { value: detail.traceId, label: "Copy trace id" }), /* @__PURE__ */ React2.createElement("span", { className: "ho-spacer" }), detail.uiUrl ? /* @__PURE__ */ React2.createElement(IconButton, { codicon: "link-external", label: `Open in ${uiLabel || "the backend"}`, onClick: () => openExternal(detail.uiUrl) }) : null, /* @__PURE__ */ React2.createElement(IconButton, { codicon: "output", label: "Show this trace's logs", onClick: () => showLogsFor({ traceId: detail.traceId }) }), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "copy", label: "Copy a summary of this trace", onClick: copySummary }), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "close", label: "Close", onClick: onClose })), detail.partial ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "In progress: the root span has not finished, so the figures are provisional.") : null, detail.truncated ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "Truncated: the backend returned only the first spans", detail.spanCount ? ` of ${fmtInt(detail.spanCount)}` : "", ".") : null, /* @__PURE__ */ React2.createElement(
+  return /* @__PURE__ */ React2.createElement("header", { className: "ho-insp-head" }, /* @__PURE__ */ React2.createElement("div", { className: "ho-insp-title-row" }, narrow ? null : /* @__PURE__ */ React2.createElement(
+    IconButton,
+    {
+      codicon: listHidden ? "layout-sidebar-left-off" : "layout-sidebar-left",
+      label: listHidden ? "Show the list" : "Hide the list",
+      onClick: () => setLayout({ listHidden: !listHidden })
+    }
+  ), /* @__PURE__ */ React2.createElement(StateDot, { state, label: STATE_LABEL[state] }), /* @__PURE__ */ React2.createElement("h2", { className: "ho-insp-title" }, detail.title), /* @__PURE__ */ React2.createElement("span", { className: state === "error" ? "ho-tone-bad" : "ho-muted" }, STATE_LABEL[state]), /* @__PURE__ */ React2.createElement("span", { className: "ho-num" }, fmtDurationMs(detail.durationMs)), /* @__PURE__ */ React2.createElement(Id, { value: detail.traceId, label: "Copy trace id" }), /* @__PURE__ */ React2.createElement("span", { className: "ho-spacer" }), detail.uiUrl ? /* @__PURE__ */ React2.createElement(IconButton, { codicon: "link-external", label: `Open in ${uiLabel || "the backend"}`, onClick: () => openExternal(detail.uiUrl) }) : null, /* @__PURE__ */ React2.createElement(IconButton, { codicon: "output", label: "Show this trace's logs", onClick: () => showLogsFor({ traceId: detail.traceId }) }), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "copy", label: "Copy a summary of this trace", onClick: copySummary }), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "close", label: "Close", onClick: onClose })), detail.partial ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "In progress: the root span has not finished, so the figures are provisional.") : null, detail.truncated ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "Truncated: the backend returned only the first spans", detail.spanCount ? ` of ${fmtInt(detail.spanCount)}` : "", ".") : null, /* @__PURE__ */ React2.createElement("button", { type: "button", className: "ho-insp-more", "aria-expanded": turnFacts, onClick: () => setLayout({ turnFacts: !turnFacts }) }, /* @__PURE__ */ React2.createElement(Codicon2, { name: turnFacts ? "chevron-down" : "chevron-right" }), /* @__PURE__ */ React2.createElement("span", { className: "ho-insp-more-label" }, turnFacts ? "Turn details" : "Turn details:"), turnFacts ? null : /* @__PURE__ */ React2.createElement("span", { className: "ho-insp-brief ho-mono" }, brief || "open for the figures")), turnFacts ? /* @__PURE__ */ React2.createElement(
     Facts,
     {
       items: [
@@ -2210,7 +2289,7 @@ function InspectorHeader({ detail, uiLabel, onClose }) {
         { label: "spans", value: detail.spanCount != null ? fmtInt(detail.spanCount) : null }
       ]
     }
-  ), breakdown2 ? /* @__PURE__ */ React2.createElement(AgentTable, { b: breakdown2 }) : null);
+  ) : null, turnFacts && breakdown2 ? /* @__PURE__ */ React2.createElement(AgentTable, { b: breakdown2 }) : null);
 }
 
 // src/desktop/inspector/span-panel.tsx
@@ -2776,12 +2855,12 @@ function RawTab({ span, detail }) {
     }
   ), /* @__PURE__ */ React14.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React14.createElement(CopyButton4, { text, appearance: "button", buttonSize: "xs", showLabel: true, label: "Copy JSON" })), /* @__PURE__ */ React14.createElement(LongText, { text, mono: true }));
 }
-function SpanPanel({ span, detail, source }) {
+function SpanPanel({ span, detail, source, tools }) {
   const [tab, setTab] = React14.useState("summary");
   const kind = kindOf(span.name, span._attrs);
   const error = statusCode(span.status) === "error";
   const t0 = detail.windowNs[0];
-  return /* @__PURE__ */ React14.createElement("section", { className: "ho-insp-span", "aria-label": `Span ${span.name}` }, /* @__PURE__ */ React14.createElement("header", { className: "ho-insp-span-head" }, /* @__PURE__ */ React14.createElement(StateDot, { state: error ? "error" : "ok", label: error ? "error" : "ok" }), /* @__PURE__ */ React14.createElement("span", { className: "ho-insp-span-name ho-mono" }, span.name), /* @__PURE__ */ React14.createElement(KindTag, { kind }), /* @__PURE__ */ React14.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React14.createElement("span", { className: "ho-muted ho-num" }, t0 && span.startNs >= t0 ? `+${fmtDurationMs((span.startNs - t0) / 1e6)} \xB7 ` : "", fmtDurationMs(span.durationMs)), /* @__PURE__ */ React14.createElement(Id, { value: span.spanId, chars: 8, label: "Copy span id" })), /* @__PURE__ */ React14.createElement("div", { className: "ho-insp-tabs" }, /* @__PURE__ */ React14.createElement(SegmentedControl2, { options: TABS, value: tab, onChange: (id) => setTab(id), sizing: "content" })), /* @__PURE__ */ React14.createElement("div", { className: "ho-insp-span-body" }, tab === "summary" ? /* @__PURE__ */ React14.createElement(SpanSummaryView, { span }) : null, tab === "attributes" ? /* @__PURE__ */ React14.createElement(AttributesTab, { attrs: span._attrs }) : null, tab === "logs" ? /* @__PURE__ */ React14.createElement(LogsTab, { source, traceId: detail.traceId, spanId: span.spanId, windowNs: detail.windowNs }) : null, tab === "raw" ? /* @__PURE__ */ React14.createElement(RawTab, { span, detail }) : null));
+  return /* @__PURE__ */ React14.createElement("section", { className: "ho-insp-span", "aria-label": `Span ${span.name}` }, /* @__PURE__ */ React14.createElement("header", { className: "ho-insp-span-head" }, /* @__PURE__ */ React14.createElement(StateDot, { state: error ? "error" : "ok", label: error ? "error" : "ok" }), /* @__PURE__ */ React14.createElement("span", { className: "ho-insp-span-name ho-mono" }, span.name), /* @__PURE__ */ React14.createElement(KindTag, { kind }), /* @__PURE__ */ React14.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React14.createElement("span", { className: "ho-muted ho-num" }, t0 && span.startNs >= t0 ? `+${fmtDurationMs((span.startNs - t0) / 1e6)} \xB7 ` : "", fmtDurationMs(span.durationMs)), /* @__PURE__ */ React14.createElement(Id, { value: span.spanId, chars: 8, label: "Copy span id" }), tools), /* @__PURE__ */ React14.createElement("div", { className: "ho-insp-tabs" }, /* @__PURE__ */ React14.createElement(SegmentedControl2, { options: TABS, value: tab, onChange: (id) => setTab(id), sizing: "content" })), /* @__PURE__ */ React14.createElement("div", { className: "ho-insp-span-body" }, tab === "summary" ? /* @__PURE__ */ React14.createElement(SpanSummaryView, { span }) : null, tab === "attributes" ? /* @__PURE__ */ React14.createElement(AttributesTab, { attrs: span._attrs }) : null, tab === "logs" ? /* @__PURE__ */ React14.createElement(LogsTab, { source, traceId: detail.traceId, spanId: span.spanId, windowNs: detail.windowNs }) : null, tab === "raw" ? /* @__PURE__ */ React14.createElement(RawTab, { span, detail }) : null));
 }
 
 // src/desktop/inspector/waterfall.tsx
@@ -2966,7 +3045,9 @@ function Waterfall({
   all,
   selectedId,
   onSelect,
-  running
+  running,
+  rootRef,
+  height
 }) {
   const [folded, setFolded] = React15.useState(() => /* @__PURE__ */ new Set());
   const [text, setText] = React15.useState("");
@@ -3005,37 +3086,65 @@ function Waterfall({
     else return;
     e.preventDefault();
   };
-  return /* @__PURE__ */ React15.createElement("section", { className: "ho-wf", "aria-label": "Spans" }, /* @__PURE__ */ React15.createElement("div", { className: "ho-wf-bar-tools" }, /* @__PURE__ */ React15.createElement(SearchField2, { placeholder: "Filter spans", value: text, onChange: setText, onClear: () => setText(""), "aria-label": "Filter spans" }), /* @__PURE__ */ React15.createElement(
-    SegmentedControl3,
+  return /* @__PURE__ */ React15.createElement(
+    "section",
     {
-      options: [
-        { id: "all", label: `All ${all.length}` },
-        { id: "errors", label: `Errors ${errors}` }
-      ],
-      value: errorsOnly ? "errors" : "all",
-      onChange: (id) => setErrorsOnly(id === "errors"),
-      sizing: "content"
-    }
-  ), /* @__PURE__ */ React15.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React15.createElement(IconButton, { codicon: "expand-all", label: "Expand all", onClick: () => setFolded(/* @__PURE__ */ new Set()) }), /* @__PURE__ */ React15.createElement(IconButton, { codicon: "collapse-all", label: "Collapse all", onClick: () => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId))) })), /* @__PURE__ */ React15.createElement(Axis, { scale }), /* @__PURE__ */ React15.createElement("div", { className: "ho-wf-rows", role: "tree", "aria-label": "Span tree", ref: listRef, onKeyDown }, rows.length === 0 ? /* @__PURE__ */ React15.createElement("p", { className: "ho-wf-empty ho-muted" }, errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter.") : rows.map((r) => /* @__PURE__ */ React15.createElement(
-    Row,
-    {
-      key: r.span.spanId,
-      row: r,
-      scale,
-      selected: r.span.spanId === selectedId,
-      focusable: r.span.spanId === focusId,
-      folded: folded.has(r.span.spanId),
-      onSelect: () => onSelect(r.span.spanId),
-      onFold: () => fold(r.span.spanId)
-    }
-  ))));
+      className: cn7("ho-wf", height ? "ho-wf-sized" : null),
+      "aria-label": "Spans",
+      ref: rootRef,
+      style: height ? { "--ho-wf-h": `${height}px` } : void 0
+    },
+    /* @__PURE__ */ React15.createElement("div", { className: "ho-wf-bar-tools" }, /* @__PURE__ */ React15.createElement(SearchField2, { placeholder: "Filter spans", value: text, onChange: setText, onClear: () => setText(""), "aria-label": "Filter spans" }), /* @__PURE__ */ React15.createElement(
+      SegmentedControl3,
+      {
+        options: [
+          { id: "all", label: `All ${all.length}` },
+          { id: "errors", label: `Errors ${errors}` }
+        ],
+        value: errorsOnly ? "errors" : "all",
+        onChange: (id) => setErrorsOnly(id === "errors"),
+        sizing: "content"
+      }
+    ), /* @__PURE__ */ React15.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React15.createElement(IconButton, { codicon: "expand-all", label: "Expand all", onClick: () => setFolded(/* @__PURE__ */ new Set()) }), /* @__PURE__ */ React15.createElement(IconButton, { codicon: "collapse-all", label: "Collapse all", onClick: () => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId))) })),
+    /* @__PURE__ */ React15.createElement(Axis, { scale }),
+    /* @__PURE__ */ React15.createElement("div", { className: "ho-wf-rows", role: "tree", "aria-label": "Span tree", ref: listRef, onKeyDown }, rows.length === 0 ? /* @__PURE__ */ React15.createElement("p", { className: "ho-wf-empty ho-muted" }, errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter.") : rows.map((r) => /* @__PURE__ */ React15.createElement(
+      Row,
+      {
+        key: r.span.spanId,
+        row: r,
+        scale,
+        selected: r.span.spanId === selectedId,
+        focusable: r.span.spanId === focusId,
+        folded: folded.has(r.span.spanId),
+        onSelect: () => onSelect(r.span.spanId),
+        onFold: () => fold(r.span.spanId)
+      }
+    )))
+  );
 }
 
 // src/desktop/inspector/index.tsx
+function SpanPath({ span, all, onSelect }) {
+  const byId = new Map(all.map((s) => [s.spanId, s]));
+  const path = [];
+  for (let s = span; s && path.length < 64; s = s.parentSpanId ? byId.get(s.parentSpanId) : void 0) path.unshift(s);
+  return /* @__PURE__ */ React16.createElement("nav", { className: "ho-insp-path", "aria-label": "Where this span is in the trace" }, path.map((s, i) => /* @__PURE__ */ React16.createElement(React16.Fragment, { key: s.spanId }, i ? /* @__PURE__ */ React16.createElement("span", { className: "ho-muted" }, "\u203A") : null, /* @__PURE__ */ React16.createElement(
+    "button",
+    {
+      type: "button",
+      className: cn8("ho-insp-path-step ho-mono", s === span && "ho-insp-path-here"),
+      title: s.name,
+      onClick: () => onSelect(s.spanId)
+    },
+    s.name
+  ))));
+}
 function TraceInspector({ traceId, row, source, onClose }) {
   const { detail, loading, error, running, refetch } = useTraceDetail(source, traceId, row);
   const { backends } = useSourceInfo();
   const narrow = useNarrow();
+  const { waterfallHeight, waterfallHidden } = useValue4($layout);
+  const wfRef = React16.useRef(null);
   const [selected, setSelected] = React16.useState(null);
   React16.useEffect(() => setSelected(null), [traceId, source]);
   if (!detail) {
@@ -3043,7 +3152,39 @@ function TraceInspector({ traceId, row, source, onClose }) {
   }
   const span = selected && detail.all.find((s) => s.spanId === selected) || detail.roots[0] || null;
   const backend = backends.find((b) => b.name === source);
-  return /* @__PURE__ */ React16.createElement("div", { className: cn8("ho-insp", narrow && "ho-insp-narrow"), "aria-label": `Trace ${detail.title}`, role: "region" }, /* @__PURE__ */ React16.createElement(InspectorHeader, { detail, uiLabel: backend ? backend.name : null, onClose }), error ? /* @__PURE__ */ React16.createElement(Fault, { error, onRetry: () => void refetch() }) : null, detail.all.length === 0 ? loading ? /* @__PURE__ */ React16.createElement(Busy, { label: "Loading spans" }) : /* @__PURE__ */ React16.createElement(Blank, { title: "No spans" }, "The source answered this trace without any spans.") : /* @__PURE__ */ React16.createElement("div", { className: "ho-insp-body" }, /* @__PURE__ */ React16.createElement(Waterfall, { roots: detail.roots, all: detail.all, selectedId: span?.spanId ?? null, onSelect: setSelected, running }), span ? /* @__PURE__ */ React16.createElement(SpanPanel, { span, detail, source }) : null));
+  const order = flatten(detail.roots).map((r) => r.span);
+  const at = span ? order.indexOf(span) : -1;
+  const step = (by) => order[at + by] && setSelected(order[at + by].spanId);
+  const tools = narrow ? null : /* @__PURE__ */ React16.createElement(React16.Fragment, null, waterfallHidden ? /* @__PURE__ */ React16.createElement(React16.Fragment, null, /* @__PURE__ */ React16.createElement("span", { className: "ho-muted ho-num" }, at + 1, " of ", order.length), /* @__PURE__ */ React16.createElement(IconButton, { codicon: "arrow-up", label: "Previous span", disabled: at <= 0, onClick: () => step(-1) }), /* @__PURE__ */ React16.createElement(IconButton, { codicon: "arrow-down", label: "Next span", disabled: at < 0 || at >= order.length - 1, onClick: () => step(1) })) : null, /* @__PURE__ */ React16.createElement(
+    IconButton,
+    {
+      codicon: waterfallHidden ? "chevron-down" : "chevron-up",
+      label: waterfallHidden ? "Show the waterfall" : "Hide the waterfall",
+      onClick: () => setLayout({ waterfallHidden: !waterfallHidden })
+    }
+  ));
+  const folded = waterfallHidden && !narrow;
+  return /* @__PURE__ */ React16.createElement("div", { className: cn8("ho-insp", narrow && "ho-insp-narrow"), "aria-label": `Trace ${detail.title}`, role: "region" }, /* @__PURE__ */ React16.createElement(InspectorHeader, { detail, uiLabel: backend ? backend.name : null, onClose }), error ? /* @__PURE__ */ React16.createElement(Fault, { error, onRetry: () => void refetch() }) : null, detail.all.length === 0 ? loading ? /* @__PURE__ */ React16.createElement(Busy, { label: "Loading spans" }) : /* @__PURE__ */ React16.createElement(Blank, { title: "No spans" }, "The source answered this trace without any spans.") : /* @__PURE__ */ React16.createElement("div", { className: "ho-insp-body" }, folded ? span ? /* @__PURE__ */ React16.createElement(SpanPath, { span, all: detail.all, onSelect: setSelected }) : null : /* @__PURE__ */ React16.createElement(React16.Fragment, null, /* @__PURE__ */ React16.createElement(
+    Waterfall,
+    {
+      roots: detail.roots,
+      all: detail.all,
+      selectedId: span?.spanId ?? null,
+      onSelect: setSelected,
+      running,
+      rootRef: wfRef,
+      height: narrow ? null : waterfallHeight
+    }
+  ), narrow ? null : /* @__PURE__ */ React16.createElement(
+    Resizer,
+    {
+      axis: "y",
+      label: "Resize the waterfall",
+      target: wfRef,
+      onSize: (px) => setLayout({ waterfallHeight: Math.max(72, px) }),
+      onReset: () => setLayout({ waterfallHeight: null })
+    }
+  )), span ? /* @__PURE__ */ React16.createElement(SpanPanel, { span, detail, source, tools }) : null));
 }
 
 // src/desktop/rows.tsx
@@ -3083,8 +3224,8 @@ function LiveView() {
   const status2 = useLiveStatus();
   const storeOff = status2.data?.live === false;
   const turns = useRecentTurns(!storeOff);
-  const open = useValue3($openTrace);
-  const { showPings } = useValue3($prefs);
+  const open = useValue5($openTrace);
+  const { showPings } = useValue5($prefs);
   if (storeOff) {
     return /* @__PURE__ */ React18.createElement(Blank, { title: "The live store is off" }, status2.data?.reason || "Set dashboard_live: true in hermes_otel.yaml (it is on by default), then run a turn.", status2.data?.path ? /* @__PURE__ */ React18.createElement("div", { className: "ho-mono" }, status2.data.path) : null);
   }
@@ -3100,7 +3241,7 @@ function LiveView() {
 
 // src/desktop/views/logs.tsx
 import * as React21 from "react";
-import { Button as Button4, SearchField as SearchField3, useQuery as useQuery3, useValue as useValue4 } from "@hermes/plugin-sdk";
+import { Button as Button4, SearchField as SearchField3, useQuery as useQuery3, useValue as useValue6 } from "@hermes/plugin-sdk";
 
 // src/desktop/logs/filters.tsx
 import * as React19 from "react";
@@ -3321,8 +3462,8 @@ function useTextDraft(applied, apply) {
 }
 function LogsView() {
   const info = useSourceInfo();
-  const filters = useValue4($logFilters);
-  const paused = useValue4($paused);
+  const filters = useValue6($logFilters);
+  const paused = useValue6($paused);
   const liveStatus = useLiveStatus();
   const [pageSize, setPageSize] = React21.useState(DEFAULT_LOG_PAGE);
   const [wrap, setWrap] = React21.useState(false);
@@ -3415,7 +3556,7 @@ function LogsView() {
 
 // src/desktop/views/metrics.tsx
 import * as React25 from "react";
-import { SegmentedControl as SegmentedControl6, useValue as useValue7 } from "@hermes/plugin-sdk";
+import { SegmentedControl as SegmentedControl6, useValue as useValue9 } from "@hermes/plugin-sdk";
 
 // src/core/metrics-lib.ts
 var UNITS = {
@@ -3634,7 +3775,7 @@ function explorerSummary(b, instrument) {
 
 // src/desktop/metrics/explorer.tsx
 import * as React24 from "react";
-import { Input as Input2, SegmentedControl as SegmentedControl5, useValue as useValue6 } from "@hermes/plugin-sdk";
+import { Input as Input2, SegmentedControl as SegmentedControl5, useValue as useValue8 } from "@hermes/plugin-sdk";
 
 // src/desktop/charts.tsx
 import * as React22 from "react";
@@ -3801,10 +3942,10 @@ function SeriesChart({ b, title, fmt, mode, unit }) {
 }
 
 // src/desktop/metrics/queries.ts
-import { useQuery as useQuery4, useValue as useValue5 } from "@hermes/plugin-sdk";
+import { useQuery as useQuery4, useValue as useValue7 } from "@hermes/plugin-sdk";
 var POLL_MS = 3e4;
 function useMetricPoll() {
-  return useValue5($paused) ? false : POLL_MS;
+  return useValue7($paused) ? false : POLL_MS;
 }
 function useMetricNames(source, range, enabled) {
   const scope = useScope();
@@ -3899,7 +4040,7 @@ function GroupBy({ value: value2 }) {
   ));
 }
 function Explorer({ source, names }) {
-  const ex = useValue6($explorer);
+  const ex = useValue8($explorer);
   const q = useExplore(source, ex);
   const picked = names.find((n) => n.name === ex.instrument) || null;
   const otlp = picked?.otlp_name || (ex.instrument ? metricOtlpName(ex.instrument) : "");
@@ -3947,7 +4088,7 @@ function Explorer({ source, names }) {
 // src/desktop/views/metrics.tsx
 function MetricsView() {
   const info = useSourceInfo();
-  const ex = useValue7($explorer);
+  const ex = useValue9($explorer);
   const [mode, setMode] = React25.useState(() => $explorer.get().instrument ? "explorer" : "dashboard");
   const queryable = metricsQueryable(info.status, info.source, info.isLive);
   const names = useMetricNames(info.source, ex.range, queryable);
@@ -3997,11 +4138,11 @@ function MetricsView() {
 
 // src/desktop/views/sessions.tsx
 import * as React31 from "react";
-import { Button as Button7, useValue as useValue10 } from "@hermes/plugin-sdk";
+import { Button as Button7, useValue as useValue12 } from "@hermes/plugin-sdk";
 
 // src/desktop/traces/footer.tsx
 import * as React26 from "react";
-import { Button as Button5, Switch as Switch3, useValue as useValue8 } from "@hermes/plugin-sdk";
+import { Button as Button5, Switch as Switch3, useValue as useValue10 } from "@hermes/plugin-sdk";
 function plural(n, word) {
   return `${fmtInt(n)} ${word}${n === 1 ? "" : "s"}`;
 }
@@ -4024,7 +4165,7 @@ function SearchFooter({
   isLive,
   backendName
 }) {
-  const { showPings } = useValue8($prefs);
+  const { showPings } = useValue10($prefs);
   const page = search.page;
   const newestRow = shown[0];
   const oldestRow = shown[shown.length - 1];
@@ -4098,7 +4239,7 @@ function useTraceSearch({
 
 // src/desktop/traces/session-detail.tsx
 import * as React30 from "react";
-import { Badge as Badge6, Button as Button6, Codicon as Codicon2, useValue as useValue9 } from "@hermes/plugin-sdk";
+import { Badge as Badge6, Button as Button6, Codicon as Codicon3, useValue as useValue11 } from "@hermes/plugin-sdk";
 
 // src/desktop/traces/session-row.tsx
 import * as React29 from "react";
@@ -4184,7 +4325,7 @@ function SessionFigures({ row }) {
   ));
 }
 function SessionDetail({ session, listRow, partial, info }) {
-  const open = useValue9($openTrace);
+  const open = useValue11($openTrace);
   const lookback = listRow ? sessionLookback(listRow.startNs) : REVEAL_LOOKBACK;
   const turns = useSessionTurns(info.source, info.isLive, session, lookback);
   const looked = useLiveSessionLookup(session, info.isLive && !listRow);
@@ -4199,7 +4340,7 @@ function SessionDetail({ session, listRow, partial, info }) {
     closeTrace();
     $openSession.set(null);
   };
-  return /* @__PURE__ */ React30.createElement("div", { className: "ho-session-detail" }, /* @__PURE__ */ React30.createElement("header", { className: "ho-session-head" }, /* @__PURE__ */ React30.createElement(Codicon2, { name: "comment-discussion", className: "ho-muted" }), /* @__PURE__ */ React30.createElement(Id, { value: session, chars: 48, label: "Copy session id" }), row?.platform ? /* @__PURE__ */ React30.createElement(Badge6, { variant: "muted", size: "xs" }, row.platform) : null, pageOnly ? /* @__PURE__ */ React30.createElement(Badge6, { variant: "outline", size: "xs" }, "this page only") : null, /* @__PURE__ */ React30.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React30.createElement(Button6, { variant: "ghost", size: "xs", onClick: showTraces }, /* @__PURE__ */ React30.createElement(Codicon2, { name: "list-tree" }), "Show in Traces"), /* @__PURE__ */ React30.createElement(Button6, { variant: "ghost", size: "xs", onClick: showLogs }, /* @__PURE__ */ React30.createElement(Codicon2, { name: "output" }), "Show logs"), /* @__PURE__ */ React30.createElement(IconButton, { codicon: "close", label: "Close session", onClick: close })), openTurn ? /* @__PURE__ */ React30.createElement(React30.Fragment, null, /* @__PURE__ */ React30.createElement("div", { className: "ho-session-back" }, /* @__PURE__ */ React30.createElement("button", { type: "button", className: "ho-link", onClick: closeTrace }, /* @__PURE__ */ React30.createElement(Codicon2, { name: "arrow-left" }), " All turns of this session")), /* @__PURE__ */ React30.createElement(TraceInspector, { traceId: openTurn.traceId, row: openTurn.row, source: openTurn.source, onClose: closeTrace })) : /* @__PURE__ */ React30.createElement(React30.Fragment, null, row ? /* @__PURE__ */ React30.createElement(SessionFigures, { row }) : null, turns.error ? /* @__PURE__ */ React30.createElement(Fault, { error: turns.error, onRetry: () => void turns.refetch() }) : null, turns.data?.ignored.length ? /* @__PURE__ */ React30.createElement("div", { className: "ho-list-caption" }, info.backend?.name || "The backend", " ignored: ", turns.data.ignored.join(", "), ". The turns below are the results that carry this session id.") : null, /* @__PURE__ */ React30.createElement("div", { className: "ho-list-caption" }, /* @__PURE__ */ React30.createElement("span", null, "Turns, oldest first"), rows.length >= TURN_LIMIT ? /* @__PURE__ */ React30.createElement("span", null, "\xB7 showing the first ", TURN_LIMIT) : null), turns.loading ? /* @__PURE__ */ React30.createElement(Busy, null) : rows.length ? /* @__PURE__ */ React30.createElement("div", { className: "ho-rows" }, rows.map((r) => /* @__PURE__ */ React30.createElement(TurnRow, { key: r.traceId, row: r, onOpen: (t) => openTrace(t.traceId, t, info.source) }))) : turns.error ? null : /* @__PURE__ */ React30.createElement(Blank, { title: "No turns in this window" }, row ? null : `Session ${session} has no turns in the last ${REVEAL_LOOKBACK / 24} days on this source.`)));
+  return /* @__PURE__ */ React30.createElement("div", { className: "ho-session-detail" }, /* @__PURE__ */ React30.createElement("header", { className: "ho-session-head" }, /* @__PURE__ */ React30.createElement(Codicon3, { name: "comment-discussion", className: "ho-muted" }), /* @__PURE__ */ React30.createElement(Id, { value: session, chars: 48, label: "Copy session id" }), row?.platform ? /* @__PURE__ */ React30.createElement(Badge6, { variant: "muted", size: "xs" }, row.platform) : null, pageOnly ? /* @__PURE__ */ React30.createElement(Badge6, { variant: "outline", size: "xs" }, "this page only") : null, /* @__PURE__ */ React30.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React30.createElement(Button6, { variant: "ghost", size: "xs", onClick: showTraces }, /* @__PURE__ */ React30.createElement(Codicon3, { name: "list-tree" }), "Show in Traces"), /* @__PURE__ */ React30.createElement(Button6, { variant: "ghost", size: "xs", onClick: showLogs }, /* @__PURE__ */ React30.createElement(Codicon3, { name: "output" }), "Show logs"), /* @__PURE__ */ React30.createElement(IconButton, { codicon: "close", label: "Close session", onClick: close })), openTurn ? /* @__PURE__ */ React30.createElement(React30.Fragment, null, /* @__PURE__ */ React30.createElement("div", { className: "ho-session-back" }, /* @__PURE__ */ React30.createElement("button", { type: "button", className: "ho-link", onClick: closeTrace }, /* @__PURE__ */ React30.createElement(Codicon3, { name: "arrow-left" }), " All turns of this session")), /* @__PURE__ */ React30.createElement(TraceInspector, { traceId: openTurn.traceId, row: openTurn.row, source: openTurn.source, onClose: closeTrace })) : /* @__PURE__ */ React30.createElement(React30.Fragment, null, row ? /* @__PURE__ */ React30.createElement(SessionFigures, { row }) : null, turns.error ? /* @__PURE__ */ React30.createElement(Fault, { error: turns.error, onRetry: () => void turns.refetch() }) : null, turns.data?.ignored.length ? /* @__PURE__ */ React30.createElement("div", { className: "ho-list-caption" }, info.backend?.name || "The backend", " ignored: ", turns.data.ignored.join(", "), ". The turns below are the results that carry this session id.") : null, /* @__PURE__ */ React30.createElement("div", { className: "ho-list-caption" }, /* @__PURE__ */ React30.createElement("span", null, "Turns, oldest first"), rows.length >= TURN_LIMIT ? /* @__PURE__ */ React30.createElement("span", null, "\xB7 showing the first ", TURN_LIMIT) : null), turns.loading ? /* @__PURE__ */ React30.createElement(Busy, null) : rows.length ? /* @__PURE__ */ React30.createElement("div", { className: "ho-rows" }, rows.map((r) => /* @__PURE__ */ React30.createElement(TurnRow, { key: r.traceId, row: r, onOpen: (t) => openTrace(t.traceId, t, info.source) }))) : turns.error ? null : /* @__PURE__ */ React30.createElement(Blank, { title: "No turns in this window" }, row ? null : `Session ${session} has no turns in the last ${REVEAL_LOOKBACK / 24} days on this source.`)));
 }
 
 // src/desktop/views/sessions.tsx
@@ -4258,8 +4399,8 @@ function BackendList({
 function SessionsView() {
   const info = useSourceInfo();
   const live = useLiveStatus();
-  const openId = useValue10($openSession);
-  const { showPings } = useValue10($prefs);
+  const openId = useValue12($openSession);
+  const { showPings } = useValue12($prefs);
   const [lookback, setLookback] = React31.useState(DEFAULT_LOOKBACK);
   const notice = sourceNotice(info, live.data);
   const liveList = useLiveList(lookback, !notice && info.isLive);
@@ -4290,7 +4431,7 @@ function SessionsView() {
 
 // src/desktop/views/setup.tsx
 import * as React38 from "react";
-import { SearchField as SearchField4, Switch as Switch5, cn as cn14, useValue as useValue11 } from "@hermes/plugin-sdk";
+import { SearchField as SearchField4, Switch as Switch5, cn as cn14, useValue as useValue13 } from "@hermes/plugin-sdk";
 
 // src/core/settings-lib.ts
 var SIGNALS = ["traces", "metrics", "logs"];
@@ -4832,7 +4973,7 @@ function SectionNav({ report, current, onSelect }) {
 }
 function Backends({ report }) {
   const info = useSourceInfo();
-  const source = useValue11($source);
+  const source = useValue13($source);
   const backends = reportBackends(report);
   const options = report.fields.filter((f) => f.group === "Backends");
   return /* @__PURE__ */ React38.createElement(React38.Fragment, null, backends.length ? /* @__PURE__ */ React38.createElement(BackendList2, { backends, infos: info.backends, source, onUse: info.setSource }) : /* @__PURE__ */ React38.createElement(Blank, { title: "No backends configured" }, "Telemetry stays in the live store on this machine. Add a backends: entry to the config file to export it; single-backend environment variables, if any, are listed under Environment."), options.length ? /* @__PURE__ */ React38.createElement(Section, { title: "Options" }, /* @__PURE__ */ React38.createElement(FieldList, { fields: options })) : null);
@@ -4849,7 +4990,7 @@ function Content({
   changedOnly,
   onSection
 }) {
-  const source = useValue11($source);
+  const source = useValue13($source);
   if (section === "file") return /* @__PURE__ */ React38.createElement(ConfigFile, { report, query });
   if (section === "env") return /* @__PURE__ */ React38.createElement(Environment, { report, query });
   if (query.trim()) return /* @__PURE__ */ React38.createElement(Matches, { report, query, changedOnly });
@@ -4880,14 +5021,14 @@ function SetupView() {
 
 // src/desktop/views/traces.tsx
 import * as React41 from "react";
-import { Button as Button11, useValue as useValue12 } from "@hermes/plugin-sdk";
+import { Button as Button11, useValue as useValue14 } from "@hermes/plugin-sdk";
 
 // src/desktop/traces/filters.tsx
 import * as React40 from "react";
 import {
   Badge as Badge8,
   Button as Button10,
-  Codicon as Codicon3,
+  Codicon as Codicon4,
   Input as Input4,
   Popover as Popover2,
   PopoverContent as PopoverContent2,
@@ -5076,7 +5217,7 @@ function FilterBar({ filters, onChange, info }) {
       label: "Lookback",
       width: 96
     }
-  ), /* @__PURE__ */ React40.createElement(Popover2, null, /* @__PURE__ */ React40.createElement(PopoverTrigger2, { asChild: true }, /* @__PURE__ */ React40.createElement(Button10, { variant: "ghost", size: "xs", "aria-label": inPopover ? `More filters, ${inPopover} set` : "More filters" }, /* @__PURE__ */ React40.createElement(Codicon3, { name: "filter" }), "Filters", inPopover ? /* @__PURE__ */ React40.createElement(Badge8, { variant: "default", size: "xs" }, inPopover) : null)), /* @__PURE__ */ React40.createElement(PopoverContent2, { align: "start", className: "ho-tf-popover" }, /* @__PURE__ */ React40.createElement(MoreFilters, { filters, set, info })))), active.length ? /* @__PURE__ */ React40.createElement("div", { className: "ho-tf-chips", "aria-label": "Active filters" }, active.map((a) => /* @__PURE__ */ React40.createElement("span", { key: a.key, className: cn16("ho-tf-chip", ignored(sup(a.key)) && "ho-tf-chip-off") }, /* @__PURE__ */ React40.createElement("span", { className: a.key === "session" || a.key === "traceId" || a.key === "q" ? "ho-mono" : void 0 }, a.label), sup(a.key) === "none" ? /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-note" }, "ignored") : sup(a.key) === "client" ? /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-note" }, "after fetch") : null, /* @__PURE__ */ React40.createElement("button", { type: "button", className: "ho-tf-chip-x", "aria-label": `Remove ${a.label}`, onClick: () => onChange(clearTraceFilter(filters, a.key)) }, /* @__PURE__ */ React40.createElement(Codicon3, { name: "close" })))), /* @__PURE__ */ React40.createElement(Button10, { variant: "text", size: "xs", onClick: () => onChange(clearedFilters(filters)) }, "Clear filters")) : null);
+  ), /* @__PURE__ */ React40.createElement(Popover2, null, /* @__PURE__ */ React40.createElement(PopoverTrigger2, { asChild: true }, /* @__PURE__ */ React40.createElement(Button10, { variant: "ghost", size: "xs", "aria-label": inPopover ? `More filters, ${inPopover} set` : "More filters" }, /* @__PURE__ */ React40.createElement(Codicon4, { name: "filter" }), "Filters", inPopover ? /* @__PURE__ */ React40.createElement(Badge8, { variant: "default", size: "xs" }, inPopover) : null)), /* @__PURE__ */ React40.createElement(PopoverContent2, { align: "start", className: "ho-tf-popover" }, /* @__PURE__ */ React40.createElement(MoreFilters, { filters, set, info })))), active.length ? /* @__PURE__ */ React40.createElement("div", { className: "ho-tf-chips", "aria-label": "Active filters" }, active.map((a) => /* @__PURE__ */ React40.createElement("span", { key: a.key, className: cn16("ho-tf-chip", ignored(sup(a.key)) && "ho-tf-chip-off") }, /* @__PURE__ */ React40.createElement("span", { className: a.key === "session" || a.key === "traceId" || a.key === "q" ? "ho-mono" : void 0 }, a.label), sup(a.key) === "none" ? /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-note" }, "ignored") : sup(a.key) === "client" ? /* @__PURE__ */ React40.createElement("span", { className: "ho-tf-note" }, "after fetch") : null, /* @__PURE__ */ React40.createElement("button", { type: "button", className: "ho-tf-chip-x", "aria-label": `Remove ${a.label}`, onClick: () => onChange(clearTraceFilter(filters, a.key)) }, /* @__PURE__ */ React40.createElement(Codicon4, { name: "close" })))), /* @__PURE__ */ React40.createElement(Button10, { variant: "text", size: "xs", onClick: () => onChange(clearedFilters(filters)) }, "Clear filters")) : null);
 }
 
 // src/desktop/views/traces.tsx
@@ -5101,9 +5242,9 @@ function Empty({ search, isLive, hiddenPings, narrowed }) {
 function TracesView() {
   const info = useSourceInfo();
   const live = useLiveStatus();
-  const filters = useValue12($traceFilters);
-  const open = useValue12($openTrace);
-  const { showPings } = useValue12($prefs);
+  const filters = useValue14($traceFilters);
+  const open = useValue14($openTrace);
+  const { showPings } = useValue14($prefs);
   const notice = sourceNotice(info, live.data);
   const search = useTraceSearch({ filters, source: info.source, isLive: info.isLive, enabled: !notice });
   const rows = search.page?.rows || [];
@@ -5140,7 +5281,7 @@ var VIEW = {
 var NEEDS = { traces: "traces", sessions: "traces", metrics: "metrics", logs: "logs" };
 function StoreNote() {
   const status2 = useLiveStatus();
-  const paused = useValue13($paused);
+  const paused = useValue15($paused);
   if (status2.isError) {
     return /* @__PURE__ */ React42.createElement("span", { className: "ho-header-note" }, /* @__PURE__ */ React42.createElement(StateDot, { state: "error" }), " plugin API unreachable");
   }
@@ -5151,8 +5292,8 @@ function StoreNote() {
   return /* @__PURE__ */ React42.createElement("span", { className: "ho-header-note" }, /* @__PURE__ */ React42.createElement(StateDot, { state: paused ? "idle" : "running" }), " ", fmtInt(status2.data.spans), " spans buffered", paused ? ", paused" : "");
 }
 function Page() {
-  const stored = useValue13($view);
-  const paused = useValue13($paused);
+  const stored = useValue15($view);
+  const paused = useValue15($paused);
   const [started] = React42.useState(() => {
     const start = $prefs.get().startView;
     if (start !== "last" && start !== $view.get()) $view.set(start);
@@ -5168,7 +5309,7 @@ function Page() {
       active: paused,
       onClick: () => $paused.set(!paused)
     }
-  ), /* @__PURE__ */ React42.createElement(IconButton, { codicon: "refresh", label: "Refresh", onClick: refreshAll }), /* @__PURE__ */ React42.createElement(IconButton, { codicon: "settings", label: "Plugin settings", onClick: () => host5.navigate(pluginSettingsHref2(PLUGIN_ID)) }))), /* @__PURE__ */ React42.createElement("nav", { className: "ho-tabs", role: "tablist", "aria-label": "OpenTelemetry views" }, VIEWS.map((v) => /* @__PURE__ */ React42.createElement("button", { key: v.id, type: "button", role: "tab", "aria-selected": view === v.id, className: cn17("ho-tab"), onClick: () => showView(v.id) }, /* @__PURE__ */ React42.createElement(Codicon4, { name: v.codicon }), v.label))), /* @__PURE__ */ React42.createElement("div", { className: "ho-body", role: "tabpanel", "aria-label": VIEWS.find((v) => v.id === view)?.label }, VIEW[view]()));
+  ), /* @__PURE__ */ React42.createElement(IconButton, { codicon: "refresh", label: "Refresh", onClick: refreshAll }), /* @__PURE__ */ React42.createElement(IconButton, { codicon: "settings", label: "Plugin settings", onClick: () => host5.navigate(pluginSettingsHref2(PLUGIN_ID)) }))), /* @__PURE__ */ React42.createElement("nav", { className: "ho-tabs", role: "tablist", "aria-label": "OpenTelemetry views" }, VIEWS.map((v) => /* @__PURE__ */ React42.createElement("button", { key: v.id, type: "button", role: "tab", "aria-selected": view === v.id, className: cn17("ho-tab"), onClick: () => showView(v.id) }, /* @__PURE__ */ React42.createElement(Codicon5, { name: v.codicon }), v.label))), /* @__PURE__ */ React42.createElement("div", { className: "ho-body", role: "tabpanel", "aria-label": VIEWS.find((v) => v.id === view)?.label }, VIEW[view]()));
 }
 
 // src/desktop/styles/base.css
@@ -5405,8 +5546,45 @@ var base_default = `/*
 }
 
 .ho-split-open:not(.ho-split-narrow) > .ho-split-list {
-  flex: 0 0 clamp(300px, 36%, 460px);
-  border-right: 1px solid var(--ho-line);
+  flex: 0 0 clamp(220px, var(--ho-list-w, 34%), calc(100% - 380px));
+}
+
+/* The line between two regions; drag it to resize the one before it. */
+.ho-resizer {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 1px;
+  background: var(--ho-line);
+  touch-action: none;
+}
+
+.ho-resizer::after {
+  position: absolute;
+  content: "";
+}
+
+.ho-resizer-x {
+  cursor: col-resize;
+}
+
+.ho-resizer-x::after {
+  inset: 0 -4px;
+}
+
+.ho-resizer-y {
+  cursor: row-resize;
+}
+
+.ho-resizer-y::after {
+  inset: -4px 0;
+}
+
+.ho-resizer:hover,
+.ho-resizer:focus-visible,
+.ho-resizer-on {
+  outline: none;
+  background: var(--ho-accent);
+  box-shadow: 0 0 0 1px var(--ho-accent);
 }
 
 .ho-split-detail {
@@ -5709,7 +5887,7 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
 
 .ho-insp-head {
   flex-shrink: 0;
-  max-height: 34%;
+  max-height: 30%;
   overflow: auto;
   padding: 10px 16px;
   border-bottom: 1px solid var(--ho-line);
@@ -5721,6 +5899,12 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   gap: 8px;
   min-width: 0;
   font-size: 11px;
+}
+
+.ho-insp-title-row > .ho-num,
+.ho-insp-span-head > .ho-num {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .ho-insp-bare {
@@ -5743,6 +5927,40 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   border-left: 2px solid var(--ho-warn);
   color: var(--ho-text-2);
   font-size: 11px;
+}
+
+/* The turn's figures fold to one line, so the selected span keeps the room. */
+.ho-insp-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--ho-text-2);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ho-insp-more:hover {
+  color: var(--ho-text);
+}
+
+.ho-insp-more-label {
+  flex-shrink: 0;
+}
+
+.ho-insp-brief {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ho-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The turn's facts read as short label/value lines, so the waterfall keeps the room. */
@@ -5772,12 +5990,55 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
 
 /* \u2500\u2500 waterfall \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
 
+/* As tall as its rows, up to a share of the column: a short trace leaves the
+   rest to the selected span. Dragging the line under it sets a height. */
 .ho-wf {
   display: flex;
-  flex: 2 1 0;
+  flex: 0 1 auto;
   flex-direction: column;
-  min-height: 120px;
+  min-height: 72px;
+  max-height: 45%;
+}
+
+.ho-wf-sized {
+  flex: 0 0 var(--ho-wf-h);
+  max-height: calc(100% - 150px);
+}
+
+/* The waterfall put away: the span's ancestors, root first. */
+.ho-insp-path {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--ho-line);
+  font-size: 11px;
+}
+
+.ho-insp-path-step {
+  max-width: 100%;
+  padding: 1px 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ho-text-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ho-insp-path-step:hover {
+  background: var(--ho-fill);
+  color: var(--ho-text);
+}
+
+.ho-insp-path-here {
+  color: var(--ho-text);
+  font-weight: 600;
 }
 
 .ho-wf-bar-tools {
@@ -6415,6 +6676,7 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
 
 .ho-insp-narrow .ho-insp-head,
 .ho-insp-narrow .ho-wf {
+  flex: none;
   max-height: none;
 }
 
@@ -6681,7 +6943,7 @@ var CSS = [base_default, lists_default, inspector_default, logs_default, metrics
 
 // src/desktop/surfaces/pane.tsx
 import * as React45 from "react";
-import { atom as atom5, host as host6, useQuery as useQuery8, useValue as useValue14 } from "@hermes/plugin-sdk";
+import { atom as atom5, host as host6, useQuery as useQuery8, useValue as useValue16 } from "@hermes/plugin-sdk";
 
 // src/desktop/surfaces/session/chart.tsx
 import * as React43 from "react";
@@ -6774,7 +7036,7 @@ var TURNS = 200;
 var SESSIONS = 50;
 var absent2 = atom5(null);
 function useFocusedSession() {
-  return useValue14(host6.state?.focusedStoredSessionId ?? absent2);
+  return useValue16(host6.state?.focusedStoredSessionId ?? absent2);
 }
 function useSessionTurns2(session, enabled) {
   const scope = useScope();
@@ -6812,7 +7074,7 @@ function SessionPane() {
   const storeOn = status2.data?.live === true;
   const turns = useSessionTurns2(session, storeOn);
   const sessionRow = useSessionRow(session, storeOn);
-  const { showPings } = useValue14($prefs);
+  const { showPings } = useValue16($prefs);
   return /* @__PURE__ */ React45.createElement("div", { className: "ho-pane" }, body());
   function body() {
     if (status2.isError) {
@@ -6833,7 +7095,7 @@ function SessionPane() {
 
 // src/desktop/surfaces/settings.tsx
 import * as React46 from "react";
-import { Button as Button12, KEYBINDS_AREA as KEYBINDS_AREA2, KbdGroup, ListRow, PALETTE_AREA as PALETTE_AREA2, SegmentedControl as SegmentedControl10, ToggleRow, useValue as useValue15 } from "@hermes/plugin-sdk";
+import { Button as Button12, KEYBINDS_AREA as KEYBINDS_AREA2, KbdGroup, ListRow, PALETTE_AREA as PALETTE_AREA2, SegmentedControl as SegmentedControl10, ToggleRow, useValue as useValue17 } from "@hermes/plugin-sdk";
 var MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 var KEY_NAMES = MAC ? { mod: "\u2318", alt: "\u2325", shift: "\u21E7", ctrl: "\u2303" } : { mod: "Ctrl", alt: "Alt", shift: "Shift", ctrl: "Ctrl" };
 function comboKeys(combo) {
@@ -6847,7 +7109,7 @@ function shortcutsOf() {
 }
 var START_OPTIONS = [{ value: "last", label: "The last view shown" }, ...VIEWS.map((v) => ({ value: v.id, label: v.label }))];
 function Preferences() {
-  const prefs = useValue15($prefs);
+  const prefs = useValue17($prefs);
   const { key, palette } = shortcutsOf();
   const isDefault = Object.keys(DEFAULT_PREFS).every((k) => prefs[k] === DEFAULT_PREFS[k]);
   return /* @__PURE__ */ React46.createElement("div", { className: "ho-settings" }, /* @__PURE__ */ React46.createElement(Section, { title: "Views" }, /* @__PURE__ */ React46.createElement(
@@ -6924,9 +7186,9 @@ function registerSettings(ctx2) {
 
 // src/desktop/surfaces/statusbar.tsx
 import * as React47 from "react";
-import { Tip as Tip9, useValue as useValue16 } from "@hermes/plugin-sdk";
+import { Tip as Tip9, useValue as useValue18 } from "@hermes/plugin-sdk";
 function StatusItem() {
-  const { statusItem } = useValue16($prefs);
+  const { statusItem } = useValue18($prefs);
   return statusItem ? /* @__PURE__ */ React47.createElement(StatusChip, null) : null;
 }
 function StatusTip({
@@ -6943,7 +7205,7 @@ function StatusChip() {
   const status2 = useLiveStatus();
   const storeOn = status2.data?.live === true;
   const turns = useRecentTurns(storeOn);
-  const { showPings } = useValue16($prefs);
+  const { showPings } = useValue18($prefs);
   if (!storeOn || status2.isError || !turns.data) return null;
   const all = turns.data;
   const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));

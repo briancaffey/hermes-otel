@@ -231,8 +231,45 @@
 }
 
 .ho-split-open:not(.ho-split-narrow) > .ho-split-list {
-  flex: 0 0 clamp(300px, 36%, 460px);
-  border-right: 1px solid var(--ho-line);
+  flex: 0 0 clamp(220px, var(--ho-list-w, 34%), calc(100% - 380px));
+}
+
+/* The line between two regions; drag it to resize the one before it. */
+.ho-resizer {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 1px;
+  background: var(--ho-line);
+  touch-action: none;
+}
+
+.ho-resizer::after {
+  position: absolute;
+  content: "";
+}
+
+.ho-resizer-x {
+  cursor: col-resize;
+}
+
+.ho-resizer-x::after {
+  inset: 0 -4px;
+}
+
+.ho-resizer-y {
+  cursor: row-resize;
+}
+
+.ho-resizer-y::after {
+  inset: -4px 0;
+}
+
+.ho-resizer:hover,
+.ho-resizer:focus-visible,
+.ho-resizer-on {
+  outline: none;
+  background: var(--ho-accent);
+  box-shadow: 0 0 0 1px var(--ho-accent);
 }
 
 .ho-split-detail {

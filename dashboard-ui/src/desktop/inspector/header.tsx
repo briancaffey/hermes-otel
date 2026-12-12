@@ -3,15 +3,15 @@
 // as the dashboard's header) and, when the turn delegated, cost and tokens per
 // agent.
 import * as React from "react";
-import { Badge } from "@hermes/plugin-sdk";
+import { Badge, Codicon, useValue } from "@hermes/plugin-sdk";
 
 import { agentBreakdown, fmtCostExact, fmtDurationMs, fmtInt, fmtTokens, headerFacts, type AgentBreakdown } from "../../core/lib";
 import { outcomeText, turnTokensText } from "../../core/span-model";
 import { traceState, traceSummaryText, type TraceDetail } from "../../core/trace-detail";
 
 import { copyText, notify, openExternal } from "../host";
-import { revealSession, showLogsFor } from "../state";
-import { Facts, IconButton, Id, StateDot } from "../ui";
+import { $layout, revealSession, setLayout, showLogsFor } from "../state";
+import { Facts, IconButton, Id, StateDot, useNarrow } from "../ui";
 
 const STATE_LABEL = { running: "in progress", error: "error", ok: "ok" } as const;
 
@@ -57,6 +57,10 @@ export function InspectorHeader({ detail, uiLabel, onClose }: { detail: TraceDet
   const f = React.useMemo(() => headerFacts(detail.rootAttrs, detail.named), [detail.rootAttrs, detail.named]);
   const breakdown = React.useMemo(() => agentBreakdown(detail.rootAttrs, detail.named), [detail.rootAttrs, detail.named]);
   const state = traceState(detail);
+  const { turnFacts, listHidden } = useValue($layout);
+  const narrow = useNarrow();
+  // One line of the turn while its figures are folded away: model, tokens, how it ended.
+  const brief = [f.requestModel, turnTokensText(f), outcomeText(f)].filter(Boolean).join(" · ");
   const copySummary = () => {
     copyText(traceSummaryText(detail));
     notify("Trace summary copied", "success");
@@ -64,6 +68,13 @@ export function InspectorHeader({ detail, uiLabel, onClose }: { detail: TraceDet
   return (
     <header className="ho-insp-head">
       <div className="ho-insp-title-row">
+        {narrow ? null : (
+          <IconButton
+            codicon={listHidden ? "layout-sidebar-left-off" : "layout-sidebar-left"}
+            label={listHidden ? "Show the list" : "Hide the list"}
+            onClick={() => setLayout({ listHidden: !listHidden })}
+          />
+        )}
         <StateDot state={state} label={STATE_LABEL[state]} />
         <h2 className="ho-insp-title">{detail.title}</h2>
         <span className={state === "error" ? "ho-tone-bad" : "ho-muted"}>{STATE_LABEL[state]}</span>
@@ -79,46 +90,53 @@ export function InspectorHeader({ detail, uiLabel, onClose }: { detail: TraceDet
       {detail.truncated ? (
         <p className="ho-insp-notice">Truncated: the backend returned only the first spans{detail.spanCount ? ` of ${fmtInt(detail.spanCount)}` : ""}.</p>
       ) : null}
-      <Facts
-        items={[
-          {
-            label: "model",
-            value: f.requestModel ? (
-              <span className="ho-mono">
-                {f.requestModel}
-                {f.responseModel ? <span className="ho-muted"> (served: {f.responseModel})</span> : null}
-              </span>
-            ) : null,
-          },
-          { label: breakdown ? "tokens (main)" : "tokens", value: turnTokensText(f) },
-          {
-            label: breakdown ? "cost (main)" : "cost",
-            value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? <span className="ho-muted">no pricing data</span> : null,
-          },
-          { label: "tools", value: f.tools.length ? f.tools.join(", ") : null },
-          { label: "outcome", value: outcomeText(f) },
-          {
-            label: "session",
-            value: f.session ? (
-              <button type="button" className="ho-link ho-mono ho-insp-session" title={String(f.session)} onClick={() => revealSession(String(f.session))}>
-                {String(f.session)}
-              </button>
-            ) : null,
-          },
-          { label: "turn", value: f.turn != null ? fmtInt(f.turn) : null },
-          {
-            label: "platform",
-            value: f.platform ? (
-              <Badge variant="muted" size="xs">
-                {f.platform}
-              </Badge>
-            ) : null,
-          },
-          { label: "service", value: detail.service && detail.service !== "hermes" ? detail.service : null },
-          { label: "spans", value: detail.spanCount != null ? fmtInt(detail.spanCount) : null },
-        ]}
-      />
-      {breakdown ? <AgentTable b={breakdown} /> : null}
+      <button type="button" className="ho-insp-more" aria-expanded={turnFacts} onClick={() => setLayout({ turnFacts: !turnFacts })}>
+        <Codicon name={turnFacts ? "chevron-down" : "chevron-right"} />
+        <span className="ho-insp-more-label">{turnFacts ? "Turn details" : "Turn details:"}</span>
+        {turnFacts ? null : <span className="ho-insp-brief ho-mono">{brief || "open for the figures"}</span>}
+      </button>
+      {turnFacts ? (
+        <Facts
+          items={[
+            {
+              label: "model",
+              value: f.requestModel ? (
+                <span className="ho-mono">
+                  {f.requestModel}
+                  {f.responseModel ? <span className="ho-muted"> (served: {f.responseModel})</span> : null}
+                </span>
+              ) : null,
+            },
+            { label: breakdown ? "tokens (main)" : "tokens", value: turnTokensText(f) },
+            {
+              label: breakdown ? "cost (main)" : "cost",
+              value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? <span className="ho-muted">no pricing data</span> : null,
+            },
+            { label: "tools", value: f.tools.length ? f.tools.join(", ") : null },
+            { label: "outcome", value: outcomeText(f) },
+            {
+              label: "session",
+              value: f.session ? (
+                <button type="button" className="ho-link ho-mono ho-insp-session" title={String(f.session)} onClick={() => revealSession(String(f.session))}>
+                  {String(f.session)}
+                </button>
+              ) : null,
+            },
+            { label: "turn", value: f.turn != null ? fmtInt(f.turn) : null },
+            {
+              label: "platform",
+              value: f.platform ? (
+                <Badge variant="muted" size="xs">
+                  {f.platform}
+                </Badge>
+              ) : null,
+            },
+            { label: "service", value: detail.service && detail.service !== "hermes" ? detail.service : null },
+            { label: "spans", value: detail.spanCount != null ? fmtInt(detail.spanCount) : null },
+          ]}
+        />
+      ) : null}
+      {turnFacts && breakdown ? <AgentTable b={breakdown} /> : null}
     </header>
   );
 }

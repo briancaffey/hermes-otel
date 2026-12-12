@@ -38,6 +38,25 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
   $prefs.set({ ...$prefs.get(), [key]: value });
 }
 
+/** How the page divides its room, kept across restarts. `null` sizes are the defaults in the stylesheet. */
+export type Layout = {
+  /** Width in px of the list beside an open detail. */
+  listWidth: number | null;
+  /** The list is put away while a detail is open. */
+  listHidden: boolean;
+  /** Height in px of the inspector's waterfall. */
+  waterfallHeight: number | null;
+  /** The waterfall is put away, leaving the span's place in the trace as a path. */
+  waterfallHidden: boolean;
+  /** The inspector shows the turn's full figures rather than one line of them. */
+  turnFacts: boolean;
+};
+export const DEFAULT_LAYOUT: Layout = { listWidth: null, listHidden: false, waterfallHeight: null, waterfallHidden: false, turnFacts: false };
+export const $layout = persisted<Layout>("layout", DEFAULT_LAYOUT);
+export function setLayout(patch: Partial<Layout>): void {
+  $layout.set({ ...$layout.get(), ...patch });
+}
+
 /** The view the page shows. */
 export const $view = persisted<ViewId>("view", "live");
 /** Where the data comes from: the in-process live store (`LIVE`) or a configured backend's name. */
