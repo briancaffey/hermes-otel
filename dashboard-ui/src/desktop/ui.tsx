@@ -26,6 +26,7 @@ import { LIVE } from "../core/params";
 import { unusableReason, type Need } from "../core/sources";
 
 import { useSourceInfo } from "./data";
+import { $layout, setLayout } from "./state";
 
 // ── layout ─────────────────────────────────────────────────────────────────
 
@@ -76,14 +77,96 @@ export function useNarrow(): boolean {
 }
 
 /**
+ * The line between two regions, dragged to resize the one before it. `target`
+ * is that region: its size at the start of a drag plus the distance moved is
+ * handed to `onSize`. The arrow keys move it too, and a double click (or
+ * Enter) puts the default size back.
+ */
+export function Resizer({
+  axis,
+  label,
+  target,
+  onSize,
+  onReset,
+}: {
+  axis: "x" | "y";
+  label: string;
+  target: React.RefObject<HTMLElement | null>;
+  onSize: (px: number) => void;
+  onReset: () => void;
+}) {
+  const [dragging, setDragging] = React.useState(false);
+  const size = () => {
+    const r = target.current?.getBoundingClientRect();
+    return r ? (axis === "x" ? r.width : r.height) : 0;
+  };
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const start = axis === "x" ? e.clientX : e.clientY;
+    const from = size();
+    const move = (ev: PointerEvent) => onSize(Math.round(from + (axis === "x" ? ev.clientX : ev.clientY) - start));
+    const stop = () => {
+      setDragging(false);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    setDragging(true);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const [less, more] = axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+    if (e.key === less || e.key === more) onSize(Math.round(size() + (e.key === more ? 24 : -24)));
+    else if (e.key === "Enter") onReset();
+    else return;
+    e.preventDefault();
+  };
+  return (
+    <div
+      className={cn("ho-resizer", `ho-resizer-${axis}`, dragging && "ho-resizer-on")}
+      role="separator"
+      aria-orientation={axis === "x" ? "vertical" : "horizontal"}
+      aria-label={label}
+      title={`${label}: drag, or double-click to reset`}
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onDoubleClick={onReset}
+      onKeyDown={onKeyDown}
+    />
+  );
+}
+
+/**
  * Master and detail: the list on the left, the detail on the right once
- * something is open. In a narrow window the detail takes the list's place.
+ * something is open, with a line between them that drags to resize the list.
+ * The list can be put away (`$layout.listHidden`) to give the detail the whole
+ * width. In a narrow window the detail takes the list's place.
  */
 export function Split({ list, detail, open }: { list: React.ReactNode; detail: React.ReactNode; open: boolean }) {
   const narrow = useNarrow();
+  const { listWidth, listHidden } = useValue($layout);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const beside = open && !narrow;
+  const showList = !open || (!narrow && !listHidden);
   return (
     <div className={cn("ho-split", open && "ho-split-open", narrow && "ho-split-narrow")}>
-      {open && narrow ? null : <div className="ho-split-list">{list}</div>}
+      {showList ? (
+        <div className="ho-split-list" ref={listRef} style={beside && listWidth ? ({ "--ho-list-w": `${listWidth}px` } as React.CSSProperties) : undefined}>
+          {list}
+        </div>
+      ) : null}
+      {beside && showList ? (
+        <Resizer
+          axis="x"
+          label="Resize the list"
+          target={listRef}
+          onSize={(px) => setLayout({ listWidth: Math.max(220, px) })}
+          onReset={() => setLayout({ listWidth: null })}
+        />
+      ) : null}
       {open ? <div className="ho-split-detail">{detail}</div> : null}
     </div>
   );

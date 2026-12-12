@@ -16,7 +16,7 @@
 
 .ho-insp-head {
   flex-shrink: 0;
-  max-height: 34%;
+  max-height: 30%;
   overflow: auto;
   padding: 10px 16px;
   border-bottom: 1px solid var(--ho-line);
@@ -28,6 +28,12 @@
   gap: 8px;
   min-width: 0;
   font-size: 11px;
+}
+
+.ho-insp-title-row > .ho-num,
+.ho-insp-span-head > .ho-num {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .ho-insp-bare {
@@ -50,6 +56,40 @@
   border-left: 2px solid var(--ho-warn);
   color: var(--ho-text-2);
   font-size: 11px;
+}
+
+/* The turn's figures fold to one line, so the selected span keeps the room. */
+.ho-insp-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--ho-text-2);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ho-insp-more:hover {
+  color: var(--ho-text);
+}
+
+.ho-insp-more-label {
+  flex-shrink: 0;
+}
+
+.ho-insp-brief {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ho-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The turn's facts read as short label/value lines, so the waterfall keeps the room. */
@@ -79,12 +119,55 @@
 
 /* ── waterfall ──────────────────────────────────────────────────────────── */
 
+/* As tall as its rows, up to a share of the column: a short trace leaves the
+   rest to the selected span. Dragging the line under it sets a height. */
 .ho-wf {
   display: flex;
-  flex: 2 1 0;
+  flex: 0 1 auto;
   flex-direction: column;
-  min-height: 120px;
+  min-height: 72px;
+  max-height: 45%;
+}
+
+.ho-wf-sized {
+  flex: 0 0 var(--ho-wf-h);
+  max-height: calc(100% - 150px);
+}
+
+/* The waterfall put away: the span's ancestors, root first. */
+.ho-insp-path {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--ho-line);
+  font-size: 11px;
+}
+
+.ho-insp-path-step {
+  max-width: 100%;
+  padding: 1px 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ho-text-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ho-insp-path-step:hover {
+  background: var(--ho-fill);
+  color: var(--ho-text);
+}
+
+.ho-insp-path-here {
+  color: var(--ho-text);
+  font-weight: 600;
 }
 
 .ho-wf-bar-tools {
@@ -722,6 +805,7 @@
 
 .ho-insp-narrow .ho-insp-head,
 .ho-insp-narrow .ho-wf {
+  flex: none;
   max-height: none;
 }
 

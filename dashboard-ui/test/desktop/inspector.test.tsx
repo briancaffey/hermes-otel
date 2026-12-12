@@ -6,7 +6,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TraceInspector } from "../../src/desktop/inspector";
-import { $logFilters, $openSession, $view } from "../../src/desktop/state";
+import { $layout, $logFilters, $openSession, $view, DEFAULT_LAYOUT } from "../../src/desktop/state";
 import { serve } from "../desktop-harness";
 import { NOW_NS, STATUS, liveSpan, liveTrace } from "./fixtures";
 import { click, mount, type Mounted } from "./mount";
@@ -17,6 +17,7 @@ afterEach(() => {
   view = null;
   $view.set("live");
   $openSession.set(null);
+  $layout.set(DEFAULT_LAYOUT);
 });
 
 const T0 = NOW_NS - 5e9;
@@ -104,9 +105,21 @@ async function key(k: string) {
 }
 
 describe("TraceInspector header", () => {
+  it("folds the turn's figures to one line until they are asked for", async () => {
+    await open();
+    const head = view!.el.querySelector(".ho-insp-head")!;
+    expect(head.querySelector(".ho-insp-brief")?.textContent).toBe("gpt-4o-mini · 1,500 (in 1,200 · out 300) · completed · done");
+    expect(head.querySelector(".ho-facts")).toBeNull();
+    await click(view!, "Turn details");
+    expect(head.querySelector(".ho-facts")?.textContent).toContain("$0.0123");
+    expect(head.querySelector(".ho-insp-brief")).toBeNull();
+    expect($layout.get().turnFacts).toBe(true);
+  });
+
   it("shows the trace, how it went and the turn's figures", async () => {
     await open();
-    const text = view!.text();
+    await click(view!, "Turn details");
+    const text = view!.el.querySelector(".ho-insp-head")!.textContent || "";
     expect(view!.el.querySelector(".ho-insp-title")?.textContent).toBe("agent");
     expect(text).toContain("error");
     expect(text).toContain("4.00s");
@@ -120,6 +133,7 @@ describe("TraceInspector header", () => {
 
   it("links the session to the Sessions view and the logs to the Logs view", async () => {
     await open();
+    await click(view!, "Turn details");
     await click(view!, "sess-1");
     expect($view.get()).toBe("sessions");
     expect($openSession.get()).toBe("sess-1");
@@ -148,6 +162,7 @@ describe("TraceInspector header", () => {
       "hermes.subagent.cost.usage": 0.01,
     });
     await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub] } });
+    await click(view!, "Turn details");
     const table = view!.el.querySelector("table[aria-label='Cost and tokens by agent']");
     expect(table?.textContent).toContain("planner");
     expect(table?.textContent).toContain("whole run");
@@ -190,6 +205,42 @@ describe("TraceInspector waterfall", () => {
     expect(rows()).toEqual(["agent"]);
     await click(view!, "Expand all");
     expect(rows()).toHaveLength(4);
+  });
+});
+
+describe("TraceInspector layout", () => {
+  it("puts the waterfall away, leaving the span's path and a way to step through the spans", async () => {
+    await open();
+    await click(view!, "Hide the waterfall");
+    expect(view!.el.querySelector(".ho-wf")).toBeNull();
+    expect($layout.get().waterfallHidden).toBe(true);
+    const path = () => [...view!.el.querySelectorAll(".ho-insp-path-step")].map((b) => b.textContent);
+    expect(path()).toEqual(["agent"]);
+    await click(view!, "Next span");
+    expect(path()).toEqual(["agent", "api.chat"]);
+    expect(view!.el.querySelector(".ho-insp-span-name")?.textContent).toBe("api.chat");
+    await click(view!, "agent");
+    expect(path()).toEqual(["agent"]);
+    await click(view!, "Show the waterfall");
+    expect(view!.el.querySelector(".ho-wf")).not.toBeNull();
+  });
+
+  it("resizes the waterfall from the divider's keys and resets it", async () => {
+    await open();
+    const bar = view!.el.querySelector("[role=separator][aria-label='Resize the waterfall']")!;
+    await act(async () => void bar.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect($layout.get().waterfallHeight).toBeGreaterThanOrEqual(72);
+    expect(view!.el.querySelector(".ho-wf")?.classList.contains("ho-wf-sized")).toBe(true);
+    await act(async () => void bar.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect($layout.get().waterfallHeight).toBeNull();
+  });
+
+  it("hides and shows the list it was opened from", async () => {
+    await open();
+    await click(view!, "Hide the list");
+    expect($layout.get().listHidden).toBe(true);
+    await click(view!, "Show the list");
+    expect($layout.get().listHidden).toBe(false);
   });
 });
 
