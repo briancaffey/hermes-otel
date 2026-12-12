@@ -122,6 +122,59 @@ class TestBuiltinFallback:
         assert secret not in attrs["t"][1] and secret not in attrs["l"][0]
         assert attrs["l"][1] == 3 and attrs["n"] == (1, 2)
 
+    def test_strings_inside_a_mapping_attribute_are_redacted(self):
+        # A log record's `extra` can carry a dict; the SDK exports it as a map.
+        secret = "hcaik_" + "0123456789abcdef"
+        attrs = {"headers": {"accept": "*/*", "x-api-key": secret, "n": 2}}
+        before = attrs["headers"]
+        r.redact_attributes(attrs)
+        assert attrs["headers"] is not before and before["x-api-key"] == secret  # a copy
+        assert attrs["headers"]["accept"] == "*/*" and attrs["headers"]["n"] == 2
+        assert secret not in attrs["headers"]["x-api-key"]
+
+    def test_a_mapping_key_marks_its_value_as_a_secret(self):
+        # No recognisable shape: the value is a secret only because of its key.
+        out = r.redact_value({"password": "correct-horse-battery", "user": "ana"})
+        assert out == {"password": "correc***tery", "user": "ana"}
+
+    def test_nested_sequences_and_mappings_are_followed(self):
+        secret = "hcaik_" + "0123456789abcdef"
+        line = "x-api-key: " + secret
+        value = {"calls": [{"lines": (line, "ok")}, [line]], "depth": [[["plain"]]]}
+        out = r.redact_value(value)
+        assert secret not in repr(out)
+        assert isinstance(out["calls"][0]["lines"], tuple) and out["calls"][0]["lines"][1] == "ok"
+        assert isinstance(out["calls"][1], list)
+        assert out["depth"] is value["depth"]  # untouched branches are the same objects
+
+    def test_text_held_as_bytes_is_redacted_and_stays_bytes(self):
+        secret = "hcaik_" + "0123456789abcdef"
+        out = r.redact_value(("x-api-key: " + secret).encode())
+        assert isinstance(out, bytes) and secret.encode() not in out
+        assert out.startswith(b"x-api-key: ")
+        arr = r.redact_value(bytearray(("x-api-key: " + secret).encode()))
+        assert isinstance(arr, bytearray) and secret.encode() not in arr
+        binary = b"\xff\xfe\x00 not text"
+        assert r.redact_value(binary) is binary  # undecodable bytes pass through
+
+    def test_a_value_with_nothing_to_mask_is_the_same_object(self):
+        for clean in ({"a": ["b", 1], "c": {"d": None}}, [["x"], ("y",)], b"plain", 3.5, None):
+            assert r.redact_value(clean) is clean
+
+    def test_a_value_nested_without_end_does_not_raise(self):
+        loop: list = ["x-api-key: " + "hcaik_" + "0123456789abcdef"]
+        loop.append(loop)
+        out = r.redact_value(loop)
+        assert "0123456789abcdef" not in out[0]
+
+    def test_a_failure_inside_a_value_returns_it_unchanged(self):
+        class Broken(dict):
+            def items(self):
+                raise RuntimeError("boom")
+
+        value = Broken(a="b")
+        assert r.redact_value(value) is value
+
 
 class TestHermesRedactor:
     def test_hermes_redactor_is_preferred_when_importable(self, monkeypatch):
