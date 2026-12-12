@@ -9,7 +9,8 @@ describe("value view helpers", () => {
     expect(toolResultView('{"output":"# Done\\n- a","exit_code":0}')).toEqual({ t: "fields", output: "# Done\n- a", markdown: true, rest: { exit_code: 0 } });
     expect(toolResultView("[1,2]")).toEqual({ t: "list", value: [1, 2] });
     expect(toolResultView("plain words")).toEqual({ t: "text", text: "plain words", markdown: false });
-    expect(toolResultView('{"truncated": "previ')).toEqual({ t: "text", text: '{"truncated": "previ', markdown: false });
+    expect(toolResultView('{"truncated": "previ')).toEqual({ t: "fields", output: null, markdown: false, rest: { truncated: "previ…" } });
+    expect(toolResultView('{"broken" here')).toEqual({ t: "text", text: '{"broken" here', markdown: false });
   });
 
   it("reads a message part as a tool result, markdown or prose", () => {

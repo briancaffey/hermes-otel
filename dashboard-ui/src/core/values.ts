@@ -32,6 +32,139 @@ export function parseJsonish(raw: any): any {
   }
 }
 
+/**
+ * Read JSON that was cut off part-way (the plugin records a long tool result
+ * as a preview of its first characters): everything up to the cut is kept,
+ * open strings, lists and objects are closed, and the string the cut fell in
+ * ends with "…". Null when the text is not JSON-shaped or is broken before
+ * its end. `cut` says whether anything was missing.
+ */
+export function parseCutJson(text: string): { value: any; cut: boolean } | null {
+  const s = text.trim();
+  if (!/^[[{]/.test(s)) return null;
+  let i = 0;
+  let cut = false;
+  const BAD = new Error("not JSON");
+  const ws = () => {
+    while (i < s.length && /\s/.test(s[i])) i++;
+  };
+  const str = (): string => {
+    let j = i + 1;
+    while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1;
+    if (j >= s.length) {
+      // The cut fell inside this string: keep what there is, minus a half-written escape.
+      const body = s.slice(i + 1).replace(/\\(u[0-9a-fA-F]{0,3})?$/, "");
+      i = s.length;
+      cut = true;
+      try {
+        return `${JSON.parse(`"${body}"`)}…`;
+      } catch {
+        return `${body}…`;
+      }
+    }
+    const lit = s.slice(i, j + 1);
+    i = j + 1;
+    try {
+      return JSON.parse(lit);
+    } catch {
+      throw BAD;
+    }
+  };
+  // `undefined` means the cut came before a value started.
+  const val = (): any => {
+    ws();
+    if (i >= s.length) {
+      cut = true;
+      return undefined;
+    }
+    const c = s[i];
+    if (c === "{") {
+      i++;
+      const o: Record<string, any> = {};
+      for (;;) {
+        ws();
+        if (i >= s.length) {
+          cut = true;
+          return o;
+        }
+        if (s[i] === "}") {
+          i++;
+          return o;
+        }
+        if (s[i] === ",") {
+          i++;
+          continue;
+        }
+        if (s[i] !== '"') throw BAD;
+        const k = str();
+        ws();
+        if (i >= s.length) {
+          cut = true;
+          return o;
+        }
+        if (s[i] !== ":") throw BAD;
+        i++;
+        const v = val();
+        if (v !== undefined) o[k] = v;
+      }
+    }
+    if (c === "[") {
+      i++;
+      const a: any[] = [];
+      for (;;) {
+        ws();
+        if (i >= s.length) {
+          cut = true;
+          return a;
+        }
+        if (s[i] === "]") {
+          i++;
+          return a;
+        }
+        if (s[i] === ",") {
+          i++;
+          continue;
+        }
+        const v = val();
+        if (v !== undefined) a.push(v);
+      }
+    }
+    if (c === '"') return str();
+    const m = /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?![\w.])/.exec(s.slice(i, i + 64));
+    if (m) {
+      i += m[0].length;
+      return JSON.parse(m[0]);
+    }
+    // A literal the cut left unfinished ("tru", "12."): drop it.
+    if (/^[-+.\w]*$/.test(s.slice(i))) {
+      i = s.length;
+      cut = true;
+      return undefined;
+    }
+    throw BAD;
+  };
+  try {
+    const value = val();
+    ws();
+    if (i < s.length || !value || typeof value !== "object") return null;
+    return { value, cut };
+  } catch {
+    return null;
+  }
+}
+
+/** A JSON value from its text, whole or cut off; anything else comes back unchanged. */
+export function parseLoose(raw: any): any {
+  const v = parseJsonish(raw);
+  if (typeof v !== "string") return v;
+  return parseCutJson(v)?.value ?? v;
+}
+
+/** True when the value is JSON text that was cut off before its end. */
+export function isCutJson(raw: any): boolean {
+  return typeof raw === "string" && typeof parseJsonish(raw) === "string" && !!parseCutJson(raw);
+}
+
 /** Python list/dict repr the plugin sometimes leaves as text ("['tool_calls']"). */
 export function parsePyRepr(raw: any): any {
   if (typeof raw !== "string") return raw;
@@ -224,7 +357,7 @@ export function classify(key: string, raw: any): Classified {
   if (chat) return { kind: "messages", value: chat, text };
   const calls = parseToolCalls(raw);
   if (calls) return { kind: "tool_calls", value: calls, text };
-  const parsed = parseJsonish(raw);
+  const parsed = parseLoose(raw);
   if (parsed && typeof parsed === "object") return { kind: "json", value: parsed, text };
   if (looksLikeCode(text)) return { kind: "code", value: text, text };
   if (PROSE_KEYS.has(key) || looksLikeMarkdown(text)) return { kind: "markdown", value: text, text };
@@ -234,7 +367,7 @@ export function classify(key: string, raw: any): Classified {
 /** Pretty JSON for the raw view; text stays text. */
 export function pretty(raw: any): string {
   if (raw == null) return "";
-  const v = parseJsonish(raw);
+  const v = parseLoose(raw);
   return typeof v === "string" ? v : JSON.stringify(v, null, 2);
 }
 
@@ -245,7 +378,7 @@ export function fmtCount(n: number): string {
 
 /** A tool result: `{output: "...", ...rest}` → the output text and the other fields. */
 export function splitToolResult(raw: any): { output: string | null; rest: Record<string, any> | null; error: string | null } {
-  const v = parseJsonish(raw);
+  const v = parseLoose(raw);
   if (!v || typeof v !== "object" || Array.isArray(v)) return { output: typeof v === "string" ? v : null, rest: null, error: null };
   const out: any = v.output ?? v.result ?? v.content ?? v.stdout ?? null;
   const rest: Record<string, any> = {};
@@ -325,7 +458,7 @@ export type ToolResultView =
   | { t: "text"; text: string; markdown: boolean };
 
 export function toolResultView(raw: any): ToolResultView {
-  const v = parseJsonish(raw);
+  const v = parseLoose(raw);
   if (Array.isArray(v)) return { t: "list", value: v };
   if (v && typeof v === "object") {
     const { output, rest } = splitToolResult(raw);
@@ -352,4 +485,128 @@ export function writeViewMode(m: ViewMode): void {
   } catch {
     /* storage unavailable */
   }
+}
+
+// ── reading a value three ways ──────────────────────────────────────────────
+
+/**
+ * How a rich value is shown: `structured` breaks it into fields and draws each
+ * by what it holds, `json` is the value pretty-printed, `raw` is the text as
+ * it was recorded.
+ */
+export type ValueView = "structured" | "json" | "raw";
+export const VALUE_VIEWS: { id: ValueView; label: string }[] = [
+  { id: "structured", label: "Structured" },
+  { id: "json", label: "JSON" },
+  { id: "raw", label: "Raw" },
+];
+
+/** The value as it was recorded: a string unchanged, anything else as compact JSON. */
+export function rawText(raw: any): string {
+  if (raw == null) return "";
+  return typeof raw === "string" ? raw : JSON.stringify(raw);
+}
+
+/** True when the value is (or is the text of) a JSON object or array, so a pretty-printed reading exists. */
+export function isJsonValue(raw: any): boolean {
+  const v = parseLoose(raw);
+  return !!v && typeof v === "object";
+}
+
+export type JsonToken = { t: "key" | "str" | "num" | "lit" | "null" | "punct"; v: string };
+
+const JSON_TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false)\b|\b(null)\b|([\s{}[\],:]+)|(.)/g;
+
+/** Pretty-printed JSON as coloured pieces: keys, strings, numbers, literals and the punctuation between. */
+export function jsonTokens(text: string): JsonToken[] {
+  const out: JsonToken[] = [];
+  const push = (t: JsonToken["t"], v: string) => {
+    const last = out[out.length - 1];
+    if (t === "punct" && last?.t === "punct") last.v += v;
+    else out.push({ t, v });
+  };
+  for (const m of text.matchAll(JSON_TOKEN)) {
+    if (m[1] != null) {
+      push(m[2] != null ? "key" : "str", m[1]);
+      if (m[2] != null) push("punct", m[2]);
+    } else if (m[3] != null) push("num", m[3]);
+    else if (m[4] != null) push("lit", m[4]);
+    else if (m[5] != null) push("null", m[5]);
+    else push("punct", m[6] ?? m[7]);
+  }
+  return out;
+}
+
+export type DiffLine = { sign: "+" | "-" | "@" | "h" | " "; text: string };
+
+/**
+ * What a string inside a structured value holds, so each field reads as what
+ * it is rather than as one escaped line:
+ *   json      text that is itself a JSON object or list (a result inside a result)
+ *   diff      a unified diff (a patch tool's result)
+ *   numbered  file content with `12|` line-number prefixes (a read tool's result)
+ *   markdown  prose with headings, lists, links or fences
+ *   url       one web address
+ *   text      anything else; `block` when it is long or has line breaks
+ */
+export type TextView =
+  | { t: "json"; value: any }
+  | { t: "diff"; lines: DiffLine[] }
+  | { t: "numbered"; lines: { n: string; text: string }[] }
+  | { t: "markdown" }
+  | { t: "url" }
+  | { t: "text"; block: boolean };
+
+const NUMBERED_LINE = /^\s*(\d+)\|(.*)$/;
+
+export function textView(text: string): TextView {
+  const t = text.trim();
+  if (/^https?:\/\/\S+$/.test(t)) return { t: "url" };
+  const parsed = parseJsonish(text);
+  if (parsed && typeof parsed === "object") return { t: "json", value: parsed };
+  const lines = text.split("\n");
+  if (/^(--- |diff --git )/.test(t) && /\n\+\+\+ /.test(t) && /\n@@ /.test(t)) {
+    return {
+      t: "diff",
+      lines: lines.map((l) => {
+        const sign: DiffLine["sign"] = /^(---|\+\+\+|diff --git|index )/.test(l)
+          ? "h"
+          : l.startsWith("@@")
+            ? "@"
+            : l.startsWith("+")
+              ? "+"
+              : l.startsWith("-")
+                ? "-"
+                : " ";
+        return { sign, text: l };
+      }),
+    };
+  }
+  const filled = lines.filter((l) => l.trim());
+  if (filled.length >= 2 && filled.every((l) => NUMBERED_LINE.test(l))) {
+    return {
+      t: "numbered",
+      lines: lines
+        .filter((l, i) => l.trim() || i < lines.length - 1)
+        .map((l) => {
+          const m = NUMBERED_LINE.exec(l);
+          return m ? { n: m[1], text: m[2] } : { n: "", text: l };
+        }),
+    };
+  }
+  if (looksLikeMarkdown(text) && !looksLikeCode(text)) return { t: "markdown" };
+  return { t: "text", block: text.length > 120 || text.includes("\n") };
+}
+
+const TITLE_KEYS = ["title", "name", "label", "url", "path", "file", "id", "goal", "query", "command"];
+
+/** A few words standing for a folded object or list: a naming field when it has one, else its size. */
+export function nodePreview(v: Record<string, any> | any[]): string {
+  if (Array.isArray(v)) return `${v.length} item${v.length === 1 ? "" : "s"}`;
+  for (const k of TITLE_KEYS) {
+    const x = v[k];
+    if (typeof x === "string" && x.trim()) return x.length > 80 ? `${x.slice(0, 80)}…` : x;
+  }
+  const n = Object.keys(v).length;
+  return `${n} field${n === 1 ? "" : "s"}`;
 }

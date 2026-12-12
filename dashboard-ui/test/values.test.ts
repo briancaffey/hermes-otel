@@ -98,7 +98,11 @@ describe("classify", () => {
     expect(classify("hermes.session_id", "20260926_185558_9bb336").kind).toBe("id");
     expect(classify("hermes.platform", "cli").kind).toBe("text");
     // a truncated JSON preview is not valid JSON and must not be read as markdown
-    expect(classify("output.value", '{"success": true, "content": "# Title\\n\\n**bold**').kind).toBe("code");
+    // A preview cut off part-way still reads as JSON: what was recorded, with the open string closed.
+    const cut = classify("output.value", '{"success": true, "content": "# Title\\n\\n**bold**');
+    expect(cut.kind).toBe("json");
+    expect(cut.value).toEqual({ success: true, content: "# Title\n\n**bold**…" });
+    expect(classify("output.value", '{"success" true').kind).toBe("code");
     expect(classify("x", "").kind).toBe("empty");
   });
 });
