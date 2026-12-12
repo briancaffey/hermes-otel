@@ -52,15 +52,23 @@ Arguments, results and other rich values have three readings, chosen from a swit
 
 A long tool result is recorded as a preview of its first characters (see [content capture](/configuration/privacy)), so it can stop in the middle of its JSON. The page still reads what was recorded, ends the cut-off field with `…`, and says the value was cut.
 
+![A patch tool call whose result is drawn as a diff](/img/desktop/desktop-diff.png)
+
 A turn Hermes ran on its own, such as the background memory and skill review after a chat, is labelled **background** in the lists and in the inspector. It has no prompt of yours to show.
 
 When a turn starts a sub-agent in the background, the sub-agent's spans run on after the turn's own span has ended. The waterfall marks where the turn ended with a dashed line and says how much longer the background work ran.
+
+![A waterfall that marks where the turn ended while a background sub-agent ran on](/img/desktop/desktop-background-subagent.png)
 
 The selected span gets most of the room. The waterfall is only as tall as its spans, and the lines between the list, the waterfall and the span drag to resize them (double-click a line to reset it). The arrow in the header puts the list away; the chevron on the span puts the waterfall away, leaving the span's path from the root and previous/next buttons. The layout is remembered.
 
 **Full screen.** The full-screen button in the inspector's header gives the trace the whole window: it covers the app's sidebar and side pane, the page's header, tabs and list step aside, and Escape or the button brings everything back. Whenever the inspector is wide enough (full screen, or with the list put away in a wide window) the waterfall and the selected span sit side by side, each the full height, with the line between them to drag.
 
+![A trace open full screen, with a web search result read as structured fields](/img/desktop/desktop-fullscreen.png)
+
 ![The Metrics view in Hermes Desktop](/img/desktop/desktop-metrics.png)
+
+![The Logs view in Hermes Desktop with one line opened](/img/desktop/desktop-logs.png)
 
 ## Beside the chat
 
