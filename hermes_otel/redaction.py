@@ -29,7 +29,7 @@ import json
 import os
 import re
 import threading
-from typing import Any, Callable, MutableMapping, Optional
+from typing import Any, Callable, Mapping, MutableMapping, Optional
 
 _MASK = "***"
 # What the settings report shows in place of a secret value (whole, never partial).
@@ -199,28 +199,76 @@ def redact_content(text: Any) -> Any:
     return redact_text(text)
 
 
-def redact_value(value: Any) -> Any:
-    """:func:`redact_content` for an OTel attribute value: a string or a sequence of them."""
+# How deep a nested attribute value is followed. An OTel value is a small tree;
+# the bound only stops a pathological one from recursing without end.
+_MAX_VALUE_DEPTH = 16
+
+
+def _redact_value_tree(value: Any, key: Optional[str], depth: int) -> Any:
+    """*value* with its strings redacted; the same object when nothing changed.
+
+    *key* is the mapping key the value sits under, if any, so a secret that is
+    one only because of its key (``{"password": "…"}``) is still masked.
+    """
     if isinstance(value, str):
-        return redact_content(value)
-    if isinstance(value, (list, tuple)) and any(isinstance(v, str) for v in value):
-        out = [redact_content(v) if isinstance(v, str) else v for v in value]
-        if out != list(value):
-            return tuple(out) if isinstance(value, tuple) else out
+        if key is not None and _JSON_SECRET_KEY.search(key):
+            out = _redact_json_leaf(key, value)
+        else:
+            out = redact_content(value)
+        # A redactor may hand back an equal copy: keep the original object then.
+        return value if out == value else out
+    if isinstance(value, (bytes, bytearray)):
+        try:
+            text = bytes(value).decode("utf-8")
+        except UnicodeDecodeError:
+            return value  # not text: nothing a text pattern could match
+        out = _redact_value_tree(text, key, depth)
+        return value if out == text else type(value)(out.encode("utf-8"))
+    if depth >= _MAX_VALUE_DEPTH:
+        return value
+    if isinstance(value, (list, tuple)):
+        items = [_redact_value_tree(v, key, depth + 1) for v in value]
+        if all(a is b for a, b in zip(items, value)):
+            return value
+        return tuple(items) if isinstance(value, tuple) else items
+    if isinstance(value, Mapping):
+        pairs = {
+            k: _redact_value_tree(v, k if isinstance(k, str) else None, depth + 1)
+            for k, v in value.items()
+        }
+        if all(pairs[k] is v for k, v in value.items()):
+            return value
+        return pairs
     return value
 
 
+def redact_value(value: Any) -> Any:
+    """:func:`redact_content` for an OTel attribute value.
+
+    A span attribute is a string or a flat sequence; a log attribute may also
+    be bytes, a mapping, or sequences and mappings nested in each other. Every
+    string in the value is redacted, text held as UTF-8 bytes included, and a
+    string under a credential-shaped mapping key is redacted with its key in
+    view. The value keeps its shape and types, and comes back as the same
+    object when nothing was masked. Never raises.
+    """
+    try:
+        return _redact_value_tree(value, None, 0)
+    except Exception:
+        return value
+
+
 def redact_attributes(attrs: Optional[MutableMapping[str, Any]]) -> None:
-    """Redact every string value in *attrs* in place, and the strings inside a
-    sequence value (as :func:`redact_value` does for spans); other value types
-    are left alone."""
+    """Redact every value in *attrs* in place with :func:`redact_value`: a
+    string, bytes, or the strings inside a sequence or mapping, however nested.
+    Other value types are left alone."""
     if not attrs:
         return
     try:
         for key in list(attrs.keys()):
             value = attrs[key]
             redacted = redact_value(value)
-            if redacted is not value and redacted != value:
+            if redacted is not value:
                 attrs[key] = redacted
     except Exception:
         pass

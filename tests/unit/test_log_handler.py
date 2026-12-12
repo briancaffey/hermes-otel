@@ -885,11 +885,20 @@ class TestHermesLogProcessor:
                     "accept: */*",
                     "x-api-key: " + _fake("hcaik_", "0123456789abcdef"),
                 ],
+                "header_map": {
+                    "accept": "*/*",
+                    "x-api-key": _fake("hcaik_", "0123456789abcdef"),
+                    "lines": [["x-api-key: " + _fake("hcaik_", "0123456789abcdef")]],
+                },
+                "raw_header": ("x-api-key: " + _fake("hcaik_", "0123456789abcdef")).encode(),
                 "count": 3,
             },
         )
         (rec,) = exporter.get_finished_logs()
         r = rec.log_record
+        assert _fake("hcaik_", "0123456789abcdef") not in repr(dict(r.attributes))
+        assert r.attributes["header_map"]["accept"] == "*/*"
+        assert isinstance(r.attributes["raw_header"], bytes)
         assert _fake("sk-proj-", "abcdefghijklmnopqrstuvwxyz0123456789") not in r.body
         assert r.body.startswith("calling with Authorization: Bearer sk-pro")
         assert _fake("hcaik_", "0123456789abcdef") not in r.attributes["request_headers"]
