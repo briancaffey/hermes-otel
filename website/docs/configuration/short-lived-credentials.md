@@ -53,10 +53,12 @@ dropped, and the next batch triggers the next attempt. Nothing in this path ever
 blocks the agent: exports run on the batch processors' threads.
 
 The Settings tab's backend card shows the command and the timeout as the
-entry's source for its headers, never what the helper printed. When the entry
-sets none of its type's credential fields, the card's `credential` row says the
-helper mints it in their place (`minted by headers_helper (in place of user /
-password)`). `debug.log`
+entry's source for its headers, never what the helper printed. When the type
+requires a credential and the entry sets none of its credential fields, the
+card's `credential` row says the helper mints it in their place (`minted by
+headers_helper (in place of user / password)`). A type whose credential is
+optional gets no such row: the card does not run the helper, so it cannot tell
+whether it prints an auth header. `debug.log`
 (`HERMES_OTEL_DEBUG=true`) records each run with the header **names** and
 redacted values: `headers_helper cloud-trace: run 1 (412 ms) ->
 Authorization=••••••, x-goog-user-project=my-project`, and

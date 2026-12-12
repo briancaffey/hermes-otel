@@ -278,6 +278,21 @@ def _has_helper(bc: BackendConfig) -> bool:
     return bool((bc.headers_helper or "").strip())
 
 
+def helper_stands_in_for_credential(bc: BackendConfig) -> bool:
+    """Whether the entry resolves only because its ``headers_helper`` mints the
+    auth header: the same entry without the helper is refused. False for a
+    type whose credential is optional (OpenLIT, SigNoz OSS, a Basic-auth proxy
+    in front of VictoriaTraces): there the helper may print a tenant or routing
+    header and nothing says it authenticates. The helper is not run."""
+    if not _has_helper(bc):
+        return False
+    try:
+        resolve(dataclasses.replace(bc, headers_helper=None, headers_helper_timeout_ms=None))
+    except ValueError:
+        return True
+    return False
+
+
 def _endpoint(bc: BackendConfig, spec: BackendSpec) -> str:
     """The entry's ``endpoint``, else ``spec.endpoint_env`` and the vendor
     fallbacks, else the host for ``region`` when the spec has several, else
