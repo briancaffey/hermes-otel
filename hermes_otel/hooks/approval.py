@@ -9,6 +9,7 @@ from ..debug_utils import debug_log
 from ..helpers import clip_joined, truncate_string
 from ._common import _emit_event, _fail_open, _preview_for, _resolve_session_id, get_tracer
 from .attributes import _ID_MAX, _gen_ai_attributes
+from .session import resume_swept_turn
 
 _APPROVAL_GRANT_CHOICES = frozenset({"once", "session", "always"})
 # Smart-guardian verdicts arrive as ``smart_<verdict>`` choices with
@@ -73,6 +74,7 @@ def on_pre_approval_request(
     tracer.sweep_expired_turns()
 
     session_id = _resolve_session_id(kwargs, turn_id=turn_id)
+    resume_swept_turn(tracer, session_id)
     # No pattern key reported → plain ``approval`` span without the attribute;
     # a placeholder key would read like a real rule (#155).
     pk = truncate_string(pattern_key, _ID_MAX) if pattern_key else ""

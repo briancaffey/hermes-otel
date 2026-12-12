@@ -312,6 +312,13 @@ ROWS: Tuple[Row, ...] = (
         "`true` on a turn Hermes ran without `pre_llm_call` or `on_session_end`, such as the background memory and skill review, which shares its parent's session id: the root opens at the fork's first API request and ends when Hermes accepts its final text at `transform_llm_output` (`hermes.turn.exit_reason` `fork_final_reply`), or when the session's next turn starts first: interrupted (`fork_superseded`) if a request or tool was still in flight, else completed at its last span's end (`fork_no_reply`) (optional)",
     ),
     Row(
+        ("hermes.turn.resumed_after_sweep",),
+        "agent / cron: start",
+        "session",
+        "bool",
+        "`true` on a root the plugin reopened because a request, tool, approval or delegation arrived for a turn whose root the [orphan sweep](/architecture/orphan-sweep#spans-that-arrive-after-a-sweep) had already closed as `timed_out`: the rest of that turn's spans nest under it, in a second trace of the same session (optional)",
+    ),
+    Row(
         ("hermes.session.previous_id",),
         "agent / cron: start",
         "session",

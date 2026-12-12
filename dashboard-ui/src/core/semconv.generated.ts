@@ -298,6 +298,7 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "hermes.trace.remote_parent",
   "hermes.session.synthesized",
   "hermes.turn.fork",
+  "hermes.turn.resumed_after_sweep",
   "hermes.session.previous_id",
   "hermes.session.rotated",
   "hermes.session.rotated_from",

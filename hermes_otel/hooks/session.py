@@ -123,6 +123,8 @@ def _start_session_span(
     kind = detect_session_kind(platform, extra_kwargs)
     span_name = "agent" if kind != "cron" else "cron"
     key = f"session:{session_id}"
+    # Any new root supersedes a "swept" mark left by the TTL sweep.
+    tracer.spans.pop_swept(session_id)
 
     # The root span is where a session's aggregator is born; pin the
     # host-supplied correlation id (if any) so every later span reuses it.
@@ -248,6 +250,32 @@ def on_session_start(session_id: str, model: str, platform: str, **kwargs):
         tracer.close_failed_turn(session_id)
         end_fork_turn(tracer, session_id, completed=False, exit_reason="fork_superseded")
     _start_session_span(session_id, model, platform, kwargs, synthesized=False)
+
+
+def resume_swept_turn(tracer, session_id: Optional[str]) -> bool:
+    """Reopen a root for a turn the TTL sweep closed while it was only quiet.
+
+    The sweep cannot tell an abandoned turn from one stuck in a single
+    operation longer than ``root_span_ttl_ms`` with another session firing
+    hooks meanwhile. Called by the hooks that open a span inside a turn
+    (request, tool, approval, delegation): when the session's root was swept
+    and no new one has opened, a synthesized ``agent`` root tagged
+    ``hermes.turn.resumed_after_sweep`` takes the turn's remaining spans, so
+    they share one trace and carry the session id instead of each becoming a
+    root. Returns True when a root was reopened.
+    """
+    if not session_id or tracer.spans.has_span(f"session:{session_id}"):
+        return False
+    swept = tracer.spans.pop_swept(session_id)
+    if not isinstance(swept, tuple):
+        return False
+    model, platform = swept
+    _start_session_span(session_id, model, platform, {}, synthesized=True)
+    set_span_attributes(
+        tracer.spans.get_session_root(session_id), {"hermes.turn.resumed_after_sweep": True}
+    )
+    debug_log(f"  session={session_id} was swept while alive; root reopened")
+    return True
 
 
 def start_fork_root(

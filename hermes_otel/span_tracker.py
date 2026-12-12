@@ -127,15 +127,27 @@ class SpanTracker:
         # out) like the per-session tables in SessionState: a child whose
         # session never starts would otherwise pin its record for ever.
         self._subagent_registry: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
-        # Delegation start times, child_session_id -> perf_counter. Separate
-        # from the registry, which the child's own session end may drop: the
-        # delegation span itself lives until subagent_stop (#392).
-        self._delegation_started_at: Dict[str, float] = {}
+        # When each open delegation last showed life, child_session_id ->
+        # perf_counter: its start, then every span the child session starts or
+        # ends (``touch_session``). Separate from the registry, which the
+        # child's own session end may drop: the delegation span itself lives
+        # until subagent_stop (#392).
+        self._delegation_active_at: Dict[str, float] = {}
         # Turn registry for the orphan sweep (#405): session_id -> perf_counter
         # start time, and session_id -> the active span keys opened under it
         # (api:/tool: keys do not embed the session id), so a timed-out turn's
         # sub-spans can be finalized before its root.
         self._turn_started_at: Dict[str, float] = {}
+        # session_id -> perf_counter of the turn's last hook activity (a span
+        # started or ended for the session, ``touch_session``). The sweep's
+        # TTL is measured from here, not from the turn's start: a long turn
+        # that is still working is not an orphan.
+        self._turn_active_at: Dict[str, float] = {}
+        # Sessions whose root the TTL sweep closed: session_id -> (model,
+        # platform), so a span that arrives for the turn afterwards can reopen
+        # a root instead of becoming a one-span trace. Dropped when the
+        # session opens its next root. Bounded like ``_session_keys``.
+        self._swept_turns: "OrderedDict[str, tuple]" = OrderedDict()
         self._session_keys: "OrderedDict[str, set]" = OrderedDict()
         # session_id -> (perf_counter, epoch ns) of the last span that ended
         # under the session's open turn; dropped with the turn's keys.
@@ -311,9 +323,8 @@ class SpanTracker:
         The parent stack moves intact, so nesting survives and the same root
         span — not a new one — closes the turn.
 
-        The turn's TTL start is preserved, not reset: a turn rotating near
-        the TTL boundary gets no extra grace, matching a same-session turn of
-        the same age. Span keys that embed the session id follow it: the root
+        The turn's start and last activity move as they are: the rotation
+        itself is not activity. Span keys that embed the session id follow it: the root
         (``session:{old}``), an in-flight LLM call (``llm:{old}``), open
         skill spans (``skill:{old}:…``) and a pending approval
         (``approval:{old}:…``) are renamed everywhere a key is stored (the
@@ -358,12 +369,13 @@ class SpanTracker:
             for per_session in (
                 self._session_parent_stacks,
                 self._turn_started_at,
+                self._turn_active_at,
                 self._last_span_end,
                 # The rotated session itself is a delegated child: the
                 # parent's rejoin record follows it so subagent_stop still
                 # finds it.
                 self._subagent_registry,
-                self._delegation_started_at,
+                self._delegation_active_at,
             ):
                 value = per_session.pop(old_id, None)
                 if value is not None:
@@ -440,7 +452,7 @@ class SpanTracker:
         """Remember the delegation span opened for ``child_session_id``."""
         with self._lock:
             self._remember(self._subagent_registry, str(child_session_id), record)
-            self._delegation_started_at[str(child_session_id)] = (
+            self._delegation_active_at[str(child_session_id)] = (
                 started_at if started_at is not None else time.perf_counter()
             )
 
@@ -449,16 +461,17 @@ class SpanTracker:
         if not child_session_id:
             return
         with self._lock:
-            self._delegation_started_at.pop(str(child_session_id), None)
+            self._delegation_active_at.pop(str(child_session_id), None)
 
     def expired_delegations(self, ttl_seconds: float) -> list:
-        """Child session ids whose delegation started more than ``ttl_seconds`` ago."""
+        """Child session ids whose delegation has shown no life (its start,
+        then any span of the child session) for more than ``ttl_seconds``."""
         with self._lock:
             now = time.perf_counter()
             return [
                 cid
-                for cid, started in self._delegation_started_at.items()
-                if now - started > ttl_seconds
+                for cid, active in self._delegation_active_at.items()
+                if now - active > ttl_seconds
             ]
 
     def get_subagent(self, child_session_id: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -480,21 +493,65 @@ class SpanTracker:
     def register_turn(self, session_id: str, started_at: Optional[float] = None) -> None:
         """Record the start time of a session's turn for TTL tracking.
 
-        ``started_at`` is a ``time.perf_counter()``-style monotonic value
-        (seconds, arbitrary epoch). Defaults to ``now``; tests pass a
-        back-dated value to simulate timeouts without monkeypatching ``time``.
+        The start is also the turn's first activity. ``started_at`` is a
+        ``time.perf_counter()``-style monotonic value (seconds, arbitrary
+        epoch). Defaults to ``now``; tests pass a back-dated value to
+        simulate a turn that has been silent since, without monkeypatching
+        ``time``.
         """
         if not session_id:
             return
         with self._lock:
-            self._turn_started_at[session_id] = (
-                started_at if started_at is not None else time.perf_counter()
-            )
+            started = started_at if started_at is not None else time.perf_counter()
+            self._turn_started_at[session_id] = started
+            self._turn_active_at[session_id] = started
 
     def unregister_turn(self, session_id: str) -> None:
         """Forget a session's turn start (normal end)."""
         with self._lock:
             self._turn_started_at.pop(session_id, None)
+            self._turn_active_at.pop(session_id, None)
+
+    # A delegation chain deeper than this is not followed when a child's
+    # activity is credited to the sessions waiting on it.
+    _MAX_DELEGATION_DEPTH = 16
+
+    def touch_session(self, session_id: Optional[str]) -> None:
+        """Note hook activity for ``session_id``: a span started or ended.
+
+        Refreshes the session's open turn and, when the session is a delegated
+        child, its delegation and the turn of each session waiting on it: a
+        parent fires no hook of its own while ``delegate_task`` runs the
+        child. Sessions with no open turn are left alone.
+        """
+        if not session_id:
+            return
+        with self._lock:
+            now = time.perf_counter()
+            sid = str(session_id)
+            for _ in range(self._MAX_DELEGATION_DEPTH):
+                if sid in self._turn_started_at:
+                    self._turn_active_at[sid] = now
+                if sid in self._delegation_active_at:
+                    self._delegation_active_at[sid] = now
+                record = self._subagent_registry.get(sid) or {}
+                parent = str(record.get("parent_session_id") or "")
+                if not parent or parent == sid:
+                    return
+                sid = parent
+
+    def mark_swept(self, session_id: str, model: str, platform: str) -> None:
+        """Remember that the TTL sweep closed this session's root."""
+        with self._lock:
+            self._remember(self._swept_turns, session_id, (model, platform))
+
+    def pop_swept(self, session_id: Optional[str]) -> Optional[tuple]:
+        """Forget and return ``(model, platform)`` of a session whose root the
+        TTL sweep closed, or None when it was not swept."""
+        if not session_id:
+            return None
+        with self._lock:
+            return self._swept_turns.pop(session_id, None)
 
     def turn_started_at(self, session_id: Optional[str]) -> Optional[float]:
         """When the session's current turn started, or None."""
@@ -504,13 +561,16 @@ class SpanTracker:
             return self._turn_started_at.get(session_id)
 
     def expired_turns(self, ttl_seconds: float) -> list:
-        """Sessions whose turn started more than ``ttl_seconds`` ago."""
+        """Sessions whose open turn has had no hook activity (its start, then
+        any span started or ended for the session) for ``ttl_seconds``."""
         with self._lock:
             if not self._turn_started_at:
                 return []
             now = time.perf_counter()
             return [
-                sid for sid, started in self._turn_started_at.items() if now - started > ttl_seconds
+                sid
+                for sid, started in self._turn_started_at.items()
+                if now - self._turn_active_at.get(sid, started) > ttl_seconds
             ]
 
     def link_key(self, session_id: str, key: str) -> None:
@@ -529,6 +589,7 @@ class SpanTracker:
                 if key in keys:
                     keys.discard(key)
                     self._last_span_end[sid] = (time.perf_counter(), time.time_ns())
+                    self.touch_session(sid)
                 if not keys:
                     self._session_keys.pop(sid, None)
 
@@ -547,12 +608,15 @@ class SpanTracker:
         """Return and forget the active keys opened under ``session_id``."""
         with self._lock:
             self._turn_started_at.pop(session_id, None)
+            self._turn_active_at.pop(session_id, None)
             self._last_span_end.pop(session_id, None)
             return self._session_keys.pop(session_id, set())
 
     def clear_turns(self) -> None:
         with self._lock:
             self._turn_started_at.clear()
+            self._turn_active_at.clear()
+            self._swept_turns.clear()
             self._session_keys.clear()
             self._last_span_end.clear()
 
@@ -615,7 +679,7 @@ class SpanTracker:
             self._started_at.clear()
             self._tool_output_chars.clear()
             self._subagent_registry.clear()
-            self._delegation_started_at.clear()
+            self._delegation_active_at.clear()
         stack = _PARENT_STACK.get()
         if stack is not None:
             stack.clear()

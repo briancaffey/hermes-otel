@@ -20,8 +20,8 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 |---|---|---|---|
 | `enabled` | bool | `true` | Master switch; `false` registers no hooks and exports nothing |
 | `sample_rate` | float \| null | `null` | Parent-based trace-ID ratio 0.0–1.0; `null` = AlwaysOn (no sampling). Bounds: 0.0–1.0 |
-| `root_span_ttl_ms` | int | `600000` | Orphan-sweep TTL: a turn root older than this with no end hook is closed. Bounds: ≥ 1 |
-| `subagent_span_ttl_ms` | int | `86400000` | Delegation-span TTL: a `subagent.*` span whose `subagent_stop` never arrives is closed after this (it outlives the parent's turn by design). Bounds: ≥ 1 |
+| `root_span_ttl_ms` | int | `600000` | Orphan-sweep TTL: a turn root with no end hook and no span started or ended for this long is closed. Bounds: ≥ 1 |
+| `subagent_span_ttl_ms` | int | `86400000` | Delegation-span TTL: a `subagent.*` span whose `subagent_stop` never arrives is closed once its child session has been silent this long (it outlives the parent's turn by design). Bounds: ≥ 1 |
 | `flush_interval_ms` | int | `60000` | Metrics export cadence (PeriodicExportingMetricReader). Bounds: ≥ 1 |
 | `preview_max_chars` | int | `1200` | Cap on preview strings (tool args/results, user message, assistant response). Bounds: ≥ 1 |
 | `capture_previews` | bool | `true` | Deprecated spelling of `content_capture: off` (when `false`); kept consistent with `content_capture` |

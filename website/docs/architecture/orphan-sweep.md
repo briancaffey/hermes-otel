@@ -14,7 +14,7 @@ The orphan sweep is a simple TTL-based cleanup that runs at the start of the hoo
 
 ## How it works
 
-`SpanTracker` keeps a turn registry: each open turn's session id and the time it started. Each of those hooks calls `sweep_expired_turns()` (in `tracer.py`), which asks the registry for every turn older than `root_span_ttl_ms` and finalizes it:
+`SpanTracker` keeps a turn registry: each open turn's session id, the time it started and the time of its last activity. Activity is any span that starts or ends for the session. Each of those hooks calls `sweep_expired_turns()` (in `tracer.py`), which asks the registry for every turn that has been idle for `root_span_ttl_ms` and finalizes it:
 
 ```python
 # tracer.py (simplified)
@@ -26,7 +26,11 @@ def sweep_expired_turns(self):
     return expired
 ```
 
-Any turn older than `root_span_ttl_ms` (default: 10 minutes) gets its open children ended first (see [below](#children-the-turn-left-open-477)), then its root gets:
+The TTL measures idleness, not age: a turn that has run for an hour and is still making requests and tool calls is never swept. Earlier versions measured the TTL from the turn's start, so a turn that outlived it was closed while still working and each of its later spans became a one-span trace of its own.
+
+A session waiting on a sub-agent fires no hooks of its own while `delegate_task` runs the child, so the child's activity counts for the parent's turn too, up the delegation chain.
+
+Any turn idle for `root_span_ttl_ms` (default: 10 minutes) gets its open children ended first (see [below](#children-the-turn-left-open-477)), then its root gets:
 
 1. `hermes.turn.final_status = "timed_out"` attribute
 2. `StatusCode.OK` (not `ERROR` — timeouts shouldn't pollute error dashboards)
@@ -34,7 +38,7 @@ Any turn older than `root_span_ttl_ms` (default: 10 minutes) gets its open child
 
 Two exceptions: a turn the gateway stopped (`agent_loop_stopped`) is closed as `interrupted`, and a turn whose last API attempt failed (`api_request_error` with no success after it): Hermes ends that turn without `on_session_end`, so the sweep closes it as `final_status = "failed"` with `StatusCode.ERROR` and the attempt's `error.type` (#467).
 
-Delegation spans (`subagent.*`) are the exception: they are not part of the turn and the turn sweep leaves them open, because Hermes delivers background delegations' results turns later. They have their own TTL, `subagent_span_ttl_ms` (default 24 hours), after which a delegation whose `subagent_stop` never arrived is ended with `hermes.subagent.swept=true` and `StatusCode.OK`.
+Delegation spans (`subagent.*`) are the exception: they are not part of the turn and the turn sweep leaves them open, because Hermes delivers background delegations' results turns later. They have their own TTL, `subagent_span_ttl_ms` (default 24 hours), measured the same way from the child session's last activity, after which a delegation whose `subagent_stop` never arrived is ended with `hermes.subagent.swept=true` and `StatusCode.OK`.
 
 Finalizing a session also drops everything the plugin buffered for it: its parent stack, open skill spans, delegation record and the per-session aggregator (token totals, previews, turn summary), so a crashed turn cannot pin memory for the life of a gateway process. The sweep never touches the parent stack of the session that happened to trigger it.
 
@@ -53,7 +57,20 @@ Or:
 export HERMES_OTEL_ROOT_SPAN_TTL_MS=300000   # 5 minutes
 ```
 
-Pick a TTL longer than your longest reasonable turn. A cron job that walks a large codebase might legitimately take 20+ minutes; set the TTL to ~1 hour if your agents have long-running turns.
+Pick a TTL longer than the longest single step of a turn, not the longest turn. What can still exceed it is one operation that fires no hook for the whole TTL: a shell command or a provider request that runs for more than 10 minutes. If your agents run such steps, raise the TTL to cover them.
+
+## Spans that arrive after a sweep
+
+The sweep cannot tell an abandoned turn from one that is silent inside a single long operation. An open child span does not count as activity by itself: a turn whose end hook was lost often leaves one open, and treating it as life would keep that turn open for ever.
+
+So a turn that is only quiet can still be swept, when another session fires a hook after the TTL has passed. When the quiet turn then carries on, the first request, tool call, approval or delegation that arrives for it reopens a root for the session:
+
+| Attribute | Value |
+|---|---|
+| `hermes.turn.resumed_after_sweep` | `true` on the reopened `agent` root |
+| `hermes.session.synthesized` | `true`, as on any root the plugin opened without `on_session_start` |
+
+The rest of the turn's spans nest under that root, in a second trace that carries the same session id, instead of each becoming a root. The first trace keeps its `timed_out` root. The operation that was open when the sweep ran was ended by it (`hermes.span.ended_by=sweep`, `hermes.span.sweep_reason=ttl`), so its recorded duration stops at the sweep. The session's next ordinary turn is not marked.
 
 ## Children the turn left open (#477)
 
@@ -95,10 +112,10 @@ The orphan sweep isn't involved in graceful shutdown — it only runs on the hoo
 
 ## Seeing it in action
 
-In a long-running process (a gateway), a turn whose `on_session_end` never arrives shows up in the backend as a root with `hermes.turn.final_status = "timed_out"` and a duration a little over `root_span_ttl_ms`, once another turn fires one of the hooks above. Its leftover children carry `hermes.span.ended_by=sweep` and `hermes.span.sweep_reason=ttl`.
+In a long-running process (a gateway), a turn whose `on_session_end` never arrives shows up in the backend as a root with `hermes.turn.final_status = "timed_out"`, ending at least `root_span_ttl_ms` after the turn's last span, once another turn fires one of the hooks above. Its leftover children carry `hermes.span.ended_by=sweep` and `hermes.span.sweep_reason=ttl`.
 
 If it still shows as open:
 
 - No hook has fired since the TTL passed (the sweep waits for the next one).
-- The TTL is longer than the time since the turn started.
+- The TTL is longer than the time since the turn's last span started or ended.
 - With `HERMES_OTEL_DEBUG=true`, the debug log shows `swept <n> leftover span(s) of session=<id>: ttl` when the sweep ended children.

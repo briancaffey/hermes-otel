@@ -26,6 +26,7 @@ from .attributes import (
     _session_identity_attributes,
     _tool_host_utilization_attributes,
 )
+from .session import resume_swept_turn
 from .skills import detect_skill, resolve_skill_dir
 
 # ── Tool identity ──────────────────────────────────────────────────────────
@@ -458,6 +459,7 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
     # Summary roll-up (requires session_id to bucket into the right turn).
     session_id = _resolve_session_id(kwargs)
     if session_id:
+        resume_swept_turn(tracer, session_id)
         attributes.update(_tool_session_attributes(tracer, session_id, kwargs))
         summary = tracer.sessions.get_or_create(session_id).turn_summary
         summary.add_tool(tool_name)

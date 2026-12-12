@@ -350,7 +350,8 @@ host_metrics_interval_ms: 1000        # floor 50
 ## Lifecycle / cleanup
 
 ```yaml
-# Orphan-turn sweep. A turn root still open after this long is closed,
+# Orphan-turn sweep. A turn root still open with no span started or ended
+# for this long is closed,
 # with `hermes.turn.final_status=timed_out` (or `interrupted` when the
 # gateway stopped the turn).
 # Env: HERMES_OTEL_ROOT_SPAN_TTL_MS. Default: 10 minutes.
@@ -358,7 +359,8 @@ root_span_ttl_ms: 600000
 
 # A subagent.* span stays open across the parent's turns (Hermes runs
 # delegations in the background). One whose subagent_stop never arrives
-# is closed after this. Env: HERMES_OTEL_SUBAGENT_SPAN_TTL_MS. Default: 24 h.
+# is closed once its child session has been silent this long.
+# Env: HERMES_OTEL_SUBAGENT_SPAN_TTL_MS. Default: 24 h.
 subagent_span_ttl_ms: 86400000
 
 # How often metrics are exported (PeriodicExportingMetricReader).
