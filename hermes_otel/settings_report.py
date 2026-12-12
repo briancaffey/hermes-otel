@@ -299,8 +299,14 @@ def _helper_credential_report(
     entry showed no credential at all, as if nothing authenticated it. Only
     when none of the type's secret fields (and ``user``, the other half of a
     Basic pair) is set: a ``project`` or ``entity`` names where the data goes,
-    not who sends it. The helper's command itself is listed under ``fields``."""
+    not who sends it. And only for an entry that needs the helper to resolve
+    (``backends.helper_stands_in_for_credential``): where the type's credential
+    is optional the card cannot tell an auth header from a tenant header without
+    running the helper, so it claims nothing. The helper's command itself is
+    listed under ``fields`` either way."""
     if not (bc.headers_helper or "").strip() or spec is None:
+        return None
+    if not _backends.helper_stands_in_for_credential(bc):
         return None
     auth_fields = [
         c.field for c in spec.credentials if c.field == "user" or is_secret_name(c.field)

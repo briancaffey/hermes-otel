@@ -763,6 +763,25 @@ class TestHeadersHelperCredential:
         card = self._card(type="jaeger", headers_helper=self.HELPER)
         assert card["credentials"] == []
 
+    @pytest.mark.parametrize(
+        "backend", ["openlit", "mlflow", "opik", "elastic", "signoz", "aspire", "victoria"]
+    )
+    def test_an_optional_credential_is_not_claimed_for_the_helper(self, backend):
+        """These types export with no credential, so a helper on the entry may
+        print a tenant or routing header: the card does not say it authenticates."""
+        card = self._card(type=backend, headers_helper=self.HELPER)
+        assert card["credentials"] == []
+        assert card["fields"]["headers_helper"] == self.HELPER
+
+    def test_building_the_card_does_not_run_the_helper(self, monkeypatch):
+        import subprocess
+
+        def ran(*args, **kwargs):
+            raise AssertionError("the Settings card ran the headers_helper")
+
+        monkeypatch.setattr(subprocess, "run", ran)
+        assert self._card(type="openobserve", headers_helper=self.HELPER)["credentials"]
+
     def test_the_row_stays_out_of_the_effective_yaml(self):
         card = self._card(type="openobserve", headers_helper=self.HELPER)
         as_yaml = settings_report._backend_as_yaml(card)
