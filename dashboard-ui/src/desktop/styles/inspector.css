@@ -896,6 +896,34 @@
   color: var(--ho-text-3);
 }
 
+/* ── side by side ───────────────────────────────────────────────────────── */
+
+/* A wide inspector (full screen, or the list put away): the waterfall on the
+   left and the selected span on the right, each the full height. */
+.ho-insp-beside .ho-insp-body {
+  flex-direction: row;
+}
+
+.ho-insp-beside .ho-wf,
+.ho-insp-beside .ho-wf-sized {
+  flex: 0 0 clamp(280px, var(--ho-wf-w, 50%), calc(100% - 360px));
+  max-height: none;
+}
+
+.ho-insp-beside .ho-insp-span {
+  min-width: 0;
+}
+
+.ho-insp-beside .ho-insp-path {
+  flex: 0 0 240px;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  border-right: 1px solid var(--ho-line);
+  border-bottom: 0;
+  overflow: auto;
+}
+
 /* ── narrow ─────────────────────────────────────────────────────────────── */
 
 @container (max-width: 520px) {

@@ -8,14 +8,18 @@
 // height the reader dragged it to) and can be put away, leaving the span's
 // place in the trace as a path with previous/next. In a narrow window the
 // column scrolls as one instead of giving the regions their own scroll.
+//
+// Full screen gives the trace the whole page. Once the inspector is wide
+// enough (full screen, or the list put away) the waterfall and the span sit
+// side by side, each the full height, with the line between them to drag.
 import * as React from "react";
 import { cn, useValue } from "@hermes/plugin-sdk";
 
 import { flatten, type TraceRow, type TreeSpan } from "../../core/lib";
 
 import { useSourceInfo, useTraceDetail } from "../data";
-import { $layout, setLayout } from "../state";
-import { Blank, Busy, Fault, IconButton, Resizer, useNarrow } from "../ui";
+import { $fullScreen, $layout, setLayout } from "../state";
+import { Blank, Busy, Fault, IconButton, Resizer, useAtLeast, useNarrow } from "../ui";
 import { InspectorHeader } from "./header";
 import { SpanPanel } from "./span-panel";
 import { Waterfall } from "./waterfall";
@@ -44,18 +48,34 @@ function SpanPath({ span, all, onSelect }: { span: TreeSpan; all: TreeSpan[]; on
   );
 }
 
+/** From this width the waterfall and the span sit side by side instead of stacked. */
+const BESIDE_PX = 980;
+
 export function TraceInspector({ traceId, row, source, onClose }: { traceId: string; row: TraceRow | null; source: string; onClose: () => void }) {
   const { detail, loading, error, running, refetch } = useTraceDetail(source, traceId, row);
   const { backends } = useSourceInfo();
   const narrow = useNarrow();
-  const { waterfallHeight, waterfallHidden } = useValue($layout);
+  const { waterfallHeight, waterfallHidden, waterfallWidth } = useValue($layout);
+  const full = useValue($fullScreen);
   const wfRef = React.useRef<HTMLElement>(null);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const beside = useAtLeast(rootRef, BESIDE_PX) && !narrow;
+  // Full screen ends with the trace it was showing, and on Escape.
+  React.useEffect(() => () => $fullScreen.set(false), []);
+  React.useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) $fullScreen.set(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
   const [selected, setSelected] = React.useState<string | null>(null);
   React.useEffect(() => setSelected(null), [traceId, source]);
 
   if (!detail) {
     return (
-      <div className="ho-insp">
+      <div className="ho-insp" ref={rootRef}>
         <div className="ho-insp-title-row ho-insp-bare">
           <span className="ho-spacer" />
           <IconButton codicon="close" label="Close" onClick={onClose} />
@@ -99,7 +119,7 @@ export function TraceInspector({ traceId, row, source, onClose }: { traceId: str
   const folded = waterfallHidden && !narrow;
 
   return (
-    <div className={cn("ho-insp", narrow && "ho-insp-narrow")} aria-label={`Trace ${detail.title}`} role="region">
+    <div className={cn("ho-insp", narrow && "ho-insp-narrow", beside && "ho-insp-beside")} aria-label={`Trace ${detail.title}`} role="region" ref={rootRef}>
       <InspectorHeader detail={detail} uiLabel={backend ? backend.name : null} onClose={onClose} />
       {error ? <Fault error={error} onRetry={() => void refetch()} /> : null}
       {detail.all.length === 0 ? (
@@ -123,9 +143,18 @@ export function TraceInspector({ traceId, row, source, onClose }: { traceId: str
                 onSelect={setSelected}
                 running={running}
                 rootRef={wfRef}
-                height={narrow ? null : waterfallHeight}
+                height={narrow || beside ? null : waterfallHeight}
+                width={beside ? waterfallWidth : null}
               />
-              {narrow ? null : (
+              {narrow ? null : beside ? (
+                <Resizer
+                  axis="x"
+                  label="Resize the waterfall"
+                  target={wfRef}
+                  onSize={(px) => setLayout({ waterfallWidth: Math.max(280, px) })}
+                  onReset={() => setLayout({ waterfallWidth: null })}
+                />
+              ) : (
                 <Resizer
                   axis="y"
                   label="Resize the waterfall"

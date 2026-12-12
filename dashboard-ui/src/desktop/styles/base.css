@@ -215,6 +215,31 @@
   margin-left: auto;
 }
 
+/* A trace open full screen: the page covers the whole window, over the app's
+   rail and side pane, below a strip left clear for the window's own controls
+   (which also drags the window). */
+.ho-root[data-full] {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  height: auto;
+  /* The app's status bar sits fixed at the foot of the window, above the page. */
+  padding: 34px 0 34px;
+  background: var(--background, var(--ui-bg-chrome));
+  -webkit-app-region: drag;
+}
+
+.ho-root[data-full] > .ho-body {
+  border-top: 1px solid var(--ho-line);
+  -webkit-app-region: no-drag;
+}
+
+/* The page's header and tabs step aside. */
+.ho-root[data-full] > .ho-header,
+.ho-root[data-full] > .ho-tabs {
+  display: none;
+}
+
 .ho-split {
   display: flex;
   flex: 1;

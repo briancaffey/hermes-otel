@@ -10,7 +10,7 @@ import { outcomeText, turnTokensText } from "../../core/span-model";
 import { traceState, traceSummaryText, type TraceDetail } from "../../core/trace-detail";
 
 import { copyText, notify, openExternal } from "../host";
-import { $layout, revealSession, setLayout, showLogsFor } from "../state";
+import { $fullScreen, $layout, revealSession, setLayout, showLogsFor } from "../state";
 import { Facts, IconButton, Id, StateDot, useNarrow } from "../ui";
 
 const STATE_LABEL = { running: "in progress", error: "error", ok: "ok" } as const;
@@ -59,6 +59,7 @@ export function InspectorHeader({ detail, uiLabel, onClose }: { detail: TraceDet
   const state = traceState(detail);
   const { turnFacts, listHidden } = useValue($layout);
   const narrow = useNarrow();
+  const full = useValue($fullScreen);
   // One line of the turn while its figures are folded away: model, tokens, how it ended.
   const brief = [f.requestModel, turnTokensText(f), outcomeText(f)].filter(Boolean).join(" · ");
   const copySummary = () => {
@@ -68,7 +69,7 @@ export function InspectorHeader({ detail, uiLabel, onClose }: { detail: TraceDet
   return (
     <header className="ho-insp-head">
       <div className="ho-insp-title-row">
-        {narrow ? null : (
+        {narrow || full ? null : (
           <IconButton
             codicon={listHidden ? "layout-sidebar-left-off" : "layout-sidebar-left"}
             label={listHidden ? "Show the list" : "Hide the list"}
@@ -84,6 +85,14 @@ export function InspectorHeader({ detail, uiLabel, onClose }: { detail: TraceDet
         {detail.uiUrl ? <IconButton codicon="link-external" label={`Open in ${uiLabel || "the backend"}`} onClick={() => openExternal(detail.uiUrl!)} /> : null}
         <IconButton codicon="output" label="Show this trace's logs" onClick={() => showLogsFor({ traceId: detail.traceId })} />
         <IconButton codicon="copy" label="Copy a summary of this trace" onClick={copySummary} />
+        {narrow ? null : (
+          <IconButton
+            codicon={full ? "screen-normal" : "screen-full"}
+            label={full ? "Leave full screen (Esc)" : "Full screen"}
+            active={full}
+            onClick={() => $fullScreen.set(!full)}
+          />
+        )}
         <IconButton codicon="close" label="Close" onClick={onClose} />
       </div>
       {detail.partial ? <p className="ho-insp-notice">In progress: the root span has not finished, so the figures are provisional.</p> : null}

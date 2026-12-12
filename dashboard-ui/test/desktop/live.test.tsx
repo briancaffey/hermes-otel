@@ -1,9 +1,9 @@
 // The Desktop page and its Live view, rendered against fixture routes.
-import React from "react";
+import React, { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Page } from "../../src/desktop/page";
-import { $openTrace, $paused, $view } from "../../src/desktop/state";
+import { $fullScreen, $openTrace, $paused, $view, openTrace } from "../../src/desktop/state";
 import { serve } from "../desktop-harness";
 import { LIVE_STATUS, STATUS, liveSpan, liveTrace } from "./fixtures";
 import { click, mount, type Mounted } from "./mount";
@@ -15,6 +15,7 @@ afterEach(() => {
   $view.set("live");
   $openTrace.set(null);
   $paused.set(false);
+  $fullScreen.set(false);
 });
 
 const ROUTES = {
@@ -40,6 +41,26 @@ describe("Desktop page", () => {
     await click(page, "Pause live updates");
     expect($paused.get()).toBe(true);
     expect(page.text()).toContain("paused");
+  });
+});
+
+describe("Desktop page full screen", () => {
+  it("steps the header and tabs aside for the open trace and brings them back", async () => {
+    serve(ROUTES);
+    $view.set("traces");
+    page = await mount(<Page />);
+    const root = () => page!.el.querySelector(".ho-root")!;
+    // Full screen with no trace open changes nothing.
+    await act(async () => void $fullScreen.set(true));
+    expect(root().hasAttribute("data-full")).toBe(false);
+    await act(async () => void $fullScreen.set(false));
+    await act(async () => void openTrace("t1", null, "live"));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    await click(page, "Full screen");
+    expect(root().hasAttribute("data-full")).toBe(true);
+    await click(page, "Leave full screen (Esc)");
+    expect(root().hasAttribute("data-full")).toBe(false);
+    expect(page.text()).toContain("OpenTelemetry");
   });
 });
 

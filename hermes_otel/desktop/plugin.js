@@ -443,6 +443,7 @@ function rowFromLive(t) {
     error: !!t.error,
     session: t.session,
     partial: !!t.partial,
+    background: !!t.fork,
     toolName: null,
     inPreview: clip(t.input != null ? extractInputPreview({ "input.value": t.input }) : null, 140),
     outPreview: clip(t.output, 140),
@@ -1649,6 +1650,7 @@ var turn = (a) => {
       status(a["hermes.turn.final_status"]),
       !!a["hermes.session.kind"] && badge(a["hermes.session.kind"]),
       isTrue(a["hermes.session.is_subagent"]) && badge("sub-agent"),
+      isTrue(a["hermes.turn.fork"]) && badge("background", { hint: "a turn Hermes ran on its own, such as the background memory and skill review" }),
       isTrue(a["hermes.session.interrupted"]) && badge("interrupted", { tone: "bad" }),
       isTrue(a["hermes.session.failed"]) && badge("failed", { tone: "bad" }),
       isTrue(a["hermes.session.synthesized"]) && badge("synthesized", { hint: "root recreated by the plugin after a restart" })
@@ -2036,8 +2038,16 @@ var $prefs = persisted("prefs", DEFAULT_PREFS);
 function setPref(key, value2) {
   $prefs.set({ ...$prefs.get(), [key]: value2 });
 }
-var DEFAULT_LAYOUT = { listWidth: null, listHidden: false, waterfallHeight: null, waterfallHidden: false, turnFacts: false };
+var DEFAULT_LAYOUT = {
+  listWidth: null,
+  listHidden: false,
+  waterfallHeight: null,
+  waterfallHidden: false,
+  waterfallWidth: null,
+  turnFacts: false
+};
 var $layout = persisted("layout", DEFAULT_LAYOUT);
+var $fullScreen = atom2(false);
 function setLayout(patch) {
   $layout.set({ ...$layout.get(), ...patch });
 }
@@ -2241,6 +2251,19 @@ var wide = atom4(false);
 function useNarrow() {
   return !!useValue2(host4.state?.viewport?.narrow ?? wide);
 }
+function useAtLeast(ref, min) {
+  const [wide2, setWide] = React.useState(false);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => setWide(el.getBoundingClientRect().width >= min);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, [ref, min]);
+  return wide2;
+}
 function Resizer({
   axis,
   label,
@@ -2295,9 +2318,10 @@ function Resizer({
 function Split({ list, detail, open }) {
   const narrow = useNarrow();
   const { listWidth, listHidden } = useValue2($layout);
+  const full = useValue2($fullScreen);
   const listRef = React.useRef(null);
   const beside = open && !narrow;
-  const showList = !open || !narrow && !listHidden;
+  const showList = !open || !narrow && !listHidden && !full;
   return /* @__PURE__ */ React.createElement("div", { className: cn("ho-split", open && "ho-split-open", narrow && "ho-split-narrow") }, showList ? /* @__PURE__ */ React.createElement("div", { className: "ho-split-list", ref: listRef, style: beside && listWidth ? { "--ho-list-w": `${listWidth}px` } : void 0 }, list) : null, beside && showList ? /* @__PURE__ */ React.createElement(
     Resizer,
     {
@@ -2439,19 +2463,28 @@ function InspectorHeader({ detail, uiLabel, onClose }) {
   const state = traceState(detail);
   const { turnFacts, listHidden } = useValue3($layout);
   const narrow = useNarrow();
+  const full = useValue3($fullScreen);
   const brief = [f.requestModel, turnTokensText(f), outcomeText(f)].filter(Boolean).join(" \xB7 ");
   const copySummary = () => {
     copyText(traceSummaryText(detail));
     notify("Trace summary copied", "success");
   };
-  return /* @__PURE__ */ React2.createElement("header", { className: "ho-insp-head" }, /* @__PURE__ */ React2.createElement("div", { className: "ho-insp-title-row" }, narrow ? null : /* @__PURE__ */ React2.createElement(
+  return /* @__PURE__ */ React2.createElement("header", { className: "ho-insp-head" }, /* @__PURE__ */ React2.createElement("div", { className: "ho-insp-title-row" }, narrow || full ? null : /* @__PURE__ */ React2.createElement(
     IconButton,
     {
       codicon: listHidden ? "layout-sidebar-left-off" : "layout-sidebar-left",
       label: listHidden ? "Show the list" : "Hide the list",
       onClick: () => setLayout({ listHidden: !listHidden })
     }
-  ), /* @__PURE__ */ React2.createElement(StateDot, { state, label: STATE_LABEL[state] }), /* @__PURE__ */ React2.createElement("h2", { className: "ho-insp-title" }, detail.title), /* @__PURE__ */ React2.createElement("span", { className: state === "error" ? "ho-tone-bad" : "ho-muted" }, STATE_LABEL[state]), /* @__PURE__ */ React2.createElement("span", { className: "ho-num" }, fmtDurationMs(detail.durationMs)), /* @__PURE__ */ React2.createElement(Id, { value: detail.traceId, label: "Copy trace id" }), /* @__PURE__ */ React2.createElement("span", { className: "ho-spacer" }), detail.uiUrl ? /* @__PURE__ */ React2.createElement(IconButton, { codicon: "link-external", label: `Open in ${uiLabel || "the backend"}`, onClick: () => openExternal(detail.uiUrl) }) : null, /* @__PURE__ */ React2.createElement(IconButton, { codicon: "output", label: "Show this trace's logs", onClick: () => showLogsFor({ traceId: detail.traceId }) }), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "copy", label: "Copy a summary of this trace", onClick: copySummary }), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "close", label: "Close", onClick: onClose })), detail.partial ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "In progress: the root span has not finished, so the figures are provisional.") : null, detail.truncated ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "Truncated: the backend returned only the first spans", detail.spanCount ? ` of ${fmtInt(detail.spanCount)}` : "", ".") : null, /* @__PURE__ */ React2.createElement("button", { type: "button", className: "ho-insp-more", "aria-expanded": turnFacts, onClick: () => setLayout({ turnFacts: !turnFacts }) }, /* @__PURE__ */ React2.createElement(Codicon2, { name: turnFacts ? "chevron-down" : "chevron-right" }), /* @__PURE__ */ React2.createElement("span", { className: "ho-insp-more-label" }, turnFacts ? "Turn details" : "Turn details:"), turnFacts ? null : /* @__PURE__ */ React2.createElement("span", { className: "ho-insp-brief ho-mono" }, brief || "open for the figures")), turnFacts ? /* @__PURE__ */ React2.createElement(
+  ), /* @__PURE__ */ React2.createElement(StateDot, { state, label: STATE_LABEL[state] }), /* @__PURE__ */ React2.createElement("h2", { className: "ho-insp-title" }, detail.title), /* @__PURE__ */ React2.createElement("span", { className: state === "error" ? "ho-tone-bad" : "ho-muted" }, STATE_LABEL[state]), /* @__PURE__ */ React2.createElement("span", { className: "ho-num" }, fmtDurationMs(detail.durationMs)), /* @__PURE__ */ React2.createElement(Id, { value: detail.traceId, label: "Copy trace id" }), /* @__PURE__ */ React2.createElement("span", { className: "ho-spacer" }), detail.uiUrl ? /* @__PURE__ */ React2.createElement(IconButton, { codicon: "link-external", label: `Open in ${uiLabel || "the backend"}`, onClick: () => openExternal(detail.uiUrl) }) : null, /* @__PURE__ */ React2.createElement(IconButton, { codicon: "output", label: "Show this trace's logs", onClick: () => showLogsFor({ traceId: detail.traceId }) }), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "copy", label: "Copy a summary of this trace", onClick: copySummary }), narrow ? null : /* @__PURE__ */ React2.createElement(
+    IconButton,
+    {
+      codicon: full ? "screen-normal" : "screen-full",
+      label: full ? "Leave full screen (Esc)" : "Full screen",
+      active: full,
+      onClick: () => $fullScreen.set(!full)
+    }
+  ), /* @__PURE__ */ React2.createElement(IconButton, { codicon: "close", label: "Close", onClick: onClose })), detail.partial ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "In progress: the root span has not finished, so the figures are provisional.") : null, detail.truncated ? /* @__PURE__ */ React2.createElement("p", { className: "ho-insp-notice" }, "Truncated: the backend returned only the first spans", detail.spanCount ? ` of ${fmtInt(detail.spanCount)}` : "", ".") : null, /* @__PURE__ */ React2.createElement("button", { type: "button", className: "ho-insp-more", "aria-expanded": turnFacts, onClick: () => setLayout({ turnFacts: !turnFacts }) }, /* @__PURE__ */ React2.createElement(Codicon2, { name: turnFacts ? "chevron-down" : "chevron-right" }), /* @__PURE__ */ React2.createElement("span", { className: "ho-insp-more-label" }, turnFacts ? "Turn details" : "Turn details:"), turnFacts ? null : /* @__PURE__ */ React2.createElement("span", { className: "ho-insp-brief ho-mono" }, brief || "open for the figures")), turnFacts ? /* @__PURE__ */ React2.createElement(
     Facts,
     {
       items: [
@@ -3312,7 +3345,8 @@ function Waterfall({
   onSelect,
   running,
   rootRef,
-  height
+  height,
+  width
 }) {
   const [folded, setFolded] = React15.useState(() => /* @__PURE__ */ new Set());
   const [text, setText] = React15.useState("");
@@ -3358,7 +3392,7 @@ function Waterfall({
       className: cn7("ho-wf", height ? "ho-wf-sized" : null),
       "aria-label": "Spans",
       ref: rootRef,
-      style: height ? { "--ho-wf-h": `${height}px` } : void 0
+      style: height || width ? { "--ho-wf-h": height ? `${height}px` : void 0, "--ho-wf-w": width ? `${width}px` : void 0 } : void 0
     },
     /* @__PURE__ */ React15.createElement("div", { className: "ho-wf-bar-tools" }, /* @__PURE__ */ React15.createElement(SearchField2, { placeholder: "Filter spans", value: text, onChange: setText, onClear: () => setText(""), "aria-label": "Filter spans" }), /* @__PURE__ */ React15.createElement(
       SegmentedControl4,
@@ -3407,16 +3441,29 @@ function SpanPath({ span, all, onSelect }) {
     s.name
   ))));
 }
+var BESIDE_PX = 980;
 function TraceInspector({ traceId, row, source, onClose }) {
   const { detail, loading, error, running, refetch } = useTraceDetail(source, traceId, row);
   const { backends } = useSourceInfo();
   const narrow = useNarrow();
-  const { waterfallHeight, waterfallHidden } = useValue5($layout);
+  const { waterfallHeight, waterfallHidden, waterfallWidth } = useValue5($layout);
+  const full = useValue5($fullScreen);
   const wfRef = React16.useRef(null);
+  const rootRef = React16.useRef(null);
+  const beside = useAtLeast(rootRef, BESIDE_PX) && !narrow;
+  React16.useEffect(() => () => $fullScreen.set(false), []);
+  React16.useEffect(() => {
+    if (!full) return;
+    const onKey = (e) => {
+      if (e.key === "Escape" && !e.defaultPrevented) $fullScreen.set(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
   const [selected, setSelected] = React16.useState(null);
   React16.useEffect(() => setSelected(null), [traceId, source]);
   if (!detail) {
-    return /* @__PURE__ */ React16.createElement("div", { className: "ho-insp" }, /* @__PURE__ */ React16.createElement("div", { className: "ho-insp-title-row ho-insp-bare" }, /* @__PURE__ */ React16.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React16.createElement(IconButton, { codicon: "close", label: "Close", onClick: onClose })), error ? /* @__PURE__ */ React16.createElement(Fault, { error, onRetry: () => void refetch() }) : loading ? /* @__PURE__ */ React16.createElement(Busy, null) : /* @__PURE__ */ React16.createElement(Blank, { title: "Trace not found" }, "The source has no trace with this id."));
+    return /* @__PURE__ */ React16.createElement("div", { className: "ho-insp", ref: rootRef }, /* @__PURE__ */ React16.createElement("div", { className: "ho-insp-title-row ho-insp-bare" }, /* @__PURE__ */ React16.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React16.createElement(IconButton, { codicon: "close", label: "Close", onClick: onClose })), error ? /* @__PURE__ */ React16.createElement(Fault, { error, onRetry: () => void refetch() }) : loading ? /* @__PURE__ */ React16.createElement(Busy, null) : /* @__PURE__ */ React16.createElement(Blank, { title: "Trace not found" }, "The source has no trace with this id."));
   }
   const span = selected && detail.all.find((s) => s.spanId === selected) || detail.roots[0] || null;
   const backend = backends.find((b) => b.name === source);
@@ -3432,7 +3479,7 @@ function TraceInspector({ traceId, row, source, onClose }) {
     }
   ));
   const folded = waterfallHidden && !narrow;
-  return /* @__PURE__ */ React16.createElement("div", { className: cn8("ho-insp", narrow && "ho-insp-narrow"), "aria-label": `Trace ${detail.title}`, role: "region" }, /* @__PURE__ */ React16.createElement(InspectorHeader, { detail, uiLabel: backend ? backend.name : null, onClose }), error ? /* @__PURE__ */ React16.createElement(Fault, { error, onRetry: () => void refetch() }) : null, detail.all.length === 0 ? loading ? /* @__PURE__ */ React16.createElement(Busy, { label: "Loading spans" }) : /* @__PURE__ */ React16.createElement(Blank, { title: "No spans" }, "The source answered this trace without any spans.") : /* @__PURE__ */ React16.createElement("div", { className: "ho-insp-body" }, folded ? span ? /* @__PURE__ */ React16.createElement(SpanPath, { span, all: detail.all, onSelect: setSelected }) : null : /* @__PURE__ */ React16.createElement(React16.Fragment, null, /* @__PURE__ */ React16.createElement(
+  return /* @__PURE__ */ React16.createElement("div", { className: cn8("ho-insp", narrow && "ho-insp-narrow", beside && "ho-insp-beside"), "aria-label": `Trace ${detail.title}`, role: "region", ref: rootRef }, /* @__PURE__ */ React16.createElement(InspectorHeader, { detail, uiLabel: backend ? backend.name : null, onClose }), error ? /* @__PURE__ */ React16.createElement(Fault, { error, onRetry: () => void refetch() }) : null, detail.all.length === 0 ? loading ? /* @__PURE__ */ React16.createElement(Busy, { label: "Loading spans" }) : /* @__PURE__ */ React16.createElement(Blank, { title: "No spans" }, "The source answered this trace without any spans.") : /* @__PURE__ */ React16.createElement("div", { className: "ho-insp-body" }, folded ? span ? /* @__PURE__ */ React16.createElement(SpanPath, { span, all: detail.all, onSelect: setSelected }) : null : /* @__PURE__ */ React16.createElement(React16.Fragment, null, /* @__PURE__ */ React16.createElement(
     Waterfall,
     {
       roots: detail.roots,
@@ -3441,9 +3488,19 @@ function TraceInspector({ traceId, row, source, onClose }) {
       onSelect: setSelected,
       running,
       rootRef: wfRef,
-      height: narrow ? null : waterfallHeight
+      height: narrow || beside ? null : waterfallHeight,
+      width: beside ? waterfallWidth : null
     }
-  ), narrow ? null : /* @__PURE__ */ React16.createElement(
+  ), narrow ? null : beside ? /* @__PURE__ */ React16.createElement(
+    Resizer,
+    {
+      axis: "x",
+      label: "Resize the waterfall",
+      target: wfRef,
+      onSize: (px) => setLayout({ waterfallWidth: Math.max(280, px) }),
+      onReset: () => setLayout({ waterfallWidth: null })
+    }
+  ) : /* @__PURE__ */ React16.createElement(
     Resizer,
     {
       axis: "y",
@@ -3483,7 +3540,7 @@ function TurnRow({ row, selected, onOpen, compact }) {
       onClick: () => onOpen(row)
     },
     /* @__PURE__ */ React17.createElement(StateDot, { state, label: state === "ok" ? "finished" : state === "error" ? "error" : "in progress" }),
-    /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-main" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-head" }, /* @__PURE__ */ React17.createElement(KindDot, { kind: row.rootKind }), /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-name" }, row.rootName), row.toolName ? /* @__PURE__ */ React17.createElement(Badge3, { variant: "muted", size: "xs" }, row.toolName) : null, row.partial ? /* @__PURE__ */ React17.createElement(Badge3, { variant: "default", size: "xs" }, "in progress") : null, /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-when" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-num" }, fmtDurationMs(row.durationMs)), row.startNs ? /* @__PURE__ */ React17.createElement("span", { className: "ho-muted" }, fmtTimeAgo(row.startNs)) : null)), !compact && row.inPreview ? /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-preview" }, row.inPreview) : null, !compact && row.outPreview ? /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-preview ho-turn-out" }, row.outPreview) : null, /* @__PURE__ */ React17.createElement(TurnMeta, { row }))
+    /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-main" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-head" }, /* @__PURE__ */ React17.createElement(KindDot, { kind: row.rootKind }), /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-name" }, row.rootName), row.toolName ? /* @__PURE__ */ React17.createElement(Badge3, { variant: "muted", size: "xs" }, row.toolName) : null, row.background ? /* @__PURE__ */ React17.createElement(Badge3, { variant: "muted", size: "xs", title: "A turn Hermes ran on its own, such as the background memory and skill review" }, "background") : null, row.partial ? /* @__PURE__ */ React17.createElement(Badge3, { variant: "default", size: "xs" }, "in progress") : null, /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-when" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-num" }, fmtDurationMs(row.durationMs)), row.startNs ? /* @__PURE__ */ React17.createElement("span", { className: "ho-muted" }, fmtTimeAgo(row.startNs)) : null)), !compact && row.inPreview ? /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-preview" }, row.inPreview) : null, !compact && row.outPreview ? /* @__PURE__ */ React17.createElement("span", { className: "ho-turn-preview ho-turn-out" }, row.outPreview) : null, /* @__PURE__ */ React17.createElement(TurnMeta, { row }))
   );
 }
 
@@ -5569,7 +5626,10 @@ function Page() {
   });
   const view = started && stored in VIEW ? stored : "live";
   const need = NEEDS[view];
-  return /* @__PURE__ */ React42.createElement("div", { className: "ho-root", "data-view": view }, /* @__PURE__ */ React42.createElement("header", { className: "ho-header" }, /* @__PURE__ */ React42.createElement("h1", { className: "ho-title" }, "OpenTelemetry"), /* @__PURE__ */ React42.createElement(StoreNote, null), /* @__PURE__ */ React42.createElement("div", { className: "ho-header-actions" }, need ? /* @__PURE__ */ React42.createElement(SourcePicker, { need }) : null, /* @__PURE__ */ React42.createElement(
+  const fullScreen = useValue16($fullScreen);
+  const openTrace2 = useValue16($openTrace);
+  const full = fullScreen && !!openTrace2;
+  return /* @__PURE__ */ React42.createElement("div", { className: "ho-root", "data-view": view, "data-full": full ? "" : void 0 }, /* @__PURE__ */ React42.createElement("header", { className: "ho-header" }, /* @__PURE__ */ React42.createElement("h1", { className: "ho-title" }, "OpenTelemetry"), /* @__PURE__ */ React42.createElement(StoreNote, null), /* @__PURE__ */ React42.createElement("div", { className: "ho-header-actions" }, need ? /* @__PURE__ */ React42.createElement(SourcePicker, { need }) : null, /* @__PURE__ */ React42.createElement(
     IconButton,
     {
       codicon: paused ? "debug-start" : "debug-pause",
@@ -5796,6 +5856,31 @@ var base_default = `/*
   align-items: center;
   gap: 4px;
   margin-left: auto;
+}
+
+/* A trace open full screen: the page covers the whole window, over the app's
+   rail and side pane, below a strip left clear for the window's own controls
+   (which also drags the window). */
+.ho-root[data-full] {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  height: auto;
+  /* The app's status bar sits fixed at the foot of the window, above the page. */
+  padding: 34px 0 34px;
+  background: var(--background, var(--ui-bg-chrome));
+  -webkit-app-region: drag;
+}
+
+.ho-root[data-full] > .ho-body {
+  border-top: 1px solid var(--ho-line);
+  -webkit-app-region: no-drag;
+}
+
+/* The page's header and tabs step aside. */
+.ho-root[data-full] > .ho-header,
+.ho-root[data-full] > .ho-tabs {
+  display: none;
 }
 
 .ho-split {
@@ -7033,6 +7118,34 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
 .ho-json-null,
 .ho-json-meta {
   color: var(--ho-text-3);
+}
+
+/* \u2500\u2500 side by side \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+/* A wide inspector (full screen, or the list put away): the waterfall on the
+   left and the selected span on the right, each the full height. */
+.ho-insp-beside .ho-insp-body {
+  flex-direction: row;
+}
+
+.ho-insp-beside .ho-wf,
+.ho-insp-beside .ho-wf-sized {
+  flex: 0 0 clamp(280px, var(--ho-wf-w, 50%), calc(100% - 360px));
+  max-height: none;
+}
+
+.ho-insp-beside .ho-insp-span {
+  min-width: 0;
+}
+
+.ho-insp-beside .ho-insp-path {
+  flex: 0 0 240px;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  border-right: 1px solid var(--ho-line);
+  border-bottom: 0;
+  overflow: auto;
 }
 
 /* \u2500\u2500 narrow \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */

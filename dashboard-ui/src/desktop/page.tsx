@@ -9,7 +9,7 @@ import { fmtInt } from "../core/lib";
 
 import { refreshAll, useLiveStatus } from "./data";
 import { PLUGIN_ID } from "./host";
-import { $paused, $prefs, $view, VIEWS, showView, type ViewId } from "./state";
+import { $fullScreen, $openTrace, $paused, $prefs, showView, $view, VIEWS, type ViewId } from "./state";
 import { IconButton, SourcePicker, StateDot } from "./ui";
 import { LiveView } from "./views/live";
 import { LogsView } from "./views/logs";
@@ -67,9 +67,13 @@ export function Page() {
   });
   const view: ViewId = started && stored in VIEW ? stored : "live";
   const need = NEEDS[view];
+  // A trace open full screen takes the page: the header and the tabs come back when it closes.
+  const fullScreen = useValue($fullScreen);
+  const openTrace = useValue($openTrace);
+  const full = fullScreen && !!openTrace;
 
   return (
-    <div className="ho-root" data-view={view}>
+    <div className="ho-root" data-view={view} data-full={full ? "" : undefined}>
       <header className="ho-header">
         <h1 className="ho-title">OpenTelemetry</h1>
         <StoreNote />

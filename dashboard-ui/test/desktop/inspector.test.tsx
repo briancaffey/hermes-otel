@@ -6,7 +6,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TraceInspector } from "../../src/desktop/inspector";
-import { $layout, $logFilters, $openSession, $view, DEFAULT_LAYOUT } from "../../src/desktop/state";
+import { $fullScreen, $layout, $logFilters, $openSession, $view, DEFAULT_LAYOUT } from "../../src/desktop/state";
 import { serve } from "../desktop-harness";
 import { NOW_NS, STATUS, liveSpan, liveTrace } from "./fixtures";
 import { click, mount, type Mounted } from "./mount";
@@ -251,6 +251,20 @@ describe("TraceInspector layout", () => {
     expect(view!.el.querySelector(".ho-wf")?.classList.contains("ho-wf-sized")).toBe(true);
     await act(async () => void bar.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     expect($layout.get().waterfallHeight).toBeNull();
+  });
+
+  it("goes full screen from the header, and leaves on Escape or when the trace closes", async () => {
+    await open();
+    await click(view!, "Full screen");
+    expect($fullScreen.get()).toBe(true);
+    // Full screen has no list to hide.
+    expect(view!.el.querySelector("[aria-label='Hide the list']")).toBeNull();
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect($fullScreen.get()).toBe(false);
+    await click(view!, "Full screen");
+    view!.unmount();
+    view = null;
+    expect($fullScreen.get()).toBe(false);
   });
 
   it("hides and shows the list it was opened from", async () => {
