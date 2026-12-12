@@ -107,7 +107,69 @@ class TestEndpointApiKey:
         assert _endpoint_api_key("https://x.test/v1") == ""
 
     def test_missing_modules_fail_open(self, monkeypatch):
-        """An older Hermes build, and the test suite itself, have neither module."""
-        monkeypatch.setitem(sys.modules, "agent.models_dev", None)
+        """An older Hermes build, and the test suite itself, have none of the modules."""
+        monkeypatch.setitem(sys.modules, "agent.secret_scope", None)
+        monkeypatch.setitem(sys.modules, "hermes_cli.config", None)
         monkeypatch.setitem(sys.modules, "utils", None)
         assert _endpoint_api_key("https://x.test/v1") == ""
+
+
+class TestKeyComesFromHermes:
+    """The plugin does not read a provider credential from the process environment.
+
+    The catalog review of 1.33.4 (NousResearch/hermes-agent#167127): a plugin reads
+    Hermes's provider credentials through ``agent.secret_scope.get_secret``, and in
+    a gateway serving several profiles ``os.environ`` holds the launch profile's key,
+    not the serving profile's.
+    """
+
+    ROW = {"p": {"base_url": "https://x.test/v1", "key_env": "X_KEY"}}
+
+    def test_the_serving_profiles_key_wins_over_the_process_environment(self, monkeypatch):
+        install_config(monkeypatch, self.ROW, env={"X_KEY": "launch"}, secrets={"X_KEY": "serving"})
+        assert _endpoint_api_key("https://x.test/v1") == "serving"
+
+    def test_a_key_only_in_the_process_environment_is_not_used(self, monkeypatch):
+        install_config(monkeypatch, self.ROW, env={"X_KEY": "launch"}, secrets={})
+        assert _endpoint_api_key("https://x.test/v1") == ""
+
+    def test_an_unscoped_read_is_no_key(self, monkeypatch):
+        """Core raises when multiplexing is on and no profile scope is bound."""
+        install_config(monkeypatch, self.ROW, env={"X_KEY": "launch"})
+
+        def unscoped(name, default=None):
+            raise RuntimeError(f"get_secret({name!r}) called with no profile secret scope")
+
+        monkeypatch.setattr(sys.modules["agent.secret_scope"], "get_secret", unscoped)
+        assert _endpoint_api_key("https://x.test/v1") == ""
+
+    def test_a_hermes_without_get_secret_is_no_key(self, monkeypatch):
+        """No fallback to the environment on a build that predates the secret scope."""
+        install_config(monkeypatch, self.ROW, env={"X_KEY": "launch"})
+        monkeypatch.setitem(sys.modules, "agent.secret_scope", None)
+        assert _endpoint_api_key("https://x.test/v1") == ""
+
+    def test_the_module_reads_no_environment_and_no_private_core_name(self):
+        import ast
+        import inspect
+
+        from hermes_otel.hooks import usage
+
+        tree = ast.parse(inspect.getsource(usage))
+        imported = {
+            (node.module, alias.name)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            for alias in node.names
+        } | {
+            (None, alias.name)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        }
+        assert not any(name == "os" or module == "os" for module, name in imported)
+        assert not [
+            (module, name)
+            for module, name in imported
+            if name.startswith("_") and (module or "").split(".")[0] in ("agent", "hermes_cli")
+        ]

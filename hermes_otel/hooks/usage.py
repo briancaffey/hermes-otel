@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import Any, Dict, Optional
 
 from ..coerce import to_int
@@ -133,24 +132,33 @@ def _endpoint_api_key(base_url: str) -> str:
     price list answers only to an authenticated request, so with no key the endpoint's
     published rates are invisible and the call prices as ``unknown`` even when Hermes
     knows the price. Recover the config provider entry behind the endpoint by origin
-    (the same boundary a bearer secret is allowed to cross) and read its declared
-    ``key_env`` from the process environment. Empty on Hermes builds without these
-    modules, so pricing behaves exactly as before.
+    (the same boundary a bearer secret is allowed to cross) and ask Hermes for the
+    secret its ``key_env`` names.
+
+    The plugin never reads a provider credential from the process environment. The
+    value comes from ``agent.secret_scope.get_secret``, Hermes's own credential read:
+    in a gateway serving several profiles it answers with the serving profile's key,
+    never the launch profile's, and raises when no profile scope is bound. The
+    provider row comes from the public ``hermes_cli.config.load_config_readonly``.
+    Empty when any of that is missing or raises (an older Hermes, an unscoped read),
+    so pricing then behaves as it does for an endpoint with no key.
     """
     try:
-        from agent.models_dev import _cfg_get  # type: ignore[import-not-found]
+        from agent.secret_scope import get_secret  # type: ignore[import-not-found]
+        from hermes_cli.config import load_config_readonly  # type: ignore[import-not-found]
         from utils import base_url_origin  # type: ignore[import-not-found]
 
         origin = base_url_origin((base_url or "").strip())
         if not origin[1]:
             return ""
-        entries = _cfg_get("providers", default=None)
+        config = load_config_readonly()
+        entries = config.get("providers") if isinstance(config, dict) else None
         if not isinstance(entries, dict):
             return ""
         for row in entries.values():
             if isinstance(row, dict) and base_url_origin(str(row.get("base_url") or "")) == origin:
                 key_env = str(row.get("key_env") or row.get("api_key_env") or "").strip()
-                return os.environ.get(key_env, "").strip() if key_env else ""
+                return str(get_secret(key_env) or "").strip() if key_env else ""
     except Exception:
         return ""
     return ""
