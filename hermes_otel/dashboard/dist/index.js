@@ -1864,6 +1864,122 @@
       return raw;
     }
   }
+  function parseCutJson(text) {
+    const s = text.trim();
+    if (!/^[[{]/.test(s)) return null;
+    let i = 0;
+    let cut = false;
+    const BAD = new Error("not JSON");
+    const ws = () => {
+      while (i < s.length && /\s/.test(s[i])) i++;
+    };
+    const str = () => {
+      let j = i + 1;
+      while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1;
+      if (j >= s.length) {
+        const body = s.slice(i + 1).replace(/\\(u[0-9a-fA-F]{0,3})?$/, "");
+        i = s.length;
+        cut = true;
+        try {
+          return `${JSON.parse(`"${body}"`)}\u2026`;
+        } catch {
+          return `${body}\u2026`;
+        }
+      }
+      const lit = s.slice(i, j + 1);
+      i = j + 1;
+      try {
+        return JSON.parse(lit);
+      } catch {
+        throw BAD;
+      }
+    };
+    const val = () => {
+      ws();
+      if (i >= s.length) {
+        cut = true;
+        return void 0;
+      }
+      const c = s[i];
+      if (c === "{") {
+        i++;
+        const o = {};
+        for (; ; ) {
+          ws();
+          if (i >= s.length) {
+            cut = true;
+            return o;
+          }
+          if (s[i] === "}") {
+            i++;
+            return o;
+          }
+          if (s[i] === ",") {
+            i++;
+            continue;
+          }
+          if (s[i] !== '"') throw BAD;
+          const k = str();
+          ws();
+          if (i >= s.length) {
+            cut = true;
+            return o;
+          }
+          if (s[i] !== ":") throw BAD;
+          i++;
+          const v = val();
+          if (v !== void 0) o[k] = v;
+        }
+      }
+      if (c === "[") {
+        i++;
+        const a = [];
+        for (; ; ) {
+          ws();
+          if (i >= s.length) {
+            cut = true;
+            return a;
+          }
+          if (s[i] === "]") {
+            i++;
+            return a;
+          }
+          if (s[i] === ",") {
+            i++;
+            continue;
+          }
+          const v = val();
+          if (v !== void 0) a.push(v);
+        }
+      }
+      if (c === '"') return str();
+      const m = /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?![\w.])/.exec(s.slice(i, i + 64));
+      if (m) {
+        i += m[0].length;
+        return JSON.parse(m[0]);
+      }
+      if (/^[-+.\w]*$/.test(s.slice(i))) {
+        i = s.length;
+        cut = true;
+        return void 0;
+      }
+      throw BAD;
+    };
+    try {
+      const value2 = val();
+      ws();
+      if (i < s.length || !value2 || typeof value2 !== "object") return null;
+      return { value: value2, cut };
+    } catch {
+      return null;
+    }
+  }
+  function parseLoose(raw) {
+    var _a, _b;
+    const v = parseJsonish(raw);
+    if (typeof v !== "string") return v;
+    return (_b = (_a = parseCutJson(v)) == null ? void 0 : _a.value) != null ? _b : v;
+  }
   function parsePyRepr(raw) {
     if (typeof raw !== "string") return raw;
     const t = raw.trim();
@@ -2026,7 +2142,7 @@
     if (chat) return { kind: "messages", value: chat, text };
     const calls = parseToolCalls(raw);
     if (calls) return { kind: "tool_calls", value: calls, text };
-    const parsed = parseJsonish(raw);
+    const parsed = parseLoose(raw);
     if (parsed && typeof parsed === "object") return { kind: "json", value: parsed, text };
     if (looksLikeCode(text)) return { kind: "code", value: text, text };
     if (PROSE_KEYS.has(key) || looksLikeMarkdown(text)) return { kind: "markdown", value: text, text };
@@ -2034,7 +2150,7 @@
   }
   function pretty(raw) {
     if (raw == null) return "";
-    const v = parseJsonish(raw);
+    const v = parseLoose(raw);
     return typeof v === "string" ? v : JSON.stringify(v, null, 2);
   }
   function fmtCount(n) {
@@ -2042,7 +2158,7 @@
   }
   function splitToolResult(raw) {
     var _a, _b, _c, _d;
-    const v = parseJsonish(raw);
+    const v = parseLoose(raw);
     if (!v || typeof v !== "object" || Array.isArray(v)) return { output: typeof v === "string" ? v : null, rest: null, error: null };
     const out = (_d = (_c = (_b = (_a = v.output) != null ? _a : v.result) != null ? _b : v.content) != null ? _c : v.stdout) != null ? _d : null;
     const rest = {};
@@ -2086,7 +2202,7 @@
     return looksLikeMarkdown(text) || role === "assistant" ? "markdown" : "prose";
   }
   function toolResultView(raw) {
-    const v = parseJsonish(raw);
+    const v = parseLoose(raw);
     if (Array.isArray(v)) return { t: "list", value: v };
     if (v && typeof v === "object") {
       const { output, rest } = splitToolResult(raw);

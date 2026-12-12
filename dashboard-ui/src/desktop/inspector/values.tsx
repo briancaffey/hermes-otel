@@ -1,16 +1,16 @@
 // One attribute value, drawn by what it is (core/values.ts `classify`): a
 // conversation, tool calls, a JSON tree, markdown, a command, a list, a
-// duration, a session id... A rich value can be switched to its raw text.
+// duration, a session id... A rich value can be read structured, as JSON or raw.
 import * as React from "react";
-import { cn } from "@hermes/plugin-sdk";
+import { CopyButton, SegmentedControl, cn, useValue } from "@hermes/plugin-sdk";
 
 import { fmtDurationMs } from "../../core/lib";
-import { classify, fmtCount, isRich, pretty, type Classified } from "../../core/values";
+import { VALUE_VIEWS, classify, fmtCount, isCutJson, isJsonValue, isRich, pretty, rawText, type Classified, type ValueView } from "../../core/values";
 
 import { openExternal } from "../host";
-import { revealSession } from "../state";
+import { $valueView, revealSession } from "../state";
 import { Chat, ToolCalls } from "./chat";
-import { JsonTree } from "./json";
+import { JsonCode, JsonTree, TextBlock } from "./json";
 import { Chips, LongText } from "./text";
 
 const SESSION_KEY = /session|conversation|thread/;
@@ -27,7 +27,7 @@ export function ValueBody({ attrKey, value, view, links }: { attrKey: string; va
     case "json":
       return <JsonTree value={c.value} />;
     case "markdown":
-      return <LongText text={c.value} markdown />;
+      return <TextBlock text={c.value} view={{ t: "markdown" }} />;
     case "code":
       return <LongText text={c.value} mono />;
     case "command":
@@ -61,7 +61,17 @@ export function ValueBody({ attrKey, value, view, links }: { attrKey: string; va
   }
 }
 
-/** A labelled value of a summary, with the structured / raw switch on rich values. */
+/** The three readings of a rich value, for the switch on its block. */
+const TEXT_VIEWS = VALUE_VIEWS.filter((v) => v.id !== "json");
+
+/**
+ * A labelled value of a summary. A rich value (a conversation, tool calls,
+ * JSON, markdown) carries a switch between its readings and a copy button:
+ *   Structured  broken into fields, each drawn by what it holds
+ *   JSON        pretty-printed and coloured (values that are JSON)
+ *   Raw         the text as it was recorded
+ * The choice is one setting for every value, kept across restarts.
+ */
 export function ValueBlock({
   label,
   attrKey,
@@ -78,19 +88,36 @@ export function ValueBlock({
   tone?: "bad";
 }) {
   const c = view || classify(attrKey, value);
-  const [raw, setRaw] = React.useState(false);
+  const chosen = useValue($valueView);
   const rich = isRich(c.kind);
+  const json = rich && isJsonValue(value);
+  // Markdown has no JSON reading: there the JSON choice shows its source.
+  const mode: ValueView = !rich ? "structured" : chosen === "json" && !json ? "raw" : chosen;
+  const text = mode === "raw" ? rawText(value) : pretty(value);
+  const cut = json && isCutJson(value);
   return (
     <div className="ho-v-block">
       <div className="ho-v-head">
         <span className={cn("ho-v-label", tone && `ho-tone-${tone}`)}>{label}</span>
         {rich ? (
-          <button type="button" className="ho-link ho-v-switch" aria-pressed={raw} onClick={() => setRaw(!raw)}>
-            {raw ? "structured" : "raw"}
-          </button>
+          <span className="ho-v-tools">
+            <SegmentedControl options={json ? VALUE_VIEWS : TEXT_VIEWS} value={mode} onChange={(id: ValueView) => $valueView.set(id)} sizing="content" />
+            <CopyButton text={text} appearance="inline" label={mode === "raw" ? "Copy as recorded" : "Copy"} />
+          </span>
         ) : null}
       </div>
-      {rich && raw ? <LongText text={pretty(value)} mono /> : <ValueBody attrKey={attrKey} value={value} view={c} links={links} />}
+      {cut && mode !== "raw" ? (
+        <p className="ho-v-note">
+          Only the start of this value was recorded, so it stops part-way: the field ending in … is incomplete and later fields are missing.
+        </p>
+      ) : null}
+      {mode === "structured" ? (
+        <ValueBody attrKey={attrKey} value={value} view={c} links={links} />
+      ) : mode === "json" ? (
+        <JsonCode text={text} />
+      ) : (
+        <LongText text={text} mono />
+      )}
     </div>
   );
 }

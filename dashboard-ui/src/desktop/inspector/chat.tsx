@@ -6,7 +6,7 @@ import * as React from "react";
 
 import { SYSTEM_CLAMP_CHARS, fmtCount, messageText, messageTextView, roleLabel, toolResultView, type Message, type ToolCall } from "../../core/values";
 
-import { JsonTree } from "./json";
+import { JsonTree, TextBlock } from "./json";
 import { Markdown } from "./markdown";
 import { LongText } from "./text";
 
@@ -17,12 +17,12 @@ export function ToolResult({ raw }: { raw: unknown }) {
   if (v.t === "fields") {
     return (
       <div className="ho-v-stack">
-        {v.output != null ? <LongText text={v.output} mono={!v.markdown} markdown={v.markdown} /> : null}
+        {v.output != null ? <TextBlock text={v.output} /> : null}
         {v.rest ? <JsonTree value={v.rest} /> : null}
       </div>
     );
   }
-  return <LongText text={v.text} mono={!v.markdown} markdown={v.markdown} />;
+  return <TextBlock text={v.text} />;
 }
 
 export function ToolCallView({ call }: { call: ToolCall }) {
