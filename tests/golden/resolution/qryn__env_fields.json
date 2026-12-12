@@ -27,7 +27,7 @@
  "mcp": {
   "backend_type": "qryn",
   "name": "qryn-entry",
-  "reason": "traces are not served over a Jaeger or Tempo query API"
+  "reason": "serves the Tempo API on its OTLP port, not verified with the server"
  },
  "path": "env_fields",
  "preset_temporality": null,
