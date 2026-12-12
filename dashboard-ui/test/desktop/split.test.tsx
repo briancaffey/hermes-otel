@@ -4,7 +4,7 @@ import React from "react";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { $layout, DEFAULT_LAYOUT } from "../../src/desktop/state";
+import { $fullScreen, $layout, DEFAULT_LAYOUT } from "../../src/desktop/state";
 import { Split } from "../../src/desktop/ui";
 import { mount, type Mounted } from "./mount";
 
@@ -13,6 +13,7 @@ afterEach(() => {
   view?.unmount();
   view = null;
   $layout.set(DEFAULT_LAYOUT);
+  $fullScreen.set(false);
 });
 
 const split = (open: boolean) => <Split open={open} list={<p>the list</p>} detail={open ? <p>the detail</p> : null} />;
@@ -32,6 +33,13 @@ describe("Split", () => {
     expect((view.el.querySelector(".ho-split-list") as HTMLElement).style.getPropertyValue("--ho-list-w")).toBe(`${$layout.get().listWidth}px`);
     await act(async () => void bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
     expect($layout.get().listWidth).toBeNull();
+  });
+
+  it("steps the list aside while the detail is full screen", async () => {
+    $fullScreen.set(true);
+    view = await mount(split(true));
+    expect(view.text()).toBe("the detail");
+    expect(view.el.querySelector("[role=separator]")).toBeNull();
   });
 
   it("gives the detail the whole width while the list is put away, and brings the list back when the detail closes", async () => {

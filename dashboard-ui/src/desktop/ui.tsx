@@ -26,7 +26,7 @@ import { LIVE } from "../core/params";
 import { unusableReason, type Need } from "../core/sources";
 
 import { useSourceInfo } from "./data";
-import { $layout, setLayout } from "./state";
+import { $fullScreen, $layout, setLayout } from "./state";
 
 // ── layout ─────────────────────────────────────────────────────────────────
 
@@ -74,6 +74,21 @@ const wide = atom(false);
 /** Whether the window is too narrow for a list and a detail side by side. */
 export function useNarrow(): boolean {
   return !!useValue<boolean>(host.state?.viewport?.narrow ?? wide);
+}
+
+/** True while the element is at least `min` px wide (false until it is measured). */
+export function useAtLeast(ref: React.RefObject<HTMLElement | null>, min: number): boolean {
+  const [wide, setWide] = React.useState(false);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => setWide(el.getBoundingClientRect().width >= min);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, [ref, min]);
+  return wide;
 }
 
 /**
@@ -143,14 +158,15 @@ export function Resizer({
  * Master and detail: the list on the left, the detail on the right once
  * something is open, with a line between them that drags to resize the list.
  * The list can be put away (`$layout.listHidden`) to give the detail the whole
- * width. In a narrow window the detail takes the list's place.
+ * width, and steps aside while the detail is full screen. In a narrow window the detail takes the list's place.
  */
 export function Split({ list, detail, open }: { list: React.ReactNode; detail: React.ReactNode; open: boolean }) {
   const narrow = useNarrow();
   const { listWidth, listHidden } = useValue($layout);
+  const full = useValue($fullScreen);
   const listRef = React.useRef<HTMLDivElement>(null);
   const beside = open && !narrow;
-  const showList = !open || (!narrow && !listHidden);
+  const showList = !open || (!narrow && !listHidden && !full);
   return (
     <div className={cn("ho-split", open && "ho-split-open", narrow && "ho-split-narrow")}>
       {showList ? (

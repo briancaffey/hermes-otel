@@ -49,11 +49,23 @@ export type Layout = {
   waterfallHeight: number | null;
   /** The waterfall is put away, leaving the span's place in the trace as a path. */
   waterfallHidden: boolean;
+  /** Width in px of the waterfall when it sits beside the span (a wide inspector). */
+  waterfallWidth: number | null;
   /** The inspector shows the turn's full figures rather than one line of them. */
   turnFacts: boolean;
 };
-export const DEFAULT_LAYOUT: Layout = { listWidth: null, listHidden: false, waterfallHeight: null, waterfallHidden: false, turnFacts: false };
+export const DEFAULT_LAYOUT: Layout = {
+  listWidth: null,
+  listHidden: false,
+  waterfallHeight: null,
+  waterfallHidden: false,
+  waterfallWidth: null,
+  turnFacts: false,
+};
 export const $layout = persisted<Layout>("layout", DEFAULT_LAYOUT);
+/** The open trace takes the whole page: the page's header, tabs and list step aside until it closes. */
+export const $fullScreen = atom(false);
+
 export function setLayout(patch: Partial<Layout>): void {
   $layout.set({ ...$layout.get(), ...patch });
 }

@@ -104,6 +104,7 @@ export function Waterfall({
   running,
   rootRef,
   height,
+  width,
 }: {
   roots: TreeSpan[];
   all: TreeSpan[];
@@ -114,6 +115,8 @@ export function Waterfall({
   rootRef?: React.Ref<HTMLElement>;
   /** The most height in px the reader allows it, set by dragging; the rows never get more than they need. */
   height?: number | null;
+  /** A width in px, when the waterfall sits beside the span rather than above it. */
+  width?: number | null;
 }) {
   const [folded, setFolded] = React.useState<Set<string>>(() => new Set());
   const [text, setText] = React.useState("");
@@ -165,7 +168,11 @@ export function Waterfall({
       className={cn("ho-wf", height ? "ho-wf-sized" : null)}
       aria-label="Spans"
       ref={rootRef}
-      style={height ? ({ "--ho-wf-h": `${height}px` } as React.CSSProperties) : undefined}
+      style={
+        height || width
+          ? ({ "--ho-wf-h": height ? `${height}px` : undefined, "--ho-wf-w": width ? `${width}px` : undefined } as React.CSSProperties)
+          : undefined
+      }
     >
       <div className="ho-wf-bar-tools">
         <SearchField placeholder="Filter spans" value={text} onChange={setText} onClear={() => setText("")} aria-label="Filter spans" />
