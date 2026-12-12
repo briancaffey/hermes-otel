@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import urlparse
 
-from .backend_specs import BY_TYPE
+from .backend_specs import spec_for
 
 #: The one place the pinned server version lives (docs and the generated
 #: commands quote it). The caveats on the docs page are specific to it.
@@ -70,14 +70,16 @@ def query_target(entry: Dict[str, Any]) -> Any:
     """
     btype = str(entry.get("type") or "").strip().lower()
     name = _label(entry)
-    spec = BY_TYPE.get(btype)
+    # An alias (qryn, victoriatraces, ...) is another spelling of its canonical
+    # type and gets that type's decision, as on the Settings card (#557, #594).
+    spec = spec_for(btype)
     api = spec.query_api if spec is not None else None
     if api is None:
         reason = "traces are not served over a Jaeger or Tempo query API"
         return NotQueryable(name=name, backend_type=btype, reason=reason)
     if api.unverified:
         return NotQueryable(name=name, backend_type=btype, reason=api.unverified)
-    if btype == "jaeger" and str(entry.get("query_api") or "").strip().lower() == "v3":
+    if spec.type == "jaeger" and str(entry.get("query_api") or "").strip().lower() == "v3":
         return NotQueryable(
             name=name,
             backend_type=btype,

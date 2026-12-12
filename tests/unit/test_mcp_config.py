@@ -48,6 +48,18 @@ class TestQueryTarget:
         r = mc.query_target({"type": btype, "endpoint": "http://h:1/v1/traces"})
         assert isinstance(r, mc.NotQueryable) and "not verified" in r.reason
 
+    @pytest.mark.parametrize(
+        "alias, canonical",
+        [("qryn", "gigapipe"), ("victoriatraces", "victoria"), ("QRYN", "gigapipe")],
+    )
+    def test_an_alias_gets_its_canonical_types_decision(self, alias, canonical):
+        """Regression for #594: an alias type looked up with ``BY_TYPE.get``
+        found no spec and was told its traces are not served over a query API."""
+        entry = {"endpoint": "http://h:1/v1/traces"}
+        r = mc.query_target({**entry, "type": alias})
+        assert r.reason == mc.query_target({**entry, "type": canonical}).reason
+        assert "not verified" in r.reason
+
     def test_other_types_are_not_queryable(self):
         r = mc.query_target({"type": "phoenix", "endpoint": "http://localhost:6006/v1/traces"})
         assert isinstance(r, mc.NotQueryable)

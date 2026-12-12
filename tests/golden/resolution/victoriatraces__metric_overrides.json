@@ -32,7 +32,7 @@
  "mcp": {
   "backend_type": "victoriatraces",
   "name": "victoriatraces-entry",
-  "reason": "traces are not served over a Jaeger or Tempo query API"
+  "reason": "serves the Jaeger API under /select/jaeger, not verified with the server"
  },
  "path": "metric_overrides",
  "preset_temporality": null,
