@@ -826,7 +826,7 @@ def capture_summary(cfg: HermesOtelConfig) -> Dict[str, Any]:
             parts.append("full prompts")
         if cfg.capture_full_responses:
             parts.append("full responses")
-        detail = " and ".join(parts) + " on every api.* span, unclipped"
+        detail = " and ".join(parts) + " on every model-call span, unclipped"
     else:
         detail = f"previews clipped at {cfg.preview_max_chars} characters"
     return {

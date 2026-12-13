@@ -145,7 +145,7 @@ GPU_VENDORS = ("auto", "amd", "nvidia", "off")
 VALID_TEMPORALITIES = ("cumulative", "delta")
 VALID_HISTOGRAMS = ("explicit", "exponential")
 VALID_METRIC_NAME_COMPAT = ("off", "claude_code", "both")
-# Which convention carries the complete prompt and response on api.* spans (#697).
+# Which convention carries the complete prompt and response on model-call spans (#697).
 CONTENT_CONVENTIONS = ("both", "genai", "openinference")
 # How much of each offered tool ``gen_ai.tool.definitions`` carries (#732).
 TOOL_DEFINITION_MODES = ("names", "full", "off")
@@ -223,12 +223,14 @@ def validate_common_attributes(mapping: Any) -> Optional[Dict[str, Scalar]]:
     return kept or None
 
 
-# ``disable_spans`` (#479): the span families a config may switch off, by the
-# first segment of the span name (``tool.*``, ``api.*``, ...). ``approval``
-# covers the bare ``approval`` span too; ``auxiliary`` is the auxiliary
-# ``api.*`` span (titling, compression, MoA), which its hook names explicitly
-# so ``api`` leaves it alone. The turn roots (``agent`` / ``cron``) cannot be
-# disabled: a backend's ``traces: false`` is the switch for whole traces.
+# ``disable_spans`` (#479): the span families a config may switch off. The
+# names are 1.x's (``tool``, ``api``, ``llm`` ...), kept so a config needs no
+# change; ``span_names.family`` maps each 2.0 span name to one (``chat`` is
+# ``api``, ``hermes.logical_llm_call`` is ``llm``, ``execute_tool`` is
+# ``tool``). ``auxiliary`` is the auxiliary call's spans (titling,
+# compression, MoA), which its hook names explicitly so ``api`` leaves them
+# alone. The session and turn spans cannot be disabled: a backend's
+# ``traces: false`` is the switch for whole traces.
 SPAN_FAMILIES: Tuple[str, ...] = (
     "tool",
     "api",
@@ -380,7 +382,7 @@ class HermesOtelConfig:
         "Export and batching",
         bounds=(1, None),
     )
-    # A delegation (``subagent.*``) span outlives its parent's turn: Hermes
+    # A delegation (a sub-agent's session) span outlives its parent's turn: Hermes
     # runs top-level delegations in the background (#392). Hermes sets no
     # child timeout by default, hence a day.
     subagent_span_ttl_ms: int = _field(
@@ -815,11 +817,11 @@ class HermesOtelConfig:
         return self.content_mode() != "off"
 
     def emits_genai_content(self) -> bool:
-        """Whether ``api.*`` spans carry the ``gen_ai.*`` copy of the full content (#697)."""
+        """Whether model-call spans carry the ``gen_ai.*`` copy of the full content (#697)."""
         return self.content_conventions != "openinference"
 
     def emits_openinference_content(self) -> bool:
-        """Whether ``api.*`` spans carry the ``input.value`` / ``output.value`` copy (#697)."""
+        """Whether model-call spans carry the ``input.value`` / ``output.value`` copy (#697)."""
         return self.content_conventions != "genai"
 
     def omitted_attributes(self) -> frozenset:

@@ -46,7 +46,7 @@ class BackendConfig:
     metrics: Optional[bool] = None  # None = the type's preset (BackendSpec.metrics)
     metrics_temporality: Optional[str] = None  # cumulative | delta; None = type preset / top-level
     # Export the turn's token roll-up (``gen_ai.usage.*`` / ``llm.token_count.*``
-    # on the ``agent`` / ``cron`` root) to this backend. None = type preset:
+    # on the session and turn spans) to this backend. None = type preset:
     # off for backends that sum usage over every span (opik, langwatch, #327).
     root_usage: Optional[bool] = None
     logs: Optional[bool] = None  # None = the type's preset (BackendSpec.logs)

@@ -142,13 +142,13 @@ def _as_text(value: Any) -> str:
 # verbatim under ``metadata.attributes`` (verified on Langfuse 3 against the
 # 2026-10 image, #246); those are the attributes every other backend returns
 # and the ones the detail header reads (model, the turn's token roll-up on
-# the ``agent`` root, tools, cost), so they are lifted first-class. Langfuse's
+# the root, tools, cost), so they are lifted first-class. Langfuse's
 # own derived fields (``model``, ``usage``, ``input``/``output``) are the
 # fallback for observations written through its SDKs, which carry no
 # ``metadata.attributes``. ``usage`` is skipped for an OTLP observation: it
 # is derived from the same ``gen_ai.usage.*`` attributes for a GENERATION and
 # zero-filled for every other type, and a zero on the root stopped the header
-# from summing the ``api.*`` spans (#346).
+# from summing the model calls (#346).
 def obs_to_card_attrs(
     obs: Dict[str, Any], span_attrs: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
@@ -506,7 +506,7 @@ class _LangfuseTracesApi(_LangfuseApi):
             trace_attrs["output.value"] = _as_text(data["output"])
 
         # An OTLP-ingested trace keeps its real root observation (the plugin's
-        # ``agent`` span) and the trace record's facts join its attributes
+        # session span) and the trace record's facts join its attributes
         # where it has none; otherwise a root built from the trace record
         # holds the tree together.
         trace_start = iso_to_ns(data.get("timestamp"))

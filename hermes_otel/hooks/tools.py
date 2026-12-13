@@ -1,4 +1,4 @@
-"""Tool hooks (``tool.*`` spans) and the skill execution-window spans they open."""
+"""Tool hooks (``execute_tool <tool>`` spans) and the skill execution-window spans they open."""
 
 from __future__ import annotations
 

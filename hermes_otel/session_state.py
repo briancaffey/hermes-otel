@@ -183,7 +183,7 @@ class PerSession:
     fork_idle_at: Optional[Tuple[float, int]] = None
     # Auxiliary LLM calls (#389): titling, compression, MoA references and
     # aggregator, vision, approval, the goal judge ... run under this turn.
-    # Kept apart from ``usage`` / ``cost_usd``: the main loop's ``api.*`` span
+    # Kept apart from ``usage`` / ``cost_usd``: the main loop's model call
     # for the ``moa`` provider already carries what the MoA facade returns, so
     # folding the auxiliary attempts into the turn totals would count them
     # twice. They are surfaced as ``hermes.turn.auxiliary.*`` on the root.
@@ -346,7 +346,7 @@ class PerSession:
 @dataclass
 class DelegationTotals:
     """What one delegated child cost, its own turns plus every delegation it
-    made in turn (#390): the subtree under its ``subagent.*`` span."""
+    made in turn (#390): the subtree under its session span."""
 
     usage: Dict[str, int] = field(default_factory=_empty_usage)
     cost_statuses: List[str] = field(default_factory=list)

@@ -821,7 +821,7 @@ class HermesOTelPlugin:
     def end_skill_spans(
         self, session_id: str, result_status: str, end_time: Optional[int] = None
     ) -> None:
-        """Close the ``skill.<name>`` windows opened this turn (``skill_spans``).
+        """Close the ``hermes.skill <name>`` windows opened this turn (``skill_spans``).
 
         Called before the root is ended so they close as its children;
         overlapping skills each get their own close. Status is OK: a skill

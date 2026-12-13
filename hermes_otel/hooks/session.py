@@ -324,7 +324,7 @@ def resume_swept_turn(tracer, session_id: Optional[str]) -> bool:
     operation longer than ``root_span_ttl_ms`` with another session firing
     hooks meanwhile. Called by the hooks that open a span inside a turn
     (request, tool, approval, delegation): when the session's root was swept
-    and no new one has opened, a synthesized ``agent`` root tagged
+    and no new one has opened, a synthesized turn tagged
     ``hermes.turn.resumed_after_sweep`` takes the turn's remaining spans, so
     they share one trace and carry the session id instead of each becoming a
     root. Returns True when a root was reopened.
@@ -350,8 +350,8 @@ def start_fork_root(
 
     A persistence-disabled fork (the background memory and skill review) shares its
     parent's session id and fires neither ``pre_llm_call`` nor ``on_session_end``. A
-    ``turn_id`` no ``pre_llm_call`` reported, with no live root, opens an ``agent``
-    root tagged ``hermes.turn.fork``; ``end_fork_turn`` closes it.
+    ``turn_id`` no ``pre_llm_call`` reported, with no live root, opens a turn
+    tagged ``hermes.turn.fork``; ``end_fork_turn`` closes it.
     """
     current = str(turn_id or "").strip()
     if not session_id or not current or tracer.spans.has_span(turn_key(session_id)):

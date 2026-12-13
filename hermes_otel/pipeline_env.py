@@ -98,8 +98,8 @@ def host_arch(machine: Optional[str] = None) -> str:
     return _HOST_ARCH.get(text, text)
 
 
-# The attribute families the turn's token roll-up uses on the ``agent`` /
-# ``cron`` root (see hooks/usage.py: the OTel GenAI and the OpenInference
+# The attribute families the turn's token roll-up uses on the session and
+# turn spans (see hooks/usage.py: the OTel GenAI and the OpenInference
 # spelling of the same totals). Built from parts, out of the hook modules,
 # so the docs-coverage test reads them as prefixes rather than attribute names.
 _USAGE_FAMILIES = ("gen_ai", "llm")

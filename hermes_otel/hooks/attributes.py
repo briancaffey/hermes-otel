@@ -528,7 +528,7 @@ def _message_json(role: str, content: Any) -> Optional[str]:
 
 
 class FittedHistory(NamedTuple):
-    """``conversation_history`` rendered for one ``llm.*`` span."""
+    """``conversation_history`` rendered for one model-call span."""
 
     input_value: str  # Hermes's own message shape, for ``input.value``
     genai_messages: str  # GenAI parts schema, for ``gen_ai.input.messages``

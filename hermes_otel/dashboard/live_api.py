@@ -131,7 +131,7 @@ def live_traces(
     offset: int = Query(0, ge=0),
     min_duration_ms: Optional[int] = Query(None, ge=0),
     model: str = Query("", description="substring of the model name"),
-    tool: str = Query("", description="tool name (tool.<name> spans)"),
+    tool: str = Query("", description="tool name (execute_tool <name> spans)"),
     before_ns: int = Query(
         0, ge=0, description="Keyset cursor: only traces that started strictly before this"
     ),

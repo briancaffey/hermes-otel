@@ -133,7 +133,7 @@ class _ResolvedBackend:
     # ``cumulative`` / ``delta`` for this backend's metric reader; ``None`` =
     # the top-level ``metrics_temporality`` or the SDK default (#233).
     metrics_temporality: Optional[str] = None
-    # Whether the ``agent`` / ``cron`` root keeps its token roll-up on the way
+    # Whether the session span keeps its token roll-up on the way
     # to this backend; ``False`` strips it for this exporter only (#327).
     root_usage: bool = True
     # The entry's ``headers_helper`` (#483), shared by the three signals'

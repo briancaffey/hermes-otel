@@ -353,8 +353,8 @@ if _OTEL_AVAILABLE:
     class _RootUsageStrippingExporter(_DelegatingExporter, SpanExporter):
         """Delegating exporter that drops the token roll-up from agent-kind spans.
 
-        The plugin puts the turn's usage total on the ``agent`` / ``cron``
-        root as well as on each ``api.*`` span. Backends that compute
+        The plugin puts the turn's usage total on the session span (and the
+        turn) as well as on each model call. Backends that compute
         trace-level usage by summing every span (Opik, LangWatch) then show
         twice the real tokens, and Opik doubles its estimated cost the same
         way. Bound to one backend's exporter, this wrapper rebuilds each
@@ -957,7 +957,7 @@ def build_pipeline(
             )
             logger.info(
                 "[hermes-otel] ✓ content_conventions=%s — one copy of each prompt and "
-                "response on api.* spans (%s)",
+                "response on model-call spans (%s)",
                 config.content_conventions,
                 kept,
             )

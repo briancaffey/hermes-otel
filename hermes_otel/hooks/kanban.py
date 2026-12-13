@@ -24,8 +24,8 @@ The hooks fire in two processes, joined into one trace per run (#388):
 * **Worker side** (``kanban_task_completed``, ``kanban_task_blocked``): the
   transition fires from inside the ``kanban_complete`` / ``kanban_block``
   tool, so the span lands in the worker's own trace next to that tool span
-  (under the in-flight ``llm`` span, or the turn root), and the worker's turn
-  root is stamped with the card identity and outcome.
+  (under the span in flight in that turn), and the worker's turn (``hermes.turn``) is stamped with
+  the card identity and outcome.
   Run by a human (``hermes kanban complete``), there is no turn, and the span
   is a root like the dispatcher's.
 
