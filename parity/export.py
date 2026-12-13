@@ -9,7 +9,11 @@ the hermes-otel plugin, ``nemorelay`` = NeMo Relay), named in ``DIR/parity_meta.
 - Phoenix: the arm's project's spans that started inside the run's window
 - hermes-otel's live store (the plugin's own record) and Relay's ATOF file
 
-The window is the run manifest's first turn minus two minutes to now. Phoenix
+The window is the run manifest's first turn minus two minutes to now. Exporters
+batch and OpenObserve ingests with a lag: on the first quick run Relay's last
+spans and its metric points were not queryable until about a minute after the
+last turn, so the export waits until ``--settle`` seconds (default 90) have
+passed since the last turn ended. Phoenix
 projects keep every earlier run, so its spans are filtered to that window too.
 Writes ``data/oo_traces_<arm>.json``, ``oo_logs_<arm>.json``,
 ``oo_metrics_<arm>.json``, ``phoenix_<arm>.json``, ``export_summary.json`` and a
@@ -127,6 +131,7 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--dir", "--exp", dest="exp", default=None)
+    ap.add_argument("--settle", type=float, default=90.0, help="seconds after the last turn")
     args = ap.parse_args()
     exp = Path(args.exp or os.environ.get("PARITY_DIR") or REPO / ".parity")
     manifest_path = exp / "manifest.json"
@@ -146,6 +151,10 @@ def main() -> int:
     records = manifest["turns"] if isinstance(manifest, dict) else manifest
     if not records:
         sys.exit("the manifest has no turns")
+    wait = max(r.get("end_unix") or 0 for r in records) + args.settle - time.time()
+    if wait > 0:
+        print(f"waiting {wait:.0f} s for the exporters and ingest to settle", file=sys.stderr)
+        time.sleep(wait)
     start_us = int((min(r["start_unix"] for r in records) - 120) * 1e6)
     end_us = int((time.time() + 60) * 1e6)
     summary = {"window": [start_us, end_us], "token": manifest.get("token")}
