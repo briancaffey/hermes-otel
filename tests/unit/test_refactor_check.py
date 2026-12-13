@@ -279,6 +279,74 @@ class TestAuxiliaryRace:
         assert diffs == []
 
 
+# The same turn as 2.0 exports it (#728): session span, then the turn, the
+# auxiliary call's logical call and chat span, the main logical call and chat.
+CHAT = "chat nvidia/nemotron-3.5-lightning-30b-a3b"
+LOGICAL = "hermes.logical_llm_call"
+SESSION = "invoke_agent hermes.session"
+
+
+def _turn_2_0(aux_landed):
+    session = _shape(
+        SESSION, None, ["gen_ai.operation.name"], **{"gen_ai.operation.name": "invoke_agent"}
+    )
+    turn = _shape(
+        "hermes.turn",
+        SESSION,
+        ROOT_KEYS + (AUX_ROOT_KEYS if aux_landed else []),
+        **{"hermes.platform": "cli", "hermes.turn.number": 1},
+    )
+    aux_logical = _shape(
+        LOGICAL,
+        "hermes.turn",
+        ["hermes.call_role", "hermes.query_source"] + ([] if aux_landed else SWEEP_KEYS),
+        **{"hermes.query_source": "auxiliary"},
+    )
+    aux_values = {"gen_ai.operation.name": "chat", "hermes.query_source": "auxiliary"}
+    if aux_landed:
+        aux_values["hermes.cost.status"] = "unknown"
+    aux = _shape(
+        CHAT, LOGICAL, REQUEST_KEYS + (RESPONSE_KEYS if aux_landed else SWEEP_KEYS), **aux_values
+    )
+    main_logical = _shape(
+        LOGICAL, "hermes.turn", ["hermes.call_role"], **{"hermes.query_source": "main"}
+    )
+    main = _shape(
+        CHAT,
+        LOGICAL,
+        REQUEST_KEYS + RESPONSE_KEYS,
+        **{"gen_ai.operation.name": "chat", "hermes.query_source": "main"},
+    )
+    return [session, turn, aux_logical, aux, main_logical, main]
+
+
+class TestAuxiliaryRace2:
+    """The race on the 2.0 tree: the turn is ``hermes.turn``, not the root."""
+
+    def _sides(self, swept):
+        base = _side(
+            {"no-tools": [_turn_2_0(aux_landed=swept != "base")]},
+            metrics=METRICS + ([SWEPT] if swept == "base" else []),
+        )
+        branch = _side(
+            {"no-tools": [_turn_2_0(aux_landed=swept != "branch")]},
+            metrics=METRICS + ([SWEPT] if swept == "branch" else []),
+        )
+        return base, branch
+
+    @pytest.mark.parametrize("swept", ["base", "branch"])
+    def test_is_tolerated(self, rc, swept):
+        diffs, tolerated = rc.compare(*self._sides(swept), {})
+        assert diffs == []
+        assert f"swept on {swept}" in tolerated[0]
+
+    def test_another_difference_on_the_turn_still_fails(self, rc):
+        base, branch = self._sides("base")
+        branch["live"]["traces"]["no-tools"][0][1]["keys"].append("hermes.turn.extra")
+        diffs, _ = rc.compare(base, branch, {})
+        assert diffs
+
+
 class TestExactMarker:
     """#577: a trace is keyed by the batch's exact marker, never by marker-like text."""
 

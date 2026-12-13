@@ -23,8 +23,10 @@ in the allowlist fails the run.
 
 One difference is recognised rather than allowlisted (#552): at the end of a
 cli turn Hermes fires an auxiliary API call (title generation) that races
-``on_session_end``. When it loses, the turn's root lacks
-``hermes.turn.auxiliary.*``, the auxiliary ``api.*`` span is closed by the
+``on_session_end``. When it loses, the turn (``hermes.turn`` since 2.0, the
+``agent`` root in 1.x) lacks ``hermes.turn.auxiliary.*``, the auxiliary
+provider-call span (``chat <model>``; ``api.*`` in 1.x) and, since 2.0, its
+``hermes.logical_llm_call`` are closed by the
 leftover sweep (``hermes.span.ended_by`` / ``hermes.span.sweep_reason`` and no
 response attributes) and ``hermes.span.swept.count`` is recorded; when it
 wins, the span carries the full response. Either outcome happens with the
@@ -123,6 +125,24 @@ RESPONSE_KEY_PREFIXES = (
     "hermes.content.output_chars",
 )
 AUXILIARY_ROOT_PREFIX = "hermes.turn.auxiliary."
+# The span that carries ``hermes.turn.auxiliary.*``: since 2.0 the
+# ``hermes.turn`` span under ``invoke_agent hermes.session`` (#728); in 1.x
+# the turn was the root itself, named ``agent`` (``cron`` for a cron turn).
+TURN_SPAN = "hermes.turn"
+SESSION_SPAN = "invoke_agent hermes.session"
+LEGACY_ROOTS = ("agent", "cron")
+# A provider call: ``chat <model>`` since 2.0, ``api.<model>`` in 1.x.
+PROVIDER_PREFIXES = ("chat ", "api.")
+LOGICAL_SPAN = "hermes.logical_llm_call"
+
+
+def _is_turn(shape: Dict[str, Any]) -> bool:
+    """The turn span: ``hermes.turn`` under its session span (2.0), or a 1.x root."""
+    if shape["name"] == TURN_SPAN:
+        return shape["parent"] in (SESSION_SPAN, None)
+    return shape["parent"] is None and shape["name"] in LEGACY_ROOTS
+
+
 SWEPT_METRIC = "hermes.span.swept.count"
 
 
@@ -421,19 +441,31 @@ def _auxiliary_race(
         return None
     swept: Optional[str] = None
     root_lacking: Optional[str] = None
+    logical_swept: Optional[str] = None
     for sa, sb in zip(base_shapes, branch_shapes):
         if _same_shape(sa, sb, skip_keys):
             continue
         ka, kb = set(sa["keys"]) - skip_keys, set(sb["keys"]) - skip_keys
         same_otherwise = _same_shape({**sa, "keys": []}, {**sb, "keys": []}, skip_keys)
-        if sa["parent"] is None and sa["name"] == "agent":
+        if _is_turn(sa):
             if not same_otherwise or not all(k.startswith(AUXILIARY_ROOT_PREFIX) for k in ka ^ kb):
                 return None
             root_lacking = "base" if ka < kb else "branch" if kb < ka else None
             if root_lacking is None:
                 return None
             continue
-        if swept is not None or not sa["name"].startswith("api.") or not same_otherwise:
+        if sa["name"] == LOGICAL_SPAN:
+            # 2.0: the auxiliary call's logical call is swept with its request.
+            if not same_otherwise or sa["values"].get("hermes.query_source") != "auxiliary":
+                return None
+            if (ka ^ kb) != SWEEP_KEYS:
+                return None
+            side = "base" if SWEEP_KEYS <= ka else "branch"
+            if logical_swept is not None and logical_swept != side:
+                return None
+            logical_swept = side
+            continue
+        if swept is not None or not sa["name"].startswith(PROVIDER_PREFIXES) or not same_otherwise:
             return None
         if sa["values"].get("hermes.query_source") != "auxiliary":
             return None
@@ -449,6 +481,8 @@ def _auxiliary_race(
         if not all(k.startswith(RESPONSE_KEY_PREFIXES) for k in response):
             return None
     if swept is None or (root_lacking is not None and root_lacking != swept):
+        return None
+    if logical_swept is not None and logical_swept != swept:
         return None
     return swept
 
