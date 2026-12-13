@@ -145,6 +145,8 @@ GPU_VENDORS = ("auto", "amd", "nvidia", "off")
 VALID_TEMPORALITIES = ("cumulative", "delta")
 VALID_HISTOGRAMS = ("explicit", "exponential")
 VALID_METRIC_NAME_COMPAT = ("off", "claude_code", "both")
+# Which convention carries the complete prompt and response on api.* spans (#697).
+CONTENT_CONVENTIONS = ("both", "genai", "openinference")
 
 
 def _lower(text: str) -> str:
@@ -494,6 +496,21 @@ class HermesOtelConfig:
         normalize=_lower,
         bool_as=("off", "full"),
     )
+    content_conventions: str = _field(
+        "both",
+        "`both` (default) · `genai` · `openinference` — which convention carries the complete prompt and response on `api.*` spans in `full` mode: `gen_ai.input.messages` / `gen_ai.output.messages`, `input.value` / `output.value`, or one copy of each; see [Conversation capture](/configuration/conversation-capture#one-convention)",
+        "Content capture",
+        choices=CONTENT_CONVENTIONS,
+        normalize=_lower,
+        aliases={
+            "gen_ai": "genai",
+            "gen-ai": "genai",
+            "otel": "genai",
+            "open_inference": "openinference",
+            "open-inference": "openinference",
+            "all": "both",
+        },
+    )
     capture_full_prompts: bool = _field(
         True,
         "Deprecated: derived from `content_capture`; `false` keeps prompts as previews in `full` mode",
@@ -762,6 +779,14 @@ class HermesOtelConfig:
     def captures_content(self) -> bool:
         """Whether any prompt, tool or response content is recorded (mode is not ``off``)."""
         return self.content_mode() != "off"
+
+    def emits_genai_content(self) -> bool:
+        """Whether ``api.*`` spans carry the ``gen_ai.*`` copy of the full content (#697)."""
+        return self.content_conventions != "openinference"
+
+    def emits_openinference_content(self) -> bool:
+        """Whether ``api.*`` spans carry the ``input.value`` / ``output.value`` copy (#697)."""
+        return self.content_conventions != "genai"
 
     def omitted_attributes(self) -> frozenset:
         """Attribute names the pipeline removes from every span and event (#669).

@@ -103,6 +103,15 @@ See [Sampling](/configuration/sampling) for how to pick a rate.
 # Env: HERMES_OTEL_CONTENT_CAPTURE
 content_capture: "full"
 
+# Which convention carries the complete prompt and response on api.* spans
+# in full mode:
+#   both           (default) gen_ai.input.messages / gen_ai.output.messages
+#                  and input.value / output.value
+#   genai          the gen_ai.* copy only
+#   openinference  the input.value / output.value copy only
+# Env: HERMES_OTEL_CONTENT_CONVENTIONS
+content_conventions: "both"
+
 # Cap on preview strings (tool args and results, user message, assistant
 # response). Longer values are clipped with a trailing "...".
 # Env: HERMES_OTEL_PREVIEW_MAX_CHARS

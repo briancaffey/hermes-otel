@@ -889,6 +889,18 @@ def build_pipeline(
             "[hermes-otel] ✓ content_capture=full — complete prompts and responses on every "
             "api.* span (set content_capture: preview or off to reduce)"
         )
+        if config.content_conventions != "both":
+            kept = (
+                "gen_ai.input.messages / gen_ai.output.messages"
+                if config.content_conventions == "genai"
+                else "input.value / output.value"
+            )
+            logger.info(
+                "[hermes-otel] ✓ content_conventions=%s — one copy of each prompt and "
+                "response on api.* spans (%s)",
+                config.content_conventions,
+                kept,
+            )
     left_out = [
         label
         for label, captured in (

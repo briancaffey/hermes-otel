@@ -43,6 +43,31 @@ Two things to know:
 
 Tool spans carry previews in both `full` and `preview` mode: in `full` mode the complete tool result is already inside the next `api.*` span's message list, as the model saw it. MCP tool spans (`mcp_*`) are the exception: in `full` mode they carry their full arguments and result.
 
+## One convention instead of two {#one-convention}
+
+The two copies are the same messages in two shapes, so a backend cannot deduplicate them, and a deployment that exports to one kind of backend never reads one of them. `content_conventions` keeps one:
+
+```yaml
+content_conventions: "genai"   # or "openinference"; "both" is the default
+```
+
+| Value | `api.*` spans carry | For |
+|---|---|---|
+| `both` (default) | `gen_ai.input.messages`, `gen_ai.output.messages` and `input.value`, `output.value` | A mix of backends, or when unsure |
+| `genai` | `gen_ai.input.messages`, `gen_ai.output.messages` | Backends that read the OTel GenAI conventions (Langfuse, generic OTLP stores) |
+| `openinference` | `input.value`, `output.value` (and their `*.mime_type`) | Phoenix and other OpenInference readers |
+
+The request is most of a span's size, so one copy is close to half the content stored per `api.*` span. The setting is also `HERMES_OTEL_CONTENT_CONVENTIONS`, and the plugin logs the value in force at startup.
+
+A copy is dropped only where the other one holds the same content:
+
+- `gen_ai.system_instructions` stays in every mode. It is set only when the instructions travel apart from the message list, so `input.value` does not hold them.
+- In `openinference` mode, a reply with both text and tool calls keeps `gen_ai.output.messages`: `output.value` is the text alone, and the tool calls are in the GenAI message only. A reply that is text only, or tool calls only, has one copy.
+- `llm.*`, `tool.*`, sub-agent and root spans are unchanged. They carry previews, not the full content.
+- `hermes.content.input_chars` and `hermes.content.output_chars` are the same in every mode, as are the model, usage and finish-reason attributes of both conventions.
+
+The [`gen_ai.client.inference.operation.details` event](/configuration/logs) copies its content from the span, so it follows the setting. The plugin's own dashboard, Desktop page and `otel.py` read whichever copy a span has.
+
 ## Previews and the truncation markers
 
 Outside `api.*` spans, content is a preview: ANSI stripped, whitespace collapsed, clipped at `preview_max_chars` (or the per-category `tool_input_preview_max_chars`, `tool_output_preview_max_chars`, `llm_input_preview_max_chars`, `llm_output_preview_max_chars`). When a preview was clipped the span also carries `hermes.preview.input.truncated: true` and `hermes.preview.input.original_chars` (or `output`), so a short-looking value is distinguishable from a clipped one.

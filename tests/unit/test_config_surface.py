@@ -46,6 +46,8 @@ class TestEnvOverrides:
             raw, expected = "claude_code", "claude_code"
         if name == "content_capture":
             raw, expected = "preview", "preview"
+        if name == "content_conventions":
+            raw, expected = "genai", "genai"
         if name == "log_live_min_level":
             raw, expected = "warn", "WARN"
         if name == "log_events_content":
@@ -106,6 +108,8 @@ class TestYamlCoercion:
             raw, expected = "claude_code", "claude_code"
         if name == "content_capture":
             raw, expected = "preview", "preview"
+        if name == "content_conventions":
+            raw, expected = "genai", "genai"
         if name == "log_live_min_level":
             raw, expected = "warn", "WARN"
         if name == "log_events_content":

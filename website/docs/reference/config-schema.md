@@ -44,6 +44,7 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | `capture_conversation_history` | bool | `false` | Attach the full message JSON to `llm.*` spans |
 | `conversation_history_max_chars` | int | `20000` | JSON cap when conversation capture is on. Bounds: ≥ 1 |
 | `content_capture` | string | `"full"` | `full` (default): complete prompt and response on every `api.*` span · `preview`: clipped previews only · `off`: no content, metadata only; see [Conversation capture](/configuration/conversation-capture) |
+| `content_conventions` | string | `"both"` | `both` (default) · `genai` · `openinference` — which convention carries the complete prompt and response on `api.*` spans in `full` mode: `gen_ai.input.messages` / `gen_ai.output.messages`, `input.value` / `output.value`, or one copy of each; see [Conversation capture](/configuration/conversation-capture#one-convention) |
 | `capture_full_prompts` | bool | `true` | Deprecated: derived from `content_capture`; `false` keeps prompts as previews in `full` mode |
 | `capture_full_responses` | bool | `true` | Deprecated: derived from `content_capture`; `false` keeps responses as previews in `full` mode |
 | `capture_sender_id` | bool | `false` | Gateway sessions add `hermes.sender.id` and `user.id` (`platform:sender`) |

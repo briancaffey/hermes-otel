@@ -158,6 +158,10 @@ def request_attributes(
 def full_prompt_attributes(tracer, payload: HookPayload) -> Dict[str, Any]:
     """The complete prompt in both conventions (#74), only in full capture.
 
+    ``content_conventions`` (#697) keeps one of the two copies instead: the
+    two are the same messages in two shapes, so the other is never read by a
+    deployment that exports to one kind of backend.
+
     Prefers the raw ``request_messages`` list: it is the exact list sent to
     the provider and Hermes does not sanitise it. ``request["body"]`` is the
     sanitised view, where every string is capped at 8,000 chars (1,000 once
@@ -173,14 +177,18 @@ def full_prompt_attributes(tracer, payload: HookPayload) -> Dict[str, Any]:
     if serialized is not None:
         # One copy per convention: gen_ai.input.messages in the OTel GenAI
         # parts schema, input.value in the provider's own shape (OpenInference).
-        attributes["gen_ai.input.messages"] = genai_messages_json(messages) or serialized
-        attributes["input.value"] = serialized
-        attributes["input.mime_type"] = "application/json"
+        if cfg.emits_genai_content():
+            attributes["gen_ai.input.messages"] = genai_messages_json(messages) or serialized
+        if cfg.emits_openinference_content():
+            attributes["input.value"] = serialized
+            attributes["input.mime_type"] = "application/json"
         attributes["hermes.content.input_chars"] = len(serialized)
     # gen_ai.system_instructions is for instructions sent apart from the chat
     # history (an explicit system parameter, the Responses API instructions).
     # A system message inside the list is already in gen_ai.input.messages;
     # repeating it makes backends show the prompt twice.
+    # It stays in every content_conventions mode: when it is set, input.value
+    # does not hold these instructions, so this is their only copy.
     system_prompt = None if _has_system_message(messages) else payload.system_prompt()
     if system_prompt:
         instructions = system_instructions_json(system_prompt)
@@ -298,16 +306,23 @@ def full_response_attributes(
     )
     if output_messages is None and not content and tool_calls_serialized is None:
         return {}
+    cfg = tracer.config
     attributes: Dict[str, Any] = {}
-    if output_messages is not None:
+    # content_conventions (#697) drops a copy only where the other one holds
+    # the same response. output.value is the text, or the tool calls when
+    # there is no text: a reply with both has its tool calls in
+    # gen_ai.output.messages alone, so that copy stays in openinference mode.
+    text_and_tool_calls = bool(content) and bool(tool_calls_plain)
+    if output_messages is not None and (cfg.emits_genai_content() or text_and_tool_calls):
         attributes["gen_ai.output.messages"] = output_messages
     if content:
-        attributes["output.value"] = str(content)
-        attributes["output.mime_type"] = "text/plain"
+        output_value, mime_type = str(content), "text/plain"
     else:
-        attributes["output.value"] = tool_calls_serialized
-        attributes["output.mime_type"] = "application/json"
-    attributes["hermes.content.output_chars"] = len(attributes["output.value"] or "")
+        output_value, mime_type = tool_calls_serialized, "application/json"
+    if cfg.emits_openinference_content() or output_messages is None:
+        attributes["output.value"] = output_value
+        attributes["output.mime_type"] = mime_type
+    attributes["hermes.content.output_chars"] = len(output_value or "")
     return attributes
 
 
