@@ -12,7 +12,7 @@ Development material only: nothing here is installed with the plugin.
 
 ```bash
 make parity-report FIXTURE=parity/fixtures/2026-12-13   # score the committed recording, no model
-make parity-run QUICK=1        # six scenarios through a live Hermes, a few minutes
+make parity-run QUICK=1        # eight scenarios through a live Hermes, a few minutes
 make parity-run                # all 28 scenarios, about 15 minutes of model calls
 make parity-report             # score the live export in .parity/
 make parity                    # parity-run then parity-report
@@ -142,7 +142,9 @@ Add an entry to `scenarios.json`: `id`, `mode` (`cli`, `oneshot`, `resume`,
 `gateway`, `cron`), `covers`, and `prompt` (or `prompts` for several turns). Optional:
 `extra_args` (passed to `hermes chat`), `config_overlay` (appended to `config.yaml`
 for that scenario), `expect_failure`, `sessions` / `concurrency` / `approval` for the
-gateway. Add it to `quick` only if it is cheap and covers something the six do not.
+gateway. Add it to `quick` only if it is cheap and covers something the others do not (the quick set is eight: the six
+single-turn basics, `gateway-two-turns` for the gateway, a second turn and an
+auxiliary call, and `secret-in-prompt` for redaction).
 A scenario that does not do what it is meant to (a model that never calls the tool,
 an approval that is never asked) gets `"known_broken": true` and a
 `known_broken_reason`; it keeps running and the report leaves it out.

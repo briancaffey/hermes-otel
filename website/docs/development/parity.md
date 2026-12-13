@@ -14,7 +14,7 @@ It is development tooling: nothing in `parity/` is installed with the plugin.
 
 ```bash
 make parity-report FIXTURE=parity/fixtures/2026-12-13   # the committed recording, no model needed
-make parity-run QUICK=1    # six scenarios through a live Hermes
+make parity-run QUICK=1    # eight scenarios through a live Hermes
 make parity-run            # all 28 scenarios, about 15 minutes of model calls
 make parity-report         # score the live export
 make parity                # both

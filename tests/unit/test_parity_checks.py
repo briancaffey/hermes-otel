@@ -144,7 +144,7 @@ def test_known_broken_scenarios_come_from_scenarios_json():
     data = json.loads((REPO / "parity" / "scenarios.json").read_text())
     assert len(data["scenarios"]) == 28
     ids = {s["id"] for s in data["scenarios"]}
-    assert set(data["quick"]) <= ids and len(data["quick"]) == 6
+    assert set(data["quick"]) <= ids and len(data["quick"]) == 8
 
 
 # ── the recorded baseline ───────────────────────────────────────────────

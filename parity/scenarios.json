@@ -1,6 +1,6 @@
 {
   "_about": "The parity scenario set (#727). Every prompt gets the marker CMP-<id>-<run token> appended by parity/run.py so both instrumentations' records of the same turn can be paired. Modes: cli (hermes chat -q), oneshot (hermes -z), resume (chat -r), gateway (API server POST /v1/runs), cron (one-shot cron job). `quick` is the --quick subset. A scenario with known_broken: true still runs in the full set but parity/report.py leaves it out of every check.",
-  "quick": ["plain-chat", "single-tool", "tool-error", "parallel-tools", "subagent-one", "bad-model"],
+  "quick": ["plain-chat", "single-tool", "tool-error", "parallel-tools", "subagent-one", "bad-model", "gateway-two-turns", "secret-in-prompt"],
   "workdir_files": {
     "orders.csv": "id,item,qty\n1,widget,3\n2,gear,5\n3,bolt,12\n4,spring,7\n",
     "draft.txt": "Draft: the quarterly widget report is late because the gear supplier slipped two weeks.\n",

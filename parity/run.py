@@ -4,7 +4,7 @@
     python3 parity/run.py [--dir X] [--quick | --only a,b] [--fresh] [--force] [--token T]
 
 X defaults to ``$PARITY_DIR`` or ``.parity/`` (home in X/home, turns run in
-X/work). ``--quick`` runs the six scenarios listed under ``quick`` in
+X/work). ``--quick`` runs the eight scenarios listed under ``quick`` in
 ``parity/scenarios.json``; the default is all 28. Every prompt gets
 `` [CMP-<id>-<token>]`` appended (``-t<n>`` for multi-turn scenarios, ``-s<n>``
 for concurrent gateway sessions) so both instrumentations' records of a turn
@@ -711,7 +711,7 @@ def main() -> int:
         default=None,
         help="experiment directory (default $PARITY_DIR or .parity/)",
     )
-    ap.add_argument("--quick", action="store_true", help="the six scenarios listed under 'quick'")
+    ap.add_argument("--quick", action="store_true", help="the eight scenarios listed under 'quick'")
     ap.add_argument("--only", default="")
     ap.add_argument("--token", default=None)
     ap.add_argument("--force", action="store_true", help="re-run scenarios already recorded")
