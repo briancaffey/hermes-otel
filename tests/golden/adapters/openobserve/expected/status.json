@@ -16,7 +16,9 @@
    "tool": "server"
   },
   "logs": true,
+  "logs_stream": "default",
   "metrics": true,
+  "metrics_service": "hermes-agent",
   "name": "openobserve",
   "org": "default",
   "query_lang_label": "SQL WHERE",

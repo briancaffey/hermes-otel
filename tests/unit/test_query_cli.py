@@ -502,8 +502,8 @@ class TestTraces:
         assert code == 0
         lines = out.splitlines()
         assert lines[0].startswith("when (UTC)")
-        assert SN.TURN in lines[2] and T1[:12] in lines[2] and "ERROR" in lines[2]
-        assert SN.TURN in lines[3] and T2[:12] in lines[3]
+        assert "invoke_agent" in lines[2] and T1[:12] in lines[2] and "ERROR" in lines[2]
+        assert "invoke_agent" in lines[3] and T2[:12] in lines[3]
         assert "2 trace(s)" in out
 
     def test_filters(self, db):
@@ -1022,9 +1022,14 @@ class TestBackendSource:
         code, out, _ = run("stats", "--source", "phoenix", db=db)
         assert code == 0 and "turns 1" in out and "bash" in out
 
+    def test_sessions_through_adapter(self, fake_backends, db):
+        # A backend has no session index: the window's rows are grouped (#745).
+        code, out, _ = run("sessions", "--source", "phoenix", db=db)
+        assert code == 0
+        assert [c[0] for c in fake_backends.calls] == ["search"]
+        assert fake_backends.calls[0][4] == 500
+
     def test_unsupported_views(self, fake_backends, db):
-        code, _, err = run("sessions", "--source", "phoenix", db=db)
-        assert code == 1 and "live-store view" in err
         code, _, err = run("metrics", "--source", "phoenix", db=db)
         assert code == 1 and "does not serve metrics" in err
         code, _, err = run("metrics", "x", "--source", "phoenix", db=db)

@@ -378,6 +378,12 @@ def cmd_sessions(args: argparse.Namespace, out: TextIO) -> int:
         _emit_json(rows, out)
         return 0
     render_sessions(rows, out)
+    fallback = sum(1 for r in rows if r.get("fromTrace"))
+    if fallback:
+        out.write(
+            f"({fmt_num(fallback)} of these carry no session id in their spans: each is one "
+            "trace, listed by its trace id)\n"
+        )
     return 0
 
 
@@ -389,6 +395,9 @@ def compute_stats(by_trace: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
     tokens = 0.0
     cost = 0.0
     sessions = set()
+    # Traces with no session id anywhere (NeMo Relay's spans carry none,
+    # #745): each stands in for its own session, and the output says how many.
+    sessions_from_traces = 0
     tools: Dict[str, Dict[str, int]] = {}
     models: Dict[str, Dict[str, float]] = {}
     skills: Dict[str, int] = {}
@@ -398,13 +407,17 @@ def compute_stats(by_trace: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
         if not spans:
             continue
         s = summarize_trace(spans)
-        if s.get("rootKind") in TURN_KINDS:
-            turns += 1
+        # The trace's own turns (several with ``trace_scope: session``); a
+        # trace still in flight counts its root when that reads as a turn.
+        turns += s.get("turns") or (1 if s.get("rootKind") in TURN_KINDS else 0)
         spans_n += len(spans)
         tokens += s.get("tokens") or 0
         cost += s.get("cost") or 0
         if s.get("session"):
             sessions.add(s["session"])
+        else:
+            sessions.add(f"trace:{tid}")
+            sessions_from_traces += 1
         slowest.append(
             {
                 "traceId": tid,
@@ -453,6 +466,7 @@ def compute_stats(by_trace: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
         "traces": len([t for t in by_trace.values() if t]),
         "turns": turns,
         "sessions": len(sessions),
+        "sessions_from_traces": sessions_from_traces,
         "spans": spans_n,
         "errors": errors,
         "tokens": tokens,
@@ -488,6 +502,11 @@ def cmd_stats(args: argparse.Namespace, out: TextIO) -> int:
         f"turns {fmt_num(st['turns'])} · sessions {fmt_num(st['sessions'])} · spans {fmt_num(st['spans'])} · "
         f"errors {fmt_num(st['errors'])} · tokens {fmt_num(st['tokens'])} · cost {fmt_cost(st['cost'])}\n"
     )
+    if st["sessions_from_traces"]:
+        out.write(
+            f"({fmt_num(st['sessions_from_traces'])} of the sessions are traces whose spans "
+            "carry no session id; each is counted as its own session)\n"
+        )
     if st["models"]:
         out.write("\nmodels\n")
         render_table(
@@ -881,7 +900,9 @@ def _add_trace_filters(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--tool", default=None, help="tool name, e.g. bash (matches turns that called it)"
     )
-    p.add_argument("--name", default=None, help="span name substring, e.g. skill.observability")
+    p.add_argument(
+        "--name", default=None, help='span name substring, e.g. "hermes.skill observability"'
+    )
     p.add_argument(
         "--text", default=None, help="free text anywhere in the span (live: attributes JSON)"
     )
@@ -916,7 +937,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--io",
         action="store_true",
-        help="print captured input/output under llm, api and tool spans",
+        help="print captured input/output under the model-call and tool spans",
     )
     s.add_argument("--io-chars", dest="io_chars", type=int, default=400)
     s.add_argument("--width", type=int, default=shutil.get_terminal_size((110, 24)).columns)

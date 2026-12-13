@@ -15,12 +15,14 @@ import time
 from typing import Any, Dict, List, Optional
 from urllib import parse as _urlparse
 
+from hermes_otel.semconv import KIND_PREFIXES
 from hermes_otel.severity import level_names_at_least
 
-from . import register
+from . import default_service_name, register
 from ._attrs import dotted, oo_col
 from .base import (
     BackendAdapter,
+    BackendError,
     HTTPException,
     LogColumns,
     LogFilter,
@@ -32,6 +34,7 @@ from .base import (
     log_row,
     not_found,
     query_origin,
+    rejected_request,
     require_credential,
     resolve_env_or_literal,
 )
@@ -47,8 +50,10 @@ from .shapes import (
     CARD_ATTRIBUTE_KEYS,
     TURN_SPAN,
     SpanRow,
+    card_needs_calls,
     card_row,
     describe_turns,
+    fill_from_calls,
     otlp_kind,
     otlp_status,
     recard_roots,
@@ -58,6 +63,8 @@ from .shapes import (
 # A widened search's root lookup without a server-side root filter keeps the
 # roots from up to this many spans per trace (#558).
 _ROOT_ROWS_PER_TRACE = 50
+# Model-call rows read per card when the root carries no roll-up (#742).
+_CALL_ROWS_PER_TRACE = 40
 
 
 _DEFAULT_OO_PORT = 5080
@@ -139,6 +146,8 @@ class OpenObserveAdapter(BackendAdapter):
         self.stream = cfg.get("stream_name") or cfg.get("stream") or "default"
         self.user = resolve_env_or_literal(cfg, "user", "user_env")
         self.password = resolve_env_or_literal(cfg, "password", "password_env")
+        # The service whose metrics the Metrics view charts (#746).
+        self.metrics_service = default_service_name(cfg)
         try:
             self.trace_window_days = int(cfg.get("trace_window_days") or _DEFAULT_TRACE_WINDOW_DAYS)
         except (TypeError, ValueError):
@@ -148,6 +157,8 @@ class OpenObserveAdapter(BackendAdapter):
         base = super().status()
         base["org"] = self.org
         base["stream"] = self.stream
+        base["logs_stream"] = self._log_stream()
+        base["metrics_service"] = self.metrics_service
         base["auth_required"] = (
             not (self.user and self.password) and not self.credential_from_helper()
         )
@@ -313,8 +324,50 @@ class OpenObserveAdapter(BackendAdapter):
             describe_turns(
                 page, self._turn_attrs([t["traceID"] for t in page["traces"]], start_s, end_s)
             )
+            # A root with no roll-up (NeMo Relay's): one more query, for those
+            # cards only, reads their model calls (#742).
+            short = [t for t in page["traces"] if card_needs_calls(t)]
+            if short:
+                calls = self._call_rows([t["traceID"] for t in short], start_s, end_s)
+                for t in short:
+                    fill_from_calls(t, calls.get(t["traceID"], []))
         self._attach_span_counts({t["traceID"]: t for t in page["traces"]}, start_s, end_s)
         return page
+
+    def _call_rows(
+        self, trace_ids: List[str], start_s: int, end_s: int
+    ) -> Dict[str, List[SpanRow]]:
+        """The model-call spans (``chat <model>``) of these traces, by trace id:
+        one query, at most ``_CALL_ROWS_PER_TRACE`` per trace on average, the
+        window a day wider on both sides as for the roots. A failed query
+        leaves the cards as they are."""
+        if not trace_ids:
+            return {}
+        ids = ", ".join(f"'{_sql_escape(t)}'" for t in trace_ids)
+        size = len(trace_ids) * _CALL_ROWS_PER_TRACE
+        names = " OR ".join(
+            [f"operation_name LIKE '{_like_escape(p)}%'" for p in KIND_PREFIXES["api"]]
+        )
+        body = {
+            "query": {
+                "sql": f"SELECT * FROM {self.stream} WHERE trace_id IN ({ids}) AND ({names}) "
+                f"ORDER BY start_time ASC LIMIT {size}",
+                "start_time": max(0, int(start_s) - 86400) * 1_000_000,
+                "end_time": (int(end_s) + 86400) * 1_000_000,
+                "size": size,
+            }
+        }
+        url = f"{self.query_url}/api/{self.org}/_search?type=traces"
+        try:
+            data = http_post_json(url, body, headers=self._headers(), timeout=15.0)
+        except Exception:
+            return {}
+        hits = data.get("hits") if isinstance(data, dict) else None
+        out: Dict[str, List[SpanRow]] = {}
+        for row in hits if isinstance(hits, list) else []:
+            if isinstance(row, dict) and row.get("trace_id"):
+                out.setdefault(row["trace_id"], []).append(_row(row))
+        return out
 
     def _turn_attrs(
         self, trace_ids: List[str], start_s: int, end_s: int
@@ -505,15 +558,27 @@ class OpenObserveAdapter(BackendAdapter):
         agg: str = "sum",
     ) -> Dict[str, Any]:
         stream = name.replace('"', "")
-        # Newest first so a window with more samples than the cap loses the
-        # oldest, not the latest; the increases below need ascending order.
-        rows = self._search(
-            f'SELECT * FROM "{stream}" ORDER BY _timestamp DESC LIMIT {_METRIC_SAMPLE_CAP}',
-            start_s,
-            end_s,
-            _METRIC_SAMPLE_CAP,
-            "metrics",
-        )
+        # Metric streams are org-wide: every service writing an instrument of
+        # that name lands in one stream, so the samples are the entry's
+        # service's only (``service_name``, else the plugin's own), or a NeMo
+        # Relay source would chart hermes-otel's numbers (#746). A stream with
+        # no ``service_name`` column holds no sample of that service.
+        service = _sql_escape(self.metrics_service)
+        try:
+            # Newest first so a window with more samples than the cap loses
+            # the oldest, not the latest; the increases below need ascending order.
+            rows = self._search(
+                f"SELECT * FROM \"{stream}\" WHERE service_name = '{service}' "
+                f"ORDER BY _timestamp DESC LIMIT {_METRIC_SAMPLE_CAP}",
+                start_s,
+                end_s,
+                _METRIC_SAMPLE_CAP,
+                "metrics",
+            )
+        except BackendError as exc:
+            if not rejected_request(exc):
+                raise
+            rows = []
         truncated = len(rows) >= _METRIC_SAMPLE_CAP
         rows = sorted(rows, key=lambda r: int(r.get("_timestamp") or 0))
         # A monotonic cumulative sum is a counter; a histogram's ``_sum`` and
@@ -586,7 +651,16 @@ class OpenObserveAdapter(BackendAdapter):
     _LOG_STREAM_DEFAULT = "default"
 
     def _log_stream(self) -> str:
-        return str(self.cfg.get("logs_stream") or self._LOG_STREAM_DEFAULT)
+        """``logs_stream``, else the entry's ``stream_name`` (the exporter sends
+        an entry's logs to the stream its traces go to, and an entry read for
+        another agent's data names that agent's one stream, #747), else
+        ``default``."""
+        return str(
+            self.cfg.get("logs_stream")
+            or self.cfg.get("stream_name")
+            or self.cfg.get("stream")
+            or self._LOG_STREAM_DEFAULT
+        )
 
     def logs_search(
         self, f: LogFilter, start_s: int, end_s: int, limit: int

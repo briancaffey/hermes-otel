@@ -121,7 +121,12 @@ class TestOpenObserve:
         monkeypatch.setattr(openobserve, "http_post_json", fake)
         out = self._adapter().search(StructuredFilter(), 0, 10, 5)
         assert [t["traceID"] for t in out["traces"]] == ["t1"]
-        searches = [s for s in sqls if "GROUP BY" not in s and "'hermes.turn'" not in s]
+        # Not the card queries: the turn (#728) and the model calls (#742).
+        searches = [
+            s
+            for s in sqls
+            if "GROUP BY" not in s and "'hermes.turn'" not in s and "'chat %'" not in s
+        ]
         assert len(searches) == 3
 
     def test_a_session_root_card_reads_its_turn(self, monkeypatch):

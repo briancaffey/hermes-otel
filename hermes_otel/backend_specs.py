@@ -540,7 +540,14 @@ _SPECS = [
         default_query_port=5080,
         ui_rule="origin",
         adapter_module="openobserve",
-        query_keys=("logs_stream", "query_port", "stream", "trace_window_days", "ui_url"),
+        query_keys=(
+            "logs_stream",
+            "query_port",
+            "service_name",
+            "stream",
+            "trace_window_days",
+            "ui_url",
+        ),
         env_vars=(
             ("OTEL_OPENOBSERVE_ENDPOINT", "Single-backend mode: OpenObserve OTLP URL"),
             ("OTEL_OPENOBSERVE_STREAM", "OpenObserve stream name (default `default`)"),

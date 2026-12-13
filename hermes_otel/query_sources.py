@@ -101,6 +101,55 @@ def trace_row_from_card(card: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def sessions_from_rows(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Trace rows grouped into session rows, newest last activity first (#745).
+
+    The Python twin of ``groupBySession`` in ``dashboard-ui/src/core/lib.ts``.
+    A row with no session id (NeMo Relay's spans carry none) is a session of
+    its own, keyed by its trace id and marked ``fromTrace`` so a view can say
+    so. Tokens and cost are each row's turn totals, so nothing counts twice.
+    """
+    by: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        tid = str(r.get("traceId") or "")
+        sid = r.get("session")
+        key = str(sid) if sid else tid
+        if not key:
+            continue
+        start = int(r.get("startNs") or 0)
+        end = int(r.get("endNs") or start)
+        row = by.setdefault(
+            key,
+            {
+                "session": key,
+                "fromTrace": not sid,
+                "turns": 0,
+                "spans": 0,
+                "errors": 0,
+                "tokens": None,
+                "cost": None,
+                "toolCalls": None,
+                "startNs": start,
+                "endNs": end,
+                "model": r.get("model"),
+                "platform": r.get("platform"),
+                "traceIds": [],
+            },
+        )
+        row["turns"] += 1
+        n = r.get("spanCount")
+        row["spans"] = None if n is None or row["spans"] is None else row["spans"] + int(n)
+        if r.get("error"):
+            row["errors"] += 1
+        for k in ("tokens", "cost"):
+            if r.get(k) is not None:
+                row[k] = (row[k] or 0) + r[k]
+        row["startNs"] = min(row["startNs"], start)
+        row["endNs"] = max(row["endNs"], end)
+        row["traceIds"].append(tid)
+    return sorted(by.values(), key=lambda x: x["endNs"], reverse=True)
+
+
 # ── sources ───────────────────────────────────────────────────────────────
 
 
@@ -259,12 +308,25 @@ class BackendSource:
     def spans_for_traces(self, ids: Sequence[str]) -> Dict[str, List[Dict[str, Any]]]:
         return {t: self.trace_spans(t) for t in ids}
 
+    #: Traces read to build a backend's session list.
+    SESSION_SCAN_LIMIT = 500
+
     def sessions(
         self, start_ns: Optional[int], end_ns: Optional[int], limit: int
     ) -> List[Dict[str, Any]]:
-        raise CliError(
-            f"sessions is a live-store view; {self.label} has no session index (use traces --session)"
+        """The window's trace rows grouped by session (a backend has no session
+        index); a trace without a session id is its own session (#745)."""
+        f = argparse.Namespace(
+            session=None,
+            status=None,
+            name=None,
+            text=None,
+            limit=self.SESSION_SCAN_LIMIT,
+            min_duration=None,
+            model=None,
+            tool=None,
         )
+        return sessions_from_rows(self.traces(f, start_ns, end_ns))[: int(limit)]
 
     def metric_names(self, start_s: int, end_s: int) -> List[Dict[str, Any]]:
         if not getattr(self.adapter, "supports_metrics", False):

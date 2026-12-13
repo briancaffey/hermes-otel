@@ -541,8 +541,7 @@ def card_from_trace(
         if card is None:
             return None
         row = card.card(len(rows))
-        turn = first_turn_attrs(rows)
-        return describe_turn(row, turn) if turn else row
+        return describe_from_rows(row, rows)
     matched = next((r for r in sorted(rows, key=lambda r: r.start_ns) if ok(r)), None)
     if matched is None:
         return None
@@ -575,6 +574,8 @@ def as_root_row(row: Dict[str, Any], root: SpanRow) -> Dict[str, Any]:
 #: prompt, the model and the answer.
 SESSION_SPAN = "invoke_agent hermes.session"
 TURN_SPAN = "hermes.turn"
+#: The session span under both of NeMo Relay's names (GenAI, OpenInference).
+SESSION_SPANS = (SESSION_SPAN, "hermes.session")
 
 
 def describe_turn(card: Dict[str, Any], turn_attrs: Dict[str, Any]) -> Dict[str, Any]:
@@ -582,11 +583,12 @@ def describe_turn(card: Dict[str, Any], turn_attrs: Dict[str, Any]) -> Dict[str,
     lacks (prompt, model, answer, tool calls): the list row then reads as the
     turn, as the 1.x root did. Cards of any other span are left alone; the
     root's own values (ids, the usage roll-up, the status) are kept."""
-    if card.get("rootTraceName") != SESSION_SPAN:
+    name = card.get("rootTraceName")
+    if name not in SESSION_SPANS:
         return card
     for span_set in card.get("spanSets") or []:
         for span in span_set.get("spans") or []:
-            if span.get("name") != SESSION_SPAN:
+            if span.get("name") != name:
                 continue
             have = otlp_attrs_to_dict(span.get("attributes"))
             extra = {
@@ -615,6 +617,97 @@ def first_turn_attrs(rows: Sequence["SpanRow"]) -> Optional[Dict[str, Any]]:
     if not turns:
         return None
     return min(turns, key=lambda r: r.start_ns).attrs
+
+
+# ── the card reads the model calls when the root has no roll-up (#742) ─
+
+#: Set on a card whose totals were summed from the trace's model calls, so a
+#: reader can tell a derived figure from one the root carried.
+CARD_USAGE_SOURCE = "hermes.card.usage_source"
+_CARD_TOKEN_KEYS = (
+    ("gen_ai.usage.total_tokens", "total"),
+    ("gen_ai.usage.input_tokens", "input"),
+    ("gen_ai.usage.output_tokens", "output"),
+)
+
+
+def _live_dict(r: SpanRow) -> Dict[str, Any]:
+    return {
+        "name": r.name,
+        "start_time_unix_nano": r.start_ns,
+        "attributes": r.attrs,
+        "span_id": r.span_id,
+        "parent_span_id": r.parent_id,
+    }
+
+
+def card_needs_calls(card: Dict[str, Any]) -> bool:
+    """True when a card has no positive token total, no model or no prompt:
+    what NeMo Relay's root looks like (#742), and a hermes-otel card whose
+    turn holds no prompt (content capture off, or the prompt only in the
+    model calls' messages). A card with all three needs nothing more, so its
+    adapter makes no extra query for it."""
+    from hermes_otel import semconv as sc
+    from hermes_otel.coerce import optional_number
+    from hermes_otel.live_summary import looks_like_scope_value
+
+    attrs: Dict[str, Any] = {}
+    for span_set in card.get("spanSets") or []:
+        for span in span_set.get("spans") or []:
+            attrs.update(otlp_attrs_to_dict(span.get("attributes")))
+    if not optional_number(sc.first(attrs, sc.TOTAL_TOKEN_KEYS)):
+        return True
+    if sc.first(attrs, sc.MODEL_KEYS) is None:
+        return True
+    prompt = attrs.get("input.value")
+    return prompt in (None, "") or looks_like_scope_value(prompt)
+
+
+def fill_from_calls(card: Dict[str, Any], rows: Sequence[SpanRow]) -> Dict[str, Any]:
+    """A card whose root lacks a figure, completed from the trace's model
+    calls among ``rows`` (``live_summary.calls_summary``): the token sums when
+    the root has no positive total (marked :data:`CARD_USAGE_SOURCE`), the
+    model, and the prompt and answer where the root has none or Relay's scope
+    JSON. Values the root carries are kept. Cards of a widened search (the
+    span set is a matched child) are left alone."""
+    from hermes_otel import semconv as sc
+    from hermes_otel.coerce import optional_number
+    from hermes_otel.live_summary import calls_summary, looks_like_scope_value
+
+    calls = calls_summary(_live_dict(r) for r in rows)
+    if not calls["calls"]:
+        return card
+    root_name = card.get("rootTraceName")
+    for span_set in card.get("spanSets") or []:
+        for span in span_set.get("spans") or []:
+            if span.get("name") != root_name:
+                continue
+            have = otlp_attrs_to_dict(span.get("attributes"))
+            extra: Dict[str, Any] = {}
+            if not optional_number(sc.first(have, sc.TOTAL_TOKEN_KEYS)) and calls["total"]:
+                for key, part in _CARD_TOKEN_KEYS:
+                    if calls[part] is not None:
+                        extra[key] = int(calls[part])
+                extra[CARD_USAGE_SOURCE] = "model_calls"
+            if sc.first(have, sc.MODEL_KEYS) is None and calls["model"]:
+                extra["llm.model_name"] = calls["model"]
+            for key, value in (("input.value", calls["prompt"]), ("output.value", calls["answer"])):
+                if value and (have.get(key) in (None, "") or looks_like_scope_value(have.get(key))):
+                    extra[key] = value
+            if extra:
+                span["attributes"] = otlp_attrs_from_dict({**have, **extra})
+    return card
+
+
+def describe_from_rows(card: Dict[str, Any], rows: Sequence[SpanRow]) -> Dict[str, Any]:
+    """A root card described by its trace's ``rows`` (all of them, or the
+    turns and model calls an adapter fetched): the turn's attributes
+    (:func:`describe_turn`), then what only the model calls hold
+    (:func:`fill_from_calls`)."""
+    turn = first_turn_attrs(rows)
+    if turn:
+        describe_turn(card, turn)
+    return fill_from_calls(card, rows)
 
 
 def recard_roots(page: Dict[str, Any], roots: Dict[str, SpanRow]) -> Dict[str, Any]:

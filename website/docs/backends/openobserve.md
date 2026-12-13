@@ -111,7 +111,8 @@ The bundled dashboard's OpenObserve adapter reads traces, metrics and logs back 
 |---|---|
 | `query_port` | Port of the search API (default `5080`) |
 | `stream_name` / `stream` | Trace stream to read (default `default`) |
-| `logs_stream` | Log stream to read (default `default`) |
+| `logs_stream` | Log stream to read (default: the entry's `stream_name`, else `default`) |
+| `service_name` | Service whose metrics the Metrics view charts (default: the plugin's own `service.name`). Metric streams are shared by every service in the org, so samples of other services are left out |
 | `trace_window_days` | How far back a trace-detail lookup searches (default `90`) |
 | `ui_url` | Base URL for the "open in OpenObserve" links (default: the query origin) |
 
