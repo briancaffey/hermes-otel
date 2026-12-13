@@ -59,6 +59,32 @@ scenarios-full:
 	-uv run --extra dev python scripts/scenarios/run.py --profile $(SCENARIO_PROFILE) --suite full --token $(SCENARIO_TOKEN) $(if $(ONLY),--only $(ONLY)) $(SCENARIO_ARGS)
 	uv run --extra dev python scripts/scenarios/check.py --manifest $(SCENARIO_RUNS)/runs.json
 
+# ── Parity harness against NeMo Relay (#727) ───────────────────────────
+# parity/README.md. `make parity-run` builds (or refreshes) the scratch home in
+# $PARITY_DIR (default .parity/) with hermes-otel and NeMo Relay both on, runs
+# the scenarios through one Hermes with an NVIDIA-hosted model (the key is read
+# from PARITY_ENV, the NVIDIA_API_KEY line only), and exports both sides from
+# the local Phoenix (:6006) and OpenObserve (:5080) compose stacks. QUICK=1 runs
+# the six-scenario subset (a few minutes); the default is all 28 (~15 min).
+# FRESH=1 starts a new measurement token. `make parity-report` scores the live
+# export, or FIXTURE=parity/fixtures/2026-12-13 for the committed recording, and
+# writes parity/reports/<date>-<sha>.json and .md. STRICT=1 fails on a failed check.
+PARITY_ENV ?= $(HOME)/.hermes/profiles/minimal/.env
+QUICK ?=
+FRESH ?=
+FIXTURE ?=
+STRICT ?=
+.PHONY: parity parity-run parity-report
+parity-run:
+	python3 parity/setup_home.py --env-file "$(PARITY_ENV)"
+	python3 parity/run.py $(if $(QUICK),--quick) $(if $(FRESH),--fresh)
+	python3 parity/export.py
+
+parity-report:
+	uv run --extra dev python -m parity.report $(if $(FIXTURE),--fixture $(FIXTURE)) $(if $(STRICT),--strict)
+
+parity: parity-run parity-report
+
 # ── Credential-free end-to-end tier (#482) ─────────────────────────────
 # tests/e2e_ci: the real `hermes` binary (on PATH, or HERMES_BIN) runs a
 # one-shot turn, a tool-call turn and a resumed turn through this checkout's

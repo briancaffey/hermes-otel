@@ -103,7 +103,7 @@ hermes_otel = "hermes_otel:register"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "."]
 norecursedirs = [".claude", ".venv", "node_modules", "website", "dist"]
 markers = [
     "unit: fast tests with no external dependencies",
