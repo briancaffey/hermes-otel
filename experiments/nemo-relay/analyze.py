@@ -350,7 +350,8 @@ def main() -> None:
         print(" OO names:", a["oo_span_names"][:12])
         print(" identity:", a["identity_spans"])
         print(" family bytes:", a["family_bytes"][:10])
-        print(" secrets:", a["secret_hits"])
+        probe_total = sum(n for per in a["secret_hits"].values() for n in per.values())
+        print(" occurrences of the test credentials in the export:", probe_total)
         print(" OO traces:", a["oo_traces"], "unmatched:", a["oo_unmatched_traces"],
               "traces with fewer spans in Phoenix:", len(a["spans_missing_in_phoenix"]))  # fmt: skip
         print(" logs:", a["logs"]["records"], "records,", a["logs"]["bytes"], "bytes,",

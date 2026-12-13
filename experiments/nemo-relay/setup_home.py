@@ -186,9 +186,12 @@ def main() -> None:
     env["OO_BASIC"] = f"Basic {basic}"
     env["HERMES_NEMO_RELAY_PLUGINS_TOML"] = str(exp / "relay-plugins.toml")
     env["HERMES_OTEL_DEBUG"] = "false"
+    # A scratch home's .env, readable by its owner only. The OpenObserve value is the
+    # compose file's published development default, not a real credential.
     env_path = home / ".env"
-    env_path.write_text("".join(f"{k}={v}\n" for k, v in env.items()))
-    os.chmod(env_path, 0o600)
+    fd = os.open(env_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write("".join(f"{k}={v}\n" for k, v in env.items()))
 
     (home / "config.yaml").write_text(CONFIG)
     events = "true" if len(sys.argv) > 3 and sys.argv[3] == "--events" else "false"
