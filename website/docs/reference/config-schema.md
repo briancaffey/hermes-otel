@@ -34,6 +34,7 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | `resource_attributes` | map | *(unset)* | Merged into the Resource on top of the defaults `service.name=hermes-agent`, `service.instance.id` (per-process UUID), `service.version`, `process.pid`, `hermes.profile` |
 | `common_attributes` | map | *(unset)* | Stamped on every span, log record and metric point (not the Resource), for backends that do not index resource attributes per signal; scalar values, keys of at most 64 chars outside `hermes.` / `gen_ai.` / `service.`. A plugin attribute of the same name wins; changing a value starts new metric series |
 | `project_name` | string \| null | *(unset)* | `openinference.project.name` on the Resource (Phoenix project); overrides `OTEL_PROJECT_NAME` |
+| `service_name` | string \| null | *(unset)* | `service.name` on traces, metrics and logs; `null` = `hermes-agent` (or the profile name with `service_name_from_profile`). `OTEL_SERVICE_NAME` wins over it, `resource_attributes.service.name` over both |
 | `service_name_from_profile` | bool | `false` | A named profile exports as `service.name=<profile>` with `service.namespace=hermes-agent`; the default profile stays `hermes-agent`. `resource_attributes.service.name` still wins |
 | `span_batch_max_queue_size` | int | `2048` | Max buffered spans per backend before drops. Bounds: ≥ 1 |
 | `span_batch_schedule_delay_ms` | int | `1000` | BatchSpanProcessor worker wake-up cadence. Bounds: ≥ 1 |

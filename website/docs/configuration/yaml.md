@@ -18,6 +18,12 @@ Location: `$HERMES_HOME/hermes_otel.yaml` (recommended), or `$HERMES_OTEL_CONFIG
 # when unset, OTEL_PROJECT_NAME is used.
 project_name: hermes-agent
 
+# service.name on traces, metrics and logs, e.g. to tell this exporter from a
+# second one (NeMo Relay) in the same backend. OTEL_SERVICE_NAME wins over it;
+# resource_attributes.service.name wins over both.
+# Env: HERMES_OTEL_SERVICE_NAME. Default: hermes-agent.
+# service_name: hermes-agent
+
 # Report each named profile as its own service (service.name=<profile>,
 # service.namespace=hermes-agent); the default profile stays hermes-agent.
 # See /configuration/profiles#one-service-per-profile.

@@ -63,7 +63,7 @@ ROWS: Tuple[Row, ...] = (
         "Resource",
         "resource",
         "string",
-        "`hermes-agent`; the named profile (`coder`) with `service_name_from_profile: true`. `resource_attributes:` overrides either",
+        "`hermes-agent`; the named profile (`coder`) with `service_name_from_profile: true`; the `service_name` setting (`HERMES_OTEL_SERVICE_NAME`) over both, `OTEL_SERVICE_NAME` over that, and `resource_attributes:` over everything",
     ),
     Row(
         ("service.namespace",),

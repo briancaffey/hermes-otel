@@ -482,10 +482,21 @@ def _service_identity(config: Any, profile_name: str) -> Dict[str, Any]:
     per profile (#395). The namespace is only set then: OTLP-to-Prometheus
     folds it into ``job`` (``hermes-agent/hermes-agent``), which would rename
     every metric series of a plain install.
+
+    ``service.name`` (#739), first that is set: ``OTEL_SERVICE_NAME`` (the OTel
+    SDK variable, which the SDK itself would let our explicit value override),
+    the ``service_name`` setting (``HERMES_OTEL_SERVICE_NAME``), the profile
+    name, ``hermes-agent``. ``resource_attributes: {service.name: ...}`` is
+    applied after this and still wins over all of them.
     """
     profile_service = named_profile(profile_name) if config.service_name_from_profile else ""
+    explicit = os.environ.get("OTEL_SERVICE_NAME", "").strip() or (
+        str(getattr(config, "service_name", None) or "").strip()
+    )
+    if explicit:
+        profile_service = ""
     attrs: Dict[str, Any] = {
-        "service.name": profile_service or DEFAULT_SERVICE_NAME,
+        "service.name": explicit or profile_service or DEFAULT_SERVICE_NAME,
         "service.instance.id": _SERVICE_INSTANCE_ID,
         "process.pid": os.getpid(),
     }

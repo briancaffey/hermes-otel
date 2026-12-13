@@ -441,6 +441,11 @@ class HermesOtelConfig:
         "`openinference.project.name` on the Resource (Phoenix project); overrides `OTEL_PROJECT_NAME`",
         "General",
     )
+    service_name: Optional[str] = _field(
+        None,
+        "`service.name` on traces, metrics and logs; `null` = `hermes-agent` (or the profile name with `service_name_from_profile`). `OTEL_SERVICE_NAME` wins over it, `resource_attributes.service.name` over both",
+        "General",
+    )
     service_name_from_profile: bool = _field(
         False,
         "A named profile exports as `service.name=<profile>` with `service.namespace=hermes-agent`; the default profile stays `hermes-agent`. `resource_attributes.service.name` still wins",

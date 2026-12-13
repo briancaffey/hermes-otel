@@ -18,7 +18,7 @@ The tables are generated from the registry in `hermes_otel/semconv.py` by `scrip
 
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
-| `service.name` | OTel | string | `hermes-agent`; the named profile (`coder`) with `service_name_from_profile: true`. `resource_attributes:` overrides either |
+| `service.name` | OTel | string | `hermes-agent`; the named profile (`coder`) with `service_name_from_profile: true`; the `service_name` setting (`HERMES_OTEL_SERVICE_NAME`) over both, `OTEL_SERVICE_NAME` over that, and `resource_attributes:` over everything |
 | `service.namespace` | OTel | string | `hermes-agent`, only with `service_name_from_profile: true` and a named profile active (see [Profiles](/configuration/profiles#one-service-per-profile)) |
 | `service.instance.id` | OTel | string | UUID generated once per process — keeps two Hermes processes on different metric series |
 | `service.version` | OTel | string | Plugin version, read from the shipped `plugin.yaml` |

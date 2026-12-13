@@ -74,11 +74,20 @@ BASELINE = {
     "metrics.ttfc_labels_match": ("skipped", "this export does not record metric labels"),
     "redaction.api_key_absent": ("pass", "the test API key appears 0 times"),
     "redaction.password_absent": ("fail", "the test password appears 14 time(s)"),
-    "resource.service_name_configurable": ("fail", "service_name gives 'hermes-agent'"),
+    # Probed on the working tree (the fixture records no service_name variant):
+    # 2.0 passes where the committed 1.35 baseline failed (#739).
+    "resource.service_name_configurable": (
+        "pass",
+        "service_name and HERMES_OTEL_SERVICE_NAME both set service.name",
+    ),
     "sink.documented_or_built": ("fail", "no file_sink setting"),
     "harness.baseline_recorded": ("pass", "2026-12-13-baseline-1.35.0.json covers all"),
     "harness.fixture_mode": ("pass", "fixture 2026-12-13 loads (115 and 134 spans)"),
 }
+
+#: Checks the fixture cannot decide, so they probe the working tree: their status
+#: follows the code, not the committed 1.35 baseline report.
+FROM_THE_TREE = {"resource.service_name_configurable", "logs.events_bool_accepted"}
 
 #: Every check id named in the "Parity checks for this issue" lists of #727 to #740.
 ISSUE_CHECK_IDS = {
@@ -166,8 +175,8 @@ def test_baseline_observed_numbers(baseline):
 
 def test_committed_baseline_report_matches(baseline):
     data = json.loads(BASELINE_REPORT.read_text())
-    assert {c["id"]: c["status"] for c in data["checks"]} == {
-        cid: r.status for cid, r in baseline.items()
+    assert {c["id"]: c["status"] for c in data["checks"] if c["id"] not in FROM_THE_TREE} == {
+        cid: r.status for cid, r in baseline.items() if cid not in FROM_THE_TREE
     }
     assert data["source"] == {"kind": "fixture", "path": "parity/fixtures/2026-12-13"}
 
@@ -524,7 +533,7 @@ def test_variant_checks_skip_without_the_variant():
 def test_empty_exports_skip_rather_than_pass():
     empty_ours, empty_relay = Export("hermes-otel", "memory"), Export("relay", "memory")
     for cid, chk in checks.REGISTRY.items():
-        if chk.source == "repo":
+        if chk.source == "repo" or cid in FROM_THE_TREE:
             continue
         r = checks.run_check(cid, empty_ours, empty_relay)
         assert r.status in ("skipped", "fail"), (cid, r.reason)
@@ -554,7 +563,7 @@ def test_report_writes_json_and_markdown(tmp_path, capsys):
     code = report.main(["--fixture", str(FIXTURE), "--out", str(tmp_path), "--name", "t"])
     assert code == 0
     data = json.loads((tmp_path / "t.json").read_text())
-    assert data["summary"] == {"pass": 9, "fail": 24, "skipped": 4}
+    assert data["summary"] == {"pass": 10, "fail": 23, "skipped": 4}
     assert data["scenarios"]["excluded_known_broken"].keys() == set(BROKEN)
     md = (tmp_path / "t.md").read_text()
     assert "| `kind.client_on_provider_calls` | fail |" in md

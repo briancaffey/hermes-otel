@@ -523,7 +523,7 @@ KNOWN_ENV_VARS: Tuple[Tuple[str, str, str], ...] = (
     (
         "OTEL_SERVICE_NAME",
         "otel",
-        "Overridden: the plugin always sets `service.name` itself (`hermes-agent`, or the profile name with `service_name_from_profile`), so this has no effect; set `resource_attributes: {service.name: ...}` in hermes_otel.yaml instead (#609)",
+        "`service.name` on every signal; wins over the `service_name` setting and the profile name, loses to `resource_attributes: {service.name: ...}` (#739)",
     ),
     ("OTEL_RESOURCE_ATTRIBUTES", "otel", "OTel SDK: extra resource attributes, `k=v,k2=v2`"),
     ("OTEL_SDK_DISABLED", "otel", "OTel SDK: `true` turns every exporter into a no-op"),
