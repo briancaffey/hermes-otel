@@ -62,7 +62,9 @@ export const KIND_RULES: readonly KindRule[] = [
     "prefixes": [
       "invoke_agent "
     ],
-    "exact": []
+    "exact": [
+      "hermes.session"
+    ]
   },
   {
     "kind": "skill",
@@ -103,7 +105,8 @@ export const KIND_RULES: readonly KindRule[] = [
       "chat "
     ],
     "exact": [
-      "chat"
+      "chat",
+      "openai.chat_completions"
     ]
   },
   {
@@ -114,6 +117,12 @@ export const KIND_RULES: readonly KindRule[] = [
     "exact": []
   }
 ];
+export const OPENINFERENCE_KIND_ATTR = "openinference.span.kind";
+export const OPENINFERENCE_KIND_FALLBACK: Readonly<Record<string, string>> = {
+  "LLM": "api",
+  "TOOL": "tool",
+  "AGENT": "session"
+};
 export const KIND_EXAMPLES: readonly { name: string; attrs: Record<string, string>; kind: string }[] = [
   {
     "name": "hermes.turn",
@@ -239,6 +248,53 @@ export const KIND_EXAMPLES: readonly { name: string; attrs: Record<string, strin
   },
   {
     "name": "",
+    "attrs": {},
+    "kind": "other"
+  },
+  {
+    "name": "hermes.session",
+    "attrs": {
+      "openinference.span.kind": "AGENT"
+    },
+    "kind": "session"
+  },
+  {
+    "name": "openai.chat_completions",
+    "attrs": {
+      "openinference.span.kind": "LLM"
+    },
+    "kind": "api"
+  },
+  {
+    "name": "terminal",
+    "attrs": {
+      "openinference.span.kind": "TOOL"
+    },
+    "kind": "tool"
+  },
+  {
+    "name": "anthropic.messages",
+    "attrs": {
+      "openinference.span.kind": "LLM"
+    },
+    "kind": "api"
+  },
+  {
+    "name": "retrieve",
+    "attrs": {
+      "openinference.span.kind": "RETRIEVER"
+    },
+    "kind": "other"
+  },
+  {
+    "name": "some.chain",
+    "attrs": {
+      "openinference.span.kind": "CHAIN"
+    },
+    "kind": "other"
+  },
+  {
+    "name": "terminal",
     "attrs": {},
     "kind": "other"
   }

@@ -46,7 +46,7 @@ class Row:
     backend. ``group`` is the registry's own topic (session, usage, tool, ...),
     ``type`` and ``doc`` are the row's Type and Meaning cells. An attribute may
     appear in several rows (``gen_ai.operation.name`` is ``invoke_agent`` on a
-    root and ``chat`` on an ``api.*`` span); the first row is its home.
+    root and ``chat`` on a model call); the first row is its home.
     """
 
     names: Tuple[str, ...]
@@ -1613,7 +1613,7 @@ TURN_TOTAL_KEYS: Tuple[str, ...] = (
 TURN_NUMBER_KEY = "hermes.turn.number"
 PLATFORM_KEY = "hermes.platform"
 QUERY_SOURCE_KEY = "hermes.query_source"
-# Its values: which loop an ``api.*`` span belongs to.
+# Its values: which loop a model call belongs to.
 QUERY_SOURCE_MAIN = "main"
 QUERY_SOURCE_SUBAGENT = "subagent"
 QUERY_SOURCE_AUXILIARY = "auxiliary"
@@ -1672,22 +1672,33 @@ class KindRule:
     exact: Tuple[str, ...] = ()
 
 
-# The kind ids are the 1.x ones the dashboard draws; the names are the 2.0
+# The kind ids are the ones the dashboard draws; the names are the 2.0
 # tree's (``span_names``): ``agent`` is the ``hermes.turn``, ``session`` the
 # ``invoke_agent hermes.session``, ``llm`` the logical call, ``api`` a
-# ``chat <model>`` request, ``tool`` an ``execute_tool <tool>``.
+# ``chat <model>`` request, ``tool`` an ``execute_tool <tool>``. NeMo Relay's
+# GenAI projection uses the same names; its OpenInference projection (what a
+# Phoenix project holds, #743) names the session ``hermes.session`` and a
+# provider request ``openai.chat_completions``, and a tool by its bare name,
+# which only ``openinference.span.kind`` identifies (see
+# :data:`OPENINFERENCE_KIND_FALLBACK`).
 SPAN_KINDS: Tuple[KindRule, ...] = (
     KindRule(_AGENT_KIND, exact=(_TURN,)),
     KindRule("cron", exact=()),
-    KindRule("session", prefixes=("invoke_agent ",)),
+    KindRule("session", prefixes=("invoke_agent ",), exact=("hermes.session",)),
     KindRule("skill", prefixes=("hermes.skill ",)),
     KindRule("approval", prefixes=("hermes.approval",)),
     KindRule("human_input", prefixes=("human_input.",)),
     KindRule("subagent", exact=()),
     KindRule("llm", exact=("hermes.logical_llm_call",)),
-    KindRule("api", prefixes=("chat ",), exact=("chat",)),
+    KindRule("api", prefixes=("chat ",), exact=("chat", "openai.chat_completions")),
     KindRule("tool", prefixes=("execute_tool ",)),
 )
+#: A span no name rule matched, classified by its OpenInference kind (#743):
+#: Relay's OpenInference tool spans are named after the bare tool
+#: (``terminal``), and another instrumentation's model calls have names of its
+#: own. ``CHAIN`` and the rest stay ``other``: a chain is no particular kind.
+OPENINFERENCE_KIND_ATTR = "openinference.span.kind"
+OPENINFERENCE_KIND_FALLBACK: Dict[str, str] = {"LLM": "api", "TOOL": "tool", "AGENT": "session"}
 KINDS: Tuple[str, ...] = tuple(r.kind for r in SPAN_KINDS) + ("other",)
 # Name prefixes per kind, as ``LIKE`` patterns need them (an exact name is its own prefix).
 KIND_PREFIXES: Dict[str, Tuple[str, ...]] = {
@@ -1705,7 +1716,8 @@ def span_kind(name: str, attrs: Optional[Mapping[str, Any]] = None) -> str:
     for rule in SPAN_KINDS:
         if n in rule.exact or any(n.startswith(p) for p in rule.prefixes):
             return rule.kind
-    return "other"
+    oi = str(a.get(OPENINFERENCE_KIND_ATTR) or "").upper()
+    return OPENINFERENCE_KIND_FALLBACK.get(oi, "other")
 
 
 # Names the generated TypeScript test replays through ``kindOf`` so the two
@@ -1734,6 +1746,14 @@ KIND_EXAMPLES: Tuple[Tuple[str, Dict[str, str]], ...] = (
     ("kanban.claim", {}),
     ("MCP send ping", {}),
     ("", {}),
+    # NeMo Relay's OpenInference projection (#743).
+    ("hermes.session", {OPENINFERENCE_KIND_ATTR: "AGENT"}),
+    ("openai.chat_completions", {OPENINFERENCE_KIND_ATTR: "LLM"}),
+    ("terminal", {OPENINFERENCE_KIND_ATTR: "TOOL"}),
+    ("anthropic.messages", {OPENINFERENCE_KIND_ATTR: "LLM"}),
+    ("retrieve", {OPENINFERENCE_KIND_ATTR: "RETRIEVER"}),
+    ("some.chain", {OPENINFERENCE_KIND_ATTR: "CHAIN"}),
+    ("terminal", {}),
 )
 
 

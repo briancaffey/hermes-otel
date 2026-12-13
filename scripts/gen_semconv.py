@@ -106,6 +106,10 @@ def render_ts() -> str:
         _ts_list("KIND_OVERRIDES", semconv.KIND_OVERRIDES),
         "export type KindRule = { kind: string; prefixes: readonly string[]; exact: readonly string[] };\n",
         "export const KIND_RULES: readonly KindRule[] = " + json.dumps(rules, indent=2) + ";\n",
+        f"export const OPENINFERENCE_KIND_ATTR = {json.dumps(semconv.OPENINFERENCE_KIND_ATTR)};\n",
+        "export const OPENINFERENCE_KIND_FALLBACK: Readonly<Record<string, string>> = "
+        + json.dumps(semconv.OPENINFERENCE_KIND_FALLBACK, indent=2)
+        + ";\n",
         "export const KIND_EXAMPLES: readonly { name: string; attrs: Record<string, string>; kind: string }[] = "
         + json.dumps(examples, indent=2)
         + ";\n",

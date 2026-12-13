@@ -722,6 +722,7 @@ class LiveStore:
         # COALESCE: a missing attribute is NULL, and NOT (NULL OR …) would be
         # NULL rather than true, hiding every row from ``kind=other``.
         attr = "COALESCE(" + _json_attr(_sc.KIND_OVERRIDE_ATTR) + ", '')"
+        oi_attr = "COALESCE(" + _json_attr(_sc.OPENINFERENCE_KIND_ATTR) + ", '')"
 
         def one(k: str) -> str:
             clauses = []
@@ -731,6 +732,11 @@ class LiveStore:
             if k in _sc.KIND_OVERRIDES:
                 clauses.append(f"{attr} = ?")
                 args.append(k)
+            for oi, fallback in _sc.OPENINFERENCE_KIND_FALLBACK.items():
+                if fallback == k:
+                    # Upper-cased as span_kind compares it (#743).
+                    clauses.append(f"UPPER({oi_attr}) = ?")
+                    args.append(oi)
             return "(" + " OR ".join(clauses) + ")"
 
         if kind == "other":

@@ -114,9 +114,12 @@ export const KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approv
 // rules' (2.0 names, #728). A cron turn and a sub-agent's session span share
 // their names with other turns / sessions (only `hermes.span_kind` tells them
 // apart), so a backend filters them by the turn / session name.
+// hermes-otel's own name is the first prefix, else the first exact name (the
+// exact names after it are other instrumentations' spellings, NeMo Relay's
+// OpenInference `hermes.session` and `openai.chat_completions`, #743).
 const firstName = (kind: string) => {
   const rule = KIND_RULES.find((r) => r.kind === kind);
-  return rule ? [...rule.exact, ...rule.prefixes][0] : undefined;
+  return rule ? [...rule.prefixes, ...rule.exact][0] : undefined;
 };
 export const KIND_PREFIX: Record<string, string> = Object.fromEntries(
   KINDS.map((k) => [k, firstName(k === "cron" ? "agent" : k === "subagent" ? "session" : k)]).filter((e): e is [string, string] => !!e[1])
