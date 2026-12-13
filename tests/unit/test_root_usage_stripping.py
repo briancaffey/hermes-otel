@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 from unittest.mock import patch
 
+import pytest
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -246,3 +247,50 @@ class TestPipelineWiring:
             assert not isinstance(inners[1], _RootUsageStrippingExporter)  # phoenix
         finally:
             plugin.shutdown()
+
+
+class TestEveryScenarioCountsEachCallOnce:
+    """2.0 puts the roll-up on the session span and the turn (CHAIN), not only
+    on an AGENT root: a ``root_usage: false`` backend summing every span must
+    still see exactly the ``chat`` spans' tokens, in both trace scopes."""
+
+    KEYS = ("gen_ai.usage.total_tokens", "gen_ai.usage.input_tokens", "llm.token_count.total")
+
+    @staticmethod
+    def _sum(spans, key):
+        return sum((s.attributes or {}).get(key) or 0 for s in spans)
+
+    @pytest.mark.parametrize("scope", ["turn", "session"])
+    def test_sum_over_exported_spans_equals_sum_over_chat_spans(self, inmemory_otel_setup, scope):
+        from parity_hooks.scenarios import run_all
+
+        from hermes_otel import hooks
+        from hermes_otel import span_names as SN
+
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(trace_scope=scope)
+        run_all(exporter)
+        if scope == "session":
+            # End the session spans the scope keeps open between turns.
+            for sid in {
+                s.attributes.get("session.id")
+                for s in exporter.get_finished_spans()
+                if s.name == SN.TURN
+            }:
+                hooks.on_session_finalize(session_id=sid, platform="cli", reason="test")
+        spans = list(exporter.get_finished_spans())
+        names = {s.name for s in spans}
+        assert SN.SESSION in names and SN.TURN in names
+        unstripped = {k: self._sum(spans, k) for k in self.KEYS}
+        chat = [s for s in spans if s.name.startswith(SN.CHAT + " ")]
+        stripped = strip_root_usage(spans)
+        for key in self.KEYS:
+            want = self._sum(chat, key)
+            assert want > 0, key
+            assert self._sum(stripped, key) == want, key
+            # Before the fix the turn's (and session's) roll-up stayed.
+            assert unstripped[key] > want, key
+        # Only the session and turn spans lose usage; nothing else is rebuilt.
+        for before, after in zip(spans, stripped):
+            if before.name not in (SN.SESSION, SN.TURN):
+                assert after is before

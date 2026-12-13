@@ -21,6 +21,7 @@ import weakref
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from . import span_names as SN
 from .backend_specs import spec_for
 from .backends import SignalTarget, _ResolvedBackend
 from .debug_utils import debug_log, logger
@@ -235,13 +236,30 @@ def redact_span(span: Any, omit: frozenset = frozenset()) -> Any:
         return None if omit else span
 
 
+#: The spans whose token usage repeats their model calls' (2.0, #728): the
+#: session span (a delegated child's too) and the turn. The logical call and
+#: the session span an auxiliary call opens carry none; ``chat <model>`` carries
+#: the only first-hand counts.
+_USAGE_ROLLUP_NAMES = frozenset((SN.SESSION, SN.TURN))
+
+
 def _is_usage_rollup_span(span: Any) -> bool:
+    """True for a span whose ``gen_ai.usage.*`` / ``llm.token_count.*`` are a
+    roll-up of its model calls: the session and turn spans by name, and any
+    AGENT-kind span (the 1.x ``agent`` / ``cron`` root) that carries usage."""
     attrs = getattr(span, "attributes", None) or {}
-    return attrs.get("openinference.span.kind") == "AGENT" and any(is_usage_key(k) for k in attrs)
+    if not any(is_usage_key(k) for k in attrs):
+        return False
+    return (
+        getattr(span, "name", None) in _USAGE_ROLLUP_NAMES
+        or attrs.get("openinference.span.kind") == "AGENT"
+    )
 
 
 def strip_root_usage(spans: Any) -> Any:
-    """``spans`` with every AGENT-kind span rebuilt without its usage attributes.
+    """``spans`` with every roll-up span (session, turn, any AGENT-kind span)
+    rebuilt without its usage attributes, so a backend that sums usage over
+    every span counts each model call once.
 
     Spans that carry no roll-up are passed through as the same objects; the
     sequence keeps its order. Pure, so the per-backend wrapper and its tests
@@ -351,14 +369,14 @@ if _OTEL_AVAILABLE:
             return self._inner.export([span for span in out if span is not None])
 
     class _RootUsageStrippingExporter(_DelegatingExporter, SpanExporter):
-        """Delegating exporter that drops the token roll-up from agent-kind spans.
+        """Delegating exporter that drops the token roll-up from the session and turn spans.
 
-        The plugin puts the turn's usage total on the session span (and the
-        turn) as well as on each model call. Backends that compute
+        The plugin puts the turn's usage total on the session span and the
+        turn as well as on each model call. Backends that compute
         trace-level usage by summing every span (Opik, LangWatch) then show
-        twice the real tokens, and Opik doubles its estimated cost the same
-        way. Bound to one backend's exporter, this wrapper rebuilds each
-        AGENT-kind span without ``gen_ai.usage.*`` / ``llm.token_count.*``
+        three times the real tokens, and Opik inflates its estimated cost the
+        same way. Bound to one backend's exporter, this wrapper rebuilds each
+        roll-up span without ``gen_ai.usage.*`` / ``llm.token_count.*``
         (``hermes.cost.*`` and everything else stay) so only that backend's
         copy changes; every other exporter and the live store still get the
         roll-up (#327).
