@@ -132,6 +132,12 @@ class LiveSource:
     def trace_spans(self, trace_id: str) -> List[Dict[str, Any]]:
         return self.store.trace(trace_id).get("spans") or []
 
+    def trace_ids_with_prefix(
+        self, prefix: str, start_ns: Optional[int], end_ns: Optional[int]
+    ) -> List[Dict[str, Any]]:
+        """Every stored trace whose id starts with ``prefix``; the window does not apply."""
+        return self.store.trace_ids_with_prefix(prefix)
+
     def spans_for_traces(self, ids: Sequence[str]) -> Dict[str, List[Dict[str, Any]]]:
         return self.store.spans_for_traces(list(ids))
 
@@ -222,6 +228,33 @@ class BackendSource:
 
     def trace_spans(self, trace_id: str) -> List[Dict[str, Any]]:
         return spans_from_otlp(self.adapter.get_trace(trace_id) or {})
+
+    #: Traces listed to resolve a shortened id: a backend has no prefix lookup.
+    PREFIX_SCAN_LIMIT = 500
+
+    def trace_ids_with_prefix(
+        self, prefix: str, start_ns: Optional[int], end_ns: Optional[int]
+    ) -> List[Dict[str, Any]]:
+        """Traces of the window whose id starts with ``prefix``.
+
+        A backend looks a trace up by its whole id, so the prefix is matched
+        against what a ``traces`` listing of the same window returns.
+        """
+        f = argparse.Namespace(
+            session=None,
+            status=None,
+            name=None,
+            text=None,
+            limit=self.PREFIX_SCAN_LIMIT,
+            min_duration=None,
+            model=None,
+            tool=None,
+        )
+        return [
+            t
+            for t in self.traces(f, start_ns, end_ns)
+            if str(t.get("traceId") or "").lower().startswith(prefix)
+        ]
 
     def spans_for_traces(self, ids: Sequence[str]) -> Dict[str, List[Dict[str, Any]]]:
         return {t: self.trace_spans(t) for t in ids}

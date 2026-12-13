@@ -524,6 +524,53 @@ class TestTrace:
         _, out, _ = run("trace", "last", "--session", "sess-cron", db=db)
         assert out.startswith(f"trace {T2}")
 
+    def test_the_id_the_traces_table_prints_opens_the_trace(self, db):
+        """#721: ``traces`` prints 12 characters; ``trace`` takes them."""
+        _, table, _ = run("traces", db=db)
+        short = T2[:12]
+        assert short in table and T2 not in table
+        code, out, _ = run("trace", short, db=db)
+        assert code == 0 and out.startswith(f"trace {T2} · source live")
+
+    def test_prefix_is_case_insensitive_and_json_carries_the_whole_id(self, db):
+        code, out, _ = run("trace", T1[:8].upper(), "--json", db=db)
+        assert code == 0 and json.loads(out)["trace"]["traceId"] == T1
+
+    def test_prefix_of_no_trace(self, db):
+        code, _, err = run("trace", "c0ffee", db=db)
+        assert code == 1 and "no trace id starting with c0ffee found in live" in err
+
+    def test_prefix_too_short(self, db):
+        code, _, err = run("trace", "aa", db=db)
+        assert code == 1 and "too short" in err and "at least 4" in err
+
+    def test_ambiguous_prefix_lists_the_candidates(self, tmp_path):
+        path = tmp_path / "live.db"
+        store = LiveStore(db_path=str(path))
+        ids = ["abcd" + "1" * 28, "abcd" + "2" * 28, "abce" + "3" * 28]
+        for n, tid in enumerate(ids):
+            store.add_span(_span(tid, f"agent{n}", f"r{n}", None, 100 - n, 500))
+        store.flush()
+        store.close()
+        code, _, err = run("trace", "abcd", db=str(path))
+        assert code == 1 and "2 trace ids start with abcd in live" in err
+        assert ids[0] in err and ids[1] in err and ids[2] not in err
+        assert "agent0" in err and "agent1" in err
+        code, out, _ = run("trace", "abcd2", db=str(path))
+        assert code == 0 and out.startswith(f"trace {ids[1]}")
+
+    def test_a_whole_id_is_not_looked_up_as_a_prefix(self, db, monkeypatch):
+        def boom(self, *a, **k):
+            raise AssertionError("prefix lookup for a whole id")
+
+        monkeypatch.setattr(LiveStore, "trace_ids_with_prefix", boom)
+        code, _, _ = run("trace", T1, db=db)
+        assert code == 0
+
+    def test_span_takes_a_shortened_trace_id(self, db):
+        code, out, _ = run("span", "t1", "--trace", T1[:12], db=db)
+        assert code == 0 and out.startswith("tool.bash")
+
 
 class TestSpan:
     def test_prints_every_attribute(self, db):
@@ -650,6 +697,17 @@ class TestLogs:
         assert len(json.loads(out)) == 1
         _, out, _ = run("logs", "--since", "20s", db=db)
         assert "(no log records" in out
+
+    def test_trace_filter_takes_the_id_a_log_line_prints(self, db):
+        """#721: a log line prints ``[trace <12 chars>]``; ``--trace`` takes them."""
+        _, out, _ = run("logs", "--trace", T1[:12], "--json", db=db)
+        assert sorted(r["body"] for r in json.loads(out)) == ["boom", "ran bash"]
+        _, out, _ = run("logs", "--trace", T2[:12], "--json", db=db)
+        assert json.loads(out) == []
+
+    def test_trace_filter_with_a_prefix_of_no_trace_matches_nothing(self, db):
+        code, out, err = run("logs", "--trace", "c0ffee", db=db)
+        assert code == 0 and "(no log records" in out and not err
 
 
 class TestSql:
@@ -900,6 +958,20 @@ class TestBackendSource:
         assert "└── tool.bash" in out and "error · ERROR: exit 1" in out
         code, _, err = run("trace", "ee" * 16, "--source", "phoenix", db=db)
         assert code == 1 and "not found in phoenix" in err
+
+    def test_shortened_id_is_matched_against_the_window_listing(self, fake_backends, db):
+        """#721: a backend has no prefix lookup, so the window's traces are listed."""
+        code, out, _ = run("trace", "ffffffffffff", "--source", "phoenix", "--since", "2h", db=db)
+        assert code == 0 and out.startswith("trace " + "ff" * 16 + " · source phoenix")
+        kinds = [c[0] for c in fake_backends.calls]
+        assert kinds == ["search", "get_trace"]
+        assert fake_backends.calls[0][4] == 500 and fake_backends.calls[1][1] == "ff" * 16
+
+    def test_shortened_id_not_in_the_window(self, fake_backends, db):
+        code, _, err = run("trace", "abcdef", "--source", "phoenix", db=db)
+        assert code == 1 and "no trace id starting with abcdef found in phoenix" in err
+        assert "widen --since" in err
+        assert [c[0] for c in fake_backends.calls] == ["search"]
 
     def test_span_needs_trace_on_backend(self, fake_backends, db):
         code, _, err = run("span", "2", "--source", "phoenix", db=db)

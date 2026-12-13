@@ -840,6 +840,26 @@ class LiveStore:
             "next_before_ns": int(rows[-1][1]) if rows else None,
         }
 
+    def trace_ids_with_prefix(self, prefix: str, limit: int = 20) -> List[Dict[str, Any]]:
+        """Stored traces whose id starts with ``prefix``, newest first.
+
+        One row per trace: its id, the name of its root span (or of its first
+        stored span) and its start. For resolving a shortened id (#721).
+        """
+        like = _like(prefix) + "%"
+
+        def find(c: sqlite3.Connection) -> List[Dict[str, Any]]:
+            rows = c.execute(
+                "SELECT trace_id, MIN(COALESCE(start_ns, ts)) AS started, "
+                "COALESCE(MAX(CASE WHEN parent_span_id IS NULL THEN name END), MIN(name)) "
+                "FROM events WHERE kind='span' AND trace_id LIKE ? ESCAPE '\\' "
+                "GROUP BY trace_id ORDER BY started DESC LIMIT ?",
+                (like, int(limit)),
+            ).fetchall()
+            return [{"traceId": r[0], "startNs": r[1], "root": r[2]} for r in rows]
+
+        return self._read([], find)
+
     def trace(self, trace_id: str) -> Dict[str, Any]:
         spans = self.spans_for_traces([trace_id]).get(trace_id) or []
         if not spans:

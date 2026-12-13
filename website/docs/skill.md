@@ -33,7 +33,7 @@ You can run the same script yourself; on a default install it is at `~/.hermes/p
 |---|---|
 | `status` | the Hermes home and profile the tool resolved, the live store's path and fill (spans, metric points, logs, oldest to newest), the config file in use, every configured backend and whether it can be queried from here |
 | `traces` | recent turns, one row each: when, root, session, model, duration, tokens, cost, spans, status |
-| `trace last` · `trace last-2` · `trace <id>` | one turn as the span tree: tree guides, duration, a waterfall bar, and a one-line summary per span kind |
+| `trace last` · `trace last-2` · `trace <id>` | one turn as the span tree: tree guides, duration, a waterfall bar, and a one-line summary per span kind. `<id>` is the id `traces` prints: the first characters of a trace id are enough when only one trace starts with them (at least 4); `span --trace` and `logs --trace` take the same |
 | `span <span-id>` | every attribute of one span |
 | `sessions` | one row per session: turns, spans, tool calls, errors, tokens, cost, first and last |
 | `stats` | the window's totals: turns, sessions, errors, tokens, cost, one table per model and per tool, skills loaded, approvals, the slowest turns |

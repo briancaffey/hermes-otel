@@ -233,11 +233,58 @@ def _trace_filter(session: Optional[str], limit: int) -> argparse.Namespace:
     )
 
 
+#: A shortened id must be at least this long to be looked up.
+_MIN_ID_PREFIX = 4
+_HEX_PREFIX = re.compile(r"^[0-9a-fA-F]+$")
+
+
+def _resolve_trace_id(
+    src: Any, ref: str, args: argparse.Namespace, *, missing_ok: bool = False
+) -> str:
+    """The whole trace id for a shortened one, as ``traces`` and ``logs`` print it.
+
+    A value that is not hex, or is already 32 characters, is returned as
+    given. A shorter hex value must be the start of exactly one trace id: none
+    or several is an error that says which (#721). With ``missing_ok`` a prefix
+    no trace starts with is returned as given (a log filter then matches
+    nothing, which is the answer).
+    """
+    ref = ref.strip()
+    if len(ref) >= 32 or not _HEX_PREFIX.match(ref):
+        return ref
+    if len(ref) < _MIN_ID_PREFIX:
+        raise CliError(
+            f"trace id {ref!r} is too short: give at least {_MIN_ID_PREFIX} characters of it"
+        )
+    start_ns, end_ns = _window(args)
+    matches = src.trace_ids_with_prefix(ref.lower(), start_ns, end_ns)
+    if not matches:
+        if missing_ok:
+            return ref
+        hint = (
+            ""
+            if isinstance(src, LiveSource)
+            else " among the traces of the window (widen --since, or pass the whole id)"
+        )
+        raise CliError(f"no trace id starting with {ref} found in {src.label}{hint}")
+    if len(matches) > 1:
+        listed = "\n".join(
+            f"  {m.get('traceId')}  {fmt_when(m.get('startNs'))}  {m.get('root') or ''}".rstrip()
+            for m in matches[:10]
+        )
+        more = f"\n  … and {len(matches) - 10} more" if len(matches) > 10 else ""
+        raise CliError(
+            f"{len(matches)} trace ids start with {ref} in {src.label}; give more of the id:\n"
+            f"{listed}{more}"
+        )
+    return str(matches[0]["traceId"])
+
+
 def _pick_trace_id(src: Any, ref: str, args: argparse.Namespace) -> str:
-    """``last`` / ``last-2`` → the n-th newest trace in the window; else the id as given."""
+    """``last`` / ``last-2`` → the n-th newest trace in the window; else the id, a shortened one resolved."""
     m = re.match(r"^last(?:-(\d+))?$", ref.strip())
     if not m:
-        return ref.strip()
+        return _resolve_trace_id(src, ref, args)
     n = int(m.group(1) or 1)
     start_ns, end_ns = _window(args)
     rows = src.traces(_trace_filter(getattr(args, "session", None), n), start_ns, end_ns)
@@ -292,8 +339,9 @@ def cmd_span(args: argparse.Namespace, out: TextIO) -> int:
             raise CliError(f"live store query failed: {exc}")
         span = json.loads(row[0]) if row else None
     elif args.trace:
+        trace_id = _resolve_trace_id(src, args.trace, args)
         span = next(
-            (s for s in src.trace_spans(args.trace) if s.get("span_id") == args.span_id), None
+            (s for s in src.trace_spans(trace_id) if s.get("span_id") == args.span_id), None
         )
     else:
         raise CliError("span on a backend needs --trace <trace id> (backends index by trace)")
@@ -613,6 +661,8 @@ def cmd_metrics(args: argparse.Namespace, out: TextIO) -> int:
 
 def cmd_logs(args: argparse.Namespace, out: TextIO) -> int:
     src = resolve_source(args)
+    if getattr(args, "trace", None):
+        args.trace = _resolve_trace_id(src, args.trace, args, missing_ok=True)
     if getattr(args, "follow", False):
         return _follow_logs(src, args, out)
     start_ns, end_ns = _window(args)
@@ -856,7 +906,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_trace_filters(s)
 
     s = sub.add_parser(
-        "trace", help="one turn as a span tree: `trace last`, `trace last-2`, `trace <id>`"
+        "trace",
+        help="one turn as a span tree: `trace last`, `trace last-2`, `trace <id>` (the start of an id is enough)",
     )
     s.add_argument("trace_ref")
     _add_common(s)
@@ -876,7 +927,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("span", help="every attribute of one span")
     s.add_argument("span_id")
     _add_common(s, window=False)
-    s.add_argument("--trace", default=None, help="trace id (required for a backend source)")
+    s.add_argument(
+        "--trace", default=None, help="trace id or its start (required for a backend source)"
+    )
 
     s = sub.add_parser("sessions", help="one row per session")
     _add_common(s, limit=20)
