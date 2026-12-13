@@ -76,6 +76,8 @@ try:
         INVALID_SPAN_CONTEXT,
         NonRecordingSpan,
         SpanKind,
+        Status,
+        StatusCode,
         set_span_in_context,
     )
 except ImportError:  # pragma: no cover — plugin is unusable without OTel
@@ -260,6 +262,11 @@ class HermesOTelPlugin:
         # flush, then stop the workers.
         debug_log(f"shutdown: begin (flush pending={self.flusher.pending.is_set()})")
         pipeline = self.pipeline
+        with contextlib.suppress(Exception):
+            # trace_scope: session: a session span left open between turns
+            # ends with the process, and says so (#735).
+            for sid in self.spans.idle_scopes(-1.0):
+                self.end_session_scope(sid, "process_exit")
         with contextlib.suppress(Exception):
             self.spans.end_all(attributes=sweep_attributes("shutdown"))
         with contextlib.suppress(Exception):
@@ -716,6 +723,9 @@ class HermesOTelPlugin:
         for sid in expired:
             self._finalize_orphan(sid)
         self.sweep_expired_delegations()
+        # trace_scope: session: a swept turn leaves its session span open; the
+        # span itself ends only after session_idle_timeout_ms without a turn.
+        self.sweep_idle_sessions()
         return expired
 
     def sweep_expired_delegations(self) -> list:
@@ -881,6 +891,13 @@ class HermesOTelPlugin:
         bottom) and not in the turn's sweep set: :meth:`end_turn` ends it, and
         is the only place that does.
         """
+        if self.session_scoped:
+            # trace_scope: session (#735): the session's span, still open from
+            # an earlier turn, takes this turn too.
+            open_scope = self.spans.get_span(session_scope_key(session_id))
+            if open_scope is not None:
+                self.spans.scope_busy(session_id)
+                return open_scope
         reserved = self.spans.pop_reserved(session_id)
         gen = self.spans.id_generator
         use = (
@@ -936,6 +953,10 @@ class HermesOTelPlugin:
         if number is not None:
             rollup["hermes.turn.number"] = number
         scope = session_scope_key(session_id)
+        if self.session_scoped and self.spans.has_span(scope):
+            self._fold_turn_into_session(scope, rollup, status, error_message)
+            self.spans.mark_scope_idle(session_id)
+            return
         if self.spans.has_span(scope):
             self.end_span(
                 scope,
@@ -950,6 +971,73 @@ class HermesOTelPlugin:
         if span is not None and rollup:
             with contextlib.suppress(Exception):
                 span.set_attributes(rollup)
+
+    # ── trace_scope: session (#735) ──────────────────────────────────────
+
+    @property
+    def session_scoped(self) -> bool:
+        """True with ``trace_scope: session``: the session span outlives its turns."""
+        return getattr(self.config, "trace_scope", "turn") == "session"
+
+    def _fold_turn_into_session(
+        self, scope_key: str, rollup: Dict[str, Any], status: Optional[str], error: Optional[str]
+    ) -> None:
+        """Add an ended turn to the session span that stays open: numeric usage
+        and cost sum across the turns, the rest is the latest turn's; the turn
+        count goes up by one, and a failed turn marks the span ERROR (an
+        explicit OK at the end never hides it, see :meth:`end_session_scope`)."""
+        span = self.spans.get_span(scope_key)
+        if span is None:
+            return
+        current = dict(getattr(span, "attributes", None) or {})
+        folded: Dict[str, Any] = {}
+        for key, value in rollup.items():
+            prev = current.get(key)
+            numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
+            if (
+                numeric
+                and key != "hermes.turn.number"
+                and isinstance(prev, (int, float))
+                and not isinstance(prev, bool)
+            ):
+                folded[key] = round(prev + value, 9) if isinstance(value, float) else prev + value
+            else:
+                folded[key] = value
+        folded["hermes.session.turn_count"] = int(current.get("hermes.session.turn_count") or 0) + 1
+        with contextlib.suppress(Exception):
+            span.set_attributes(folded)
+            if status == "error":
+                span.set_status(Status(StatusCode.ERROR, error or ""))
+
+    def end_session_scope(
+        self, session_id: str, reason: str, *, end_time: Optional[int] = None
+    ) -> bool:
+        """End a session span ``trace_scope: session`` kept open, saying why
+        (``finalize``, ``reset``, ``idle_timeout``). Its status is ERROR when a
+        turn failed, else OK. Returns False when none was open."""
+        key = session_scope_key(session_id)
+        span = self.spans.get_span(key)
+        self.spans.scope_busy(session_id)
+        if span is None:
+            return False
+        failed = False
+        with contextlib.suppress(Exception):
+            failed = span.status.status_code == StatusCode.ERROR
+        self.end_span(
+            key,
+            attributes={"hermes.session.end_reason": reason},
+            status=None if failed else "ok",
+            end_time=end_time,
+        )
+        return True
+
+    def sweep_idle_sessions(self) -> list:
+        """End the session spans (``trace_scope: session``) that have had no
+        turn for ``session_idle_timeout_ms``; returns their session ids."""
+        idle = self.spans.idle_scopes(self.config.session_idle_timeout_ms / 1000.0)
+        for sid in idle:
+            self.end_session_scope(sid, "idle_timeout")
+        return idle
 
     def end_logical_call(
         self,

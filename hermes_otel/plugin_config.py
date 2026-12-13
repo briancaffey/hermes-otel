@@ -149,6 +149,7 @@ VALID_METRIC_NAME_COMPAT = ("off", "claude_code", "both")
 CONTENT_CONVENTIONS = ("both", "genai", "openinference")
 # How much of each offered tool ``gen_ai.tool.definitions`` carries (#732).
 TOOL_DEFINITION_MODES = ("names", "full", "off")
+TRACE_SCOPES = ("turn", "session")
 
 
 def _lower(text: str) -> str:
@@ -363,6 +364,19 @@ class HermesOtelConfig:
     root_span_ttl_ms: int = _field(
         600_000,
         "Orphan-sweep TTL: a turn root with no end hook and no span started or ended for this long is closed",
+        "Export and batching",
+        bounds=(1, None),
+    )
+    trace_scope: str = _field(
+        "turn",
+        "`turn` (default): each turn is its own trace under its own `invoke_agent hermes.session` span. `session`: the session span stays open across the session's turns, so every turn of a session is one trace; it ends on finalize or reset, at process exit, or after `session_idle_timeout_ms` without a turn; see [Span hierarchy](/architecture/span-hierarchy#trace-scope)",
+        "Export and batching",
+        choices=TRACE_SCOPES,
+        normalize=_lower,
+    )
+    session_idle_timeout_ms: int = _field(
+        1_800_000,
+        "With `trace_scope: session`: a session span with no turn open for this long is ended (`hermes.session.end_reason=idle_timeout`); the next turn of the session opens a new one",
         "Export and batching",
         bounds=(1, None),
     )

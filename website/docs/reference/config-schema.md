@@ -21,6 +21,8 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | `enabled` | bool | `true` | Master switch; `false` registers no hooks and exports nothing |
 | `sample_rate` | float \| null | `null` | Parent-based trace-ID ratio 0.0–1.0; `null` = AlwaysOn (no sampling). Bounds: 0.0–1.0 |
 | `root_span_ttl_ms` | int | `600000` | Orphan-sweep TTL: a turn root with no end hook and no span started or ended for this long is closed. Bounds: ≥ 1 |
+| `trace_scope` | string | `"turn"` | `turn` (default): each turn is its own trace under its own `invoke_agent hermes.session` span. `session`: the session span stays open across the session's turns, so every turn of a session is one trace; it ends on finalize or reset, at process exit, or after `session_idle_timeout_ms` without a turn; see [Span hierarchy](/architecture/span-hierarchy#trace-scope) |
+| `session_idle_timeout_ms` | int | `1800000` | With `trace_scope: session`: a session span with no turn open for this long is ended (`hermes.session.end_reason=idle_timeout`); the next turn of the session opens a new one. Bounds: ≥ 1 |
 | `subagent_span_ttl_ms` | int | `86400000` | Delegation-span TTL: a `subagent.*` span whose `subagent_stop` never arrives is closed once its child session has been silent this long (it outlives the parent's turn by design). Bounds: ≥ 1 |
 | `flush_interval_ms` | int | `60000` | Metrics export cadence (PeriodicExportingMetricReader). Bounds: ≥ 1 |
 | `preview_max_chars` | int | `1200` | Cap on preview strings (tool args/results, user message, assistant response). Bounds: ≥ 1 |

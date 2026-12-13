@@ -616,6 +616,9 @@ def _finalize_session(tracer, session_id: str, platform: str, reason: str, *, ev
             session_id, attributes=attributes, status=status, error_message=error_message
         )
 
+    # trace_scope: session (#735): the session span outlived its turns and
+    # ends with the session.
+    closed_scope = tracer.end_session_scope(session_id, event)
     known = tracer.sessions.drop_session(session_id)
     tracer.spans.drop_session(session_id)
     tracer.unregister_turn(session_id)
@@ -624,7 +627,7 @@ def _finalize_session(tracer, session_id: str, platform: str, reason: str, *, ev
     turns = int(known.get("turns") or 0)
     first_seen = known.get("first_seen")
     duration_s = max(0.0, time.time() - first_seen) if first_seen else None
-    if not (turns or first_seen or known.get("had_state") or closed_root):
+    if not (turns or first_seen or known.get("had_state") or closed_root or closed_scope):
         # A session this process never saw a turn of (a gateway expiry sweep
         # after a restart): nothing to summarise, nothing to log.
         debug_log(f"  session {session_id} unknown here; nothing to finalize")

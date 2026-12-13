@@ -223,7 +223,14 @@ ROWS: Tuple[Row, ...] = (
         "invoke_agent hermes.session",
         "turn",
         "int",
-        "The turn's number, set when the turn ends: the session span covers one turn (the trace stays one per turn)",
+        "The turn's number, set when the turn ends: with the default `trace_scope: turn` the session span covers one turn (the trace stays one per turn); with `trace_scope: session`, the latest turn's",
+    ),
+    Row(
+        ("hermes.session.turn_count", "hermes.session.end_reason"),
+        "invoke_agent hermes.session",
+        "session",
+        "int, string",
+        "`trace_scope: session` only (#735): how many turns the span covers, and why it ended: `finalize` · `reset` (the session ended) · `idle_timeout` (no turn for `session_idle_timeout_ms`) · `process_exit`",
     ),
     Row(
         (
@@ -236,7 +243,7 @@ ROWS: Tuple[Row, ...] = (
         "invoke_agent hermes.session",
         "usage",
         "int, float, string",
-        "The turn's GenAI usage and cost roll-up, set when the turn ends (every `gen_ai.usage.*` / `hermes.cost.*` the turn carries; the OpenInference `llm.token_count.*` stay on the turn only, so a reader summing them counts the turn once)",
+        "The turn's GenAI usage and cost roll-up, set when the turn ends (every `gen_ai.usage.*` / `hermes.cost.*` the turn carries; the OpenInference `llm.token_count.*` stay on the turn only, so a reader summing them counts the turn once); with `trace_scope: session` the numbers are summed over the span's turns",
     ),
     Row(
         ("hermes.trace.remote_parent", "hermes.session.previous_id"),

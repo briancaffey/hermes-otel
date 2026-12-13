@@ -327,3 +327,28 @@ def test_the_first_line_of_a_session_is_in_its_trace(ours_with_logs):
     assert lines and all(r.trace_id for r in lines)
     traces = {s.trace_id for s in ours_with_logs.spans}
     assert {r.trace_id for r in lines} <= traces
+
+
+# ── trace scope (#735) ──────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "scope, check_id",
+    [
+        ("session", "scope.gateway_two_turns_one_trace[session]"),
+        ("turn", "scope.turn_default_unchanged"),
+    ],
+)
+def test_trace_scope_checks(inmemory_otel_setup, relay, scope, check_id):
+    from hermes_otel.plugin_config import HermesOtelConfig
+
+    exporter, plugin = inmemory_otel_setup
+    plugin.config = HermesOtelConfig(trace_scope=scope)
+    tags = run_all(exporter, only=["gateway-two-turns"])
+    ours = from_sdk_spans(
+        exporter.get_finished_spans(),
+        scenario=lambda s: tags.get(s.trace_id),
+        meta={"variants": {"trace_scope": scope}},
+    )
+    result = checks.run_check(check_id, ours, relay)
+    assert result.status == checks.PASS, (result.reason, result.observed)

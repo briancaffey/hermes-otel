@@ -379,6 +379,14 @@ root_span_ttl_ms: 600000
 # Env: HERMES_OTEL_SUBAGENT_SPAN_TTL_MS. Default: 24 h.
 subagent_span_ttl_ms: 86400000
 
+# What one trace is (#735): `turn` (default, one trace per turn) or
+# `session` (the session span stays open across the session's turns; it ends
+# on finalize or reset, at process exit, or after session_idle_timeout_ms
+# without a turn). See Span hierarchy → Trace scope.
+# Env: HERMES_OTEL_TRACE_SCOPE, HERMES_OTEL_SESSION_IDLE_TIMEOUT_MS.
+trace_scope: turn
+session_idle_timeout_ms: 1800000
+
 # How often metrics are exported (PeriodicExportingMetricReader).
 # Env: HERMES_OTEL_FLUSH_INTERVAL_MS. Default: 60s.
 flush_interval_ms: 60000

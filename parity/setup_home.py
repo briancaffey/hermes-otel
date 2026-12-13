@@ -90,6 +90,7 @@ telemetry:
 HERMES_OTEL = """\
 project_name: {project}
 service_name: {service_name}
+trace_scope: {trace_scope}
 query_backend: openobserve-local
 content_capture: "full"
 logs:
@@ -223,6 +224,12 @@ def main() -> int:
     )
     ap.add_argument("--env-file", default="~/.hermes/profiles/minimal/.env")
     ap.add_argument("--no-events", action="store_true", help="leave hermes-otel's log events off")
+    ap.add_argument(
+        "--trace-scope",
+        choices=("turn", "session"),
+        default="turn",
+        help="hermes-otel's trace_scope (#735); `session` makes the scope.*[session] check run",
+    )
     args = ap.parse_args()
 
     exp = Path(args.dir).expanduser().resolve() if args.dir else default_dir().resolve()
@@ -251,6 +258,7 @@ def main() -> int:
         HERMES_OTEL.format(
             project=PROJECTS["hermesotel"],
             service_name=SERVICE_NAME,
+            trace_scope=args.trace_scope,
             events="true" if events else "false",
             stream=STREAMS["hermesotel"],
         )
@@ -281,7 +289,7 @@ def main() -> int:
             "content_capture": "full",
             "logs.events.enabled": events,
             "logs.events.stream_chunks": False,
-            "trace_scope": "turn",
+            "trace_scope": args.trace_scope,
             "service_name": SERVICE_NAME,
         },
     }

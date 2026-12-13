@@ -45,7 +45,7 @@ Every family but the session and the turn can be switched off with [`disable_spa
 
 ## `invoke_agent hermes.session` {#session-span}
 
-The root of every trace since 2.0, named as NeMo Relay names it. A session span covers one turn (it opens with the turn and ends with it, with the turn's status), so the trace stays one per turn; a session of many turns is many session spans with the same `session.id`.
+The root of every trace since 2.0, named as NeMo Relay names it. With the default [`trace_scope: turn`](#trace-scope) a session span covers one turn (it opens with the turn and ends with it, with the turn's status), so the trace stays one per turn; a session of many turns is many session spans with the same `session.id`.
 
 **Span kind:** `AGENT` (OpenInference), `gen_ai.operation.name=invoke_agent`.
 
@@ -329,7 +329,16 @@ See [Hooks reference](/reference/hooks#subagent_start) for the rejoin mechanism 
 
 ## Sessions
 
-A Hermes session is not one span. Every turn is its own trace under its own `invoke_agent hermes.session` span, and the session is `session.id` / `gen_ai.conversation.id` on each span plus `hermes.turn.number` on the turn and its session span. `on_session_finalize` closes anything still open, records `hermes.session.turns` and `hermes.session.duration`, and drops the session's state; `on_session_reset` gives the replacing session's first turn a `hermes.session.previous_id` attribute, and its session span a span link to the old session's last turn. See [Limitations](/reference/limitations#a-session-is-a-group-of-traces-not-one-trace) for why.
+By default a Hermes session is not one span (with [`trace_scope: session`](#trace-scope) it is). Every turn is its own trace under its own `invoke_agent hermes.session` span, and the session is `session.id` / `gen_ai.conversation.id` on each span plus `hermes.turn.number` on the turn and its session span. `on_session_finalize` closes anything still open, records `hermes.session.turns` and `hermes.session.duration`, and drops the session's state; `on_session_reset` gives the replacing session's first turn a `hermes.session.previous_id` attribute, and its session span a span link to the old session's last turn. See [Limitations](/reference/limitations#a-session-is-a-group-of-traces-not-one-trace) for why.
+
+### Trace scope {#trace-scope}
+
+`trace_scope` (`HERMES_OTEL_TRACE_SCOPE`, #735) chooses what one trace is:
+
+- **`turn`** (default): the shape above. Each turn is a trace whose root is its own session span, exported as soon as the turn ends.
+- **`session`**: the session span opens with the session's first turn in this process and stays open; every later turn of the session nests under it, so the whole session is one trace. The span sums the turns' usage and cost, counts them in `hermes.session.turn_count`, is `ERROR` if any turn failed, and ends with `hermes.session.end_reason`: `finalize` or `reset` when Hermes ends the session (`on_session_finalize`, `on_session_reset`), `process_exit` at shutdown, or `idle_timeout` after `session_idle_timeout_ms` (default 30 minutes) without a turn; the next turn then opens a new session span, and a new trace. The orphan sweep (`root_span_ttl_ms`) still closes a turn that never ended, and leaves the session span to the idle timeout. A gateway serving several sessions keeps one open session span per session. A session resumed in a new process (`--resume`, a gateway restart) starts a new trace there, as no span survives the process. Delegated sub-agents are unchanged: a child's session span belongs to its delegation.
+
+Backends export a span only when it ends, so with `session` a session's root, and its totals, appear only once the session ends: the turns are visible as they finish, under a parent the backend has not yet received. Pick `session` to read a conversation as one trace; keep `turn` for live dashboards and per-turn filtering.
 
 ## Why this shape?
 

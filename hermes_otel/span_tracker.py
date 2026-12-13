@@ -205,6 +205,11 @@ class SpanTracker:
         # ``id_generator`` is the pipeline's ReservableIdGenerator, set by the
         # tracer; ``reservations`` is off when a launcher parents the session
         # span elsewhere (TRACEPARENT), whose trace id cannot be known early.
+        # ``trace_scope: session`` (#735): session_id -> perf_counter when the
+        # session's last turn ended, for every session span left open between
+        # turns. The idle sweep ends the span once this is older than
+        # ``session_idle_timeout_ms``; a new turn takes the entry out.
+        self._scope_idle_since: Dict[str, float] = {}
         self._last_context: "OrderedDict[str, Any]" = OrderedDict()
         self._reserved: "OrderedDict[str, Any]" = OrderedDict()
         self.id_generator: Any = None
@@ -501,6 +506,7 @@ class SpanTracker:
                 # finds it.
                 self._subagent_registry,
                 self._delegation_active_at,
+                self._scope_idle_since,
             ):
                 value = per_session.pop(old_id, None)
                 if value is not None:
@@ -698,6 +704,30 @@ class SpanTracker:
                 if now - self._turn_active_at.get(sid, started) > ttl_seconds
             ]
 
+    # ── Session spans kept open between turns (trace_scope: session, #735) ──
+
+    def mark_scope_idle(self, session_id: str, since: Optional[float] = None) -> None:
+        """The session's turn ended and its session span stays open."""
+        with self._lock:
+            self._scope_idle_since[session_id] = since if since is not None else time.perf_counter()
+
+    def scope_busy(self, session_id: str) -> None:
+        """A turn opened under the session's open span."""
+        with self._lock:
+            self._scope_idle_since.pop(session_id, None)
+
+    def idle_scopes(self, timeout_seconds: float) -> list:
+        """Sessions whose open session span has had no turn for ``timeout_seconds``."""
+        with self._lock:
+            if not self._scope_idle_since:
+                return []
+            now = time.perf_counter()
+            return [
+                sid
+                for sid, since in self._scope_idle_since.items()
+                if now - since > timeout_seconds and sid not in self._turn_started_at
+            ]
+
     def link_key(self, session_id: str, key: str) -> None:
         """Remember that ``key`` was opened under ``session_id``."""
         with self._lock:
@@ -808,6 +838,7 @@ class SpanTracker:
             self._tool_output_chars.clear()
             self._subagent_registry.clear()
             self._delegation_active_at.clear()
+            self._scope_idle_since.clear()
         stack = _PARENT_STACK.get()
         if stack is not None:
             stack.clear()

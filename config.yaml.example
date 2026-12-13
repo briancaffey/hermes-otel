@@ -447,6 +447,15 @@
 # arrives, it is closed after this with `hermes.subagent.swept=true`.
 # subagent_span_ttl_ms: 86400000   # 24 hours
 
+# Trace scope (#735). `turn` (default): every turn is its own trace under its
+# own `invoke_agent hermes.session` span. `session`: the session span stays
+# open across the session's turns, so a session is one trace; it ends on
+# finalize or reset, at process exit, or after session_idle_timeout_ms without
+# a turn (the next turn then opens a new one). Backends show the root of a
+# session-scoped trace only once it ends.
+# trace_scope: turn
+# session_idle_timeout_ms: 1800000   # 30 minutes
+
 # Metrics export interval (how often the PeriodicExportingMetricReader flushes).
 # flush_interval_ms: 60000
 
