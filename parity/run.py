@@ -1,0 +1,751 @@
+#!/usr/bin/env python3
+"""Run the parity scenarios through the scratch home built by ``parity/setup_home.py``.
+
+    python3 parity/run.py [--dir X] [--quick | --only a,b] [--fresh] [--force] [--token T]
+
+X defaults to ``$PARITY_DIR`` or ``.parity/`` (home in X/home, turns run in
+X/work). ``--quick`` runs the six scenarios listed under ``quick`` in
+``parity/scenarios.json``; the default is all 28. Every prompt gets
+`` [CMP-<id>-<token>]`` appended (``-t<n>`` for multi-turn scenarios, ``-s<n>``
+for concurrent gateway sessions) so both instrumentations' records of a turn
+can be paired. One record per turn is appended to X/manifest.json; scenarios
+already recorded under the current token are skipped unless ``--force``.
+``--fresh`` starts a new measurement: the old manifest is kept as
+``manifest.<token>.json`` and a new token is drawn. Scenarios marked
+``known_broken`` still run (the report leaves them out).
+
+Modes, adapted from scripts/scenarios/run.py to a HERMES_HOME instead of a
+profile: cli (``chat -Q --yolo -q``), oneshot (``-z``), resume (``chat -r``),
+gateway (a foreground ``gateway run`` with the API server on a private
+loopback port and a throwaway key; ``POST /v1/runs``), cron (``cron create``
+/ ``cron run`` / ``cron rm``). A scenario's ``config_overlay`` is appended to
+config.yaml and the file is restored byte for byte afterwards; the home's
+gateway is stopped around any config change so the next turn starts fresh.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import datetime as dt
+import json
+import os
+import random
+import re
+import secrets
+import signal
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+SESSION_RE = re.compile(r"^session_id:\s*(\S+)\s*$", re.M)
+CRON_ID_RE = re.compile(r"(?:Created job|job[_ ]id)[:\s]+([0-9a-zA-Z_-]{4,})", re.I)
+RATE_RE = re.compile(
+    r"(?:HTTP|status|Error code|code)[^\n]{0,20}\b(429|50[0-4])\b|Too Many Requests|rate.?limit",
+    re.I,
+)
+TURN_TIMEOUT = 300.0
+
+SKILL = """\
+---
+name: cmp-inventory-report
+description: Report the line count and the header line of a data file (for the comparison run).
+---
+
+# cmp-inventory-report
+
+When asked to follow this skill for a file:
+
+1. Run `wc -l <file>` with the terminal tool.
+2. Run `head -1 <file>` with the terminal tool.
+3. Reply with both results: the number of lines, then the header line.
+"""
+
+
+def iso(t: float) -> str:
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat()
+
+
+def log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def big_text() -> str:
+    """About 6,000 characters of filler with the word 'gear' exactly 7 times."""
+    rng = random.Random(20261213)
+    words = (
+        "bolt nut washer shelf crate pallet order ledger stock supplier invoice "
+        "carton bracket hinge spring valve gasket rivet clamp lever widget sprocket "
+        "spindle bearing pulley chain belt flange coupling bushing"
+    ).split()
+    pieces: List[str] = []
+    while sum(len(p) + 1 for p in pieces) < 5900:
+        sentence = " ".join(rng.choice(words) for _ in range(rng.randint(6, 12)))
+        pieces.append(sentence.capitalize() + ".")
+    slots = sorted(rng.sample(range(2, len(pieces) - 1), 7))
+    for i in slots:
+        pieces[i] = pieces[i][:-1] + " gear."
+    text = " ".join(pieces)
+    assert text.lower().count("gear") == 7, "filler must hold 'gear' exactly 7 times"
+    return text
+
+
+class Exp:
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.x = Path(args.exp).resolve()
+        self.home = self.x / "home"
+        self.work = self.x / "work"
+        self.runs = self.x / "runs"
+        self.manifest_path = self.x / "manifest.json"
+        self.env = dict(os.environ, HERMES_HOME=str(self.home))
+        for var in (
+            "HERMES_KANBAN_TASK",
+            "VIRTUAL_ENV",
+            "PYTHONHOME",
+            "PYTHONPATH",
+            "UV_PROJECT_ENVIRONMENT",
+        ):
+            self.env.pop(var, None)
+        tok_file = self.x / "run_token"
+        if args.fresh and tok_file.exists():
+            old = tok_file.read_text().strip()
+            if self.manifest_path.exists():
+                self.manifest_path.replace(self.x / f"manifest.{old}.json")
+            tok_file.unlink()
+        if args.token:
+            self.token = args.token
+        elif tok_file.exists():
+            self.token = tok_file.read_text().strip()
+        else:
+            self.token = secrets.token_hex(3)
+        tok_file.write_text(self.token + "\n")
+        self.manifest = self._load_manifest()
+
+    # ── manifest ─────────────────────────────────────────────────────────
+    def _load_manifest(self) -> Dict[str, Any]:
+        if self.manifest_path.exists():
+            data = json.loads(self.manifest_path.read_text())
+        else:
+            data = {"token": self.token, "turns": [], "scenarios": {}}
+        data.setdefault("turns", [])
+        data.setdefault("scenarios", {})
+        return data
+
+    def save(self) -> None:
+        tmp = self.manifest_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.manifest, indent=2, ensure_ascii=False))
+        tmp.replace(self.manifest_path)
+
+    def add_turn(self, rec: Dict[str, Any]) -> None:
+        self.manifest["turns"].append(rec)
+        self.save()
+
+    # ── home helpers ─────────────────────────────────────────────────────
+    def prepare(self, scen: Dict[str, Any]) -> None:
+        self.work.mkdir(parents=True, exist_ok=True)
+        for name, content in scen["workdir_files"].items():
+            (self.work / name).write_text(content)
+        skill = self.home / "skills" / "cmp-inventory-report" / "SKILL.md"
+        skill.parent.mkdir(parents=True, exist_ok=True)
+        skill.write_text(SKILL)
+
+    def db(self) -> sqlite3.Connection:
+        return sqlite3.connect(f"file:{self.home / 'state.db'}?mode=ro", uri=True, timeout=10)
+
+    def session_for(self, marker: str) -> Optional[Dict[str, Any]]:
+        try:
+            con = self.db()
+            try:
+                row = con.execute(
+                    "select s.id, s.ended_at from messages m join sessions s on s.id = m.session_id"
+                    " where m.role = 'user' and m.content like ? order by s.started_at limit 1",
+                    (f"%{marker}]%",),
+                ).fetchone()
+                if not row:
+                    return None
+                ans = con.execute(
+                    "select content from messages where session_id = ? and role = 'assistant'"
+                    " and content is not null and content != '' order by id desc limit 1",
+                    (row[0],),
+                ).fetchone()
+                return {"id": row[0], "ended_at": row[1], "answer": ans[0] if ans else ""}
+            finally:
+                con.close()
+        except sqlite3.Error as exc:
+            return {"id": None, "error": str(exc)}
+
+    def compaction_evidence(self, session_id: Optional[str]) -> Dict[str, Any]:
+        if not session_id:
+            return {}
+        try:
+            con = self.db()
+            try:
+                children = con.execute(
+                    "select count(*) from sessions where parent_session_id = ?", (session_id,)
+                ).fetchone()[0]
+                compacted = con.execute(
+                    "select count(*) from messages where session_id = ? and (compacted = 1"
+                    " or cast(coalesce(_compressed_summary, '') as text) not in ('', '0'))",
+                    (session_id,),
+                ).fetchone()[0]
+            finally:
+                con.close()
+        except sqlite3.Error as exc:
+            return {"error": str(exc)}
+        # agent.log tells "started" from "made no progress"; a rewrite shows in the db.
+        logtxt = ""
+        log_path = self.home / "logs" / "agent.log"
+        if log_path.exists():
+            logtxt = "\n".join(
+                ln for ln in log_path.read_text(errors="replace").splitlines() if session_id in ln
+            )
+        return {
+            "child_sessions": children,
+            "compacted_messages": compacted,
+            "log_started": logtxt.count("context compression started"),
+            "log_no_progress": logtxt.count("made no progress"),
+        }
+
+    def scratch_gateway_pids(self) -> List[int]:
+        """Processes whose environment carries HERMES_HOME=<this home> and that run a gateway."""
+        out = subprocess.run(["ps", "-axo", "pid="], capture_output=True, text=True).stdout
+        pids = []
+        needle = f"HERMES_HOME={self.home}"
+        for tok in out.split():
+            pid = int(tok)
+            if pid == os.getpid():
+                continue
+            info = subprocess.run(
+                ["ps", "eww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True
+            ).stdout
+            if needle + " " in info + " " and " gateway " in info:
+                pids.append(pid)
+        return pids
+
+    def stop_gateways(self) -> List[int]:
+        subprocess.run(
+            ["hermes", "gateway", "stop", "-y"],
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=90,
+        )
+        deadline = time.time() + 20
+        pids = self.scratch_gateway_pids()
+        while pids and time.time() < deadline:
+            time.sleep(1)
+            pids = self.scratch_gateway_pids()
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        return pids
+
+
+# ── turn runners ─────────────────────────────────────────────────────────
+
+
+def run_proc(exp: Exp, cmd: List[str], out_dir: Path, label: str, timeout: float) -> Dict[str, Any]:
+    so_p, se_p = out_dir / f"{label}.stdout.txt", out_dir / f"{label}.stderr.txt"
+    res: Dict[str, Any] = {}
+    with so_p.open("wb") as so, se_p.open("wb") as se:
+        proc = subprocess.Popen(
+            cmd, cwd=str(exp.work), env=exp.env, stdin=subprocess.DEVNULL, stdout=so, stderr=se
+        )
+        try:
+            res["exit_code"] = proc.wait(timeout=timeout)
+            res["timed_out"] = False
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=10)
+            res.update(exit_code=None, timed_out=True)
+    res["stdout"] = so_p.read_text(errors="replace")
+    res["stderr"] = se_p.read_text(errors="replace")
+    return res
+
+
+def answer_of(stdout: str) -> str:
+    lines = [ln for ln in stdout.strip().splitlines() if not ln.startswith("session_id:")]
+    return "\n".join(lines).strip()
+
+
+class Gateway:
+    def __init__(self, exp: Exp, log_path: Path) -> None:
+        self.exp = exp
+        self.log_path = log_path
+        self.port = free_port(8761)
+        self.key = secrets.token_hex(24)
+        self.proc: Optional[subprocess.Popen] = None
+
+    def start(self, timeout: float = 120) -> bool:
+        env = dict(self.exp.env)
+        env.update(
+            API_SERVER_ENABLED="true",
+            API_SERVER_KEY=self.key,
+            API_SERVER_PORT=str(self.port),
+            API_SERVER_HOST="127.0.0.1",
+            MESSAGING_CWD=str(self.exp.work),
+            TERMINAL_CWD=str(self.exp.work),
+        )
+        self._log = self.log_path.open("wb")
+        self.proc = subprocess.Popen(
+            ["hermes", "gateway", "run"],
+            cwd=str(self.exp.work),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=self._log,
+            stderr=subprocess.STDOUT,
+        )
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self.proc.poll() is not None:
+                return False
+            try:
+                self.request("GET", "/health", timeout=2)
+                return True
+            except (OSError, urllib.error.URLError, ValueError):
+                time.sleep(1)
+        return False
+
+    def stop(self) -> None:
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=45)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(timeout=10)
+        if getattr(self, "_log", None):
+            self._log.close()
+
+    def request(self, method: str, path: str, body: Any = None, timeout: float = 30) -> Dict:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=data,
+            method=method,
+            headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode() or "{}")
+
+    def run(self, prompt: str, session_id: str, approval: Optional[str]) -> Dict[str, Any]:
+        out: Dict[str, Any] = {}
+        started = time.time()
+        try:
+            r = self.request("POST", "/v1/runs", {"input": prompt, "session_id": session_id})
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            body = ""
+            if isinstance(exc, urllib.error.HTTPError):
+                body = exc.read().decode(errors="replace")[:300]
+            out.update(exit_code=None, timed_out=False, error=f"POST /v1/runs failed: {exc} {body}")
+            return out
+        run_id = r.get("run_id") or r.get("id")
+        out["run_id"] = run_id
+        status: Dict[str, Any] = {}
+        answered = False
+        final = ("completed", "failed", "cancelled", "stopped", "interrupted")
+        while time.time() - started < TURN_TIMEOUT:
+            try:
+                status = self.request("GET", f"/v1/runs/{run_id}")
+            except (OSError, urllib.error.URLError, ValueError):
+                time.sleep(1)
+                continue
+            st = status.get("status")
+            if st == "waiting_for_approval" and not answered:
+                out["approval_requested"] = (status.get("approval") or {}).get("command")
+                if approval:
+                    try:
+                        self.request("POST", f"/v1/runs/{run_id}/approval", {"choice": approval})
+                        out["approval_answered"] = approval
+                    except (OSError, urllib.error.URLError) as exc:
+                        out["approval_error"] = str(exc)
+                answered = True
+            if st in final:
+                break
+            time.sleep(1)
+        st = status.get("status")
+        out["run_status"] = st
+        out["timed_out"] = st not in final
+        out["exit_code"] = 0 if st == "completed" else (None if out["timed_out"] else 1)
+        out["answer"] = str(status.get("output") or "")
+        if status.get("error"):
+            out["error"] = str(status.get("error"))[:300]
+        return out
+
+
+def free_port(preferred: int) -> int:
+    for port in range(preferred, preferred + 50):
+        with socket.socket() as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    raise RuntimeError("no free port")
+
+
+# ── scenario driver ──────────────────────────────────────────────────────
+
+
+def marker(exp: Exp, sid: str, suffix: str = "") -> str:
+    return f"CMP-{sid}-{exp.token}{suffix}"
+
+
+def tagged(text: str, mark: str, big: str) -> str:
+    return text.replace("{{BIG_TEXT}}", big) + f" [{mark}]"
+
+
+def base_rec(exp: Exp, s: Dict[str, Any], mark: str, prompt: str, attempt: int) -> Dict[str, Any]:
+    return {
+        "scenario": s["id"],
+        "mode": s["mode"],
+        "covers": s.get("covers"),
+        "marker": mark,
+        "attempt": attempt,
+        "prompt_chars": len(prompt),
+    }
+
+
+def finish(rec: Dict[str, Any], t0: float, t1: float) -> Dict[str, Any]:
+    rec.update(
+        start_unix=round(t0, 3),
+        end_unix=round(t1, 3),
+        start_iso=iso(t0),
+        end_iso=iso(t1),
+        wall_s=round(t1 - t0, 1),
+    )
+    rec["final_answer"] = (rec.get("final_answer") or "")[:300]
+    return rec
+
+
+def run_cli_like(exp: Exp, s: Dict[str, Any], out: Path, big: str, attempt: int) -> List[Dict]:
+    prompts = s.get("prompts") or [s["prompt"]]
+    multi = len(prompts) > 1
+    recs: List[Dict] = []
+    session: Optional[str] = None
+    for n, p in enumerate(prompts, 1):
+        mark = marker(exp, s["id"], f"-t{n}" if multi else "")
+        prompt = tagged(p, mark, big)
+        rec = base_rec(exp, s, mark, prompt, attempt)
+        rec["turn"] = n
+        if s["mode"] == "oneshot":
+            cmd = ["hermes", "-z", prompt, "--usage-file", str(out / f"t{n}.usage.json")]
+        else:
+            cmd = ["hermes", "chat", "-Q", "--yolo"]
+            if s["mode"] == "resume" and n > 1:
+                if not session:
+                    rec.update(error="no session id to resume", exit_code=None, timed_out=False)
+                    recs.append(finish(rec, time.time(), time.time()))
+                    continue
+                cmd += ["-r", session]
+            cmd += ["-q", prompt, *[str(a) for a in s.get("extra_args") or []]]
+        t0 = time.time()
+        res = run_proc(exp, cmd, out, f"t{n}", TURN_TIMEOUT)
+        t1 = time.time()
+        found = SESSION_RE.findall(res["stdout"] + "\n" + res["stderr"])
+        sid = found[-1] if found else None
+        if not sid:
+            info = exp.session_for(mark) or {}
+            sid = info.get("id")
+        rec.update(
+            session_id=sid,
+            exit_code=res["exit_code"],
+            timed_out=res["timed_out"],
+            final_answer=answer_of(res["stdout"]),
+        )
+        err_tail = res["stderr"].strip().splitlines()[-2:]
+        if res["exit_code"] or res["timed_out"]:
+            rec["error"] = " | ".join(err_tail)[:300] or "nonzero exit"
+        if RATE_RE.search(res["stderr"]) or (
+            res["exit_code"] and RATE_RE.search(res["stdout"][-2000:])
+        ):
+            rec["rate_limited"] = True
+        if s["mode"] == "resume":
+            session = session or sid
+        if s.get("config_overlay"):
+            rec["compaction"] = exp.compaction_evidence(sid)
+        recs.append(finish(rec, t0, t1))
+    return recs
+
+
+def run_gateway(exp: Exp, s: Dict[str, Any], out: Path, big: str, attempt: int) -> List[Dict]:
+    exp.stop_gateways()
+    gw = Gateway(exp, out / "gateway.log")
+    if not gw.start():
+        gw.stop()
+        rec = base_rec(exp, s, marker(exp, s["id"]), "", attempt)
+        rec.update(exit_code=None, timed_out=False, error="gateway API server did not come up")
+        return [finish(rec, time.time(), time.time())]
+    try:
+        prompts = s["prompts"]
+        sessions = int(s.get("sessions") or 1)
+
+        def one(i: int) -> List[Dict]:
+            rows = []
+            gw_sid = f"cmp-{s['id']}-{exp.token}-s{i + 1}"
+            for n, p in enumerate(prompts, 1):
+                suffix = (f"-s{i + 1}" if sessions > 1 else "") + (
+                    f"-t{n}" if len(prompts) > 1 else ""
+                )
+                mark = marker(exp, s["id"], suffix)
+                prompt = tagged(p, mark, big)
+                rec = base_rec(exp, s, mark, prompt, attempt)
+                rec.update(turn=n, gateway_session=gw_sid)
+                t0 = time.time()
+                r = gw.run(prompt, gw_sid, s.get("approval"))
+                t1 = time.time()
+                info = exp.session_for(mark) or {}
+                rec.update(
+                    session_id=info.get("id"),
+                    exit_code=r.get("exit_code"),
+                    timed_out=r.get("timed_out"),
+                    final_answer=r.get("answer") or info.get("answer") or "",
+                )
+                for k in (
+                    "run_id",
+                    "run_status",
+                    "approval_requested",
+                    "approval_answered",
+                    "approval_error",
+                    "error",
+                ):
+                    if r.get(k) is not None:
+                        rec[k] = r[k]
+                if rec.get("error") and RATE_RE.search(rec["error"]):
+                    rec["rate_limited"] = True
+                rows.append(finish(rec, t0, t1))
+            return rows
+
+        with cf.ThreadPoolExecutor(max_workers=int(s.get("concurrency") or 1)) as pool:
+            results = list(pool.map(one, range(sessions)))
+        return [r for rows in results for r in rows]
+    finally:
+        gw.stop()
+        exp.stop_gateways()
+
+
+def run_cron(exp: Exp, s: Dict[str, Any], out: Path, big: str, attempt: int) -> List[Dict]:
+    mark = marker(exp, s["id"])
+    prompt = tagged(s["prompt"], mark, big)
+    rec = base_rec(exp, s, mark, prompt, attempt)
+    rec["turn"] = 1
+    t0 = time.time()
+    create = subprocess.run(
+        [
+            "hermes",
+            "cron",
+            "create",
+            "1h",
+            prompt,
+            "--name",
+            mark,
+            "--deliver",
+            "local",
+            "--repeat",
+            "1",
+            "--workdir",
+            str(exp.work),
+        ],
+        env=exp.env,
+        cwd=str(exp.work),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    (out / "cron_create.txt").write_text(create.stdout + "\n--- stderr ---\n" + create.stderr)
+    m = CRON_ID_RE.search(create.stdout + create.stderr)
+    if not m:
+        rec.update(
+            exit_code=create.returncode,
+            timed_out=False,
+            error=f"cron create printed no job id: {create.stdout[-200:]}",
+        )
+        return [finish(rec, t0, time.time())]
+    job = m.group(1)
+    rec["cron_job_id"] = job
+    try:
+        res = run_proc(exp, ["hermes", "cron", "run", job], out, "cron_run", TURN_TIMEOUT)
+        rec.update(exit_code=res["exit_code"], timed_out=res["timed_out"])
+        # `cron run` may only trigger the job; wait for its session to end.
+        info: Dict[str, Any] = {}
+        while time.time() - t0 < TURN_TIMEOUT:
+            info = exp.session_for(mark) or {}
+            if info.get("id") and info.get("ended_at") and info.get("answer"):
+                break
+            time.sleep(3)
+        rec["session_id"] = info.get("id")
+        rec["final_answer"] = info.get("answer") or answer_of(res["stdout"])
+        if not info.get("id"):
+            rec["error"] = "no session carrying the marker appeared"
+            rec["timed_out"] = True
+    finally:
+        rm = subprocess.run(
+            ["hermes", "cron", "rm", job],
+            env=exp.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        rec["cron_rm_exit"] = rm.returncode
+    return [finish(rec, t0, time.time())]
+
+
+class ConfigOverlay:
+    """Append a YAML block to config.yaml; put the file back byte for byte after."""
+
+    def __init__(self, exp: Exp, block: Optional[str]) -> None:
+        self.exp, self.block = exp, block
+        self.path = exp.home / "config.yaml"
+
+    def __enter__(self) -> "ConfigOverlay":
+        if self.block:
+            self.original = self.path.read_bytes()
+            self.exp.stop_gateways()
+            self.path.write_bytes(self.original.rstrip(b"\n") + b"\n" + self.block.encode())
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        if self.block:
+            self.exp.stop_gateways()
+            self.path.write_bytes(self.original)
+
+
+def to_yaml(d: Dict[str, Any], indent: int = 0) -> str:
+    lines = []
+    for k, v in d.items():
+        if isinstance(v, dict):
+            lines.append(" " * indent + f"{k}:")
+            lines.append(to_yaml(v, indent + 2).rstrip("\n"))
+        else:
+            val = "true" if v is True else "false" if v is False else str(v)
+            lines.append(" " * indent + f"{k}: {val}")
+    return "\n".join(lines) + "\n"
+
+
+COMPACTION_FALLBACK = {
+    "compression": {
+        "enabled": True,
+        "in_place": False,
+        "threshold_tokens": 12000,
+        "protect_last_n": 2,
+        "tail_mode": "legacy",
+    }
+}
+
+
+def run_scenario(exp: Exp, s: Dict[str, Any], big: str) -> None:
+    out = exp.runs / s["id"]
+    out.mkdir(parents=True, exist_ok=True)
+    fn = {
+        "cli": run_cli_like,
+        "oneshot": run_cli_like,
+        "resume": run_cli_like,
+        "gateway": run_gateway,
+        "cron": run_cron,
+    }[s["mode"]]
+    overlays = [s.get("config_overlay")]
+    if s.get("config_overlay"):
+        overlays.append(COMPACTION_FALLBACK)
+    t0 = time.time()
+    status, recs, overlay_used = "failed", [], None
+    for ov_i, overlay in enumerate(overlays):
+        for attempt in range(1, 4):
+            with ConfigOverlay(exp, to_yaml(overlay) if overlay else None):
+                recs = fn(exp, s, out, big, attempt + 10 * ov_i)
+            for r in recs:
+                if overlay:
+                    r["config_overlay"] = overlay
+                exp.add_turn(r)
+            if any(r.get("rate_limited") for r in recs) and attempt < 3:
+                log(f"    rate limited / 5xx, backing off 60 s (attempt {attempt})")
+                time.sleep(60)
+                continue
+            break
+        ok = all(r.get("exit_code") == 0 and not r.get("timed_out") for r in recs)
+        if s.get("expect_failure"):
+            ok = all(r.get("exit_code") not in (0, None) or r.get("error") for r in recs)
+        status = "ok" if ok else ("timeout" if any(r.get("timed_out") for r in recs) else "failed")
+        overlay_used = overlay
+        if overlay and recs:
+            ev = recs[-1].get("compaction") or {}
+            if ev.get("child_sessions") or ev.get("compacted_messages"):
+                break
+            if ov_i == 0:
+                log("    no compaction seen; retrying with the fallback overlay")
+                continue
+        break
+    exp.manifest["scenarios"][s["id"]] = {
+        "mode": s["mode"],
+        "status": status,
+        "turns": len(recs),
+        "wall_s": round(time.time() - t0, 1),
+        "completed": True,
+        "overlay_used": overlay_used,
+    }
+    exp.save()
+    log(f"  {s['id']}: {status} in {round(time.time() - t0, 1)} s")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--dir",
+        "--exp",
+        dest="exp",
+        default=None,
+        help="experiment directory (default $PARITY_DIR or .parity/)",
+    )
+    ap.add_argument("--quick", action="store_true", help="the six scenarios listed under 'quick'")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--token", default=None)
+    ap.add_argument("--force", action="store_true", help="re-run scenarios already recorded")
+    ap.add_argument("--fresh", action="store_true", help="start a new token and manifest")
+    ap.add_argument("--scenarios", default=str(HERE / "scenarios.json"))
+    args = ap.parse_args()
+    args.exp = args.exp or os.environ.get("PARITY_DIR") or str(REPO / ".parity")
+    if not (Path(args.exp) / "home" / "config.yaml").exists():
+        sys.exit(f"no scratch home in {args.exp}; run parity/setup_home.py first")
+    scen = json.loads(Path(args.scenarios).read_text())
+    exp = Exp(args)
+    exp.prepare(scen)
+    big = big_text()
+    wanted = [w.strip() for w in args.only.split(",") if w.strip()]
+    if args.quick and not wanted:
+        wanted = list(scen.get("quick") or [])
+    items = scen["scenarios"]
+    if wanted:
+        by_id = {s["id"]: s for s in items}
+        missing = [w for w in wanted if w not in by_id]
+        if missing:
+            sys.exit(f"unknown scenario id(s): {', '.join(missing)}")
+        items = [by_id[w] for w in wanted]
+    log(f"token {exp.token} · {len(items)} scenario(s)")
+    for s in items:
+        done = exp.manifest["scenarios"].get(s["id"], {}).get("completed")
+        if done and not args.force:
+            log(f"  {s['id']}: already recorded, skipped")
+            continue
+        note = " [known broken: excluded from the report]" if s.get("known_broken") else ""
+        log(f"  {s['id']} ({s['mode']}) ...{note}")
+        run_scenario(exp, s, big)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
