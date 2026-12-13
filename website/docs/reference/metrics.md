@@ -92,6 +92,7 @@ Emitted alongside the `hermes.*` instruments so generic GenAI dashboards work un
 | `gen_ai.client.token.usage` | Histogram | `{token}` | `gen_ai.token.type` = `input` · `output`, `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model` | `post_api_request` |
 | `gen_ai.execute_tool.duration` | Histogram | **`s`** | `gen_ai.tool.name`; `error.type` when the tool failed | `post_tool_call` (the OTel GenAI tool-execution histogram; buckets `0.01 … 81.92`) |
 | `gen_ai.client.operation.duration` | Histogram | **`s`** | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`; `error.type` on failures | `post_api_request`, `api_request_error` |
+| `gen_ai.client.operation.time_to_first_chunk` | Histogram | **`s`** | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model` (NeMo Relay's label keys) | `post_api_request` of a streamed call: the same seconds as `hermes.api.time_to_first_chunk`, under the GenAI name NeMo Relay exports (its only metric) |
 | `gen_ai.agent.token.usage` | Histogram | `{token}` | `gen_ai.token.type`, `gen_ai.operation.name` = `invoke_agent`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model` | `session_end` (per-turn rollup) |
 
 - Durations follow the spec unit (**seconds**). The three `hermes.*` `ms` histograms are deprecated in favour of their seconds successors above and go away in 2.0.

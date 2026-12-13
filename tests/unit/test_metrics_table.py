@@ -51,6 +51,7 @@ EXPECTED_KEYS = {
     "subagent_run_s",
     "gen_ai.client.token.usage",
     "gen_ai.client.operation.duration",
+    "gen_ai.client.operation.time_to_first_chunk",
     "gen_ai.agent.token.usage",
     "active_time",
 }

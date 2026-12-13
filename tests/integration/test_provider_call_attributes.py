@@ -169,3 +169,38 @@ class TestResponseId:
         exporter, _ = inmemory_otel_setup
         _turn(response={"model": "gpt-4"})
         assert "gen_ai.response.id" not in _chat(exporter)
+
+
+class TestTimeToFirstChunkMetric:
+    """``gen_ai.client.operation.time_to_first_chunk``, Relay's one metric (#737)."""
+
+    def test_recorded_in_seconds_with_relays_labels(self, inmemory_otel_with_metrics):
+        from _helpers import get_metric, metric_points
+
+        _, reader, _ = inmemory_otel_with_metrics
+        _turn(started_at=1000.0, first_chunk_at=1000.4, response_model="gpt-4-0613")
+        metric = get_metric(reader, "gen_ai.client.operation.time_to_first_chunk")
+        assert metric is not None and metric.unit == "s"
+        (point,) = metric_points(metric)
+        assert point.sum == pytest.approx(0.4)
+        assert {k: v for k, v in point.attributes.items() if k.startswith("gen_ai.")} == {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.provider.name": "openai",
+            "gen_ai.request.model": "gpt-4",
+            "gen_ai.response.model": "gpt-4-0613",
+        }
+        # The hermes.* twin stays.
+        assert get_metric(reader, "hermes.api.time_to_first_chunk") is not None
+
+    def test_not_recorded_for_a_non_streamed_call_or_without_genai_metrics(
+        self, inmemory_otel_with_metrics
+    ):
+        from _helpers import get_metric
+
+        _, reader, plugin = inmemory_otel_with_metrics
+        _turn(started_at=1000.0)
+        assert get_metric(reader, "gen_ai.client.operation.time_to_first_chunk") is None
+        plugin.config = HermesOtelConfig(emit_genai_metrics=False)
+        _turn("s2", started_at=1000.0, first_chunk_at=1000.4)
+        assert get_metric(reader, "gen_ai.client.operation.time_to_first_chunk") is None
+        assert get_metric(reader, "hermes.api.time_to_first_chunk") is not None

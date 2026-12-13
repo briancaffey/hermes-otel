@@ -421,17 +421,26 @@ def first_chunk_seconds(started_at: Any, first_chunk_at: Any) -> Optional[float]
 
 
 def record_first_chunk(
-    tracer, attributes: Dict[str, Any], payload: Any, labels: Dict[str, Any]
+    tracer,
+    attributes: Dict[str, Any],
+    payload: Any,
+    labels: Dict[str, Any],
+    genai_dims: Optional[Dict[str, Any]] = None,
 ) -> None:
     """Time to first chunk on the span, in milliseconds (``hermes.api.ttfc_ms``)
     and in seconds (``gen_ai.response.time_to_first_chunk``, the GenAI name
-    NeMo Relay sends, #732), and the time-to-first-chunk histogram."""
+    NeMo Relay sends, #732), and the time-to-first-chunk histograms:
+    ``hermes.api.time_to_first_chunk`` with ``labels`` and, given
+    ``genai_dims``, ``gen_ai.client.operation.time_to_first_chunk``."""
     seconds = first_chunk_seconds(payload.get("started_at"), payload.get("first_chunk_at"))
     if seconds is None:
         return
     attributes["hermes.api.ttfc_ms"] = round(seconds * 1000, 1)
     attributes["gen_ai.response.time_to_first_chunk"] = round(seconds, 6)
     tracer.record_metric("api_time_to_first_chunk", seconds, labels)
+    if genai_dims is not None:
+        # The GenAI histogram NeMo Relay exports, with its label keys (#737).
+        tracer.record_metric("gen_ai.client.operation.time_to_first_chunk", seconds, genai_dims)
 
 
 def record_operation_duration(

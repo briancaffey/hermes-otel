@@ -484,7 +484,13 @@ def on_post_api_request(
     record_operation_duration(
         tracer, api_duration, genai_metric_dims(model, provider, response_model)
     )
-    record_first_chunk(tracer, attributes, payload, _metric_model_labels(model, provider))
+    record_first_chunk(
+        tracer,
+        attributes,
+        payload,
+        _metric_model_labels(model, provider),
+        genai_metric_dims(model, provider, response_model),
+    )
     attributes.update(full_response_attributes(tracer, payload, finish_reason))
 
     # The GenAI semconv inference event (#267): request attributes from the api

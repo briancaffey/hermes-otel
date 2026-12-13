@@ -187,3 +187,41 @@ def test_provider_call_attributes_from_what_hermes_sends(ours):
     assert chat.attr("gen_ai.response.time_to_first_chunk") == pytest.approx(0.25)
     assert chat.attr("hermes.api.ttfc_ms") == pytest.approx(250.0)
     assert chat.attr("gen_ai.response.id") is None
+
+
+@pytest.fixture
+def ours_with_metrics(inmemory_otel_with_metrics):
+    exporter, reader, _plugin = inmemory_otel_with_metrics
+    tags = run_all(exporter)
+    return from_sdk_spans(
+        exporter.get_finished_spans(),
+        scenario=lambda s: tags.get(s.trace_id),
+        metrics_data=reader.get_metrics_data(),
+    )
+
+
+def test_relay_metrics_are_a_subset_of_ours(ours_with_metrics, relay):
+    result = checks.run_check("metrics.relay_set_is_subset", ours_with_metrics, relay)
+    assert result.status == checks.PASS, (result.reason, result.observed)
+
+
+def test_ttfc_metric_has_relays_labels(ours_with_metrics, relay):
+    """The fixture kept no metric labels; Relay's live export of 2026-12-13
+    labelled the histogram with these four keys (#737)."""
+    from dataclasses import replace
+
+    from parity.model import Metric
+
+    labels = frozenset(
+        {
+            "gen_ai.operation.name",
+            "gen_ai.provider.name",
+            "gen_ai.request.model",
+            "gen_ai.response.model",
+        }
+    )
+    relay = replace(
+        relay, metrics={checks.TTFC_METRIC: Metric(name=checks.TTFC_METRIC, label_keys=labels)}
+    )
+    result = checks.run_check("metrics.ttfc_labels_match", ours_with_metrics, relay)
+    assert result.status == checks.PASS, (result.reason, result.observed)

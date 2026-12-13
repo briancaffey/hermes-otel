@@ -277,6 +277,7 @@ Valid `disable_metrics` entries, one row per instrument (the first column is wha
 | `hermes.subagent.run.duration` | `subagent.run.duration`, `subagent.run.s`, `subagent_run_s` |
 | `gen_ai.client.token.usage` | — |
 | `gen_ai.client.operation.duration` | — |
+| `gen_ai.client.operation.time_to_first_chunk` | — |
 | `gen_ai.agent.token.usage` | — |
 | `claude_code.session.count` | — |
 | `claude_code.token.usage` | — |

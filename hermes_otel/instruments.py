@@ -460,6 +460,16 @@ _INSTRUMENTS: Dict[str, InstrumentSpec] = {
         boundaries=_B_OP_SECONDS,
         labels=_GENAI_LABELS + ("error.type",),
     ),
+    "gen_ai.client.operation.time_to_first_chunk": InstrumentSpec(
+        "gen_ai.client.operation.time_to_first_chunk",
+        "histogram",
+        "s",
+        "Streamed client (LLM) operations: seconds from the call's start to the first response chunk (the one metric NeMo Relay exports)",
+        "record",
+        genai=True,
+        boundaries=_B_OP_SECONDS,
+        labels=_GENAI_LABELS,
+    ),
     "gen_ai.agent.token.usage": InstrumentSpec(
         "gen_ai.agent.token.usage",
         "histogram",
