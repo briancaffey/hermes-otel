@@ -198,3 +198,35 @@ class TestSessionScope:
         plugin.shutdown()
         (session,) = _sessions(exporter, "s-gw")
         assert session.attributes["hermes.session.end_reason"] == "process_exit"
+
+
+class TestLiveStoreSessionRows:
+    """The live store's session row counts every turn once and every model call
+    once in both scopes (one trace per turn, or one trace per session)."""
+
+    @pytest.mark.parametrize("scope", ["turn", "session"])
+    def test_turns_and_tokens(self, scoped, tmp_path, scope):
+        from hermes_otel.live_store import LiveStore
+        from hermes_otel.pipeline import _serialize_span
+
+        _plugin, use = scoped
+        exporter = use(trace_scope=scope)
+        for n in (1, 2, 3):
+            _turn("s-res", n, first=n == 1, tools=1 if n == 1 else 0)
+        hooks.on_session_finalize(session_id="s-res", platform="api_server", reason="expired")
+        spans = exporter.get_finished_spans()
+        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        try:
+            for s in spans:
+                store.add_span(_serialize_span(s))
+            store.flush()
+            (row,) = store.sessions()["sessions"]
+        finally:
+            store.close()
+        chat = sum(
+            s.attributes.get("gen_ai.usage.total_tokens") or 0
+            for s in spans
+            if s.name.startswith(SN.CHAT + " ")
+        )
+        assert row["turns"] == 3
+        assert row["tokens"] == chat

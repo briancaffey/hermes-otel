@@ -41,7 +41,7 @@ from . import semconv as _sc
 from . import span_names as SN
 from .buckets import bucketize
 from .coerce import optional_number
-from .live_summary import _session_of, summarize_trace
+from .live_summary import _session_of, summarize_trace, top_level_turns
 from .severity import python_level
 
 T = TypeVar("T")
@@ -926,7 +926,8 @@ class LiveStore:
                     "traceIds": [],
                 },
             )
-            row["turns"] += 1
+            # With ``trace_scope: session`` one trace holds every turn.
+            row["turns"] += len(top_level_turns(spans)) or 1
             row["spans"] += s["spanCount"]
             row["errors"] += sum(1 for sp in spans if sp.get("status") == "ERROR")
             row["tokens"] += s["tokens"] or 0
