@@ -1,0 +1,73 @@
+# The Relay configuration the experiment ran with (output directory replaced).
+version = 1
+
+[[components]]
+kind = "observability"
+enabled = true
+
+[components.config]
+version = 4
+enable_full_payloads = true
+
+[components.config.atof]
+enabled = true
+
+[[components.config.atof.sinks]]
+type = "file"
+output_directory = "/path/to/relay-out"
+filename = "events.jsonl"
+mode = "append"
+
+[components.config.opentelemetry]
+enabled = true
+
+# Phoenix: OpenInference projection
+[[components.config.opentelemetry.endpoints]]
+type = "openinference"
+endpoint = "http://localhost:6006/v1/traces"
+transport = "http_binary"
+service_name = "nemo-relay-arm"
+promote_metadata_prefixes = ["hermes."]
+
+[components.config.opentelemetry.endpoints.resource_attributes]
+"openinference.project.name" = "cmp-nemo-relay"
+
+# OpenObserve: GenAI semconv projection
+[[components.config.opentelemetry.endpoints]]
+type = "gen_ai"
+endpoint = "http://localhost:5080/api/default/v1/traces"
+transport = "http_binary"
+service_name = "nemo-relay-arm"
+promote_metadata_prefixes = ["hermes."]
+
+[components.config.opentelemetry.endpoints.header_env]
+"Authorization" = "OO_BASIC"
+
+[components.config.opentelemetry.endpoints.headers]
+"stream-name" = "nemorelay"
+
+[components.config.opentelemetry.logs]
+enabled = true
+
+[[components.config.opentelemetry.logs.endpoints]]
+endpoint = "http://localhost:5080/api/default/v1/logs"
+transport = "http_binary"
+service_name = "nemo-relay-arm"
+
+[components.config.opentelemetry.logs.endpoints.header_env]
+"Authorization" = "OO_BASIC"
+
+[components.config.opentelemetry.logs.endpoints.headers]
+"stream-name" = "nemorelay"
+
+[components.config.opentelemetry.metrics]
+enabled = true
+temporality = "cumulative"
+
+[[components.config.opentelemetry.metrics.endpoints]]
+endpoint = "http://localhost:5080/api/default/v1/metrics"
+transport = "http_binary"
+service_name = "nemo-relay-arm"
+
+[components.config.opentelemetry.metrics.endpoints.header_env]
+"Authorization" = "OO_BASIC"

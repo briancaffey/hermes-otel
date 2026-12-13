@@ -1,0 +1,2030 @@
+{
+ "token": "4a524d",
+ "export": {
+  "window": [
+   1797186510203000,
+   1797187676283531
+  ],
+  "hermesotel": {
+   "oo_spans": 268,
+   "oo_logs": 1432,
+   "phoenix_spans": 278,
+   "metric_streams": 76,
+   "live_store_events": 2315
+  },
+  "nemorelay": {
+   "oo_spans": 354,
+   "oo_logs": 6069,
+   "phoenix_spans": 315,
+   "metric_streams": 5,
+   "atof_events": 6867
+  }
+ },
+ "scenarios": [
+  {
+   "id": "plain-chat",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 3,
+   "r_spans": 4,
+   "h_calls": 1,
+   "r_calls": 1,
+   "h_in": 7474,
+   "r_in": 7474,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 4,
+   "h_px_spans": 3
+  },
+  {
+   "id": "single-tool",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 5,
+   "r_spans": 7,
+   "h_calls": 2,
+   "r_calls": 2,
+   "h_in": 15066,
+   "r_in": 15066,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 7,
+   "h_px_spans": 5
+  },
+  {
+   "id": "tool-sequence",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 9,
+   "r_spans": 13,
+   "h_calls": 4,
+   "r_calls": 4,
+   "h_in": 30877,
+   "r_in": 30877,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 8,
+   "h_px_spans": 9
+  },
+  {
+   "id": "parallel-tools",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 7,
+   "r_spans": 9,
+   "h_calls": 2,
+   "r_calls": 2,
+   "h_in": 15946,
+   "r_in": 15946,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 9,
+   "h_px_spans": 7
+  },
+  {
+   "id": "tool-error",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 5,
+   "r_spans": 7,
+   "h_calls": 2,
+   "r_calls": 2,
+   "h_in": 15112,
+   "r_in": 15112,
+   "h_err": 1,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 7,
+   "h_px_spans": 5
+  },
+  {
+   "id": "file-write-edit",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 9,
+   "r_spans": 13,
+   "h_calls": 4,
+   "r_calls": 4,
+   "h_in": 31751,
+   "r_in": 31751,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 11,
+   "h_px_spans": 9
+  },
+  {
+   "id": "web-fetch",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 5,
+   "r_spans": 7,
+   "h_calls": 2,
+   "r_calls": 2,
+   "h_in": 15313,
+   "r_in": 15313,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 7,
+   "h_px_spans": 5
+  },
+  {
+   "id": "long-output",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 5,
+   "r_spans": 7,
+   "h_calls": 2,
+   "r_calls": 2,
+   "h_in": 34008,
+   "r_in": 34008,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 7,
+   "h_px_spans": 5
+  },
+  {
+   "id": "big-prompt",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 11,
+   "r_spans": 16,
+   "h_calls": 5,
+   "r_calls": 5,
+   "h_in": 62213,
+   "r_in": 62213,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 6,
+   "h_px_spans": 11
+  },
+  {
+   "id": "unicode",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 3,
+   "r_spans": 4,
+   "h_calls": 1,
+   "r_calls": 1,
+   "h_in": 7486,
+   "r_in": 7486,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 4,
+   "h_px_spans": 3
+  },
+  {
+   "id": "secret-in-prompt",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 5,
+   "r_spans": 7,
+   "h_calls": 2,
+   "r_calls": 2,
+   "h_in": 15175,
+   "r_in": 15175,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 7,
+   "h_px_spans": 5
+  },
+  {
+   "id": "subagent-one",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 18,
+   "r_spans": 17,
+   "h_calls": 7,
+   "r_calls": 4,
+   "h_in": 54230,
+   "r_in": 32825,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 6,
+   "r_depth": 4,
+   "r_px_spans": 14,
+   "h_px_spans": 18
+  },
+  {
+   "id": "subagent-two",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 17,
+   "r_spans": 11,
+   "h_calls": 6,
+   "r_calls": 2,
+   "h_in": 44641,
+   "r_in": 16383,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 6,
+   "r_depth": 4,
+   "r_px_spans": 4,
+   "h_px_spans": 17
+  },
+  {
+   "id": "skill-use",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 12,
+   "r_spans": 16,
+   "h_calls": 5,
+   "r_calls": 5,
+   "h_in": 45685,
+   "r_in": 45685,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 11,
+   "h_px_spans": 12
+  },
+  {
+   "id": "todo-tool",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 9,
+   "r_spans": 13,
+   "h_calls": 4,
+   "r_calls": 4,
+   "h_in": 32792,
+   "r_in": 32792,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 13,
+   "h_px_spans": 9
+  },
+  {
+   "id": "reasoning",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 3,
+   "r_spans": 4,
+   "h_calls": 1,
+   "r_calls": 1,
+   "h_in": 7501,
+   "r_in": 7501,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 4,
+   "h_px_spans": 3
+  },
+  {
+   "id": "tool-loop",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 15,
+   "r_spans": 22,
+   "h_calls": 7,
+   "r_calls": 7,
+   "h_in": 54829,
+   "r_in": 54829,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 18,
+   "h_px_spans": 15
+  },
+  {
+   "id": "bad-model",
+   "mode": "cli",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 5,
+   "r_spans": 6,
+   "h_calls": 3,
+   "r_calls": 3,
+   "h_in": 0,
+   "r_in": 0,
+   "h_err": 4,
+   "r_err": 3,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 5,
+   "h_px_spans": 5
+  },
+  {
+   "id": "oneshot-plain",
+   "mode": "oneshot",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 3,
+   "r_spans": 4,
+   "h_calls": 1,
+   "r_calls": 1,
+   "h_in": 7475,
+   "r_in": 7475,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 4,
+   "h_px_spans": 3
+  },
+  {
+   "id": "oneshot-tool",
+   "mode": "oneshot",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 5,
+   "r_spans": 7,
+   "h_calls": 2,
+   "r_calls": 2,
+   "h_in": 15160,
+   "r_in": 15160,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 3,
+   "h_px_spans": 5
+  },
+  {
+   "id": "resume-three-turns",
+   "mode": "resume",
+   "h_traces": 3,
+   "r_traces": 3,
+   "h_spans": 11,
+   "r_spans": 15,
+   "h_calls": 4,
+   "r_calls": 4,
+   "h_in": 30305,
+   "r_in": 30305,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 14,
+   "h_px_spans": 11
+  },
+  {
+   "id": "gateway-single",
+   "mode": "gateway",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 6,
+   "r_spans": 9,
+   "h_calls": 3,
+   "r_calls": 3,
+   "h_in": 16818,
+   "r_in": 16818,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 4,
+   "r_depth": 4,
+   "r_px_spans": 9,
+   "h_px_spans": 6
+  },
+  {
+   "id": "gateway-two-turns",
+   "mode": "gateway",
+   "h_traces": 2,
+   "r_traces": 1,
+   "h_spans": 9,
+   "r_spans": 12,
+   "h_calls": 4,
+   "r_calls": 4,
+   "h_in": 25216,
+   "r_in": 25216,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 4,
+   "r_depth": 4,
+   "r_px_spans": 12,
+   "h_px_spans": 9
+  },
+  {
+   "id": "gateway-concurrent",
+   "mode": "gateway",
+   "h_traces": 2,
+   "r_traces": 2,
+   "h_spans": 12,
+   "r_spans": 18,
+   "h_calls": 6,
+   "r_calls": 6,
+   "h_in": 34122,
+   "r_in": 34122,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 4,
+   "r_depth": 4,
+   "r_px_spans": 18,
+   "h_px_spans": 12
+  },
+  {
+   "id": "approval-deny",
+   "mode": "gateway",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 4,
+   "r_spans": 6,
+   "h_calls": 2,
+   "r_calls": 2,
+   "h_in": 8504,
+   "r_in": 8504,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 4,
+   "r_depth": 4,
+   "r_px_spans": 6,
+   "h_px_spans": 4
+  },
+  {
+   "id": "approval-once",
+   "mode": "gateway",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 8,
+   "r_spans": 9,
+   "h_calls": 4,
+   "r_calls": 3,
+   "h_in": 17539,
+   "r_in": 17212,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 4,
+   "r_depth": 4,
+   "r_px_spans": 9,
+   "h_px_spans": 8
+  },
+  {
+   "id": "cron-job",
+   "mode": "cron",
+   "h_traces": 1,
+   "r_traces": 1,
+   "h_spans": 5,
+   "r_spans": 7,
+   "h_calls": 2,
+   "r_calls": 2,
+   "h_in": 16634,
+   "r_in": 16634,
+   "h_err": 0,
+   "r_err": 0,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 7,
+   "h_px_spans": 5
+  },
+  {
+   "id": "compaction",
+   "mode": "cli",
+   "h_traces": 4,
+   "r_traces": 4,
+   "h_spans": 56,
+   "r_spans": 84,
+   "h_calls": 28,
+   "r_calls": 28,
+   "h_in": 447906,
+   "r_in": 442756,
+   "h_err": 0,
+   "r_err": 3,
+   "h_depth": 3,
+   "r_depth": 4,
+   "r_px_spans": 73,
+   "h_px_spans": 56
+  }
+ ],
+ "events_pass": {
+  "hermesotel": {
+   "records": 1569,
+   "kinds": [
+    [
+     "python log line",
+     1529
+    ],
+    [
+     "gen_ai.client.inference.operation.details",
+     13
+    ],
+    [
+     "hermes.tool.call",
+     8
+    ],
+    [
+     "hermes.turn.end",
+     6
+    ],
+    [
+     "hermes.turn.start",
+     6
+    ],
+    [
+     "hermes.session.finalize",
+     5
+    ],
+    [
+     "hermes.subagent.stop",
+     1
+    ],
+    [
+     "hermes.subagent.start",
+     1
+    ]
+   ]
+  },
+  "nemorelay": {
+   "records": 3000,
+   "kinds": [
+    [
+     "llm.chunk",
+     2995
+    ],
+    [
+     "compaction.attempt",
+     4
+    ],
+    [
+     "skill.load",
+     1
+    ]
+   ]
+  }
+ },
+ "hermesotel": {
+  "oo_span_names": [
+   [
+    "api.<model>",
+    119
+   ],
+   [
+    "tool.terminal",
+    45
+   ],
+   [
+    "llm.<model>",
+    39
+   ],
+   [
+    "agent",
+    38
+   ],
+   [
+    "tool.read_file",
+    10
+   ],
+   [
+    "subagent.leaf",
+    3
+   ],
+   [
+    "tool.delegate_task",
+    2
+   ],
+   [
+    "cron",
+    1
+   ],
+   [
+    "approval.recursive delete",
+    1
+   ],
+   [
+    "tool.todo_list",
+    1
+   ],
+   [
+    "tool.tool_describe",
+    1
+   ],
+   [
+    "tool.tool_search",
+    1
+   ],
+   [
+    "skill.cmp-inventory-report",
+    1
+   ],
+   [
+    "tool.skill_view",
+    1
+   ],
+   [
+    "tool.skills_list",
+    1
+   ],
+   [
+    "tool.search_files",
+    1
+   ],
+   [
+    "tool.web_extract",
+    1
+   ],
+   [
+    "tool.patch",
+    1
+   ],
+   [
+    "tool.write_file",
+    1
+   ]
+  ],
+  "oo_span_kinds": [
+   [
+    "1",
+    268
+   ]
+  ],
+  "oo_status": [
+   [
+    "OK",
+    260
+   ],
+   [
+    "ERROR",
+    8
+   ]
+  ],
+  "family_bytes": [
+   [
+    "gen_ai",
+    1719423
+   ],
+   [
+    "llm",
+    1648060
+   ],
+   [
+    "input",
+    1601369
+   ],
+   [
+    "output",
+    67384
+   ],
+   [
+    "session",
+    32125
+   ],
+   [
+    "hermes",
+    18459
+   ],
+   [
+    "tool",
+    7428
+   ],
+   [
+    "wandb",
+    2412
+   ],
+   [
+    "traceloop",
+    1102
+   ],
+   [
+    "openinference",
+    953
+   ],
+   [
+    "weave",
+    234
+   ],
+   [
+    "error",
+    52
+   ],
+   [
+    "other",
+    9
+   ]
+  ],
+  "secret_hits": {
+   "phoenix": {
+    "sk-test-CMPF\u2026": 0,
+    "hunter2-cmp-\u2026": 24
+   },
+   "oo_traces": {
+    "sk-test-CMPF\u2026": 0,
+    "hunter2-cmp-\u2026": 4
+   },
+   "oo_logs": {
+    "sk-test-CMPF\u2026": 0,
+    "hunter2-cmp-\u2026": 0
+   }
+  },
+  "metrics": {
+   "gen_ai_agent_token_usage": {
+    "points": 2660,
+    "labels": [
+     "gen_ai_operation_name",
+     "gen_ai_provider_name",
+     "gen_ai_request_model",
+     "gen_ai_response_model",
+     "gen_ai_token_type",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "gen_ai_client_operation_duration": {
+    "points": 1520,
+    "labels": [
+     "error_type",
+     "gen_ai_operation_name",
+     "gen_ai_provider_name",
+     "gen_ai_request_model",
+     "gen_ai_response_model",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "gen_ai_client_token_usage": {
+    "points": 2660,
+    "labels": [
+     "gen_ai_operation_name",
+     "gen_ai_provider_name",
+     "gen_ai_request_model",
+     "gen_ai_response_model",
+     "gen_ai_token_type",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "gen_ai_execute_tool_duration": {
+    "points": 7315,
+    "labels": [
+     "gen_ai_tool_name",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_active_time_total": {
+    "points": 98,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "platform",
+     "profile",
+     "type"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_api_error": {
+    "points": 10,
+    "labels": [
+     "error_type",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "model",
+     "profile",
+     "provider",
+     "retryable",
+     "status_class"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_api_time_to_first_chunk": {
+    "points": 1330,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "model",
+     "profile",
+     "provider"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_approval": {
+    "points": 1,
+    "labels": [
+     "choice",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_approval_duration": {
+    "points": 14,
+    "labels": [
+     "choice",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_approval_wait_duration": {
+    "points": 16,
+    "labels": [
+     "choice",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_auxiliary": {
+    "points": 9,
+    "labels": [
+     "aux_task",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "model",
+     "profile",
+     "provider",
+     "status"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_kanban_dispatch": {
+    "points": 70,
+    "labels": [
+     "board",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "outcome",
+     "profile"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_message": {
+    "points": 70,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "model",
+     "profile",
+     "provider"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_model_usage": {
+    "points": 106,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "model",
+     "profile",
+     "provider",
+     "query_source"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_prompt_cache_observations": {
+    "points": 70,
+    "labels": [
+     "api_mode",
+     "cache_result",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "model",
+     "profile",
+     "provider"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_prompt_cache_tokens": {
+    "points": 140,
+    "labels": [
+     "api_mode",
+     "cache_result",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "model",
+     "profile",
+     "provider"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_retry": {
+    "points": 10,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "model",
+     "profile",
+     "provider"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_session": {
+    "points": 98,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "platform",
+     "profile"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_session_duration": {
+    "points": 944,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "platform",
+     "profile",
+     "reason"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_session_turns": {
+    "points": 767,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "platform",
+     "profile",
+     "reason"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_skill_inferred": {
+    "points": 19,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile",
+     "skill_name",
+     "source"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_skill_lifecycle": {
+    "points": 19,
+    "labels": [
+     "action",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile",
+     "provenance"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_span_swept": {
+    "points": 16,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile",
+     "reason",
+     "span_kind"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_subagent": {
+    "points": 26,
+    "labels": [
+     "child_status",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile",
+     "role",
+     "status"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_subagent_duration": {
+    "points": 364,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile",
+     "role"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_subagent_run_duration": {
+    "points": 416,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile",
+     "role"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_token_usage": {
+    "points": 410,
+    "labels": [
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "model",
+     "profile",
+     "provider",
+     "query_source",
+     "token_type"
+    ],
+    "kind": [
+     "None"
+    ]
+   },
+   "hermes_tool_duration": {
+    "points": 7700,
+    "labels": [
+     "gen_ai_tool_name",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile",
+     "tool_name"
+    ],
+    "kind": [
+     "None"
+    ]
+   }
+  },
+  "logs": {
+   "records": 1432,
+   "bytes": 1400786,
+   "trace_correlated": 501,
+   "kinds": [
+    [
+     "python:gateway.run",
+     260
+    ],
+    [
+     "python:run_agent",
+     160
+    ],
+    [
+     "python:agent.conversation_loop",
+     146
+    ],
+    [
+     "python:tools.registry",
+     136
+    ],
+    [
+     "python:hermes_otel",
+     102
+    ],
+    [
+     "python:aiohttp.access",
+     83
+    ],
+    [
+     "python:agent.tool_executor",
+     66
+    ],
+    [
+     "python:tui_gateway.ws",
+     56
+    ],
+    [
+     "python:tools.terminal_tool",
+     43
+    ],
+    [
+     "python:agent.prompt_cache_lifecycle.warmer",
+     40
+    ],
+    [
+     "python:agent.turn_context",
+     39
+    ],
+    [
+     "python:tools.deferral",
+     35
+    ],
+    [
+     "python:gateway.platforms.base",
+     27
+    ],
+    [
+     "python:agent.auxiliary_client",
+     26
+    ],
+    [
+     "python:agent.credential_pool",
+     26
+    ],
+    [
+     "python:terminal_backends.environment",
+     24
+    ],
+    [
+     "python:hermes.security_audit",
+     20
+    ],
+    [
+     "python:hermes_cli.web_server",
+     15
+    ],
+    [
+     "python:agent.prepared_compaction",
+     12
+    ],
+    [
+     "python:agent.conversation_compression",
+     12
+    ],
+    [
+     "python:hermes_cli.plugins",
+     12
+    ],
+    [
+     "python:cron.scheduler_provider",
+     12
+    ],
+    [
+     "python:agent.relay_runtime",
+     10
+    ],
+    [
+     "python:gateway.control_socket",
+     10
+    ],
+    [
+     "python:hermes_cli.gateway_multiplex_mode",
+     10
+    ],
+    [
+     "python:tools.builtin.files.tool",
+     10
+    ],
+    [
+     "python:hermes_state",
+     8
+    ],
+    [
+     "python:gateway.platforms.api_server",
+     6
+    ],
+    [
+     "python:cron.scheduler",
+     5
+    ],
+    [
+     "python:agent.context_compressor",
+     4
+    ],
+    [
+     "python:gateway.run_sessions_only",
+     4
+    ],
+    [
+     "python:tools.web_tools",
+     4
+    ],
+    [
+     "python:agent.chat_completion_helpers",
+     3
+    ],
+    [
+     "python:agent.subagents.spawn",
+     2
+    ],
+    [
+     "python:gateway.run_platform_reconcile",
+     1
+    ],
+    [
+     "python:agent.model_metadata",
+     1
+    ],
+    [
+     "python:plugins.web.keyless_mcp",
+     1
+    ],
+    [
+     "python:plugins.web.firecrawl.provider",
+     1
+    ]
+   ],
+   "severity": [
+    [
+     "INFO",
+     1382
+    ],
+    [
+     "WARN",
+     46
+    ],
+    [
+     "ERROR",
+     4
+    ]
+   ],
+   "keys": [
+    [
+     "_timestamp",
+     1432
+    ],
+    [
+     "body",
+     1432
+    ],
+    [
+     "code_file_path",
+     1432
+    ],
+    [
+     "code_function_name",
+     1432
+    ],
+    [
+     "code_line_number",
+     1432
+    ],
+    [
+     "dropped_attributes_count",
+     1432
+    ],
+    [
+     "hermes_profile",
+     1432
+    ],
+    [
+     "host_arch",
+     1432
+    ],
+    [
+     "instrumentation_library_name",
+     1432
+    ],
+    [
+     "openinference_project_name",
+     1432
+    ],
+    [
+     "os_type",
+     1432
+    ],
+    [
+     "process_pid",
+     1432
+    ],
+    [
+     "service_instance_id",
+     1432
+    ],
+    [
+     "service_name",
+     1432
+    ],
+    [
+     "service_version",
+     1432
+    ],
+    [
+     "severity",
+     1432
+    ],
+    [
+     "severity_number",
+     1432
+    ],
+    [
+     "telemetry_sdk_language",
+     1432
+    ],
+    [
+     "telemetry_sdk_name",
+     1432
+    ],
+    [
+     "telemetry_sdk_version",
+     1432
+    ],
+    [
+     "hermes_session_id",
+     561
+    ],
+    [
+     "gen_ai_conversation_id",
+     536
+    ],
+    [
+     "hermes_log_attribution",
+     536
+    ],
+    [
+     "span_id",
+     501
+    ],
+    [
+     "trace_id",
+     501
+    ],
+    [
+     "hermes_platform",
+     494
+    ],
+    [
+     "first_request_line",
+     83
+    ],
+    [
+     "remote_address",
+     83
+    ],
+    [
+     "request_header_referer",
+     83
+    ],
+    [
+     "request_header_user_agent",
+     83
+    ],
+    [
+     "request_start_time",
+     83
+    ],
+    [
+     "response_size",
+     83
+    ],
+    [
+     "response_status",
+     83
+    ],
+    [
+     "hermes_session_duration_s",
+     25
+    ],
+    [
+     "hermes_session_finalize_reason",
+     25
+    ],
+    [
+     "hermes_session_turn_count",
+     25
+    ],
+    [
+     "exception_message",
+     3
+    ],
+    [
+     "exception_stacktrace",
+     3
+    ],
+    [
+     "exception_type",
+     3
+    ]
+   ]
+  },
+  "phoenix_span_names": [
+   [
+    "api.<model>",
+    116
+   ],
+   [
+    "tool.terminal",
+    45
+   ],
+   [
+    "llm.<model>",
+    39
+   ],
+   [
+    "agent",
+    38
+   ],
+   [
+    "tool.read_file",
+    10
+   ],
+   [
+    "subagent.leaf",
+    3
+   ],
+   [
+    "tool.delegate_task",
+    2
+   ],
+   [
+    "tool.write_file",
+    1
+   ],
+   [
+    "tool.patch",
+    1
+   ],
+   [
+    "tool.web_extract",
+    1
+   ],
+   [
+    "tool.search_files",
+    1
+   ],
+   [
+    "tool.skills_list",
+    1
+   ],
+   [
+    "tool.skill_view",
+    1
+   ],
+   [
+    "skill.cmp-inventory-report",
+    1
+   ],
+   [
+    "tool.tool_search",
+    1
+   ],
+   [
+    "tool.tool_describe",
+    1
+   ],
+   [
+    "tool.todo_list",
+    1
+   ],
+   [
+    "approval.recursive delete",
+    1
+   ],
+   [
+    "cron",
+    1
+   ]
+  ],
+  "total_spans": 265
+ },
+ "nemorelay": {
+  "oo_span_names": [
+   [
+    "chat <model>",
+    108
+   ],
+   [
+    "hermes.logical_llm_call",
+    106
+   ],
+   [
+    "execute_tool terminal",
+    45
+   ],
+   [
+    "hermes.turn",
+    39
+   ],
+   [
+    "invoke_agent hermes.session",
+    38
+   ],
+   [
+    "execute_tool read_file",
+    7
+   ],
+   [
+    "execute_tool delegate_task",
+    2
+   ],
+   [
+    "execute_tool todo_list",
+    1
+   ],
+   [
+    "execute_tool tool_describe",
+    1
+   ],
+   [
+    "execute_tool tool_search",
+    1
+   ],
+   [
+    "execute_tool skill_view",
+    1
+   ],
+   [
+    "execute_tool skills_list",
+    1
+   ],
+   [
+    "execute_tool search_files",
+    1
+   ],
+   [
+    "execute_tool web_extract",
+    1
+   ],
+   [
+    "execute_tool patch",
+    1
+   ],
+   [
+    "execute_tool write_file",
+    1
+   ]
+  ],
+  "oo_span_kinds": [
+   [
+    "1",
+    246
+   ],
+   [
+    "3",
+    108
+   ]
+  ],
+  "oo_status": [
+   [
+    "UNSET",
+    183
+   ],
+   [
+    "OK",
+    165
+   ],
+   [
+    "ERROR",
+    6
+   ]
+  ],
+  "family_bytes": [
+   [
+    "llm",
+    2825381
+   ],
+   [
+    "input",
+    773372
+   ],
+   [
+    "nemo_relay",
+    532859
+   ],
+   [
+    "output",
+    137869
+   ],
+   [
+    "openinference",
+    37714
+   ],
+   [
+    "metadata",
+    36449
+   ],
+   [
+    "tool_call",
+    10926
+   ],
+   [
+    "hermes",
+    10209
+   ],
+   [
+    "tool",
+    8026
+   ]
+  ],
+  "secret_hits": {
+   "phoenix": {
+    "sk-test-CMPF\u2026": 10,
+    "hunter2-cmp-\u2026": 10
+   },
+   "oo_traces": {
+    "sk-test-CMPF\u2026": 2,
+    "hunter2-cmp-\u2026": 2
+   },
+   "oo_logs": {
+    "sk-test-CMPF\u2026": 0,
+    "hunter2-cmp-\u2026": 0
+   }
+  },
+  "metrics": {
+   "gen_ai_client_operation_time_to_first_chunk": {
+    "points": 380,
+    "labels": [
+     "gen_ai_operation_name",
+     "gen_ai_provider_name",
+     "gen_ai_request_model",
+     "gen_ai_response_model",
+     "instrumentation_library_name",
+     "instrumentation_library_version"
+    ],
+    "kind": [
+     "None"
+    ]
+   }
+  },
+  "logs": {
+   "records": 6069,
+   "bytes": 4899678,
+   "trace_correlated": 6069,
+   "kinds": [
+    [
+     "llm.chunk",
+     6064
+    ],
+    [
+     "compaction.attempt",
+     4
+    ],
+    [
+     "skill.load",
+     1
+    ]
+   ],
+   "severity": [
+    [
+     "INFO",
+     6069
+    ]
+   ],
+   "keys": [
+    [
+     "_timestamp",
+     6069
+    ],
+    [
+     "dropped_attributes_count",
+     6069
+    ],
+    [
+     "instrumentation_library_name",
+     6069
+    ],
+    [
+     "nemo_relay_atof_version",
+     6069
+    ],
+    [
+     "nemo_relay_mark_name",
+     6069
+    ],
+    [
+     "nemo_relay_mark_parent_uuid",
+     6069
+    ],
+    [
+     "nemo_relay_mark_uuid",
+     6069
+    ],
+    [
+     "nemo_relay_session_instance_id",
+     6069
+    ],
+    [
+     "service_name",
+     6069
+    ],
+    [
+     "severity",
+     6069
+    ],
+    [
+     "severity_number",
+     6069
+    ],
+    [
+     "span_id",
+     6069
+    ],
+    [
+     "telemetry_sdk_language",
+     6069
+    ],
+    [
+     "telemetry_sdk_name",
+     6069
+    ],
+    [
+     "telemetry_sdk_version",
+     6069
+    ],
+    [
+     "trace_id",
+     6069
+    ],
+    [
+     "body_chunk_index",
+     6064
+    ],
+    [
+     "body_event_type",
+     6064
+    ],
+    [
+     "body_provider",
+     6064
+    ],
+    [
+     "body_choice_indices",
+     5969
+    ],
+    [
+     "body_usage_cache_read_tokens",
+     95
+    ],
+    [
+     "body_usage_completion_tokens",
+     95
+    ],
+    [
+     "body_usage_prompt_tokens",
+     95
+    ],
+    [
+     "body_usage_total_tokens",
+     95
+    ],
+    [
+     "body_finish_reasons",
+     95
+    ],
+    [
+     "body_attempt_id",
+     4
+    ],
+    [
+     "body_aux_call_duration_ms",
+     4
+    ],
+    [
+     "body_cache_break",
+     4
+    ],
+    [
+     "body_commit_ms",
+     4
+    ],
+    [
+     "body_compression_count",
+     4
+    ],
+    [
+     "body_context_limit",
+     4
+    ],
+    [
+     "body_duration_ms",
+     4
+    ],
+    [
+     "body_failure_class",
+     4
+    ],
+    [
+     "body_harness",
+     4
+    ],
+    [
+     "body_has_focus_topic",
+     4
+    ],
+    [
+     "body_in_place",
+     4
+    ],
+    [
+     "body_items_dropped",
+     4
+    ],
+    [
+     "body_kind",
+     4
+    ],
+    [
+     "body_messages_after",
+     4
+    ],
+    [
+     "body_messages_before",
+     4
+    ],
+    [
+     "body_method",
+     4
+    ],
+    [
+     "body_middle_window_tokens",
+     4
+    ],
+    [
+     "body_official",
+     4
+    ],
+    [
+     "body_outcome",
+     4
+    ],
+    [
+     "body_overflow_reason",
+     4
+    ],
+    [
+     "body_protected_head_tokens",
+     4
+    ],
+    [
+     "body_protected_tail_tokens",
+     4
+    ],
+    [
+     "body_queue_wait_ms",
+     4
+    ],
+    [
+     "body_reasoning_items_pruned",
+     4
+    ],
+    [
+     "body_scope",
+     4
+    ],
+    [
+     "body_session_id",
+     4
+    ],
+    [
+     "body_session_rotated",
+     4
+    ],
+    [
+     "body_split_status",
+     4
+    ],
+    [
+     "body_summarizer_model",
+     4
+    ],
+    [
+     "body_summarizer_provider",
+     4
+    ],
+    [
+     "body_summary_generation_ms",
+     4
+    ],
+    [
+     "body_summary_input_omitted_chars",
+     4
+    ],
+    [
+     "body_threshold_tokens",
+     4
+    ],
+    [
+     "body_token_count_method",
+     4
+    ],
+    [
+     "body_tokens_after",
+     4
+    ]
+   ]
+  },
+  "phoenix_span_names": [
+   [
+    "openai.chat_completions",
+    94
+   ],
+   [
+    "hermes.logical_llm_call",
+    93
+   ],
+   [
+    "terminal",
+    36
+   ],
+   [
+    "hermes.turn",
+    31
+   ],
+   [
+    "hermes.session",
+    31
+   ],
+   [
+    "read_file",
+    7
+   ],
+   [
+    "write_file",
+    1
+   ],
+   [
+    "patch",
+    1
+   ],
+   [
+    "web_extract",
+    1
+   ],
+   [
+    "search_files",
+    1
+   ],
+   [
+    "skills_list",
+    1
+   ],
+   [
+    "skill_view",
+    1
+   ],
+   [
+    "tool_search",
+    1
+   ],
+   [
+    "tool_describe",
+    1
+   ],
+   [
+    "todo_list",
+    1
+   ]
+  ],
+  "total_spans": 301
+ }
+}
