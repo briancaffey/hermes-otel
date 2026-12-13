@@ -53,7 +53,7 @@ class TestDebugLogMode:
     def _fresh_debug_file(self, monkeypatch, tmp_path):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         monkeypatch.setattr(du, "_DEBUG_ENABLED", True)
-        monkeypatch.setattr(du, "_debug_file", None)
+        monkeypatch.setattr(du, "_debug_files", {})
         yield
         du.close_debug_log()
 

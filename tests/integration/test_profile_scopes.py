@@ -180,3 +180,122 @@ def test_two_profiles_in_one_process(fake_hermes):
         for module_name in names:
             _evict(module_name)
         sys.modules.pop("hermes_plugins", None)
+
+
+# ── #720: one import, two profiles (the entry-point load) ──────────────────
+
+
+def _hook_turn(ctx: FakeCtx, session_id: str) -> None:
+    """One turn through the callbacks a profile's plugin manager holds."""
+    ctx.hooks["on_session_start"](session_id=session_id, model="m", platform="cli")
+    ctx.hooks["pre_api_request"](
+        session_id=session_id, model="m", request_id=f"r-{session_id}", request={"messages": []}
+    )
+    ctx.hooks["post_api_request"](
+        session_id=session_id,
+        model="m",
+        request_id=f"r-{session_id}",
+        usage={"prompt_tokens": 10, "completion_tokens": 2},
+        response={},
+    )
+    ctx.hooks["on_session_end"](
+        session_id=session_id, completed=True, interrupted=False, model="m", platform="cli"
+    )
+
+
+def _profile_rows(root: Path, profile: str):
+    store = LiveStore(db_path=str(root / "profiles" / profile / "hermes_otel_live.db"))
+    try:
+        return store.spans(), store.metrics()
+    finally:
+        store.close()
+
+
+def test_one_import_registered_for_two_profiles(fake_hermes, monkeypatch):
+    """A plugin installed through the ``hermes_agent.plugins`` entry point is
+    imported once for the process; a multiplexed gateway then calls
+    ``register()`` once per profile on that one module. Each profile must still
+    get its own tracer, config, live store and labels, and a hook must reach
+    its profile's tracer whatever thread or scope Hermes fires it from."""
+    import threading
+
+    import hermes_otel.live_store as live_store_mod
+    import hermes_otel.plugin_config as plugin_config_mod
+    from hermes_otel import tracer as tracer_mod
+    from hermes_otel.testing import reset_state
+
+    root, scope = fake_hermes
+    reset_state()
+    # The suite pins this module's config and live store paths to temp files
+    # (conftest); this test needs them derived from the home in force, as in
+    # a real process.
+    monkeypatch.setattr(plugin_config_mod, "DEFAULT_CONFIG_PATH", None)
+    monkeypatch.setattr(plugin_config_mod, "DURABLE_CONFIG_PATH", None)
+    monkeypatch.setattr(
+        live_store_mod,
+        "_default_db_path",
+        lambda: live_store_mod.default_db_path_for(plugin_config_mod.hermes_home()),
+    )
+    # HERMES_OTEL_DEBUG is read at import; this module was imported long ago.
+    import hermes_otel.debug_utils as debug_mod
+
+    monkeypatch.setattr(debug_mod, "_DEBUG_ENABLED", True)
+    monkeypatch.setattr(debug_mod, "_debug_files", {})
+    monkeypatch.setattr(debug_mod, "_first_debug_path", None)
+    ctxs = {}
+    try:
+        for profile in ("alpha", "beta"):
+            with scope(profile) as home:
+                (home / "hermes_otel.yaml").write_text(
+                    f"project_name: proj-{profile}\nservice_name_from_profile: true\n"
+                )
+                ctxs[profile] = FakeCtx()
+                hermes_otel.register(ctxs[profile])
+
+        tracers = dict(tracer_mod._tracers)
+        alpha = tracers[str((root / "profiles" / "alpha").resolve())]
+        beta = tracers[str((root / "profiles" / "beta").resolve())]
+        assert alpha is not beta and len(tracers) == 2
+        assert (alpha.profile_name, beta.profile_name) == ("alpha", "beta")
+        assert (alpha.config.project_name, beta.config.project_name) == ("proj-alpha", "proj-beta")
+        assert alpha.pipeline.live_store is not beta.pipeline.live_store
+        assert alpha.pipeline.resource.attributes["service.name"] != (
+            beta.pipeline.resource.attributes["service.name"]
+        )
+        assert beta.pipeline.resource.attributes["hermes.profile"] == "beta"
+
+        # alpha's turn runs with no profile scope at all; beta's on another
+        # thread, inside ALPHA's scope: the hook's own binding decides.
+        _hook_turn(ctxs["alpha"], "s-alpha")
+
+        def beta_turn():
+            with scope("alpha"):
+                _hook_turn(ctxs["beta"], "s-beta")
+
+        t = threading.Thread(target=beta_turn)
+        t.start()
+        t.join()
+        # and nothing stays bound once a hook returns
+        assert tracer_mod.bound_tracer() is None
+        for tr in (alpha, beta):
+            tr.pipeline.force_flush()
+
+        for profile in ("alpha", "beta"):
+            spans, metrics = _profile_rows(root, profile)
+            roots = [s for s in spans if s["name"] == "agent"]
+            assert [s["attributes"]["hermes.session_id"] for s in roots] == [f"s-{profile}"]
+            assert roots[0]["attributes"]["hermes.profile"] == profile
+            assert metrics and all(m["attributes"].get("profile") == profile for m in metrics)
+            assert (root / "profiles" / profile / "plugins" / "hermes_otel" / "debug.log").is_file()
+        assert not (root / "hermes_otel_live.db").exists()
+        assert not (root / "plugins" / "hermes_otel" / "debug.log").exists()
+
+        # A reload of one profile gets the tracer it already has, not a third.
+        with scope("beta"):
+            hermes_otel.register(FakeCtx())
+        assert len(tracer_mod._tracers) == 2 and tracer_mod.tracer_for_home is not None
+        with scope("beta"):
+            assert tracer_mod.tracer_for_home() is beta
+    finally:
+        reset_state()
+        debug_mod.close_debug_log()

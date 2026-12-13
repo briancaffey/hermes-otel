@@ -31,13 +31,15 @@ The [skill's terminal tool](/skill) reads the same home. `otel.py status` prints
 
 ## What a multiplexed gateway does
 
-With `gateway.multiplex_profiles` on, one gateway process serves the default profile and every named profile. Hermes loads the plugin once **per profile** in that process, each copy bound to its profile's home, and dispatches a turn's hooks to the copy that belongs to the profile the message was routed to. Since 1.14 the plugin resolves its home through Hermes's scope-aware resolver rather than the process's `HERMES_HOME`, so in a multiplexed gateway:
+With `gateway.multiplex_profiles` on, one gateway process serves the default profile and every named profile. Hermes registers the plugin once **per profile** in that process, inside that profile's home, and dispatches a turn's hooks to the registration that belongs to the profile the message was routed to. A plugin installed into a profile's `plugins/` directory is also imported once per profile; one installed as a Python package (the `entrypoint` source in `hermes plugins list`) is imported once for the process and registered once per profile. Both give every profile its own tracer. Since 1.14 the plugin resolves its home through Hermes's scope-aware resolver rather than the process's `HERMES_HOME`, so in a multiplexed gateway:
 
-- each profile's copy reads its own `hermes_otel.yaml`, writes its own live store and debug log, and exports to its own backends;
+- each profile's tracer reads its own `hermes_otel.yaml`, writes its own live store and debug log, and exports to its own backends, with its own `service.name` when [`service_name_from_profile`](#one-service-per-profile) is on;
 - every root `agent` / `cron` span, the turn summary and every metric carry the profile's name;
 - the profiles never share a tracer, a queue or a store, and one profile's failure to export never touches another's.
 
 Before 1.14 every copy resolved the default profile's home: they shared one config file and one live store, and nothing said which agent a trace came from.
+
+Earlier versions kept one tracer per imported module. With the package install that is one tracer for the whole gateway, so the profile that loaded first supplied the config, the backends, the live store and the `service.name` / `hermes.profile` labels for every profile ([#720](https://github.com/briancaffey/hermes-otel/issues/720)). If you run such a version, enable the directory copy instead: `hermes -p <name> plugins disable hermes_otel`, then `hermes -p <name> plugins enable hermes-otel/hermes_otel`.
 
 One gateway per profile (`multiplex_profiles: false`, or `hermes -p <name> gateway run`) is a separate process per profile with `HERMES_HOME` set, which was already isolated.
 

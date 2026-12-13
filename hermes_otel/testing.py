@@ -40,8 +40,11 @@ def reset_state() -> None:
     from . import span_tracker as _st
     from . import tracer as _tr
 
-    current = _tr._tracer
-    if current is not None:
+    # The singleton and any tracer a multi-home test registered beside it (#720).
+    tracers = [_tr._tracer] + [t for t in _tr._tracers.values() if t is not _tr._tracer]
+    for current in tracers:
+        if current is None:
+            continue
         host = getattr(current, "host_metrics", None)
         if host is not None:
             try:
@@ -55,6 +58,7 @@ def reset_state() -> None:
                 pipeline.shutdown(current.config.log_attach_logger)
             except Exception:
                 pass
+    _tr._tracers.clear()
     _tr._tracer = None
     _st._PARENT_STACK.set(None)
     store = _ls._LIVE_STORE
@@ -64,6 +68,13 @@ def reset_state() -> None:
         except Exception:
             pass
     _ls._LIVE_STORE = None
+    for other in list(_ls._STORES_BY_PATH.values()):
+        try:
+            other.close()
+        except Exception:
+            pass
+    _ls._STORES_BY_PATH.clear()
+    _ls._WRITER_PATHS.clear()
     _red._hermes_resolved = False
     _red._hermes_redactor = None
     from .hooks import kanban as _kb

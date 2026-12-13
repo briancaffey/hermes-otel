@@ -29,6 +29,9 @@ MAX_READERS = 16
 # Why the last attempt to open a home's reader raised, by file, so the
 # dashboard can tell a store that failed to open from a missing module (#616).
 _CREATE_ERRORS: Dict[str, str] = {}
+# Files in ``_STORES_BY_PATH`` that a tracer of this process writes to; the
+# reader eviction never closes these.
+_WRITER_PATHS: set = set()
 
 
 def get_live_store_for_home(create: bool = True) -> Optional[LiveStore]:
@@ -78,12 +81,12 @@ def _evict_stale_readers(keep: str) -> None:
     """Drop readers whose file no longer exists, then the oldest beyond
     ``MAX_READERS``; ``keep`` is never dropped. Caller holds ``_LIVE_LOCK``."""
     for p in list(_STORES_BY_PATH):
-        if p != keep and not os.path.exists(p):
+        if p != keep and p not in _WRITER_PATHS and not os.path.exists(p):
             store = _STORES_BY_PATH[p]
             if _close_reader(store):
                 _STORES_BY_PATH.pop(p, None)
     while len(_STORES_BY_PATH) > MAX_READERS:
-        oldest = next((p for p in _STORES_BY_PATH if p != keep), None)
+        oldest = next((p for p in _STORES_BY_PATH if p != keep and p not in _WRITER_PATHS), None)
         if oldest is None:
             break
         store = _STORES_BY_PATH[oldest]
@@ -120,6 +123,7 @@ def release_live_store(store: Any) -> bool:
             if reader is store:
                 _STORES_BY_PATH.pop(path, None)
                 _CREATE_ERRORS.pop(path, None)
+                _WRITER_PATHS.discard(path)
     return True
 
 
@@ -136,6 +140,37 @@ def _configured_limits() -> Dict[str, Any]:
         }
     except Exception:  # pragma: no cover: defaults keep the reader working
         return {}
+
+
+def get_writer_for_home(
+    max_rows: int = 4000, retention_hours: float = 168.0
+) -> Optional[LiveStore]:
+    """The store a tracer of the Hermes home in force writes to (``build_pipeline``).
+
+    The first home takes the process singleton. A process that holds a tracer
+    for another home too (a multiplexed gateway that loaded this package once,
+    through its entry point: #720) gets that home's own file, so one profile's
+    spans never land in another profile's store. ``None`` only when the SQLite
+    backend cannot be opened.
+    """
+    first = get_live_store(create=True, max_rows=max_rows, retention_hours=retention_hours)
+    if first is None:
+        return None
+    path = _home_db_path()
+    if str(getattr(first, "db_path", "")) == path:
+        return first
+    with _LIVE_LOCK:
+        store = _STORES_BY_PATH.get(path)
+        if store is None:
+            try:
+                store = LiveStore(db_path=path, max_rows=max_rows, retention_hours=retention_hours)
+            except Exception as exc:
+                _CREATE_ERRORS[path] = f"{type(exc).__name__}: {exc}"
+                return None
+            _CREATE_ERRORS.pop(path, None)
+            _STORES_BY_PATH[path] = store
+        _WRITER_PATHS.add(path)
+    return store
 
 
 def get_live_store(
