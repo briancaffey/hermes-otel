@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.34.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.33.5...hermes-otel-v1.34.0) (2026-12-13)
+
+
+### Features
+
+* **desktop:** add an OpenTelemetry page for the Hermes Desktop app ([d15b75a](https://github.com/briancaffey/hermes-otel/commit/d15b75a4611259e88c37f1b9b78646975f21661a)), closes [#710](https://github.com/briancaffey/hermes-otel/issues/710)
+* **desktop:** label the turns Hermes ran on its own as background ([fa79826](https://github.com/briancaffey/hermes-otel/commit/fa79826a55817dc2fa0c032b6d77cd10d45fb5bf))
+* **desktop:** open a trace full screen, with the span beside the waterfall ([05dea1f](https://github.com/briancaffey/hermes-otel/commit/05dea1fb629d9982552102c25739095202dcad9e))
+* **desktop:** read span values as structured fields, JSON or raw text ([2207365](https://github.com/briancaffey/hermes-otel/commit/22073655bef459740326e2dac504a86417692be9))
+
+
+### Bug Fixes
+
+* **desktop:** give the selected span the room in the trace inspector ([6387402](https://github.com/briancaffey/hermes-otel/commit/63874027b2bbb2abb01d6c34e4810d1f84b794cd))
+* **desktop:** mark where the turn ended when a background sub-agent ran on ([e48e4f4](https://github.com/briancaffey/hermes-otel/commit/e48e4f441e9c4cba165ccd9894359105aa031bfc))
+* **logs:** redact secrets in map, nested and bytes log attributes ([b918e7f](https://github.com/briancaffey/hermes-otel/commit/b918e7f93a6f065cfa3d09c5ffc93bccf998f45f))
+* **logs:** redact the strings inside a sequence log attribute ([94de746](https://github.com/briancaffey/hermes-otel/commit/94de7468bf7147a307b89b8f79e1fb4768523c50))
+* **sweep:** measure the orphan-sweep TTL from a turn's last activity ([f067046](https://github.com/briancaffey/hermes-otel/commit/f0670466b07a0ee17a086fd3c4ab5247514c3583))
+
+
+### Documentation
+
+* **desktop:** show full screen, the diff reading, logs and background work ([e7dc938](https://github.com/briancaffey/hermes-otel/commit/e7dc9384e0ef1fb544d4456ef8b18418b61102a1))
+
 ## [1.33.5](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.33.4...hermes-otel-v1.33.5) (2026-12-12)
 
 
