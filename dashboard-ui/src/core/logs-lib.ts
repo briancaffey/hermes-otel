@@ -17,6 +17,31 @@ export type LogRec = {
   attributes?: Record<string, unknown> | null;
 };
 
+/** Fields an event record holds instead of a body: NeMo Relay's marks keep
+ *  their payload under `body.*` (OpenObserve: `body_*`), hermes-otel's events
+ *  under their own keys (#747). */
+const EVENT_FIELD_PREFIXES = ["body.", "body_"];
+const SKIP_SUMMARY_KEYS = new Set(["event.name", "event_name", "nemo_relay.mark.name", "nemo_relay_mark_name"]);
+
+/** The text a row shows where its body would be when the body is empty: a
+ *  short `key=value` summary of the record's event fields (the `body.*`
+ *  fields first, else any scalar attribute), so an event row is never blank.
+ *  "" when the row has a body, or nothing to summarise. */
+export function emptyBodySummary(r: LogRec, max = 120): string {
+  if (r.body) return "";
+  const attrs = r.attributes || {};
+  const scalar = (v: unknown) => v != null && v !== "" && typeof v !== "object";
+  const keys = Object.keys(attrs).filter((k) => scalar(attrs[k]) && !SKIP_SUMMARY_KEYS.has(k));
+  const fields = keys.filter((k) => EVENT_FIELD_PREFIXES.some((p) => k.startsWith(p)));
+  const chosen = (fields.length ? fields : keys).sort();
+  const parts = chosen.map((k) => {
+    const short = EVENT_FIELD_PREFIXES.reduce((name, p) => (name.startsWith(p) ? name.slice(p.length) : name), k);
+    return `${short}=${String(attrs[k])}`;
+  });
+  const text = parts.join(" ");
+  return text.length > max ? text.slice(0, max - 1) + "…" : text;
+}
+
 export type Severity = "ERROR" | "WARN" | "INFO" | "DEBUG" | "OTHER";
 
 const SEVERITY_OF: Record<string, Severity> = {

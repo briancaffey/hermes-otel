@@ -18,6 +18,7 @@ import {
   KIND_COLOR,
   TreeSpan,
   flatten,
+  collapseSingleAttempts,
   LiveTrace,
   TraceRow,
   rowFromLive,
@@ -82,6 +83,14 @@ function SpanSection({
         <span className="truncate font-mono text-sm" title={span.name}>
           {span.name}
         </span>
+        {span.note ? (
+          <span
+            className="shrink-0 font-mono text-[10px] text-muted-foreground"
+            title={span.collapsedFrom ? "the logical call's one attempt, shown as one row" : undefined}
+          >
+            {span.note}
+          </span>
+        ) : null}
         {hasKids ? (
           <span className="text-[10px] text-muted-foreground" title="direct child spans">
             {span.children.length} child{span.children.length === 1 ? "" : "ren"}
@@ -126,7 +135,7 @@ function SpanSection({
 // Reusable span tree: collapsible cards, each topped by its kind colour.
 // Collapsed by default for both sources (#283); "Expand all" opens every row.
 export function SpanTreeView({ roots, defaultOpen, source }: { roots: TreeSpan[]; defaultOpen?: boolean; source?: string }) {
-  const flat = useMemo(() => flatten(roots), [roots]);
+  const flat = useMemo(() => flatten(collapseSingleAttempts(roots)), [roots]);
   const [openIds, setOpenIds] = useState<Record<string, boolean>>(() => (defaultOpen ? Object.fromEntries(flat.map((n) => [n.span.spanId, true])) : {}));
   // Spans that arrive later (a live trace still running) follow the current choice.
   const [allOpen, setAllOpen] = useState(!!defaultOpen);

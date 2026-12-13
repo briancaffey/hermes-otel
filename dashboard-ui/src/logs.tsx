@@ -50,7 +50,7 @@ import {
   type Bucket,
 } from "./core/logs-lib";
 import { useActive } from "./index";
-import { dedupe, type LogRec } from "./core/logs-lib";
+import { dedupe, emptyBodySummary, type LogRec } from "./core/logs-lib";
 export { dedupe };
 export type { LogRec };
 
@@ -125,7 +125,9 @@ export function LogRow({
             {l.logger}
           </span>
         ) : null}
-        <span className={cn("min-w-0 flex-1 text-foreground/90", wrap ? "whitespace-pre-wrap break-words" : "truncate")}>{l.body}</span>
+        <span className={cn("min-w-0 flex-1 text-foreground/90", wrap ? "whitespace-pre-wrap break-words" : "truncate")}>
+          {l.body || <span className="text-muted-foreground">{emptyBodySummary(l)}</span>}
+        </span>
         {hint ? (
           <span className="shrink-0 text-[10px] text-muted-foreground/70" title={`attributed by ${hint.title}`}>
             {hint.text}

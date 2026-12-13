@@ -84,7 +84,7 @@ function groupPage(search: TraceSearch, showPings: boolean) {
   const all = search.page?.rows || [];
   const shown = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
   const rows = groupBySession(shown.map((r) => r.raw));
-  return { all, shown, rows, unattributed: shown.length - rows.reduce((n, r) => n + r.turns, 0) };
+  return { all, shown, rows, fromTrace: rows.filter((r) => r.fromTrace).length };
 }
 
 function BackendList({
@@ -100,7 +100,7 @@ function BackendList({
   openId: string | null;
   backendName: string | null;
 }) {
-  const { all, shown, rows, unattributed } = grouped;
+  const { all, shown, rows, fromTrace } = grouped;
   if (search.loading) return <Busy />;
   return (
     <>
@@ -109,13 +109,11 @@ function BackendList({
         <>
           <div className="ho-list-caption">
             {fmtInt(rows.length)} session{rows.length === 1 ? "" : "s"} grouped from the {fmtInt(shown.length)} results on this page
-            {unattributed ? ` · ${fmtInt(unattributed)} without a session id` : ""}
+            {fromTrace ? ` · ${fmtInt(fromTrace)} without a session id, each shown as its own session (named by its trace id)` : ""}
           </div>
           <SessionRows rows={rows} openId={openId} partial />
         </>
-      ) : search.error ? null : shown.length ? (
-        <Blank title="No session ids">{`None of the ${shown.length} results carries a session id, so they cannot be grouped. Traces lists them.`}</Blank>
-      ) : (
+      ) : search.error ? null : (
         <Blank title={search.before ? "No older traces" : `No sessions in the last ${lookbackLabel(lookback)}`}>Widen the lookback or run a turn.</Blank>
       )}
       <SearchFooter

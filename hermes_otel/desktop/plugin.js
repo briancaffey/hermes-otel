@@ -116,7 +116,9 @@ var KIND_RULES = [
     "prefixes": [
       "invoke_agent "
     ],
-    "exact": []
+    "exact": [
+      "hermes.session"
+    ]
   },
   {
     "kind": "skill",
@@ -157,7 +159,8 @@ var KIND_RULES = [
       "chat "
     ],
     "exact": [
-      "chat"
+      "chat",
+      "openai.chat_completions"
     ]
   },
   {
@@ -168,6 +171,12 @@ var KIND_RULES = [
     "exact": []
   }
 ];
+var OPENINFERENCE_KIND_ATTR = "openinference.span.kind";
+var OPENINFERENCE_KIND_FALLBACK = {
+  "LLM": "api",
+  "TOOL": "tool",
+  "AGENT": "session"
+};
 
 // src/core/lib.ts
 function decodeAttrValue(v) {
@@ -255,7 +264,8 @@ function kindOf(name, attrs) {
   for (const rule of KIND_RULES) {
     if (rule.exact.includes(n) || rule.prefixes.some((p) => n.startsWith(p))) return rule.kind;
   }
-  return "other";
+  const oi = String(a[OPENINFERENCE_KIND_ATTR] ?? "").toUpperCase();
+  return OPENINFERENCE_KIND_FALLBACK[oi] || "other";
 }
 var KIND_COLOR = {
   agent: "var(--otel-kind-agent)",
@@ -344,6 +354,30 @@ function extractInputPreview(attrs) {
 }
 function extractOutputPreview(attrs) {
   return attrs["llm.output.content"] || attrs["output.value"] || null;
+}
+var SPAN_LOGICAL_CALL = "hermes.logical_llm_call";
+function collapseSingleAttempts(roots) {
+  const walk = (n) => {
+    const kids = n.children.map(walk);
+    if (n.name === SPAN_LOGICAL_CALL) {
+      const attempts = kids.filter((k) => kindOf(k.name, k._attrs) === "api");
+      const role = n._attrs["hermes.call_role"];
+      if (kids.length === 1 && attempts.length === 1) {
+        const only = attempts[0];
+        const attrs = role != null && only._attrs["hermes.call_role"] == null ? { ...only._attrs, "hermes.call_role": role } : only._attrs;
+        return { ...only, parentSpanId: n.parentSpanId, _attrs: attrs, note: role != null ? String(role) : only.note, collapsedFrom: n.spanId };
+      }
+      if (attempts.length > 1) {
+        const numbered = kids.map((k) => {
+          const i = attempts.indexOf(k);
+          return i < 0 ? k : { ...k, note: `attempt ${i + 1} of ${attempts.length}` };
+        });
+        return { ...n, children: numbered, note: `${attempts.length} attempts${role != null ? ` \xB7 ${role}` : ""}` };
+      }
+    }
+    return { ...n, children: kids };
+  };
+  return roots.map(walk);
 }
 function buildSpanTree(batches) {
   if (!batches || !batches.length) return { roots: [], all: [] };
@@ -480,7 +514,8 @@ function sessionOfCard(trace) {
 function groupBySession(traces) {
   const by = {};
   for (const t of traces) {
-    const sid = sessionOfCard(t);
+    const tid = String(t.traceID || t.traceId || "");
+    const sid = sessionOfCard(t) || tid;
     if (!sid) continue;
     const a = traceAttrs(t);
     const start = Number(t.startTimeUnixNano || 0);
@@ -500,7 +535,8 @@ function groupBySession(traces) {
       endNs: end,
       model: a["llm.model_name"] || a["gen_ai.request.model"] || null,
       platform: a["hermes.platform"] || null,
-      traceIds: []
+      traceIds: [],
+      fromTrace: sid === tid && !sessionOfCard(t)
     };
     row.turns += 1;
     row.spans = spanCount == null || row.spans == null ? null : row.spans + spanCount;
@@ -517,7 +553,7 @@ function sumApiSpans(spans, ...keys) {
   let sum = 0;
   let seen = false;
   for (const s of spans) {
-    if (!(s.name || "").startsWith("api.")) continue;
+    if (kindOf(s.name || "", s.attributes) !== "api") continue;
     if ((s.attributes || {})["hermes.query_source"] === "auxiliary") continue;
     const v = attrNum(s.attributes || {}, ...keys);
     if (v != null) {
@@ -526,6 +562,9 @@ function sumApiSpans(spans, ...keys) {
     }
   }
   return seen ? sum : null;
+}
+function rollup(v) {
+  return v ? v : null;
 }
 var MCP_PING_NAME = "MCP send ping";
 function isMcpKeepalivePing(rootName, error) {
@@ -582,15 +621,17 @@ function groupAttrs(attrs) {
 function headerFacts(root, spans = []) {
   const a = root || {};
   const num = (...keys) => attrNum(a, ...keys);
-  let totalTokens = num("gen_ai.usage.total_tokens", "llm.token_count.total");
-  let inputTokens = num("gen_ai.usage.input_tokens", "llm.token_count.prompt");
-  let outputTokens = num("gen_ai.usage.output_tokens", "llm.token_count.completion");
+  let totalTokens = rollup(num("gen_ai.usage.total_tokens", "llm.token_count.total"));
+  let inputTokens = rollup(num("gen_ai.usage.input_tokens", "llm.token_count.prompt"));
+  let outputTokens = rollup(num("gen_ai.usage.output_tokens", "llm.token_count.completion"));
   if (totalTokens == null) {
     const t = sumApiSpans(spans, "gen_ai.usage.total_tokens", "llm.token_count.total");
     if (t != null) {
       totalTokens = t;
       inputTokens = inputTokens ?? sumApiSpans(spans, "gen_ai.usage.input_tokens", "llm.token_count.prompt");
       outputTokens = outputTokens ?? sumApiSpans(spans, "gen_ai.usage.output_tokens", "llm.token_count.completion");
+    } else {
+      totalTokens = num("gen_ai.usage.total_tokens", "llm.token_count.total");
     }
   }
   const costUnknown = a["hermes.cost.status"] != null && num("hermes.cost.usage") == null;
@@ -682,6 +723,22 @@ function metricOtlpName(n) {
 }
 
 // src/core/logs-lib.ts
+var EVENT_FIELD_PREFIXES = ["body.", "body_"];
+var SKIP_SUMMARY_KEYS = /* @__PURE__ */ new Set(["event.name", "event_name", "nemo_relay.mark.name", "nemo_relay_mark_name"]);
+function emptyBodySummary(r, max = 120) {
+  if (r.body) return "";
+  const attrs = r.attributes || {};
+  const scalar = (v) => v != null && v !== "" && typeof v !== "object";
+  const keys = Object.keys(attrs).filter((k) => scalar(attrs[k]) && !SKIP_SUMMARY_KEYS.has(k));
+  const fields = keys.filter((k) => EVENT_FIELD_PREFIXES.some((p) => k.startsWith(p)));
+  const chosen = (fields.length ? fields : keys).sort();
+  const parts2 = chosen.map((k) => {
+    const short = EVENT_FIELD_PREFIXES.reduce((name, p) => name.startsWith(p) ? name.slice(p.length) : name, k);
+    return `${short}=${String(attrs[k])}`;
+  });
+  const text = parts2.join(" ");
+  return text.length > max ? text.slice(0, max - 1) + "\u2026" : text;
+}
 var SEVERITY_OF = {
   FATAL: "ERROR",
   CRITICAL: "ERROR",
@@ -886,7 +943,7 @@ function lookbackLabel(hours) {
 var KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
 var firstName = (kind) => {
   const rule = KIND_RULES.find((r) => r.kind === kind);
-  return rule ? [...rule.exact, ...rule.prefixes][0] : void 0;
+  return rule ? [...rule.prefixes, ...rule.exact][0] : void 0;
 };
 var KIND_PREFIX = Object.fromEntries(
   KINDS.map((k) => [k, firstName(k === "cron" ? "agent" : k === "subagent" ? "session" : k)]).filter((e) => !!e[1])
@@ -1623,7 +1680,8 @@ var call = (kind) => (a) => {
       { label: "mode", value: a["llm.api_mode"] },
       { label: "tool calls", value: a["llm.response.tool_calls"] },
       { label: "http", value: http, tone: http != null && Number(http) >= 400 ? "bad" : void 0 },
-      { label: "retries", value: retries != null ? `${retries}${a["hermes.max_retries"] != null ? ` of ${a["hermes.max_retries"]}` : ""}` : null }
+      { label: "retries", value: retries != null ? `${retries}${a["hermes.max_retries"] != null ? ` of ${a["hermes.max_retries"]}` : ""}` : null },
+      { label: "role", value: a["hermes.call_role"], mono: true }
     ]),
     errorBlock(a),
     value(a, kind === "llm" ? "input" : "prompt", ["llm.input_messages", "input.value", "gen_ai.input.messages"]),
@@ -1631,8 +1689,13 @@ var call = (kind) => (a) => {
     a["gen_ai.system_instructions"] && !a["input.value"] ? value(a, "system instructions", ["gen_ai.system_instructions"]) : null
   ];
 };
+function looksLikeScopeValue(v) {
+  return v != null && typeof v === "object" && !Array.isArray(v) || typeof v === "string" && v.trim().startsWith("{");
+}
 var turn = (a) => {
   const f = headerFacts(a);
+  const scopeIn = looksLikeScopeValue(a["input.value"]);
+  const scopeOut = looksLikeScopeValue(a["output.value"]);
   const tools = turnTools(a);
   const skills = splitList("hermes.turn.skills", a["hermes.turn.skills"]);
   return [
@@ -1651,13 +1714,16 @@ var turn = (a) => {
       { label: "tokens", value: f.totalTokens != null ? fmtTokens(f.totalTokens) : null },
       { label: "cost", value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? "no pricing data" : null },
       { label: "platform", value: a["hermes.platform"] },
+      { label: "surface", value: a["hermes.execution_surface"] },
       { label: "profile", value: a["hermes.profile"] },
       { label: "turn", value: a["hermes.turn.number"] },
       { label: "previous session", value: a["hermes.session.previous_id"], mono: true }
     ]),
     errorBlock(a),
-    value(a, "user message", ["input.value", "gen_ai.input.messages"], true),
-    value(a, "final response", ["output.value", "gen_ai.output.messages"]),
+    value(a, "user message", scopeIn ? ["gen_ai.input.messages"] : ["input.value", "gen_ai.input.messages"], true),
+    value(a, "final response", scopeOut ? ["gen_ai.output.messages"] : ["output.value", "gen_ai.output.messages"]),
+    scopeIn ? value(a, "scope input", ["input.value"]) : null,
+    scopeOut ? value(a, "scope output", ["output.value"]) : null,
     tools.tools.length || tools.commands.length || tools.targets.length ? { t: "tools", label: tools.tools.length ? `tools \xB7 ${tools.tools.length}` : "tools", tools } : null,
     skills && skills.length ? { t: "chips", label: "skills", items: skills, mono: true } : null
   ];
@@ -1714,7 +1780,9 @@ var generic = (a, span) => [
     { label: "span", value: span.name, mono: true },
     { label: "duration", value: fmtDurationMs(span.durationMs) },
     { label: "status", value: span.status?.code === 2 ? "error" : span.status?.code === 1 ? "ok" : null },
-    { label: "kind", value: a["openinference.span.kind"] || a["hermes.span_kind"] || null }
+    { label: "kind", value: a["openinference.span.kind"] || a["hermes.span_kind"] || null },
+    { label: "role", value: a["hermes.call_role"], mono: true },
+    { label: "surface", value: a["hermes.execution_surface"] }
   ]),
   errorBlock(a),
   value(a, "input", ["input.value"]),
@@ -2982,7 +3050,7 @@ function LogLine({
   const options = React11.useContext(LogLinesContext);
   const ns = line.time_unix_nano || 0;
   const traceId = line.trace_id ? String(line.trace_id) : "";
-  return /* @__PURE__ */ React11.createElement("div", { className: cn5("ho-log", open && "ho-log-open") }, /* @__PURE__ */ React11.createElement("div", { className: "ho-log-line" }, /* @__PURE__ */ React11.createElement("button", { type: "button", className: "ho-log-main", "aria-expanded": open, "aria-current": current ? "true" : void 0, onClick: onToggle }, /* @__PURE__ */ React11.createElement("span", { className: "ho-log-time" }, ns ? TIME[options.times](ns) : "\u2014"), /* @__PURE__ */ React11.createElement(LevelMark, { level: line.level }), showLogger ? line.event_name ? /* @__PURE__ */ React11.createElement("span", { className: "ho-log-source ho-log-event" }, line.event_name) : /* @__PURE__ */ React11.createElement("span", { className: "ho-log-source" }, line.logger || "") : null, /* @__PURE__ */ React11.createElement("span", { className: cn5("ho-log-msg", options.wrap && "ho-log-wrap") }, !showLogger && line.event_name ? /* @__PURE__ */ React11.createElement("span", { className: "ho-log-event" }, line.event_name, " ") : null, line.body)), traceId && onOpenTrace ? /* @__PURE__ */ React11.createElement("button", { type: "button", className: "ho-log-trace", "aria-label": `Open trace ${traceId}`, onClick: () => onOpenTrace(traceId) }, traceId.slice(0, 8)) : null), open ? /* @__PURE__ */ React11.createElement(LineDetail, { line, onOpenTrace }) : null);
+  return /* @__PURE__ */ React11.createElement("div", { className: cn5("ho-log", open && "ho-log-open") }, /* @__PURE__ */ React11.createElement("div", { className: "ho-log-line" }, /* @__PURE__ */ React11.createElement("button", { type: "button", className: "ho-log-main", "aria-expanded": open, "aria-current": current ? "true" : void 0, onClick: onToggle }, /* @__PURE__ */ React11.createElement("span", { className: "ho-log-time" }, ns ? TIME[options.times](ns) : "\u2014"), /* @__PURE__ */ React11.createElement(LevelMark, { level: line.level }), showLogger ? line.event_name ? /* @__PURE__ */ React11.createElement("span", { className: "ho-log-source ho-log-event" }, line.event_name) : /* @__PURE__ */ React11.createElement("span", { className: "ho-log-source" }, line.logger || "") : null, /* @__PURE__ */ React11.createElement("span", { className: cn5("ho-log-msg", options.wrap && "ho-log-wrap") }, !showLogger && line.event_name ? /* @__PURE__ */ React11.createElement("span", { className: "ho-log-event" }, line.event_name, " ") : null, line.body || /* @__PURE__ */ React11.createElement("span", { className: "ho-muted" }, emptyBodySummary(line)))), traceId && onOpenTrace ? /* @__PURE__ */ React11.createElement("button", { type: "button", className: "ho-log-trace", "aria-label": `Open trace ${traceId}`, onClick: () => onOpenTrace(traceId) }, traceId.slice(0, 8)) : null), open ? /* @__PURE__ */ React11.createElement(LineDetail, { line, onOpenTrace }) : null);
 }
 function LogLines({ logs, onOpenTrace, compact }) {
   const options = React11.useContext(LogLinesContext);
@@ -3299,7 +3367,7 @@ function Row({
       className: cn7("ho-row ho-wf-row", !match && "ho-wf-context"),
       onClick: (e) => e.target.closest(".ho-wf-twisty") ? onFold() : onSelect()
     },
-    /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-tree" }, Array.from({ length: depth }, (_, i) => /* @__PURE__ */ React15.createElement("span", { key: i, className: "ho-wf-guide", "aria-hidden": "true" })), /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-twisty", "aria-hidden": "true" }, hasKids ? /* @__PURE__ */ React15.createElement("span", { className: cn7("ho-twisty", !folded && "ho-twisty-open") }) : null), /* @__PURE__ */ React15.createElement("span", { className: "ho-kind-dot", style: { background: KIND_COLOR[kind] }, "aria-hidden": "true" }), /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-name ho-mono" }, span.name), error ? /* @__PURE__ */ React15.createElement("span", { className: "ho-state-dot ho-state-error", role: "img", "aria-label": "error" }) : null),
+    /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-tree" }, Array.from({ length: depth }, (_, i) => /* @__PURE__ */ React15.createElement("span", { key: i, className: "ho-wf-guide", "aria-hidden": "true" })), /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-twisty", "aria-hidden": "true" }, hasKids ? /* @__PURE__ */ React15.createElement("span", { className: cn7("ho-twisty", !folded && "ho-twisty-open") }) : null), /* @__PURE__ */ React15.createElement("span", { className: "ho-kind-dot", style: { background: KIND_COLOR[kind] }, "aria-hidden": "true" }), /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-name ho-mono" }, span.name), span.note ? /* @__PURE__ */ React15.createElement("span", { className: "ho-muted ho-mono ho-wf-note" }, span.note) : null, error ? /* @__PURE__ */ React15.createElement("span", { className: "ho-state-dot ho-state-error", role: "img", "aria-label": "error" }) : null),
     /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-time" }, turnEndPct != null ? /* @__PURE__ */ React15.createElement("span", { className: "ho-wf-mark", style: { left: `${turnEndPct}%` }, "aria-hidden": "true" }) : null, /* @__PURE__ */ React15.createElement(
       "span",
       {
@@ -3342,7 +3410,7 @@ function Waterfall({
   const [text, setText] = React15.useState("");
   const [errorsOnly, setErrorsOnly] = React15.useState(false);
   const listRef = React15.useRef(null);
-  const flat = React15.useMemo(() => flatten(roots), [roots]);
+  const flat = React15.useMemo(() => flatten(collapseSingleAttempts(roots)), [roots]);
   const rows = React15.useMemo(() => visibleRows(flat, folded, { text, errorsOnly }), [flat, folded, text, errorsOnly]);
   const scale = timeScale(all, running, Date.now() * 1e6);
   const after = overrun(roots, all, scale);
@@ -4688,7 +4756,7 @@ function groupPage(search, showPings) {
   const all = search.page?.rows || [];
   const shown = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
   const rows = groupBySession(shown.map((r) => r.raw));
-  return { all, shown, rows, unattributed: shown.length - rows.reduce((n, r) => n + r.turns, 0) };
+  return { all, shown, rows, fromTrace: rows.filter((r) => r.fromTrace).length };
 }
 function BackendList({
   search,
@@ -4697,9 +4765,9 @@ function BackendList({
   openId,
   backendName
 }) {
-  const { all, shown, rows, unattributed } = grouped;
+  const { all, shown, rows, fromTrace } = grouped;
   if (search.loading) return /* @__PURE__ */ React31.createElement(Busy, null);
-  return /* @__PURE__ */ React31.createElement(React31.Fragment, null, search.error ? /* @__PURE__ */ React31.createElement(Fault, { error: search.error, onRetry: () => void search.refetch() }) : null, rows.length ? /* @__PURE__ */ React31.createElement(React31.Fragment, null, /* @__PURE__ */ React31.createElement("div", { className: "ho-list-caption" }, fmtInt(rows.length), " session", rows.length === 1 ? "" : "s", " grouped from the ", fmtInt(shown.length), " results on this page", unattributed ? ` \xB7 ${fmtInt(unattributed)} without a session id` : ""), /* @__PURE__ */ React31.createElement(SessionRows, { rows, openId, partial: true })) : search.error ? null : shown.length ? /* @__PURE__ */ React31.createElement(Blank, { title: "No session ids" }, `None of the ${shown.length} results carries a session id, so they cannot be grouped. Traces lists them.`) : /* @__PURE__ */ React31.createElement(Blank, { title: search.before ? "No older traces" : `No sessions in the last ${lookbackLabel(lookback)}` }, "Widen the lookback or run a turn."), /* @__PURE__ */ React31.createElement(
+  return /* @__PURE__ */ React31.createElement(React31.Fragment, null, search.error ? /* @__PURE__ */ React31.createElement(Fault, { error: search.error, onRetry: () => void search.refetch() }) : null, rows.length ? /* @__PURE__ */ React31.createElement(React31.Fragment, null, /* @__PURE__ */ React31.createElement("div", { className: "ho-list-caption" }, fmtInt(rows.length), " session", rows.length === 1 ? "" : "s", " grouped from the ", fmtInt(shown.length), " results on this page", fromTrace ? ` \xB7 ${fmtInt(fromTrace)} without a session id, each shown as its own session (named by its trace id)` : ""), /* @__PURE__ */ React31.createElement(SessionRows, { rows, openId, partial: true })) : search.error ? null : /* @__PURE__ */ React31.createElement(Blank, { title: search.before ? "No older traces" : `No sessions in the last ${lookbackLabel(lookback)}` }, "Widen the lookback or run a turn."), /* @__PURE__ */ React31.createElement(
     SearchFooter,
     {
       search,
@@ -6470,6 +6538,13 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-wf-note {
+  flex-shrink: 0;
+  margin-left: 6px;
+  font-size: 10px;
   white-space: nowrap;
 }
 

@@ -85,7 +85,7 @@ export function AgentBreakdownTable({ b }: { b: AgentBreakdown }) {
 }
 
 // Header for both sources: the root span's attributes carry the turn totals,
-// with the api.* spans as the one fallback (lib.headerFacts).
+// with the model calls as the one fallback (lib.headerFacts).
 export function TraceHeader({
   title,
   traceId,

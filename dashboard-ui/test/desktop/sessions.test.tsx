@@ -140,7 +140,7 @@ describe("Sessions view, backend", () => {
     });
     $source.set("jaeger-local");
     view = await mount(<SessionsView />);
-    expect(view.text()).toContain("1 session grouped from the 2 results on this page · 1 without a session id");
+    expect(view.text()).toContain("2 sessions grouped from the 2 results on this page · 1 without a session id, each shown as its own session");
     expect(view.text()).toContain("this page only");
     expect(view.text()).toContain("100 tok");
     await click(view, /^s1/);

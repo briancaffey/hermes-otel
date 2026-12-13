@@ -55,7 +55,9 @@
       "prefixes": [
         "invoke_agent "
       ],
-      "exact": []
+      "exact": [
+        "hermes.session"
+      ]
     },
     {
       "kind": "skill",
@@ -96,7 +98,8 @@
         "chat "
       ],
       "exact": [
-        "chat"
+        "chat",
+        "openai.chat_completions"
       ]
     },
     {
@@ -107,6 +110,12 @@
       "exact": []
     }
   ];
+  var OPENINFERENCE_KIND_ATTR = "openinference.span.kind";
+  var OPENINFERENCE_KIND_FALLBACK = {
+    "LLM": "api",
+    "TOOL": "tool",
+    "AGENT": "session"
+  };
 
   // src/core/lib.ts
   function decodeAttrValue(v) {
@@ -203,6 +212,7 @@
     return str.length <= max ? str : str.slice(0, max - 1) + "\u2026";
   }
   function kindOf(name, attrs) {
+    var _a;
     const a = attrs || {};
     const override = a[KIND_OVERRIDE_ATTR];
     if (typeof override === "string" && KIND_OVERRIDES.includes(override)) return override;
@@ -210,7 +220,8 @@
     for (const rule of KIND_RULES) {
       if (rule.exact.includes(n) || rule.prefixes.some((p) => n.startsWith(p))) return rule.kind;
     }
-    return "other";
+    const oi = String((_a = a[OPENINFERENCE_KIND_ATTR]) != null ? _a : "").toUpperCase();
+    return OPENINFERENCE_KIND_FALLBACK[oi] || "other";
   }
   var KIND_COLOR = {
     agent: "var(--otel-kind-agent)",
@@ -302,6 +313,30 @@
   }
   function extractOutputPreview(attrs) {
     return attrs["llm.output.content"] || attrs["output.value"] || null;
+  }
+  var SPAN_LOGICAL_CALL = "hermes.logical_llm_call";
+  function collapseSingleAttempts(roots) {
+    const walk = (n) => {
+      const kids = n.children.map(walk);
+      if (n.name === SPAN_LOGICAL_CALL) {
+        const attempts = kids.filter((k) => kindOf(k.name, k._attrs) === "api");
+        const role = n._attrs["hermes.call_role"];
+        if (kids.length === 1 && attempts.length === 1) {
+          const only = attempts[0];
+          const attrs = role != null && only._attrs["hermes.call_role"] == null ? { ...only._attrs, "hermes.call_role": role } : only._attrs;
+          return { ...only, parentSpanId: n.parentSpanId, _attrs: attrs, note: role != null ? String(role) : only.note, collapsedFrom: n.spanId };
+        }
+        if (attempts.length > 1) {
+          const numbered = kids.map((k) => {
+            const i = attempts.indexOf(k);
+            return i < 0 ? k : { ...k, note: `attempt ${i + 1} of ${attempts.length}` };
+          });
+          return { ...n, children: numbered, note: `${attempts.length} attempts${role != null ? ` \xB7 ${role}` : ""}` };
+        }
+      }
+      return { ...n, children: kids };
+    };
+    return roots.map(walk);
   }
   function buildSpanTree(batches) {
     if (!batches || !batches.length) return { roots: [], all: [] };
@@ -446,7 +481,8 @@
   function groupBySession(traces) {
     const by = {};
     for (const t of traces) {
-      const sid = sessionOfCard(t);
+      const tid = String(t.traceID || t.traceId || "");
+      const sid = sessionOfCard(t) || tid;
       if (!sid) continue;
       const a = traceAttrs(t);
       const start = Number(t.startTimeUnixNano || 0);
@@ -466,7 +502,8 @@
         endNs: end,
         model: a["llm.model_name"] || a["gen_ai.request.model"] || null,
         platform: a["hermes.platform"] || null,
-        traceIds: []
+        traceIds: [],
+        fromTrace: sid === tid && !sessionOfCard(t)
       });
       row.turns += 1;
       row.spans = spanCount == null || row.spans == null ? null : row.spans + spanCount;
@@ -483,7 +520,7 @@
     let sum = 0;
     let seen = false;
     for (const s of spans) {
-      if (!(s.name || "").startsWith("api.")) continue;
+      if (kindOf(s.name || "", s.attributes) !== "api") continue;
       if ((s.attributes || {})["hermes.query_source"] === "auxiliary") continue;
       const v = attrNum(s.attributes || {}, ...keys);
       if (v != null) {
@@ -492,6 +529,9 @@
       }
     }
     return seen ? sum : null;
+  }
+  function rollup(v) {
+    return v ? v : null;
   }
   var MCP_PING_NAME = "MCP send ping";
   function isMcpKeepalivePing(rootName, error) {
@@ -549,15 +589,17 @@
     var _a;
     const a = root || {};
     const num = (...keys) => attrNum(a, ...keys);
-    let totalTokens = num("gen_ai.usage.total_tokens", "llm.token_count.total");
-    let inputTokens = num("gen_ai.usage.input_tokens", "llm.token_count.prompt");
-    let outputTokens = num("gen_ai.usage.output_tokens", "llm.token_count.completion");
+    let totalTokens = rollup(num("gen_ai.usage.total_tokens", "llm.token_count.total"));
+    let inputTokens = rollup(num("gen_ai.usage.input_tokens", "llm.token_count.prompt"));
+    let outputTokens = rollup(num("gen_ai.usage.output_tokens", "llm.token_count.completion"));
     if (totalTokens == null) {
       const t = sumApiSpans(spans, "gen_ai.usage.total_tokens", "llm.token_count.total");
       if (t != null) {
         totalTokens = t;
         inputTokens = inputTokens != null ? inputTokens : sumApiSpans(spans, "gen_ai.usage.input_tokens", "llm.token_count.prompt");
         outputTokens = outputTokens != null ? outputTokens : sumApiSpans(spans, "gen_ai.usage.output_tokens", "llm.token_count.completion");
+      } else {
+        totalTokens = num("gen_ai.usage.total_tokens", "llm.token_count.total");
       }
     }
     const costUnknown = a["hermes.cost.status"] != null && num("hermes.cost.usage") == null;
@@ -655,6 +697,22 @@
   }
 
   // src/core/logs-lib.ts
+  var EVENT_FIELD_PREFIXES = ["body.", "body_"];
+  var SKIP_SUMMARY_KEYS = /* @__PURE__ */ new Set(["event.name", "event_name", "nemo_relay.mark.name", "nemo_relay_mark_name"]);
+  function emptyBodySummary(r, max = 120) {
+    if (r.body) return "";
+    const attrs = r.attributes || {};
+    const scalar = (v) => v != null && v !== "" && typeof v !== "object";
+    const keys = Object.keys(attrs).filter((k) => scalar(attrs[k]) && !SKIP_SUMMARY_KEYS.has(k));
+    const fields = keys.filter((k) => EVENT_FIELD_PREFIXES.some((p) => k.startsWith(p)));
+    const chosen = (fields.length ? fields : keys).sort();
+    const parts2 = chosen.map((k) => {
+      const short = EVENT_FIELD_PREFIXES.reduce((name, p) => name.startsWith(p) ? name.slice(p.length) : name, k);
+      return `${short}=${String(attrs[k])}`;
+    });
+    const text = parts2.join(" ");
+    return text.length > max ? text.slice(0, max - 1) + "\u2026" : text;
+  }
   var SEVERITY_OF = {
     FATAL: "ERROR",
     CRITICAL: "ERROR",
@@ -839,7 +897,7 @@
   var KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
   var firstName = (kind) => {
     const rule = KIND_RULES.find((r) => r.kind === kind);
-    return rule ? [...rule.exact, ...rule.prefixes][0] : void 0;
+    return rule ? [...rule.prefixes, ...rule.exact][0] : void 0;
   };
   var KIND_PREFIX = Object.fromEntries(
     KINDS.map((k) => [k, firstName(k === "cron" ? "agent" : k === "subagent" ? "session" : k)]).filter((e) => !!e[1])
@@ -2485,7 +2543,8 @@
         { label: "mode", value: a["llm.api_mode"] },
         { label: "tool calls", value: a["llm.response.tool_calls"] },
         { label: "http", value: http, tone: http != null && Number(http) >= 400 ? "bad" : void 0 },
-        { label: "retries", value: retries != null ? `${retries}${a["hermes.max_retries"] != null ? ` of ${a["hermes.max_retries"]}` : ""}` : null }
+        { label: "retries", value: retries != null ? `${retries}${a["hermes.max_retries"] != null ? ` of ${a["hermes.max_retries"]}` : ""}` : null },
+        { label: "role", value: a["hermes.call_role"], mono: true }
       ]),
       errorBlock(a),
       value(a, kind === "llm" ? "input" : "prompt", ["llm.input_messages", "input.value", "gen_ai.input.messages"]),
@@ -2493,8 +2552,13 @@
       a["gen_ai.system_instructions"] && !a["input.value"] ? value(a, "system instructions", ["gen_ai.system_instructions"]) : null
     ];
   };
+  function looksLikeScopeValue(v) {
+    return v != null && typeof v === "object" && !Array.isArray(v) || typeof v === "string" && v.trim().startsWith("{");
+  }
   var turn = (a) => {
     const f = headerFacts(a);
+    const scopeIn = looksLikeScopeValue(a["input.value"]);
+    const scopeOut = looksLikeScopeValue(a["output.value"]);
     const tools = turnTools(a);
     const skills = splitList("hermes.turn.skills", a["hermes.turn.skills"]);
     return [
@@ -2513,13 +2577,16 @@
         { label: "tokens", value: f.totalTokens != null ? fmtTokens(f.totalTokens) : null },
         { label: "cost", value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? "no pricing data" : null },
         { label: "platform", value: a["hermes.platform"] },
+        { label: "surface", value: a["hermes.execution_surface"] },
         { label: "profile", value: a["hermes.profile"] },
         { label: "turn", value: a["hermes.turn.number"] },
         { label: "previous session", value: a["hermes.session.previous_id"], mono: true }
       ]),
       errorBlock(a),
-      value(a, "user message", ["input.value", "gen_ai.input.messages"], true),
-      value(a, "final response", ["output.value", "gen_ai.output.messages"]),
+      value(a, "user message", scopeIn ? ["gen_ai.input.messages"] : ["input.value", "gen_ai.input.messages"], true),
+      value(a, "final response", scopeOut ? ["gen_ai.output.messages"] : ["output.value", "gen_ai.output.messages"]),
+      scopeIn ? value(a, "scope input", ["input.value"]) : null,
+      scopeOut ? value(a, "scope output", ["output.value"]) : null,
       tools.tools.length || tools.commands.length || tools.targets.length ? { t: "tools", label: tools.tools.length ? `tools \xB7 ${tools.tools.length}` : "tools", tools } : null,
       skills && skills.length ? { t: "chips", label: "skills", items: skills, mono: true } : null
     ];
@@ -2578,7 +2645,9 @@
         { label: "span", value: span.name, mono: true },
         { label: "duration", value: fmtDurationMs(span.durationMs) },
         { label: "status", value: ((_a = span.status) == null ? void 0 : _a.code) === 2 ? "error" : ((_b = span.status) == null ? void 0 : _b.code) === 1 ? "ok" : null },
-        { label: "kind", value: a["openinference.span.kind"] || a["hermes.span_kind"] || null }
+        { label: "kind", value: a["openinference.span.kind"] || a["hermes.span_kind"] || null },
+        { label: "role", value: a["hermes.call_role"], mono: true },
+        { label: "surface", value: a["hermes.execution_surface"] }
       ]),
       errorBlock(a),
       value(a, "input", ["input.value"]),
@@ -2839,7 +2908,7 @@
         l.event_name
       ) : null,
       l.logger && !l.event_name ? /* @__PURE__ */ React.createElement("span", { className: "otel-w-40 shrink-0 truncate text-muted-foreground", title: l.logger }, l.logger) : null,
-      /* @__PURE__ */ React.createElement("span", { className: cn("min-w-0 flex-1 text-foreground/90", wrap ? "whitespace-pre-wrap break-words" : "truncate") }, l.body),
+      /* @__PURE__ */ React.createElement("span", { className: cn("min-w-0 flex-1 text-foreground/90", wrap ? "whitespace-pre-wrap break-words" : "truncate") }, l.body || /* @__PURE__ */ React.createElement("span", { className: "text-muted-foreground" }, emptyBodySummary(l))),
       hint ? /* @__PURE__ */ React.createElement("span", { className: "shrink-0 text-[10px] text-muted-foreground/70", title: `attributed by ${hint.title}` }, hint.text) : null,
       l.trace_id ? /* @__PURE__ */ React.createElement(
         "button",
@@ -3328,6 +3397,14 @@
       /* @__PURE__ */ React.createElement("span", { className: "w-3 shrink-0 text-xs text-muted-foreground", "aria-hidden": true }, open ? "\u25BE" : "\u25B8"),
       /* @__PURE__ */ React.createElement("span", { className: "otel-w-2 inline-block h-2 shrink-0 rounded-full", style: { background: hex }, "aria-hidden": true }),
       /* @__PURE__ */ React.createElement("span", { className: "truncate font-mono text-sm", title: span.name }, span.name),
+      span.note ? /* @__PURE__ */ React.createElement(
+        "span",
+        {
+          className: "shrink-0 font-mono text-[10px] text-muted-foreground",
+          title: span.collapsedFrom ? "the logical call's one attempt, shown as one row" : void 0
+        },
+        span.note
+      ) : null,
       hasKids ? /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-muted-foreground", title: "direct child spans" }, span.children.length, " child", span.children.length === 1 ? "" : "ren") : null,
       isErr ? /* @__PURE__ */ React.createElement(Badge, { variant: "destructive", className: "shrink-0 text-[10px]" }, "error") : null,
       approval2 ? /* @__PURE__ */ React.createElement(Badge, { variant: "secondary", className: "shrink-0 text-[10px]" }, "approval: ", approval2) : null,
@@ -3335,7 +3412,7 @@
     ), open ? /* @__PURE__ */ React.createElement("div", { className: "space-y-3 border-t border-border/60 bg-muted/20 px-3 py-3" }, /* @__PURE__ */ React.createElement(SpanSummary, { span, source }), /* @__PURE__ */ React.createElement("details", { className: "otel-details" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer text-[11px] font-medium uppercase tracking-wide text-muted-foreground" }, "all attributes"), /* @__PURE__ */ React.createElement("div", { className: "mt-2" }, /* @__PURE__ */ React.createElement(AttrGroups, { attrs: span._attrs, source })))) : null);
   }
   function SpanTreeView({ roots, defaultOpen, source }) {
-    const flat = useMemo(() => flatten(roots), [roots]);
+    const flat = useMemo(() => flatten(collapseSingleAttempts(roots)), [roots]);
     const [openIds, setOpenIds] = useState(() => defaultOpen ? Object.fromEntries(flat.map((n) => [n.span.spanId, true])) : {});
     const [allOpen, setAllOpen] = useState(!!defaultOpen);
     useEffect(() => {
@@ -3737,14 +3814,12 @@
   function BackendSessions({ rows, wantedSession, renderTrace }) {
     const [open, setOpen] = useState(wantedSession || null);
     const grouped = groupBySession(rows.map((r) => r.raw));
-    const unattributed = rows.length - grouped.reduce((n, r) => n + r.turns, 0);
+    const fromTrace = grouped.filter((r) => r.fromTrace).length;
     if (!rows.length) return null;
-    if (!grouped.length)
-      return /* @__PURE__ */ React.createElement("div", { className: "border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground" }, "None of the ", rows.length, " results carries a session id, so they cannot be grouped. The Turns view lists them.");
     const byId = {};
     for (const t of rows) byId[t.traceId] = t;
     const shown = wantedSession ? grouped.filter((r) => r.session === wantedSession) : grouped;
-    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs text-muted-foreground" }, shown.length, " session", shown.length === 1 ? "" : "s", " grouped from the ", rows.length, " results on this page", unattributed ? ` \xB7 ${unattributed} without a session id` : "", wantedSession ? /* @__PURE__ */ React.createElement(React.Fragment, null, " \xB7 ", /* @__PURE__ */ React.createElement("button", { type: "button", className: "otel-link", onClick: () => navigate({ tab: "traces", view: "sessions", session: "", trace: "" }) }, "show every session")) : null), shown.map((row) => /* @__PURE__ */ React.createElement(SessionCard, { key: row.session, row, open: open === row.session, partial: true, onToggle: () => setOpen(open === row.session ? null : row.session) }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1.5" }, row.traceIds.map((id) => byId[id]).filter(Boolean).sort((a, b) => a.startNs - b.startNs).map((t) => renderTrace(t))))));
+    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs text-muted-foreground" }, shown.length, " session", shown.length === 1 ? "" : "s", " grouped from the ", rows.length, " results on this page", fromTrace ? ` \xB7 ${fromTrace} without a session id, each shown as its own session (named by its trace id)` : "", wantedSession ? /* @__PURE__ */ React.createElement(React.Fragment, null, " \xB7 ", /* @__PURE__ */ React.createElement("button", { type: "button", className: "otel-link", onClick: () => navigate({ tab: "traces", view: "sessions", session: "", trace: "" }) }, "show every session")) : null), shown.map((row) => /* @__PURE__ */ React.createElement(SessionCard, { key: row.session, row, open: open === row.session, partial: true, onToggle: () => setOpen(open === row.session ? null : row.session) }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1.5" }, row.traceIds.map((id) => byId[id]).filter(Boolean).sort((a, b) => a.startNs - b.startNs).map((t) => renderTrace(t))))));
   }
 
   // src/traces.tsx

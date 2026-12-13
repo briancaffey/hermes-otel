@@ -22,28 +22,28 @@ function span(name: string, id: string, parent: string | null, attrs: Record<str
 }
 const MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning-nvfp4";
 const turn: LiveSpan[] = [
-  span(`api.${MODEL}`, "a1", "l1", { "gen_ai.usage.total_tokens": 13989, "llm.token_count.total": 13989, "gen_ai.request.model": MODEL }),
-  span("tool.write_file", "t1", "l1"),
-  span(`api.${MODEL}`, "a2", "l1", { "gen_ai.usage.total_tokens": 14268, "llm.token_count.total": 14268 }),
-  span("tool.read_file", "t2", "l1"),
-  span(`api.${MODEL}`, "a3", "l1", { "gen_ai.usage.total_tokens": 14381, "llm.token_count.total": 14381 }),
-  span(`llm.${MODEL}`, "l1", "root", { "gen_ai.request.model": MODEL }),
-  span("agent", "root", null, { "gen_ai.usage.total_tokens": 42638, "llm.token_count.total": 42638, "gen_ai.request.model": MODEL }, 0, 64_240_000_000),
+  span(`chat ${MODEL}`, "a1", "l1", { "gen_ai.usage.total_tokens": 13989, "llm.token_count.total": 13989, "gen_ai.request.model": MODEL }),
+  span("execute_tool write_file", "t1", "l1"),
+  span(`chat ${MODEL}`, "a2", "l1", { "gen_ai.usage.total_tokens": 14268, "llm.token_count.total": 14268 }),
+  span("execute_tool read_file", "t2", "l1"),
+  span(`chat ${MODEL}`, "a3", "l1", { "gen_ai.usage.total_tokens": 14381, "llm.token_count.total": 14381 }),
+  span("hermes.logical_llm_call", "l1", "root", { "gen_ai.request.model": MODEL }),
+  span("hermes.turn", "root", null, { "gen_ai.usage.total_tokens": 42638, "llm.token_count.total": 42638, "gen_ai.request.model": MODEL }, 0, 64_240_000_000),
 ];
 
 describe("traceTotals (#178)", () => {
   it("counts a turn once: the root's total, not root + api spans", () => {
     expect(traceTotals(turn)).toEqual({ tokens: 42638, cost: null });
   });
-  it("sums api.* spans only when the root carries no total", () => {
-    const noRootTotal = turn.map((s) => (s.name === "agent" ? { ...s, attributes: {} } : s));
+  it("sums the model calls only when the root carries no total", () => {
+    const noRootTotal = turn.map((s) => (s.name === "hermes.turn" ? { ...s, attributes: {} } : s));
     expect(traceTotals(noRootTotal).tokens).toBe(42638);
   });
-  it("never counts llm.* spans, which mirror the api spans", () => {
+  it("never counts the logical calls, which wrap the model calls", () => {
     const withLlmTotals = turn.map((s) =>
-      s.name.startsWith("llm.")
+      s.name === "hermes.logical_llm_call"
         ? { ...s, attributes: { ...s.attributes, "gen_ai.usage.total_tokens": 42638 } }
-        : s.name === "agent"
+        : s.name === "hermes.turn"
           ? { ...s, attributes: {} }
           : s
     );
@@ -52,22 +52,33 @@ describe("traceTotals (#178)", () => {
   it("reports no cost rather than $0 when nothing carries a cost", () => {
     expect(traceTotals(turn).cost).toBeNull();
   });
-  it("takes cost from the root when present, else the api spans", () => {
-    const withCost = turn.map((s) => (s.name.startsWith("api.") ? { ...s, attributes: { ...s.attributes, "hermes.cost.usage": 0.01 } } : s));
+  it("takes cost from the root when present, else the model calls", () => {
+    const withCost = turn.map((s) => (s.name.startsWith("chat ") ? { ...s, attributes: { ...s.attributes, "hermes.cost.usage": 0.01 } } : s));
     expect(traceTotals(withCost).cost).toBeCloseTo(0.03);
   });
-  it("leaves auxiliary api.* spans out of the turn's subtotal (#389)", () => {
+  it("leaves auxiliary model calls out of the turn's subtotal (#389)", () => {
     const withAux = [
-      ...turn.map((s) => (s.name === "agent" ? { ...s, attributes: {} } : s)),
-      span("api.gpt-4o-mini", "x1", "root", { "gen_ai.usage.total_tokens": 999, "hermes.query_source": "auxiliary" }),
+      ...turn.map((s) => (s.name === "hermes.turn" ? { ...s, attributes: {} } : s)),
+      span("chat gpt-4o-mini", "x1", "root", { "gen_ai.usage.total_tokens": 999, "hermes.query_source": "auxiliary" }),
     ];
     expect(traceTotals(withAux).tokens).toBe(42638);
   });
+  it("reads a zero root total as no roll-up and sums the calls (NeMo Relay, #742)", () => {
+    const zeroRoot = turn.map((s) => (s.name === "hermes.turn" ? { ...s, attributes: { "gen_ai.usage.total_tokens": 0 } } : s));
+    expect(traceTotals(zeroRoot).tokens).toBe(42638);
+  });
+  it("counts OpenInference model calls by their kind (NeMo Relay on Phoenix, #743)", () => {
+    const oi = [
+      span("hermes.session", "s", null, { "openinference.span.kind": "AGENT", "llm.token_count.total": 0 }),
+      span("openai.chat_completions", "c", "s", { "openinference.span.kind": "LLM", "llm.token_count.total": 70 }),
+    ];
+    expect(traceTotals(oi).tokens).toBe(70);
+  });
   it("shows no total for a root whose cost status carries no amount (#252)", () => {
     const partial = turn.map((s) =>
-      s.name.startsWith("api.")
+      s.name.startsWith("chat ")
         ? { ...s, attributes: { ...s.attributes, "hermes.cost.usage": 0.01 } }
-        : s.name === "agent"
+        : s.name === "hermes.turn"
           ? { ...s, attributes: { ...s.attributes, "hermes.cost.status": "partial" } }
           : s
     );
@@ -79,7 +90,7 @@ describe("groupLiveTraces", () => {
   it("builds one trace with the corrected totals and the span count", () => {
     const [t] = groupLiveTraces(turn);
     expect(t.traceId).toBe(T);
-    expect(t.rootName).toBe("agent");
+    expect(t.rootName).toBe("hermes.turn");
     expect(t.spanCount).toBe(7);
     expect(t.tokens).toBe(42638);
     expect(t.cost).toBeNull();

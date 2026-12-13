@@ -10,9 +10,14 @@ import {
   KIND_OVERRIDE_ATTR,
   KIND_RULES,
   MODEL_KEYS,
+  OPENINFERENCE_KIND_ATTR,
+  OPENINFERENCE_KIND_FALLBACK,
   TOTAL_TOKEN_KEYS,
   TURN_TOTAL_KEYS as TURN_TOTAL_KEY_LIST,
 } from "./semconv.generated";
+
+/** The turn span's name (span_names.TURN). */
+export const SPAN_TURN = "hermes.turn";
 
 // ── OTLP attribute decoding (backend traces) ─────────────────────────────
 export function decodeAttrValue(v: any): any {
@@ -129,7 +134,9 @@ export function kindOf(name: string, attrs?: Record<string, any>): Kind {
   for (const rule of KIND_RULES) {
     if (rule.exact.includes(n) || rule.prefixes.some((p) => n.startsWith(p))) return rule.kind as Kind;
   }
-  return "other";
+  // A name no rule knows (Relay's OpenInference tool spans are the bare tool name, #743).
+  const oi = String(a[OPENINFERENCE_KIND_ATTR] ?? "").toUpperCase();
+  return (OPENINFERENCE_KIND_FALLBACK[oi] as Kind) || "other";
 }
 
 // Kind colours are CSS custom properties defined in dist/style.css (with a
@@ -246,7 +253,44 @@ export type TreeSpan = {
   status: any;
   _attrs: Record<string, any>;
   children: TreeSpan[];
+  /** a short note the waterfall shows after the name: the call role of a
+   *  collapsed logical call, or "attempt 2 of 3" (#744) */
+  note?: string;
+  /** the logical call this row stands for, when it was collapsed into its one attempt */
+  collapsedFrom?: string;
 };
+
+/** A logical model call (span_names.LOGICAL_LLM_CALL). */
+export const SPAN_LOGICAL_CALL = "hermes.logical_llm_call";
+
+/** The tree the waterfall draws (#744): a logical model call with a single
+ *  attempt is that attempt, one row (the call's role kept on it as a note),
+ *  and a logical call with several attempts keeps its row, its attempts
+ *  numbered. Spans keep their ids; nothing else changes. */
+export function collapseSingleAttempts(roots: TreeSpan[]): TreeSpan[] {
+  const walk = (n: TreeSpan): TreeSpan => {
+    const kids = n.children.map(walk);
+    if (n.name === SPAN_LOGICAL_CALL) {
+      const attempts = kids.filter((k) => kindOf(k.name, k._attrs) === "api");
+      const role = n._attrs["hermes.call_role"];
+      if (kids.length === 1 && attempts.length === 1) {
+        const only = attempts[0];
+        const attrs = role != null && only._attrs["hermes.call_role"] == null ? { ...only._attrs, "hermes.call_role": role } : only._attrs;
+        return { ...only, parentSpanId: n.parentSpanId, _attrs: attrs, note: role != null ? String(role) : only.note, collapsedFrom: n.spanId };
+      }
+      if (attempts.length > 1) {
+        const numbered = kids.map((k) => {
+          const i = attempts.indexOf(k);
+          return i < 0 ? k : { ...k, note: `attempt ${i + 1} of ${attempts.length}` };
+        });
+        return { ...n, children: numbered, note: `${attempts.length} attempts${role != null ? ` · ${role}` : ""}` };
+      }
+    }
+    return { ...n, children: kids };
+  };
+  return roots.map(walk);
+}
+
 export function buildSpanTree(batches: any[]): { roots: TreeSpan[]; all: TreeSpan[] } {
   if (!batches || !batches.length) return { roots: [], all: [] };
   const all: TreeSpan[] = [];
@@ -483,6 +527,8 @@ export type SessionRow = {
   traceIds: string[];
   /** live sessions: tokens of the turns' top-level delegations, on top of `tokens` (#447) */
   subagentTokens?: number | null;
+  /** no span carried a session id: the row is one trace, keyed by its trace id (#745) */
+  fromTrace?: boolean;
 };
 
 // Session id of a BACKEND card (adapters put it on the card attributes).
@@ -494,10 +540,14 @@ export function sessionOfCard(trace: any): string | null {
 
 // Group backend search results client-side. Tokens/cost come from each card's
 // root attributes (already the turn's totals), so nothing is counted twice.
+// A card with no session id (NeMo Relay's spans carry none, #745) is a session
+// of its own, keyed by its trace id and marked `fromTrace` so the view can say
+// so. Mirrors sessions_from_rows in hermes_otel/query_sources.py.
 export function groupBySession(traces: any[]): SessionRow[] {
   const by: Record<string, SessionRow> = {};
   for (const t of traces) {
-    const sid = sessionOfCard(t);
+    const tid = String(t.traceID || t.traceId || "");
+    const sid = sessionOfCard(t) || tid;
     if (!sid) continue;
     const a = traceAttrs(t);
     const start = Number(t.startTimeUnixNano || 0);
@@ -518,6 +568,7 @@ export function groupBySession(traces: any[]): SessionRow[] {
       model: a["llm.model_name"] || a["gen_ai.request.model"] || null,
       platform: a["hermes.platform"] || null,
       traceIds: [],
+      fromTrace: sid === tid && !sessionOfCard(t),
     });
     row.turns += 1;
     row.spans = spanCount == null || row.spans == null ? null : row.spans + spanCount;
@@ -531,17 +582,20 @@ export function groupBySession(traces: any[]): SessionRow[] {
   return Object.values(by).sort((x, y) => y.endNs - x.endNs);
 }
 
-// Token and cost totals for ONE trace. The ``agent`` root already carries the
-// turn's totals and every ``api.*`` span carries its own call, so summing all
-// spans counted each turn twice (#178). Use the root's figure when it has one;
-// otherwise sum the ``api.*`` spans only (``llm.*`` spans mirror the API spans).
+// Token and cost totals for ONE trace. The root (the session span since 2.0)
+// and its turn carry the totals and every model call (``chat <model>``, or a
+// span another instrumentation names its own way, kind "api") carries its own,
+// so summing all spans counted each call more than once (#178). Use the root's
+// figure, else the turn's; when neither has one (NeMo Relay writes 0 on its
+// session span and sums nothing, #742; a trace in flight) sum the model calls.
 // The same rule serves the header (#283): `sumApiSpans` is the one fallback.
+// Mirrors trace_totals in hermes_otel/live_summary.py.
 export type NamedAttrs = { name: string; attributes: Record<string, any> };
 export function sumApiSpans(spans: NamedAttrs[], ...keys: string[]): number | null {
   let sum = 0;
   let seen = false;
   for (const s of spans) {
-    if (!(s.name || "").startsWith("api.")) continue;
+    if (kindOf(s.name || "", s.attributes) !== "api") continue;
     // Auxiliary attempts (#389) are reported on the root as
     // hermes.turn.auxiliary.*, never inside the turn's totals.
     if ((s.attributes || {})["hermes.query_source"] === "auxiliary") continue;
@@ -553,19 +607,38 @@ export function sumApiSpans(spans: NamedAttrs[], ...keys: string[]): number | nu
   }
   return seen ? sum : null;
 }
+/** A roll-up a span carries, or null: zero is no roll-up (Relay's session span, #742). */
+export function rollup(v: number | null): number | null {
+  return v ? v : null;
+}
+/** The turn a 2.0 root's card reads: its first hermes.turn child. */
+function cardTurn(spans: LiveSpan[], root: LiveSpan | null): LiveSpan | null {
+  if (!root || root.name === SPAN_TURN) return null;
+  const turns = spans.filter((s) => s.name === SPAN_TURN && s.parent_span_id === root.span_id);
+  turns.sort((x, y) => (x.start_time_unix_nano || 0) - (y.start_time_unix_nano || 0));
+  return turns[0] || null;
+}
 export function traceTotals(spans: LiveSpan[]): { tokens: number | null; cost: number | null } {
   const root = findRoot(spans);
+  const holders = [root, cardTurn(spans, root)].filter((h): h is LiveSpan => h != null);
   const named = spans.map((s) => ({ name: s.name, attributes: s.attributes }));
   const pick = (keys: string[], get: (s: LiveSpan) => number | null): number | null => {
-    if (root) {
-      const v = get(root);
+    for (const h of holders) {
+      const v = rollup(get(h));
       if (v != null) return v;
     }
-    return sumApiSpans(named, ...keys);
+    const summed = sumApiSpans(named, ...keys);
+    if (summed != null) return summed;
+    // A real zero (a turn that made no call) stays zero.
+    for (const h of holders) {
+      const v = get(h);
+      if (v != null) return v;
+    }
+    return null;
   };
   // A root that reports a cost status without an amount (unknown, included or
   // partial pricing) means "no total": never fall back to a subtotal (#252).
-  const noCostTotal = root != null && root.attributes[COST_STATUS_KEY] != null && liveCost(root) == null;
+  const noCostTotal = holders.some((h) => h.attributes[COST_STATUS_KEY] != null && liveCost(h) == null);
   return { tokens: pick([...TOTAL_TOKEN_KEYS], liveTokens), cost: noCostTotal ? null : pick([...COST_KEYS], liveCost) };
 }
 
@@ -697,20 +770,23 @@ export type HeaderFacts = {
 };
 
 // Facts for the trace header, read from the ROOT span's attributes (the
-// turn's totals live there), with the api.* spans as the fallback for tokens
-// and cost (never llm.* spans, which mirror them, #283).
+// turn's totals live there), with the model calls (kind "api") as the
+// fallback for tokens and cost when the root has no roll-up: none, or NeMo
+// Relay's 0 (#283, #742).
 export function headerFacts(root: Record<string, any>, spans: NamedAttrs[] = []): HeaderFacts {
   const a = root || {};
   const num = (...keys: string[]) => attrNum(a, ...keys);
-  let totalTokens = num("gen_ai.usage.total_tokens", "llm.token_count.total");
-  let inputTokens = num("gen_ai.usage.input_tokens", "llm.token_count.prompt");
-  let outputTokens = num("gen_ai.usage.output_tokens", "llm.token_count.completion");
+  let totalTokens = rollup(num("gen_ai.usage.total_tokens", "llm.token_count.total"));
+  let inputTokens = rollup(num("gen_ai.usage.input_tokens", "llm.token_count.prompt"));
+  let outputTokens = rollup(num("gen_ai.usage.output_tokens", "llm.token_count.completion"));
   if (totalTokens == null) {
     const t = sumApiSpans(spans, "gen_ai.usage.total_tokens", "llm.token_count.total");
     if (t != null) {
       totalTokens = t;
       inputTokens = inputTokens ?? sumApiSpans(spans, "gen_ai.usage.input_tokens", "llm.token_count.prompt");
       outputTokens = outputTokens ?? sumApiSpans(spans, "gen_ai.usage.output_tokens", "llm.token_count.completion");
+    } else {
+      totalTokens = num("gen_ai.usage.total_tokens", "llm.token_count.total");
     }
   }
   const costUnknown = a["hermes.cost.status"] != null && num("hermes.cost.usage") == null;
@@ -756,7 +832,7 @@ export function headerFacts(root: Record<string, any>, spans: NamedAttrs[] = [])
 }
 
 // ── cost and tokens per agent (#447) ─────────────────────────────────────
-// The parent's root keeps only the parent's own calls; each subagent.* span
+// The parent's root keeps only the parent's own calls; each delegation span
 // carries its child's WHOLE subtree (hermes.subagent.usage.* / cost.*). The
 // run is the root plus the top-level delegations, never the root plus every
 // span (#178). A delegation is nested when its parent session is another

@@ -56,16 +56,21 @@ describe("headerFacts", () => {
     expect(f.turn).toBe(1);
     expect(f.platform).toBe("cli");
   });
-  it("hides the served model when it equals the request and sums api spans when the root has no total", () => {
+  it("hides the served model when it equals the request and sums the model calls when the root has no total", () => {
     const f = headerFacts({ "gen_ai.request.model": "m", "gen_ai.response.model": "m" }, [
-      { name: "api.chat", attributes: { "gen_ai.usage.total_tokens": 10, "gen_ai.usage.input_tokens": 8, "gen_ai.usage.output_tokens": 2 } },
-      { name: "llm.chat", attributes: { "gen_ai.usage.total_tokens": 10, "gen_ai.usage.input_tokens": 8, "gen_ai.usage.output_tokens": 2 } },
-      { name: "api.chat", attributes: { "gen_ai.usage.total_tokens": 5 } },
+      { name: "chat m", attributes: { "gen_ai.usage.total_tokens": 10, "gen_ai.usage.input_tokens": 8, "gen_ai.usage.output_tokens": 2 } },
+      { name: "hermes.logical_llm_call", attributes: { "gen_ai.usage.total_tokens": 10, "gen_ai.usage.input_tokens": 8, "gen_ai.usage.output_tokens": 2 } },
+      { name: "chat m", attributes: { "gen_ai.usage.total_tokens": 5 } },
     ]);
     expect(f.responseModel).toBeNull();
-    // api.* spans only: the llm.* mirror is never added (#283)
+    // model calls only: the logical call wrapping them is never added (#283)
     expect(f.totalTokens).toBe(15);
     expect(f.inputTokens).toBe(8);
+  });
+  it("reads NeMo Relay's zero root total as none (#742)", () => {
+    const f = headerFacts({ "gen_ai.usage.total_tokens": 0 }, [{ name: "chat m", attributes: { "gen_ai.usage.total_tokens": 7 } }]);
+    expect(f.totalTokens).toBe(7);
+    expect(headerFacts({ "gen_ai.usage.total_tokens": 0 }, []).totalTokens).toBe(0);
   });
 });
 
