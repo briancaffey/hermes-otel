@@ -35,6 +35,7 @@ The checks are named in the issues of the 2.0 milestones, each issue listing the
 | Kind and status | `kind.client_on_provider_calls`, `kind.openinference_kinds_match`, `status.never_unset` | #729 |
 | Tool spans | `tool.name_match`, `tool.parent_is_turn`, `tool.error_marked`, `tool.parallel_siblings` | #730 |
 | Identifying attributes | `attrs.call_role_values`, `attrs.execution_surface_values`, `attrs.provider_present` | #731 |
+| Agent name | `attrs.session_agent_name` (ours keeps the real agent name; Relay's `hermes.session` is not copied, on purpose) | #728 |
 | Provider-call attributes | `attrs.chat_keys_superset`, `attrs.tool_definitions`, `attrs.max_tokens`, `attrs.ttfc_on_span` | #732 |
 | Auxiliary calls | `aux.no_orphan_traces`, `aux.call_role_set` | #733 |
 | Sub-agents | `subagent.child_session_span`, `subagent.model_calls_complete`, `subagent.tokens_ge_relay` | #734 |

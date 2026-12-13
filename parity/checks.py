@@ -641,6 +641,43 @@ def attrs_provider_present(ours: Export, relay: Export) -> Outcome:
     return failed(f"{have} of {len(calls)} provider-call spans carry hermes.provider", **obs)
 
 
+#: Relay's ``gen_ai.agent.name`` on every session span: the span's name, not the agent's.
+RELAY_AGENT_NAME = "hermes.session"
+
+
+@check(
+    "attrs.session_agent_name",
+    728,
+    "Top-level session spans name the agent in gen_ai.agent.name (Relay's hermes.session differs on purpose)",
+)
+def attrs_session_agent_name(ours: Export, relay: Export) -> Outcome:
+    """Relay sets ``gen_ai.agent.name=hermes.session``, the span name. Ours keeps
+    the agent's real name (the host's ``agent_name``, else the named profile,
+    else ``hermes-agent``) on purpose: it is what the GenAI convention means
+    and what Weave and the dashboards group by. The check passes on a real
+    name and fails on a missing one or on Relay's value."""
+    tops = [s for s in ours.spans if role(s) == "session" and not s.parent_id]
+    if not tops:
+        return skipped("no top-level session spans in our export")
+    names = Counter(str(s.attr("gen_ai.agent.name") or "") for s in tops)
+    relay_names = sorted(
+        {
+            str(s.attr("gen_ai.agent.name"))
+            for s in relay.spans
+            if role(s) == "session" and s.attr("gen_ai.agent.name")
+        }
+    )
+    obs = dict(ours=dict(names), relay=relay_names, sessions=len(tops))
+    bad = names.get("", 0) + names.get(RELAY_AGENT_NAME, 0)
+    if bad:
+        return failed(f"{bad} of {len(tops)} session spans without a real agent name", **obs)
+    return passed(
+        f"{len(tops)} session spans name the agent ({', '.join(sorted(names))}); Relay sets "
+        f"{RELAY_AGENT_NAME!r}, which ours does not copy on purpose",
+        **obs,
+    )
+
+
 # ── provider-call attributes (#732) ─────────────────────────────────────
 
 

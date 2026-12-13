@@ -63,7 +63,7 @@ The root of every trace since 2.0 (span kind `AGENT`, OTel kind `INTERNAL`): one
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
 | `hermes.execution_surface` | hermes | string | Where the agent ran, Hermes's `platform` as NeMo Relay reports it: `cli` (the CLI, `chat -q` and `hermes -z`) · `api_server` · `cron` · `subagent` (a delegated child) · a gateway platform (`telegram`, `discord`, …) · `unknown` when Hermes named none. Also on `hermes.turn` |
-| `gen_ai.operation.name`, `gen_ai.agent.name` | gen_ai | string | `invoke_agent` / the agent: the profile's agent name on a top-level turn, the child role on a sub-agent's |
+| `gen_ai.operation.name`, `gen_ai.agent.name` | gen_ai | string | `invoke_agent` / the agent: the profile's agent name on a top-level turn, the child role on a sub-agent's. NeMo Relay sets `gen_ai.agent.name=hermes.session` (the span's name); the plugin keeps the agent's real name on purpose |
 | `session.id`, `hermes.session_id`, `gen_ai.conversation.id` | OTel / hermes / gen_ai | string | The Hermes session id (absent on an auxiliary call made outside any session) |
 | `hermes.session.kind`, `hermes.platform` | hermes | string | As on the turn |
 | `hermes.turn.number` | hermes | int | The turn's number, set when the turn ends: with the default `trace_scope: turn` the session span covers one turn (the trace stays one per turn); with `trace_scope: session`, the latest turn's |

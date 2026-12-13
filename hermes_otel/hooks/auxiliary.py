@@ -60,6 +60,7 @@ from .attributes import (
     _provider_attributes,
     _response_model_attributes,
     _session_identity_attributes,
+    agent_name,
     execution_surface,
 )
 from .usage import genai_metric_dims
@@ -132,6 +133,7 @@ def _open_scopes(
         surface = execution_surface(plat, is_subagent=bool(ps is not None and ps.is_subagent))
         attrs: Dict[str, Any] = {
             "gen_ai.operation.name": "invoke_agent",
+            "gen_ai.agent.name": agent_name(None, getattr(tracer, "profile_name", None)),
             "hermes.execution_surface": surface,
             "hermes.auxiliary.task": task,
         }

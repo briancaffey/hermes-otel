@@ -38,6 +38,7 @@ REQUIRED = (
     "attrs.call_role_values",
     "attrs.execution_surface_values",
     "attrs.provider_present",
+    "attrs.session_agent_name",
     "attrs.tool_definitions",
     "attrs.max_tokens",
     "attrs.ttfc_on_span",

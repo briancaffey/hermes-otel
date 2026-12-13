@@ -323,6 +323,16 @@ def _gen_ai_attributes(session_id: Optional[str], operation_name: str) -> Dict[s
     return attrs
 
 
+def agent_name(extra_kwargs: Optional[dict] = None, profile: Any = None) -> str:
+    """The agent's name: the host's ``agent_name``, else the named profile,
+    else ``hermes-agent``. Never NeMo Relay's ``hermes.session`` (the span's
+    name), on purpose."""
+    kwargs = extra_kwargs or {}
+    return truncate_string(
+        kwargs.get("agent_name") or named_profile(profile) or _DEFAULT_AGENT_NAME, _ID_MAX
+    )
+
+
 def _weave_turn_attributes(
     session_id: Optional[str],
     extra_kwargs: Optional[dict] = None,
@@ -334,12 +344,8 @@ def _weave_turn_attributes(
     the active named profile (the closest thing Hermes has to a stable agent
     name, #395), else ``hermes-agent``.
     """
-    kwargs = extra_kwargs or {}
-    agent_name = truncate_string(
-        kwargs.get("agent_name") or named_profile(profile) or _DEFAULT_AGENT_NAME, _ID_MAX
-    )
     attrs: Dict[str, Any] = {
-        "gen_ai.agent.name": agent_name,
+        "gen_ai.agent.name": agent_name(extra_kwargs, profile),
         "wandb.is_turn": True,
     }
     if session_id:

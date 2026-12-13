@@ -55,6 +55,7 @@ BASELINE = {
     "attrs.call_role_values": ("fail", "0 of 2 Relay values seen"),
     "attrs.execution_surface_values": ("fail", "Relay's surfaces missing in 13 of 13 scenarios"),
     "attrs.provider_present": ("pass", "42 of 42 provider-call spans carry hermes.provider"),
+    "attrs.session_agent_name": ("skipped", "no top-level session spans in our export"),
     "attrs.chat_keys_superset": ("fail", "2 of 19 Relay chat keys missing"),
     "attrs.tool_definitions": ("fail", "tool definitions on 0 provider calls against Relay's 34"),
     "attrs.max_tokens": ("fail", "max_tokens on 1 provider calls against Relay's 35"),
@@ -92,7 +93,13 @@ FROM_THE_TREE = {"resource.service_name_configurable", "logs.events_bool_accepte
 #: Every check id named in the "Parity checks for this issue" lists of #727 to #740.
 ISSUE_CHECK_IDS = {
     727: {"harness.baseline_recorded", "harness.fixture_mode"},
-    728: {"tree.names_match", "tree.depth_match", "tree.span_count_per_turn", "tree.tools_under_turn"},
+    728: {
+        "tree.names_match",
+        "tree.depth_match",
+        "tree.span_count_per_turn",
+        "tree.tools_under_turn",
+        "attrs.session_agent_name",
+    },
     729: {"kind.client_on_provider_calls", "kind.openinference_kinds_match", "status.never_unset"},
     730: {"tool.name_match", "tool.parent_is_turn", "tool.error_marked", "tool.parallel_siblings"},
     731: {"attrs.call_role_values", "attrs.execution_surface_values", "attrs.provider_present"},
@@ -379,7 +386,11 @@ def _turn(relay: bool, children: list) -> tuple:
 
 
 def _session(relay: bool, surface: str, turns: list) -> tuple:
-    attrs = {"hermes.execution_surface": surface, "openinference.span.kind": "AGENT"}
+    attrs = {
+        "hermes.execution_surface": surface,
+        "openinference.span.kind": "AGENT",
+        "gen_ai.agent.name": "hermes.session" if relay else "hermes-agent",
+    }
     return ("invoke_agent hermes.session", SpanKind.INTERNAL, attrs, turns)
 
 
@@ -563,7 +574,7 @@ def test_report_writes_json_and_markdown(tmp_path, capsys):
     code = report.main(["--fixture", str(FIXTURE), "--out", str(tmp_path), "--name", "t"])
     assert code == 0
     data = json.loads((tmp_path / "t.json").read_text())
-    assert data["summary"] == {"pass": 11, "fail": 22, "skipped": 4}
+    assert data["summary"] == {"pass": 11, "fail": 22, "skipped": 5}
     assert data["scenarios"]["excluded_known_broken"].keys() == set(BROKEN)
     md = (tmp_path / "t.md").read_text()
     assert "| `kind.client_on_provider_calls` | fail |" in md

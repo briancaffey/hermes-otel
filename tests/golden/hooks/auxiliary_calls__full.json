@@ -434,6 +434,7 @@
   },
   {
    "attributes": {
+    "gen_ai.agent.name": "golden",
     "gen_ai.operation.name": "invoke_agent",
     "hermes.auxiliary.task": "kanban_decomposer",
     "hermes.execution_surface": "unknown",

@@ -53,6 +53,7 @@ The root of every trace since 2.0, named as NeMo Relay names it. With the defaul
 |---|---|
 | `hermes.execution_surface` | Where the agent ran: Hermes's `platform` (`cli`, `api_server`, `telegram`, …), `cron` for a cron run, `subagent` for a delegated child, `unknown` when Hermes named none |
 | `session.id` / `hermes.session_id` / `gen_ai.conversation.id` | The Hermes session id |
+| `gen_ai.agent.name` | The agent: the host's `agent_name`, else the named profile, else `hermes-agent` (a sub-agent's role on a child's). NeMo Relay sets `hermes.session` here, the span's name; the plugin keeps the agent's real name on purpose, as the GenAI convention means it and the backends group by it |
 | `hermes.turn.number` | The turn's number (set at the end) |
 | `gen_ai.usage.*`, `hermes.cost.*` | The turn's usage and cost roll-up (set at the end); the OpenInference `llm.token_count.*` stay on the turn only, so a reader summing them counts the turn once |
 

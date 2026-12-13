@@ -99,6 +99,7 @@ tree the report runs from.
 | `attrs.call_role_values` | #731 | Every `hermes.call_role` value Relay sent is in ours, and every logical call has one |
 | `attrs.execution_surface_values` | #731 | Per scenario, Relay's `hermes.execution_surface` values are in ours |
 | `attrs.provider_present` | #731 | Every provider-call span has `hermes.provider` |
+| `attrs.session_agent_name` | #728 | Top-level session spans carry the agent's real `gen_ai.agent.name`; Relay's `hermes.session` (the span name) is not copied, on purpose |
 | `attrs.chat_keys_superset` | #732 | Our provider-call spans carry every attribute key of Relay's `chat` spans (Relay-internal `hermes.relay.*`, `nemo_relay.*` ignored) |
 | `attrs.tool_definitions` | #732 | Per scenario, as many provider calls with `gen_ai.tool.definitions` as Relay (skipped unless `content_capture: full`) |
 | `attrs.max_tokens` | #732 | The same for `gen_ai.request.max_tokens` |

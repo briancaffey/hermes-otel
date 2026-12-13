@@ -202,7 +202,7 @@ ROWS: Tuple[Row, ...] = (
         "invoke_agent hermes.session",
         "model",
         "string",
-        "`invoke_agent` / the agent: the profile's agent name on a top-level turn, the child role on a sub-agent's",
+        "`invoke_agent` / the agent: the profile's agent name on a top-level turn, the child role on a sub-agent's. NeMo Relay sets `gen_ai.agent.name=hermes.session` (the span's name); the plugin keeps the agent's real name on purpose",
     ),
     Row(
         ("session.id", "hermes.session_id", "gen_ai.conversation.id"),

@@ -63,7 +63,7 @@
  "summary": {
   "pass": 9,
   "fail": 24,
-  "skipped": 4
+  "skipped": 5
  },
  "checks": [
   {
@@ -443,6 +443,14 @@
      "openai"
     ]
    },
+   "source": "export"
+  },
+  {
+   "id": "attrs.session_agent_name",
+   "issue": 728,
+   "status": "skipped",
+   "reason": "no top-level session spans in our export",
+   "observed": {},
    "source": "export"
   },
   {
