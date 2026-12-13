@@ -68,6 +68,18 @@ A copy is dropped only where the other one holds the same content:
 
 The [`gen_ai.client.inference.operation.details` event](/configuration/logs) copies its content from the span, so it follows the setting. The plugin's own dashboard, Desktop page and `otel.py` read whichever copy a span has.
 
+## Tool definitions {#tool-definitions}
+
+In `full` mode each `chat` span also carries `gen_ai.tool.definitions`, the tools the request offered the model, as NeMo Relay sends them. `tool_definitions` says how much of each tool:
+
+| Value | `gen_ai.tool.definitions` holds |
+|---|---|
+| `names` (default) | `{"type": "function", "name": ...}` per tool |
+| `full` | the same plus `description` and `parameters` (the JSON schema), several KB per span because every request offers every tool |
+| `off` | nothing; the attribute is left off |
+
+The list comes from Hermes's sanitised copy of the request (`request["body"]["tools"]`). When that copy was too large for Hermes to keep (over `HERMES_PLUGIN_PAYLOAD_MAX_CHARS`), Hermes replaces it with a preview and the attribute is left off rather than guessed. Environment variable: `HERMES_OTEL_TOOL_DEFINITIONS`.
+
 ## Previews and the truncation markers
 
 Outside `api.*` spans, content is a preview: ANSI stripped, whitespace collapsed, clipped at `preview_max_chars` (or the per-category `tool_input_preview_max_chars`, `tool_output_preview_max_chars`, `llm_input_preview_max_chars`, `llm_output_preview_max_chars`). When a preview was clipped the span also carries `hermes.preview.input.truncated: true` and `hermes.preview.input.original_chars` (or `output`), so a short-looking value is distinguishable from a clipped one.

@@ -48,6 +48,8 @@ class TestEnvOverrides:
             raw, expected = "preview", "preview"
         if name == "content_conventions":
             raw, expected = "genai", "genai"
+        if name == "tool_definitions":
+            raw, expected = "full", "full"
         if name == "log_live_min_level":
             raw, expected = "warn", "WARN"
         if name == "log_events_content":
@@ -110,6 +112,8 @@ class TestYamlCoercion:
             raw, expected = "preview", "preview"
         if name == "content_conventions":
             raw, expected = "genai", "genai"
+        if name == "tool_definitions":
+            raw, expected = "full", "full"
         if name == "log_live_min_level":
             raw, expected = "warn", "WARN"
         if name == "log_events_content":

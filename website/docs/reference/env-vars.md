@@ -150,6 +150,7 @@ Every scalar or list field of the config file can be overridden by `HERMES_OTEL_
 | `HERMES_OTEL_CONVERSATION_HISTORY_MAX_CHARS` | `conversation_history_max_chars` | int | `20000` |
 | `HERMES_OTEL_CONTENT_CAPTURE` | `content_capture` | string | `"full"` |
 | `HERMES_OTEL_CONTENT_CONVENTIONS` | `content_conventions` | string | `"both"` |
+| `HERMES_OTEL_TOOL_DEFINITIONS` | `tool_definitions` | string | `"names"` |
 | `HERMES_OTEL_CAPTURE_FULL_PROMPTS` | `capture_full_prompts` | bool | `true` |
 | `HERMES_OTEL_CAPTURE_FULL_RESPONSES` | `capture_full_responses` | bool | `true` |
 | `HERMES_OTEL_CAPTURE_SENDER_ID` | `capture_sender_id` | bool | `false` |

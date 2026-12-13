@@ -188,6 +188,7 @@ One per HTTP round-trip to the provider (span kind `LLM`, OTel kind `CLIENT`), a
 | `gen_ai.request.max_tokens`, `gen_ai.request.temperature`, `gen_ai.request.top_p`, `gen_ai.request.top_k`, `gen_ai.request.frequency_penalty`, `gen_ai.request.presence_penalty`, `gen_ai.request.stream`, `gen_ai.request.reasoning.level`, `gen_ai.request.stop_sequences`, `gen_ai.request.choice.count` | gen_ai | mixed | Request parameters, each only when Hermes passes it (optional) |
 | `input.value`, `input.mime_type`, `gen_ai.input.messages` | both | string (JSON) | **Full** request messages, one copy per convention: `input.value` as sent to the provider, `gen_ai.input.messages` in the [OTel GenAI parts schema](#gen-ai-message-schema) — `content_capture: full` (the default). [`content_conventions`](/configuration/conversation-capture#one-convention) `genai` / `openinference` keeps one of the two |
 | `gen_ai.system_instructions` | gen_ai | string (JSON) | **Full** system prompt as a list of text parts (`[{"type": "text", "content": ...}]`), set only when it travels apart from the message list (an explicit `system_prompt`, the Responses API `instructions`); a system message in the list stays in `gen_ai.input.messages` — `content_capture: full` |
+| `gen_ai.tool.definitions` | gen_ai | string (JSON) | The tools the request offered, from Hermes's sanitised request body: `[{"type": "function", "name": ...}]` (NeMo Relay's shape) with [`tool_definitions`](/configuration/conversation-capture#tool-definitions) `names` (the default), plus `description` and `parameters` with `full` — `content_capture: full`; absent when Hermes's request copy was too large to keep (optional) |
 | `hermes.content.input_chars` | hermes | int | Size of the captured request JSON — `content_capture: full` |
 
 [//]: # (generated:api-start:end)
@@ -210,6 +211,7 @@ Set at **end** (success):
 | `llm.response.finish_reason` | hermes | string | Same, scalar |
 | `llm.response.duration_ms` | hermes | float | Wall-clock of the request |
 | `hermes.api.ttfc_ms` | hermes | float | Streaming calls: milliseconds from the call's start (retries included) to the first response chunk, from Hermes's `started_at` / `first_chunk_at`; absent for a non-streamed call |
+| `gen_ai.response.time_to_first_chunk` | gen_ai | float | The same interval in seconds, the GenAI name NeMo Relay sends (optional; streamed calls only) |
 | `llm.response.output_chars`, `llm.response.tool_calls` | hermes | int | Assistant content length / tool-call count (optional) |
 | `output.value`, `output.mime_type`, `gen_ai.output.messages` | both | string (JSON) | **Full** response: the text and, inside the one assistant message, its tool calls (`tool_call` parts in `gen_ai.output.messages`) — `content_capture: full` (the default) |
 | `hermes.content.output_chars` | hermes | int | Size of the captured response — `content_capture: full` |

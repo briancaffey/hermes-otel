@@ -81,7 +81,70 @@ class HookPayload:
 
     @property
     def response_id(self) -> Any:
-        return self.kwargs.get("response_id") or self.kwargs.get("id")
+        """The provider's response id: a ``response_id`` / ``id`` kwarg, else
+        ``response["id"]``. Hermes 1.0 sends none of the three; read here so a
+        Hermes that adds one is recorded without a plugin change."""
+        return (
+            self.kwargs.get("response_id")
+            or self.kwargs.get("id")
+            or as_dict(self.kwargs.get("response")).get("id")
+        )
+
+    @property
+    def max_tokens(self) -> Optional[int]:
+        """The output-token cap of the request: the ``max_tokens`` kwarg (Hermes
+        passes the agent's configured cap, ``None`` when it set none), else the
+        cap the request body carries (``max_tokens``, ``max_completion_tokens``
+        or ``max_output_tokens``: the provider adapter's own default)."""
+        body = self.body
+        for value in (
+            self.kwargs.get("max_tokens"),
+            body.get("max_tokens"),
+            body.get("max_completion_tokens"),
+            body.get("max_output_tokens"),
+        ):
+            if isinstance(value, bool) or value is None:
+                continue
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                continue
+            if number > 0:
+                return number
+        return None
+
+    def tool_definitions(self, mode: str) -> Optional[str]:
+        """``gen_ai.tool.definitions`` for the tools the request offered, as JSON.
+
+        Read from ``request["body"]["tools"]`` (Hermes's sanitised copy of the
+        request: strings capped, an oversized payload replaced by a preview,
+        in which case there is nothing to read and the attribute is left off).
+        ``names`` gives ``{"type", "name"}`` per tool, the shape NeMo Relay
+        sends; ``full`` adds ``description`` and ``parameters`` as Hermes
+        reported them. Accepts the Chat Completions shape (``{"type":
+        "function", "function": {...}}``), the Responses shape (``name`` at the
+        top) and Anthropic's (``input_schema``).
+        """
+        tools = self.body.get("tools")
+        if mode == "off" or not isinstance(tools, list):
+            return None
+        out = []
+        for tool in tools:
+            if not isinstance(tool, dict) or "_truncated_items" in tool:
+                continue
+            fn = tool.get("function") if isinstance(tool.get("function"), dict) else tool
+            name = fn.get("name")
+            if not name:
+                continue
+            entry: Dict[str, Any] = {"type": str(tool.get("type") or "function"), "name": name}
+            if mode == "full":
+                if fn.get("description"):
+                    entry["description"] = fn["description"]
+                params = fn.get("parameters", fn.get("input_schema"))
+                if params is not None:
+                    entry["parameters"] = params
+            out.append(entry)
+        return serialize_full(out)
 
     @property
     def assistant_message(self) -> Tuple[Any, Any]:
@@ -148,11 +211,23 @@ def request_attributes(
     attributes.update(_gen_ai_attributes(session_id, "chat"))
     attributes.update(_gen_ai_request_param_attributes(payload.kwargs))
     attributes.update(_session_context_attributes(tracer, session_id, payload.kwargs))
+    max_tokens = max_tokens or payload.max_tokens
     if max_tokens:
         attributes["llm.request.max_tokens"] = max_tokens
         attributes["gen_ai.request.max_tokens"] = max_tokens
     attributes.update(full_prompt_attributes(tracer, payload))
+    attributes.update(tool_definition_attributes(tracer, payload))
     return attributes
+
+
+def tool_definition_attributes(tracer, payload: HookPayload) -> Dict[str, Any]:
+    """``gen_ai.tool.definitions`` (#732): content, so only in full capture, in
+    the shape ``tool_definitions`` asks for (``names`` by default)."""
+    cfg = tracer.config
+    if not cfg.captures_full_prompts():
+        return {}
+    definitions = payload.tool_definitions(cfg.tool_definitions)
+    return {"gen_ai.tool.definitions": definitions} if definitions else {}
 
 
 def full_prompt_attributes(tracer, payload: HookPayload) -> Dict[str, Any]:
@@ -348,11 +423,14 @@ def first_chunk_seconds(started_at: Any, first_chunk_at: Any) -> Optional[float]
 def record_first_chunk(
     tracer, attributes: Dict[str, Any], payload: Any, labels: Dict[str, Any]
 ) -> None:
-    """``hermes.api.ttfc_ms`` on the span and the time-to-first-chunk histogram."""
+    """Time to first chunk on the span, in milliseconds (``hermes.api.ttfc_ms``)
+    and in seconds (``gen_ai.response.time_to_first_chunk``, the GenAI name
+    NeMo Relay sends, #732), and the time-to-first-chunk histogram."""
     seconds = first_chunk_seconds(payload.get("started_at"), payload.get("first_chunk_at"))
     if seconds is None:
         return
     attributes["hermes.api.ttfc_ms"] = round(seconds * 1000, 1)
+    attributes["gen_ai.response.time_to_first_chunk"] = round(seconds, 6)
     tracer.record_metric("api_time_to_first_chunk", seconds, labels)
 
 

@@ -55,7 +55,7 @@ BASELINE = {
     "attrs.call_role_values": ("fail", "0 of 2 Relay values seen"),
     "attrs.execution_surface_values": ("fail", "Relay's surfaces missing in 13 of 13 scenarios"),
     "attrs.provider_present": ("pass", "42 of 42 provider-call spans carry hermes.provider"),
-    "attrs.chat_keys_superset": ("fail", "3 of 19 Relay chat keys missing"),
+    "attrs.chat_keys_superset": ("fail", "2 of 19 Relay chat keys missing"),
     "attrs.tool_definitions": ("fail", "tool definitions on 0 provider calls against Relay's 34"),
     "attrs.max_tokens": ("fail", "max_tokens on 1 provider calls against Relay's 35"),
     "attrs.ttfc_on_span": ("fail", "time to first chunk on 0 provider calls against Relay's 31"),
@@ -145,9 +145,12 @@ def test_baseline_observed_numbers(baseline):
     assert baseline["kind.client_on_provider_calls"].observed["client"] == 0
     assert baseline["kind.client_on_provider_calls"].observed["relay_client"] == 35
     assert baseline["attrs.chat_keys_superset"].observed["missing"] == [
-        "gen_ai.response.id",
         "gen_ai.response.time_to_first_chunk",
         "gen_ai.tool.definitions",
+    ]
+    # No Hermes hook carries a response id: reported, not counted as missing (#732).
+    assert list(baseline["attrs.chat_keys_superset"].observed["hook_gaps"]) == [
+        "gen_ai.response.id"
     ]
     assert baseline["status.never_unset"].observed["relay_unset"] == 72
     assert baseline["tree.names_match"].observed["missing"] == [

@@ -762,6 +762,16 @@ ROWS: Tuple[Row, ...] = (
         "`gen_ai.input.messages` — `content_capture: full`",
     ),
     Row(
+        ("gen_ai.tool.definitions",),
+        "chat: start",
+        "content",
+        "string (JSON)",
+        'The tools the request offered, from Hermes\'s sanitised request body: `[{"type": "function", "name": ...}]` '
+        "(NeMo Relay's shape) with [`tool_definitions`](/configuration/conversation-capture#tool-definitions) `names` (the default), "
+        "plus `description` and `parameters` with `full` — `content_capture: full`; absent when Hermes's request copy was "
+        "too large to keep (optional)",
+    ),
+    Row(
         ("hermes.content.input_chars",),
         "chat: start",
         "content",
@@ -840,6 +850,13 @@ ROWS: Tuple[Row, ...] = (
         "api",
         "float",
         "Streaming calls: milliseconds from the call's start (retries included) to the first response chunk, from Hermes's `started_at` / `first_chunk_at`; absent for a non-streamed call",
+    ),
+    Row(
+        ("gen_ai.response.time_to_first_chunk",),
+        "chat: end",
+        "api",
+        "float",
+        "The same interval in seconds, the GenAI name NeMo Relay sends (optional; streamed calls only)",
     ),
     Row(
         ("llm.response.output_chars", "llm.response.tool_calls"),
@@ -1525,6 +1542,7 @@ SENSITIVE_ATTRIBUTES: frozenset = frozenset(
         *INPUT_CONTENT_KEYS,
         *OUTPUT_CONTENT_KEYS,
         "gen_ai.system_instructions",
+        "gen_ai.tool.definitions",
         "hermes.tool.command",
         "hermes.tool.target",
         "hermes.turn.tool_commands",

@@ -659,13 +659,33 @@ def attrs_chat_keys_superset(ours: Export, relay: Export) -> Outcome:
     r_keys = {canon(k): k for s in r_calls for k in s.attributes}
     r_keys = {c: k for c, k in r_keys.items() if not c.startswith(RELAY_INTERNAL)}
     o_keys = {canon(k) for s in calls for k in s.attributes}
-    missing = sorted(r_keys[c] for c in set(r_keys) - o_keys)
-    obs = dict(relay_keys=len(r_keys), ours_keys=len(o_keys), missing=missing)
+    absent = sorted(r_keys[c] for c in set(r_keys) - o_keys)
+    missing = [k for k in absent if canon(k) not in _HOOK_GAP_KEYS]
+    gaps = {k: HOOK_GAPS[_HOOK_GAP_KEYS[canon(k)]] for k in absent if k not in missing}
+    obs = dict(relay_keys=len(r_keys), ours_keys=len(o_keys), missing=missing, hook_gaps=gaps)
     if missing:
         return failed(
             f"{len(missing)} of {len(r_keys)} Relay chat keys missing: {', '.join(missing)}", **obs
         )
+    if gaps:
+        return passed(
+            f"all {len(r_keys)} Relay chat keys present but {', '.join(gaps)}, "
+            "which Hermes's hooks do not report",
+            **obs,
+        )
     return passed(f"all {len(r_keys)} Relay chat keys present", **obs)
+
+
+#: Relay ``chat`` keys hermes-otel cannot send because no Hermes hook carries the
+#: value (Relay reads the provider response itself, in its request middleware).
+#: Each is reported by ``attrs.chat_keys_superset``, never silently dropped.
+HOOK_GAPS: Dict[str, str] = {
+    "gen_ai.response.id": (
+        "post_api_request and post_auxiliary_call carry no provider response id "
+        "(hermes-agent 1.0); Relay sets it on non-streamed calls from the raw response"
+    ),
+}
+_HOOK_GAP_KEYS = {canon(k): k for k in HOOK_GAPS}
 
 
 def _key_coverage(ours: Export, relay: Export, key: str, what: str) -> Outcome:

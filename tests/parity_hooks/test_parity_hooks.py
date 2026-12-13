@@ -1,4 +1,4 @@
-"""The 2.0 span tree scored against NeMo Relay (#728-#734), without a model.
+"""The 2.0 span tree scored against NeMo Relay (#728-#734, #732), without a model.
 
 The parity scenarios are replayed through the real hook functions
 (``parity_hooks/scenarios.py``), the spans the plugin exported are loaded with
@@ -38,6 +38,9 @@ REQUIRED = (
     "attrs.call_role_values",
     "attrs.execution_surface_values",
     "attrs.provider_present",
+    "attrs.tool_definitions",
+    "attrs.max_tokens",
+    "attrs.ttfc_on_span",
     "aux.no_orphan_traces",
     "aux.call_role_set",
     "subagent.child_session_span",
@@ -159,3 +162,28 @@ def test_surfaces_and_triggers(ours):
     assert surfaces["gateway-two-turns"] == "api_server"
     assert surfaces["cron-job"] == "cron"
     assert surfaces["plain-chat"] == "cli"
+
+
+def test_chat_keys_superset_but_cost(ours, relay):
+    """Every Relay ``chat`` key of the recording is on our provider calls, except
+    the cost pair (priced by Hermes's ``agent.usage_pricing``, absent without
+    Hermes) and the documented hook gaps (#732)."""
+    result = checks.run_check("attrs.chat_keys_superset", ours, relay)
+    assert set(result.observed["missing"]) <= {"gen_ai.usage.cost", "gen_ai.usage.cost_status"}
+    assert set(result.observed["hook_gaps"]) == {"gen_ai.response.id"}
+
+
+def test_provider_call_attributes_from_what_hermes_sends(ours):
+    """max_tokens from the request body (Hermes passes max_tokens=None), tool
+    names in Relay's shape, time to first chunk in seconds (#732)."""
+    import json
+
+    chat = next(
+        s for s in ours.spans if s.scenario == "plain-chat" and checks.role(s) == "provider"
+    )
+    assert chat.attr("gen_ai.request.max_tokens") == 16384
+    tools = json.loads(chat.attr("gen_ai.tool.definitions"))
+    assert tools[0] == {"type": "function", "name": "delegate_task"}
+    assert chat.attr("gen_ai.response.time_to_first_chunk") == pytest.approx(0.25)
+    assert chat.attr("hermes.api.ttfc_ms") == pytest.approx(250.0)
+    assert chat.attr("gen_ai.response.id") is None

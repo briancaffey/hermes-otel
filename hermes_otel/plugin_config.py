@@ -147,6 +147,8 @@ VALID_HISTOGRAMS = ("explicit", "exponential")
 VALID_METRIC_NAME_COMPAT = ("off", "claude_code", "both")
 # Which convention carries the complete prompt and response on api.* spans (#697).
 CONTENT_CONVENTIONS = ("both", "genai", "openinference")
+# How much of each offered tool ``gen_ai.tool.definitions`` carries (#732).
+TOOL_DEFINITION_MODES = ("names", "full", "off")
 
 
 def _lower(text: str) -> str:
@@ -510,6 +512,14 @@ class HermesOtelConfig:
             "open-inference": "openinference",
             "all": "both",
         },
+    )
+    tool_definitions: str = _field(
+        "names",
+        "`names` (default) · `full` · `off` — `gen_ai.tool.definitions` on `chat` spans in `full` mode: the offered tools' type and name (what NeMo Relay sends), the same plus each tool's description and parameter schema (several KB per call), or nothing; see [Conversation capture](/configuration/conversation-capture#tool-definitions)",
+        "Content capture",
+        choices=TOOL_DEFINITION_MODES,
+        normalize=_lower,
+        bool_as=("off", "names"),
     )
     capture_full_prompts: bool = _field(
         True,

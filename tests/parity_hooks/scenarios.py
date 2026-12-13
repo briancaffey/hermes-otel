@@ -34,7 +34,26 @@ from hermes_otel.hooks import (
 
 MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 PROVIDER = "nvidia"
-USAGE = {"prompt_tokens": 8000, "completion_tokens": 60, "total_tokens": 8060}
+USAGE = {
+    "prompt_tokens": 8000,
+    "completion_tokens": 60,
+    "total_tokens": 8060,
+    "cache_read_tokens": 4000,
+}
+#: The tools of the recording's requests, as ``request["body"]["tools"]`` carries them.
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": f"the {name} tool",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+    for name in ("delegate_task", "read_file", "search_files", "terminal", "write_file")
+]
+#: Wall-clock start of every request; the first chunk arrives 0.25 s later.
+STARTED_AT = 1_797_198_717.0
 
 
 class Turn:
@@ -80,7 +99,15 @@ class Turn:
             tool_count=12,
             approx_input_tokens=8000,
             request_char_count=30000,
-            max_tokens=16384,
+            # Hermes passes the agent's own cap, None unless configured; the
+            # provider adapter's default travels in the request body (#732).
+            max_tokens=None,
+            started_at=STARTED_AT,
+            request={"method": "POST", "body": {"max_tokens": 16384, "tools": TOOLS}},
+            request_messages=[
+                {"role": "system", "content": "You are Hermes Agent."},
+                {"role": "user", "content": f"prompt of {self.turn_id}"},
+            ],
         )
 
     def model_step(self, tool_calls: int = 0) -> None:
@@ -89,8 +116,15 @@ class Turn:
         req = self._request()
         on_pre_api_request(**req)
         on_post_api_request(
-            **{k: req[k] for k in req if k not in ("retry_count", "tool_count", "max_tokens")},
+            **{
+                k: req[k]
+                for k in req
+                if k
+                not in ("retry_count", "tool_count", "max_tokens", "request", "request_messages")
+            },
+            assistant_message={"role": "assistant", "content": "ok", "tool_calls": []},
             api_duration=0.8,
+            first_chunk_at=STARTED_AT + 0.25,
             finish_reason="tool_calls" if tool_calls else "stop",
             response_model=self.model,
             usage=dict(USAGE),
@@ -187,7 +221,9 @@ def auxiliary_call(
         started_at=1.0,
         message_count=2,
     )
-    on_pre_auxiliary_call(**base)
+    on_pre_auxiliary_call(
+        **base, max_tokens=512, request={"method": "POST", "body": {"max_tokens": 512}}
+    )
     on_post_auxiliary_call(
         **base,
         api_duration=0.3,
