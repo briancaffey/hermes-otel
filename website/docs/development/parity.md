@@ -45,6 +45,16 @@ The checks are named in the issues of the 2.0 milestones, each issue listing the
 | Redaction | `redaction.api_key_absent`, `redaction.password_absent` | #738 |
 | Resource | `resource.service_name_configurable` | #739 |
 | Event file | `sink.documented_or_built` | #740 |
+| Reading Relay's traces | `ui.relay_trace_tokens_nonzero`, `ui.relay_trace_model_present`, `ui.relay_prompt_preview`, `cli.stats_counts_relay_turns` | #742 |
+| Span kinds and panes | `ui.relay_span_kinds_classified`, `ui.relay_io_panes_filled` | #743 |
+| Live view | `live.tokens_match_chat_spans`, `live.turn_cards_match_backend` | #744 |
+| Sessions | `ui.relay_sessions_listed` | #745 |
+| Metrics scope | `ui.metrics_scoped_to_service` | #746 |
+| Log rows | `ui.relay_log_rows_have_text`, `ui.logs_stream_default` | #747 |
+| Query tools | `tools.otel_py_tree_renders`, `tools.dashboard_verify_pass` | #748 |
+| Compatibility table | `ui.compat_table_all_pass` | #749 |
+
+The checks from #742 on score the plugin's readers (the dashboard's backend adapters, the live store, `otel.py`) by running the same checks on hermes-otel's data and on Relay's through the adapter API.
 
 "Superset" is the rule throughout: hermes-otel may have spans, attributes and metrics Relay does not, but everything Relay exports must have a counterpart. A check that cannot be evaluated from the export it was given reports skipped with the reason; checks marked `[session]` or `[opt-in]` are skipped unless the run used that configuration.
 

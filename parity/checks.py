@@ -1299,3 +1299,7 @@ def harness_fixture_mode(ours: Export, relay: Export) -> Outcome:
             f"fixture {ok[-1]} loads ({loaded[ok[-1]][0]} and {loaded[ok[-1]][1]} spans)", **obs
         )
     return failed("no committed fixture under parity/fixtures loads", **obs)
+
+
+# The checks on what the UIs and tools show (#742 to #749) register themselves here.
+from parity import ui_checks as _ui_checks  # noqa: E402,F401  (registers into REGISTRY)

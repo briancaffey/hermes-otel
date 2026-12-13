@@ -84,13 +84,33 @@ BASELINE = {
     "sink.documented_or_built": ("fail", "no file_sink setting"),
     "harness.baseline_recorded": ("pass", "2026-12-13-baseline-1.35.0.json covers all"),
     "harness.fixture_mode": ("pass", "fixture 2026-12-13 loads (115 and 134 spans)"),
+    # Milestone B (#742-#749): the plugin's readers (adapters, live summary,
+    # otel.py) run on the fixture's data, so these follow the working tree.
+    # The fixture's hermes-otel side is the 1.x tree, which 2.0 does not read.
+    "ui.relay_trace_tokens_nonzero": ("pass", "26 of 26 Relay rows"),
+    "ui.relay_trace_model_present": ("pass", "26 of 26 Relay rows"),
+    "ui.relay_prompt_preview": ("pass", "26 of 26 Relay rows"),
+    "cli.stats_counts_relay_turns": ("pass", "turns 16 · sessions 15 · tokens 255630"),
+    "ui.relay_span_kinds_classified": ("pass", "229 of 229 Relay spans classified"),
+    "ui.relay_io_panes_filled": ("pass", "97 of 97 call and tool spans have both panes"),
+    "live.tokens_match_chat_spans": ("skipped", "our export is the 1.x tree"),
+    "live.turn_cards_match_backend": ("skipped", "our export is the 1.x tree"),
+    "ui.relay_sessions_listed": ("pass", "15 sessions from 15 rows"),
+    "ui.metrics_scoped_to_service": ("pass", "the Relay source sums only nemo-relay's points"),
+    "ui.relay_log_rows_have_text": ("pass", "7 of 7 rows have text"),
+    "ui.logs_stream_default": ("pass", "stream_name: nemorelay reads logs from nemorelay"),
+    "tools.otel_py_tree_renders": ("pass", "28 of 28 trees show call tokens and the total"),
+    "tools.dashboard_verify_pass": ("pass", "no 1.x span-name literals in 2 harness files"),
+    "ui.compat_table_all_pass": ("pass", "all 11 rows that ran pass"),
 }
 
 #: Checks the fixture cannot decide, so they probe the working tree: their status
 #: follows the code, not the committed 1.35 baseline report.
-FROM_THE_TREE = {"resource.service_name_configurable", "logs.events_bool_accepted"}
+FROM_THE_TREE = {"resource.service_name_configurable", "logs.events_bool_accepted"} | {
+    cid for cid in BASELINE if cid.split(".", 1)[0] in ("ui", "cli", "live", "tools")
+}
 
-#: Every check id named in the "Parity checks for this issue" lists of #727 to #740.
+#: Every check id named in the "Parity checks for this issue" lists of #727 to #749.
 ISSUE_CHECK_IDS = {
     727: {"harness.baseline_recorded", "harness.fixture_mode"},
     728: {
@@ -112,6 +132,14 @@ ISSUE_CHECK_IDS = {
     738: {"redaction.api_key_absent", "redaction.password_absent"},
     739: {"resource.service_name_configurable"},
     740: {"sink.documented_or_built"},
+    742: {"ui.relay_trace_tokens_nonzero", "ui.relay_trace_model_present", "ui.relay_prompt_preview", "cli.stats_counts_relay_turns"},
+    743: {"ui.relay_span_kinds_classified", "ui.relay_io_panes_filled"},
+    744: {"live.tokens_match_chat_spans", "live.turn_cards_match_backend"},
+    745: {"ui.relay_sessions_listed"},
+    746: {"ui.metrics_scoped_to_service"},
+    747: {"ui.relay_log_rows_have_text", "ui.logs_stream_default"},
+    748: {"tools.otel_py_tree_renders", "tools.dashboard_verify_pass"},
+    749: {"ui.compat_table_all_pass"},
 }  # fmt: skip
 
 
@@ -359,12 +387,21 @@ def _chat(relay: bool, *, aux: str = "") -> tuple:
         "gen_ai.tool.definitions": "[]",
         "gen_ai.usage.input_tokens": 100 if relay else 120,
         "gen_ai.usage.output_tokens": 10,
+        "gen_ai.usage.total_tokens": 110 if relay else 130,
+        "gen_ai.input.messages": json.dumps(
+            [{"role": "user", "parts": [{"type": "text", "content": "list the files"}]}]
+        ),
+        "gen_ai.output.messages": json.dumps(
+            [{"role": "assistant", "parts": [{"type": "text", "content": "done"}]}]
+        ),
         "openinference.span.kind": "LLM",
     }
     if relay:
         attrs["hermes.relay.schema_version"] = "1"
     if aux:
         attrs["hermes.auxiliary.task"] = aux
+        if not relay:
+            attrs["hermes.query_source"] = "auxiliary"
     return (f"chat {MODEL}", SpanKind.CLIENT, attrs, [])
 
 
@@ -375,7 +412,12 @@ def _logical(relay: bool, role: str = "primary") -> tuple:
 
 
 def _tool(name: str, error: bool = False) -> tuple:
-    attrs = {"gen_ai.tool.name": name, "openinference.span.kind": "TOOL"}
+    attrs = {
+        "gen_ai.tool.name": name,
+        "gen_ai.tool.call.arguments": "{}",
+        "gen_ai.tool.call.result": "ok",
+        "openinference.span.kind": "TOOL",
+    }
     if error:
         attrs["_status"] = "ERROR"
     return (f"execute_tool {name}", SpanKind.INTERNAL, attrs, [])
@@ -391,6 +433,16 @@ def _session(relay: bool, surface: str, turns: list) -> tuple:
         "openinference.span.kind": "AGENT",
         "gen_ai.agent.name": "hermes.session" if relay else "hermes-agent",
     }
+    if relay:
+        attrs["gen_ai.usage.total_tokens"] = 0  # Relay's session span sums nothing (#742)
+    else:
+        # hermes-otel's root carries its turns' own main-loop totals.
+        attrs["gen_ai.usage.total_tokens"] = 130 * sum(
+            1
+            for turn in turns
+            for name, _k, a, _c in turn[3]
+            if name == "hermes.logical_llm_call" and a["hermes.call_role"] == "primary"
+        )
     return ("invoke_agent hermes.session", SpanKind.INTERNAL, attrs, turns)
 
 
@@ -574,7 +626,7 @@ def test_report_writes_json_and_markdown(tmp_path, capsys):
     code = report.main(["--fixture", str(FIXTURE), "--out", str(tmp_path), "--name", "t"])
     assert code == 0
     data = json.loads((tmp_path / "t.json").read_text())
-    assert data["summary"] == {"pass": 11, "fail": 22, "skipped": 5}
+    assert data["summary"] == {"pass": 24, "fail": 22, "skipped": 7}
     assert data["scenarios"]["excluded_known_broken"].keys() == set(BROKEN)
     md = (tmp_path / "t.md").read_text()
     assert "| `kind.client_on_provider_calls` | fail |" in md

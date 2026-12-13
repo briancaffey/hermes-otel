@@ -121,10 +121,32 @@ tree the report runs from.
 | `redaction.password_absent` | #738 | The `password=` value from it appears nowhere in our export |
 | `resource.service_name_configurable` | #739 | The exported `service.name` is the configured `service_name`; without that variant, the config loader honours `service_name` and `HERMES_OTEL_SERVICE_NAME` (repo) |
 | `sink.documented_or_built` | #740 | A `file_sink` setting exists, or `guides/nemo-relay.md` documents the Collector's file exporter (repo) |
+| `ui.relay_trace_tokens_nonzero` | #742 | Every Relay trace row from the OpenObserve and Phoenix adapters (the trace list) shows a token total above 0 when its model calls carry tokens |
+| `ui.relay_trace_model_present` | #742 | Those rows name a model |
+| `ui.relay_prompt_preview` | #742 | Those rows have a prompt preview, never Relay's `{"cwd": ...}` scope input |
+| `cli.stats_counts_relay_turns` | #742 | `otel.py stats` over the adapters counts Relay's turns, sessions (one per trace) and tokens, not zeros |
+| `ui.relay_span_kinds_classified` | #743 | The plugin's kind map classifies every Relay span (GenAI and OpenInference names), none as `other` |
+| `ui.relay_io_panes_filled` | #743 | Every Relay model-call and tool span, as the adapter returns it, has the keys the inspector's input and output panes read |
+| `live.tokens_match_chat_spans` | #744 | The live store's trace total equals the sum of its main-loop model calls (2.0 exports only) |
+| `live.turn_cards_match_backend` | #744 | The OpenObserve adapter's trace rows match the live store's summary of the same trace (2.0 exports only) |
+| `ui.relay_sessions_listed` | #745 | Relay rows group into sessions, each trace its own session marked as such when no span carries a session id |
+| `ui.metrics_scoped_to_service` | #746 | An OpenObserve source charts only its configured service's metric samples (repo, fake backend) |
+| `ui.relay_log_rows_have_text` | #747 | Every Relay log row has a message or an event name to show |
+| `ui.logs_stream_default` | #747 | An OpenObserve source with only `stream_name` reads its logs from that stream (repo, fake backend) |
+| `tools.otel_py_tree_renders` | #748 | `otel.py trace` renders each trace (ours and Relay's, from both backends) with call tokens and the total |
+| `tools.dashboard_verify_pass` | #748 | The dashboard-verify harness has no 1.x span-name literals (repo; the live run is separate) |
+| `ui.compat_table_all_pass` | #749 | Every row of the UI compatibility table (the checks above from `ui.relay_trace_tokens_nonzero` to `tools.otel_py_tree_renders`) that ran passes |
 
 The 1.35.0 baseline on the 2026-12-13 recording is
 `reports/2026-12-13-baseline-1.35.0.md`. `tests/unit/test_parity_checks.py` pins it
 and shows each check can pass on a synthetic 2.0 tree.
+
+The `ui.*`, `cli.*`, `live.*` and `tools.*` checks (#742 to #749) score the plugin's
+readers rather than its exporter: they feed an export through the OpenObserve and
+Phoenix adapters (`fake_backends.py` serves the export's rows as those backends
+would), the live store's trace arithmetic and `otel.py`, with the same checks on
+hermes-otel's data and on Relay's. They follow the working tree, not the recording;
+the baseline report records them as the code stood before milestone B.
 
 ## The 2026-12-13 fixture
 

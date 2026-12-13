@@ -252,6 +252,9 @@ class Span:
     attributes: Dict[str, Any] = field(default_factory=dict)
     resource: Dict[str, Any] = field(default_factory=dict)
     scenario: Optional[str] = None
+    #: Start and end (unix ns), 0 when the source did not say.
+    start_ns: int = 0
+    end_ns: int = 0
 
     def attr(self, key: str, default: Any = None) -> Any:
         """The attribute under ``key`` in either spelling (dots or underscores)."""
@@ -282,6 +285,8 @@ class LogRecord:
     severity: Optional[str] = None
     body: Any = None
     attributes: Dict[str, Any] = field(default_factory=dict)
+    #: Unix ns, 0 when the source did not say.
+    time_ns: int = 0
 
     def attr(self, key: str, default: Any = None) -> Any:
         want = canon(key)
@@ -392,7 +397,29 @@ def span_from_oo(
         attributes=attrs,
         resource=resource,
         scenario=scenario if scenario is not None else row.get("_scenario"),
+        start_ns=_int(row.get("start_time")),
+        end_ns=_int(row.get("end_time")),
     )
+
+
+def _int(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _iso_ns(value: Any) -> int:
+    """An ISO-8601 time (Phoenix's ``startTime``) as unix ns; 0 when absent."""
+    if not value:
+        return 0
+    from datetime import datetime
+
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return 0
+    return int(dt.timestamp() * 1_000_000) * 1000
 
 
 def span_from_phoenix(row: Mapping[str, Any], scenario: Optional[str] = None) -> Span:
@@ -408,6 +435,8 @@ def span_from_phoenix(row: Mapping[str, Any], scenario: Optional[str] = None) ->
         status=_status_name(row.get("statusCode")),
         attributes=attrs,
         scenario=scenario if scenario is not None else row.get("_scenario"),
+        start_ns=_iso_ns(row.get("startTime")),
+        end_ns=_iso_ns(row.get("endTime")),
     )
 
 
@@ -427,6 +456,7 @@ def log_from_oo(row: Mapping[str, Any], vocab: Mapping[str, str]) -> LogRecord:
         severity=row.get("severity") or None,
         body=row.get("body"),
         attributes=attrs,
+        time_ns=_int(row.get("_timestamp")) * 1000,
     )
 
 
@@ -630,6 +660,8 @@ def from_sdk_spans(
             status=sdk.status.status_code.name,
             attributes=dict(sdk.attributes or {}),
             resource=dict(res.attributes) if res is not None else {},
+            start_ns=int(sdk.start_time or 0),
+            end_ns=int(sdk.end_time or 0),
         )
         span.scenario = scenario(span) if callable(scenario) else scenario
         converted.append(span)

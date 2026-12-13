@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-13T20:23:52+00:00",
- "git_sha": "d7a43fe-dirty",
+ "generated_at": "2026-12-13T23:20:06+00:00",
+ "git_sha": "3ce27d5-dirty",
  "source": {
   "kind": "fixture",
   "path": "parity/fixtures/2026-12-13"
@@ -61,9 +61,9 @@
   }
  },
  "summary": {
-  "pass": 9,
-  "fail": 24,
-  "skipped": 5
+  "pass": 12,
+  "fail": 34,
+  "skipped": 7
  },
  "checks": [
   {
@@ -457,15 +457,17 @@
    "id": "attrs.chat_keys_superset",
    "issue": 732,
    "status": "fail",
-   "reason": "3 of 19 Relay chat keys missing: gen_ai.response.id, gen_ai.response.time_to_first_chunk, gen_ai.tool.definitions",
+   "reason": "2 of 19 Relay chat keys missing: gen_ai.response.time_to_first_chunk, gen_ai.tool.definitions",
    "observed": {
     "relay_keys": 19,
     "ours_keys": 53,
     "missing": [
-     "gen_ai.response.id",
      "gen_ai.response.time_to_first_chunk",
      "gen_ai.tool.definitions"
-    ]
+    ],
+    "hook_gaps": {
+     "gen_ai.response.id": "post_api_request and post_auxiliary_call carry no provider response id (hermes-agent 1.0); Relay sets it on non-streamed calls from the raw response"
+    }
    },
    "source": "export"
   },
@@ -802,14 +804,12 @@
   {
    "id": "logs.events_bool_accepted",
    "issue": 736,
-   "status": "fail",
-   "reason": "logs.events: true gives log_events=False",
+   "status": "pass",
+   "reason": "logs.events: true turns events on",
    "observed": {
-    "bool_form": false,
+    "bool_form": true,
     "mapping_form": true,
-    "warnings": [
-     "[hermes-otel] config.yaml logs.events must be a mapping; ignoring"
-    ]
+    "warnings": []
    },
    "source": "repo"
   },
@@ -878,12 +878,12 @@
   {
    "id": "resource.service_name_configurable",
    "issue": 739,
-   "status": "fail",
-   "reason": "service_name gives 'hermes-agent', HERMES_OTEL_SERVICE_NAME gives 'hermes-agent'",
+   "status": "pass",
+   "reason": "service_name and HERMES_OTEL_SERVICE_NAME both set service.name",
    "observed": {
     "evidence": "repo",
-    "yaml": "hermes-agent",
-    "env": "hermes-agent"
+    "yaml": "parity-probe-yaml",
+    "env": "parity-probe-env"
    },
    "source": "export"
   },
@@ -902,7 +902,7 @@
    "id": "harness.baseline_recorded",
    "issue": 727,
    "status": "pass",
-   "reason": "2026-12-13-baseline-1.35.0.json covers all 37 checks",
+   "reason": "2026-12-13-baseline-1.35.0.json covers all 53 checks",
    "observed": {
     "reports": [
      "2026-12-13-baseline-1.35.0.json"
@@ -924,6 +924,241 @@
     }
    },
    "source": "repo"
+  },
+  {
+   "id": "ui.relay_trace_tokens_nonzero",
+   "issue": 742,
+   "status": "fail",
+   "reason": "0 of 26 Relay rows",
+   "observed": {
+    "openobserve": "0/14",
+    "openobserve_examples": [
+     "01a270b4b6c1",
+     "01a270b24f1c",
+     "01a270b14088"
+    ],
+    "phoenix": "0/12",
+    "phoenix_examples": [
+     "01a270b4b6c1",
+     "01a270b24f1c",
+     "01a270b14088"
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_trace_model_present",
+   "issue": 742,
+   "status": "fail",
+   "reason": "0 of 26 Relay rows",
+   "observed": {
+    "openobserve": "0/14",
+    "openobserve_examples": [
+     "01a270b4b6c1",
+     "01a270b24f1c",
+     "01a270b14088"
+    ],
+    "phoenix": "0/12",
+    "phoenix_examples": [
+     "01a270b4b6c1",
+     "01a270b24f1c",
+     "01a270b14088"
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_prompt_preview",
+   "issue": 742,
+   "status": "fail",
+   "reason": "0 of 26 Relay rows",
+   "observed": {
+    "openobserve": "0/14",
+    "openobserve_examples": [
+     "01a270b4b6c1",
+     "01a270b24f1c",
+     "01a270b14088"
+    ],
+    "phoenix": "0/12",
+    "phoenix_examples": [
+     "01a270b4b6c1",
+     "01a270b24f1c",
+     "01a270b14088"
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "cli.stats_counts_relay_turns",
+   "issue": 742,
+   "status": "fail",
+   "reason": "turns 15 · sessions 0 · tokens 255630",
+   "observed": {
+    "openobserve": {
+     "turns": 15,
+     "turns_expected": 15,
+     "sessions": 0,
+     "tokens": 255630
+    },
+    "phoenix": {
+     "turns": 0,
+     "turns_expected": 13,
+     "sessions": 0,
+     "tokens": 0
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_span_kinds_classified",
+   "issue": 743,
+   "status": "fail",
+   "reason": "170 of 229 Relay spans classified",
+   "observed": {
+    "openobserve": {
+     "spans": 125,
+     "other": 0
+    },
+    "phoenix": {
+     "spans": 104,
+     "other": 59
+    },
+    "phoenix_other_names": {
+     "hermes.session": 15,
+     "openai.chat_completions": 31,
+     "read_file": 5,
+     "search_files": 1,
+     "skill_view": 1
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_io_panes_filled",
+   "issue": 743,
+   "status": "fail",
+   "reason": "53 of 97 call and tool spans have both panes",
+   "observed": {
+    "openobserve": "53/53",
+    "phoenix": "0/44",
+    "phoenix_examples": [
+     "openai.chat_completions (kind)",
+     "read_file (kind)",
+     "search_files (kind)"
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "live.tokens_match_chat_spans",
+   "issue": 744,
+   "status": "skipped",
+   "reason": "our export is the 1.x tree; 2.0 reads only 2.0 names",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "live.turn_cards_match_backend",
+   "issue": 744,
+   "status": "skipped",
+   "reason": "our export is the 1.x tree; 2.0 reads only 2.0 names",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_sessions_listed",
+   "issue": 745,
+   "status": "fail",
+   "reason": "no session grouping for backend rows (otel.py sessions refuses a backend)",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "ui.metrics_scoped_to_service",
+   "issue": 746,
+   "status": "fail",
+   "reason": "the Relay source sums 1007 (want 7: its own service only)",
+   "observed": {
+    "total": 1007.0,
+    "expected": 7.0,
+    "queries": [
+     "SELECT * FROM \"gen_ai_client_token_usage_sum\" ORDER BY _timestamp DESC LIMIT 10000"
+    ]
+   },
+   "source": "repo"
+  },
+  {
+   "id": "ui.relay_log_rows_have_text",
+   "issue": 747,
+   "status": "fail",
+   "reason": "0 of 7 rows have text",
+   "observed": {
+    "rows": 7,
+    "blank": 7
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.logs_stream_default",
+   "issue": 747,
+   "status": "fail",
+   "reason": "stream_name: nemorelay reads logs from default",
+   "observed": {
+    "stream_name": "nemorelay",
+    "logs_stream_queried": "default"
+   },
+   "source": "repo"
+  },
+  {
+   "id": "tools.otel_py_tree_renders",
+   "issue": 748,
+   "status": "fail",
+   "reason": "14 of 28 trees show call tokens and the total",
+   "observed": {
+    "relay": 15,
+    "relay-phoenix": 15,
+    "bad": [
+     "relay-phoenix:01a270abc404",
+     "relay-phoenix:01a270abde09",
+     "relay-phoenix:01a270ac5190"
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "tools.dashboard_verify_pass",
+   "issue": 748,
+   "status": "pass",
+   "reason": "no 1.x span-name literals in 2 harness files (the live run is separate)",
+   "observed": {
+    "files": 2,
+    "legacy_names": []
+   },
+   "source": "repo"
+  },
+  {
+   "id": "ui.compat_table_all_pass",
+   "issue": 749,
+   "status": "fail",
+   "reason": "11 of 11 rows fail",
+   "observed": {
+    "rows": 13,
+    "ran": 11,
+    "failing": [
+     "cli.stats_counts_relay_turns",
+     "tools.otel_py_tree_renders",
+     "ui.logs_stream_default",
+     "ui.metrics_scoped_to_service",
+     "ui.relay_io_panes_filled",
+     "ui.relay_log_rows_have_text",
+     "ui.relay_prompt_preview",
+     "ui.relay_sessions_listed",
+     "ui.relay_span_kinds_classified",
+     "ui.relay_trace_model_present",
+     "ui.relay_trace_tokens_nonzero"
+    ]
+   },
+   "source": "export"
   }
  ]
 }
