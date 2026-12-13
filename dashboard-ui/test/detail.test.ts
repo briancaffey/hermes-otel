@@ -67,6 +67,14 @@ describe("headerFacts", () => {
     expect(f.totalTokens).toBe(15);
     expect(f.inputTokens).toBe(8);
   });
+  it("names the first model call's model when the root names none (#742)", () => {
+    const f = headerFacts({}, [
+      { name: "hermes.turn", attributes: {} },
+      { name: "openai.chat_completions", attributes: { "openinference.span.kind": "LLM", "llm.model_name": "m2" } },
+    ]);
+    expect(f.requestModel).toBe("m2");
+    expect(headerFacts({ "gen_ai.request.model": "root" }, [{ name: "chat x", attributes: { "gen_ai.request.model": "x" } }]).requestModel).toBe("root");
+  });
   it("reads NeMo Relay's zero root total as none (#742)", () => {
     const f = headerFacts({ "gen_ai.usage.total_tokens": 0 }, [{ name: "chat m", attributes: { "gen_ai.usage.total_tokens": 7 } }]);
     expect(f.totalTokens).toBe(7);

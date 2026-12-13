@@ -615,7 +615,8 @@
         tools = toolsRaw.split(",").map((s) => s.trim()).filter(Boolean);
       }
     }
-    const requestModel = a["gen_ai.request.model"] || a["llm.model_name"] || null;
+    const firstCall = a["gen_ai.request.model"] || a["llm.model_name"] ? null : spans.find((s) => kindOf(s.name || "", s.attributes) === "api" && firstAttr(s.attributes || {}, MODEL_KEYS));
+    const requestModel = a["gen_ai.request.model"] || a["llm.model_name"] || (firstCall ? String(firstAttr(firstCall.attributes, MODEL_KEYS)) : null);
     const responseModel = a["gen_ai.response.model"] || null;
     return {
       requestModel,

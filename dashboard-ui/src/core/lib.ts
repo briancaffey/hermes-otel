@@ -810,7 +810,12 @@ export function headerFacts(root: Record<string, any>, spans: NamedAttrs[] = [])
         .filter(Boolean);
     }
   }
-  const requestModel = a["gen_ai.request.model"] || a["llm.model_name"] || null;
+  // The session root names no model (2.0 and NeMo Relay): the first model call does (#742).
+  const firstCall =
+    a["gen_ai.request.model"] || a["llm.model_name"]
+      ? null
+      : spans.find((s) => kindOf(s.name || "", s.attributes) === "api" && firstAttr(s.attributes || {}, MODEL_KEYS));
+  const requestModel = a["gen_ai.request.model"] || a["llm.model_name"] || (firstCall ? String(firstAttr(firstCall.attributes, MODEL_KEYS)) : null);
   const responseModel = a["gen_ai.response.model"] || null;
   return {
     requestModel,
