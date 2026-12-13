@@ -1216,11 +1216,11 @@ def resource_service_name_configurable(ours: Export, relay: Export) -> Outcome:
     cfg, warnings = probe_config({"service_name": "parity-probe-yaml"})
     with _clean_env():
         from_yaml = build_resource(cfg, "default").attributes.get("service.name")
-    cfg_env, _ = probe_config({}, HERMES_OTEL_SERVICE_NAME="parity-probe-env")
-    with _clean_env(HERMES_OTEL_SERVICE_NAME="parity-probe-env"):
+    cfg_env, _ = probe_config({}, HERMES_OTEL_SERVICE_NAME="parity-probe-variable")
+    with _clean_env(HERMES_OTEL_SERVICE_NAME="parity-probe-variable"):
         from_env = build_resource(cfg_env, "default").attributes.get("service.name")
     obs = dict(evidence="repo", yaml=from_yaml, env=from_env)
-    if from_yaml == "parity-probe-yaml" and from_env == "parity-probe-env":
+    if from_yaml == "parity-probe-yaml" and from_env == "parity-probe-variable":
         return passed("service_name and HERMES_OTEL_SERVICE_NAME both set service.name", **obs)
     return failed(
         f"service_name gives {from_yaml!r}, HERMES_OTEL_SERVICE_NAME gives {from_env!r}", **obs

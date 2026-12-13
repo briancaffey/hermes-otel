@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-13T23:20:06+00:00",
- "git_sha": "3ce27d5-dirty",
+ "generated_at": "2026-12-13T23:35:50+00:00",
+ "git_sha": "3075dc7-dirty",
  "source": {
   "kind": "fixture",
   "path": "parity/fixtures/2026-12-13"
@@ -883,7 +883,7 @@
    "observed": {
     "evidence": "repo",
     "yaml": "parity-probe-yaml",
-    "env": "parity-probe-env"
+    "env": "parity-probe-variable"
    },
    "source": "export"
   },
