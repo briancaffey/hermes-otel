@@ -136,6 +136,8 @@ function SpanSection({
 // Collapsed by default for both sources (#283); "Expand all" opens every row.
 export function SpanTreeView({ roots, defaultOpen, source }: { roots: TreeSpan[]; defaultOpen?: boolean; source?: string }) {
   const flat = useMemo(() => flatten(collapseSingleAttempts(roots)), [roots]);
+  // every span, the collapsed logical calls included (#744)
+  const spanCount = useMemo(() => flatten(roots).length, [roots]);
   const [openIds, setOpenIds] = useState<Record<string, boolean>>(() => (defaultOpen ? Object.fromEntries(flat.map((n) => [n.span.spanId, true])) : {}));
   // Spans that arrive later (a live trace still running) follow the current choice.
   const [allOpen, setAllOpen] = useState(!!defaultOpen);
@@ -159,7 +161,7 @@ export function SpanTreeView({ roots, defaultOpen, source }: { roots: TreeSpan[]
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-[11px] text-muted-foreground">
-          {flat.length} span{flat.length === 1 ? "" : "s"} · {fmtDurationMs(total / 1e6)} total · {roots.length > 1 ? `${roots.length} roots` : "1 root"}
+          {spanCount} span{spanCount === 1 ? "" : "s"} · {fmtDurationMs(total / 1e6)} total · {roots.length > 1 ? `${roots.length} roots` : "1 root"}
         </span>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={expandAll}>

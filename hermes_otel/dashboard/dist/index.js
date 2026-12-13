@@ -3414,6 +3414,7 @@
   }
   function SpanTreeView({ roots, defaultOpen, source }) {
     const flat = useMemo(() => flatten(collapseSingleAttempts(roots)), [roots]);
+    const spanCount = useMemo(() => flatten(roots).length, [roots]);
     const [openIds, setOpenIds] = useState(() => defaultOpen ? Object.fromEntries(flat.map((n) => [n.span.spanId, true])) : {});
     const [allOpen, setAllOpen] = useState(!!defaultOpen);
     useEffect(() => {
@@ -3432,7 +3433,7 @@
       setOpenIds({});
     };
     const ticks = axisTicks(total / 1e6);
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground" }, flat.length, " span", flat.length === 1 ? "" : "s", " \xB7 ", fmtDurationMs(total / 1e6), " total \xB7 ", roots.length > 1 ? `${roots.length} roots` : "1 root"), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: expandAll }, "Expand all"), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: collapseAll }, "Collapse"))), /* @__PURE__ */ React.createElement("div", { className: "otel-axis", "aria-hidden": true }, ticks.map((t) => /* @__PURE__ */ React.createElement(React.Fragment, { key: t.pct }, /* @__PURE__ */ React.createElement("i", { style: { left: `${t.pct}%` } }), /* @__PURE__ */ React.createElement("span", { style: { left: `${t.pct}%` } }, t.label)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1.5" }, flat.map((n) => /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground" }, spanCount, " span", spanCount === 1 ? "" : "s", " \xB7 ", fmtDurationMs(total / 1e6), " total \xB7 ", roots.length > 1 ? `${roots.length} roots` : "1 root"), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: expandAll }, "Expand all"), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: collapseAll }, "Collapse"))), /* @__PURE__ */ React.createElement("div", { className: "otel-axis", "aria-hidden": true }, ticks.map((t) => /* @__PURE__ */ React.createElement(React.Fragment, { key: t.pct }, /* @__PURE__ */ React.createElement("i", { style: { left: `${t.pct}%` } }), /* @__PURE__ */ React.createElement("span", { style: { left: `${t.pct}%` } }, t.label)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1.5" }, flat.map((n) => /* @__PURE__ */ React.createElement(
       SpanSection,
       {
         key: n.span.spanId,
