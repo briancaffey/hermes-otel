@@ -1,0 +1,17 @@
+{
+  "_about": "How the 2026-12-13 recording was made; parity/model.py:load_fixture reads it. Variants are the hermes-otel settings of that run (experiments/nemo-relay/setup_home.py).",
+  "recorded": "2026-12-13",
+  "hermes_otel_version": "1.34.0",
+  "relay_version": "0.11.1",
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "variants": {
+    "content_capture": "full",
+    "logs.events.enabled": false,
+    "logs.events.stream_chunks": false,
+    "trace_scope": "turn",
+    "service_name": null
+  },
+  "unmatched_traces_dropped": true,
+  "logs_sampled": true,
+  "metric_labels": false
+}

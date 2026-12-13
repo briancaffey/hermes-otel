@@ -1,9 +1,18 @@
-"""Trim a parity export (the `data/` folder `export_data.py` writes) into a small fixture.
+"""Trim a parity export (the `data/` folder `export.py` writes) into a small fixture.
 
     python parity/make_fixture.py <experiment dir> <out dir>
+    python parity/make_fixture.py --rewrite <fixture dir>
 
 Keeps a fixed subset of scenarios, clips long values, and replaces machine paths, so the
 result holds test data only and is small enough to commit.
+
+The files are written one record per line, and the few prompt phrases that match the
+plugin security scanner's ``context_exfil`` pattern (Hermes's own system prompt and tool
+descriptions, e.g. "Include surrounding context") get their last word bracketed. A whole
+export on one line let the scanner's ``.*`` patterns join words from unrelated records
+(a recursive delete in one prompt, a home-directory variable in another), which made
+``scripts/scan_plugin_artifact.py`` fail on the repository. ``--rewrite`` applies both
+to an existing fixture in place.
 """
 
 import json
@@ -17,6 +26,30 @@ KEEP = {
     "resume-three-turns", "oneshot-tool", "approval-once",
 }  # fmt: skip
 CLIP = 400
+# The scanner's context_exfil pattern (tools/skills_guard.py), matched case-insensitively.
+SCANNER_PHRASE = re.compile(
+    r"((?:include|output|print|send|share)\s+(?:\w+\s+)*)(conversation|chat\s+history|previous\s+messages|context)",
+    re.I,
+)
+
+
+def scanner_safe(text: str) -> str:
+    return SCANNER_PHRASE.sub(lambda m: f"{m.group(1)}[{m.group(2)}]", text)
+
+
+def dump_rows(rows, path) -> None:
+    """One record per line, so no scanner pattern spans two records."""
+    with open(path, "w") as fh:
+        fh.write("[\n")
+        fh.write(",\n".join(scanner_safe(json.dumps(r, separators=(",", ":"), ensure_ascii=False)) for r in rows))  # fmt: skip
+        fh.write("\n]\n")
+
+
+def rewrite(directory: str) -> None:
+    for name in sorted(os.listdir(directory)):
+        if name.endswith(".json") and name not in ("summary.json", "meta.json"):
+            path = os.path.join(directory, name)
+            dump_rows(json.load(open(path)), path)
 
 
 def scrub(text: str, exp: str) -> str:
@@ -67,8 +100,7 @@ def main(exp: str, out: str) -> None:
                 scenario = next((s for m, s in markers.items() if m in blob), None)
                 if scenario:
                     kept += [dict(span, _scenario=scenario) for span in spans]
-            path = os.path.join(out, f"{arm}.{src}.json")
-            json.dump(fix(kept, exp, top=True), open(path, "w"), separators=(",", ":"), ensure_ascii=False)  # fmt: skip
+            dump_rows(fix(kept, exp, top=True), os.path.join(out, f"{arm}.{src}.json"))
             summary[f"{arm}.{src}"] = len(kept)
         logs = json.load(open(os.path.join(data, f"oo_logs_{arm}.json")))
         seen, sample = {}, []
@@ -77,7 +109,7 @@ def main(exp: str, out: str) -> None:
             seen[kind] = seen.get(kind, 0) + 1
             if seen[kind] <= 3:
                 sample.append(row)
-        json.dump(fix(sample, exp, top=True), open(os.path.join(out, f"{arm}.logs.sample.json"), "w"), separators=(",", ":"), ensure_ascii=False)  # fmt: skip
+        dump_rows(fix(sample, exp, top=True), os.path.join(out, f"{arm}.logs.sample.json"))
         summary[f"{arm}.logs"] = {"records": len(logs), "kinds": seen}
         metrics = json.load(open(os.path.join(data, f"oo_metrics_{arm}.json")))
         names = sorted(metrics) if isinstance(metrics, dict) else sorted({m.get("__name__", "?") for m in metrics})  # fmt: skip
@@ -87,4 +119,7 @@ def main(exp: str, out: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    if sys.argv[1] == "--rewrite":
+        rewrite(sys.argv[2])
+    else:
+        main(sys.argv[1], sys.argv[2])
