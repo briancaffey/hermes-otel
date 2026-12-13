@@ -121,7 +121,48 @@ class TestOpenObserve:
         monkeypatch.setattr(openobserve, "http_post_json", fake)
         out = self._adapter().search(StructuredFilter(), 0, 10, 5)
         assert [t["traceID"] for t in out["traces"]] == ["t1"]
-        assert len([s for s in sqls if "GROUP BY" not in s]) == 3
+        searches = [s for s in sqls if "GROUP BY" not in s and "'hermes.turn'" not in s]
+        assert len(searches) == 3
+
+    def test_a_session_root_card_reads_its_turn(self, monkeypatch):
+        """2.0: the root is the session span; the card takes its turn's prompt
+        and model and keeps its own roll-up (#728)."""
+        root = {
+            "trace_id": "t1",
+            "span_id": "s",
+            "operation_name": "invoke_agent hermes.session",
+            "start_time": 20 * NS,
+            "gen_ai_usage_input_tokens": 900,
+            "hermes_session_id": "sess",
+        }
+        turn = {
+            "trace_id": "t1",
+            "span_id": "t",
+            "operation_name": "hermes.turn",
+            "start_time": 20 * NS,
+            "input_value": "what is the weather",
+            "llm_model_name": "m1",
+            "gen_ai_usage_input_tokens": 5,
+        }
+
+        def fake(url, body, headers=None, timeout=None):
+            sql = body["query"]["sql"]
+            if "GROUP BY" in sql:
+                return {"hits": []}
+            if "'hermes.turn'" in sql:
+                return {"hits": [turn]}
+            return {"hits": [root]}
+
+        monkeypatch.setattr(openobserve, "http_post_json", fake)
+        (card,) = self._adapter().search(StructuredFilter(), 0, 10, 5)["traces"]
+        attrs = {
+            a["key"]: list(a["value"].values())[0]
+            for a in card["spanSets"][0]["spans"][0]["attributes"]
+        }
+        assert card["rootTraceName"] == "invoke_agent hermes.session"
+        assert attrs["input.value"] == "what is the weather"
+        assert attrs["llm.model_name"] == "m1"
+        assert str(attrs["gen_ai.usage.input_tokens"]) == "900"  # the root's own roll-up
 
     def test_unreachable_stops_the_attempt_chain(self, monkeypatch):
         calls = []

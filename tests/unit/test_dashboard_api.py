@@ -270,6 +270,7 @@ class TestSearchBarFilters:
                     "status": "error",
                     "min_duration_ms": 250,
                     "free_text": "hello",
+                    "span_kind": "cron",
                 },
             )
         assert r.status_code == 200
@@ -278,6 +279,8 @@ class TestSearchBarFilters:
             "llm.model_name": "m1",
             "hermes.session_id": "s1",
             "tool.name": "terminal",
+            # The cron / subagent kinds share the turn and session names (#728).
+            "hermes.span_kind": "cron",
         }
         assert f.status == "error" and f.min_duration_ms == 250 and f.free_text == "hello"
         assert f.roots_only is False  # a tool filter matches tool spans

@@ -74,6 +74,15 @@ describe("trace filters in the URL (#281)", () => {
     expect(backendParams({ ...DEFAULT_FILTERS, kind: "llm" }, "phx", 50, "9").get("name_prefix")).toBe("hermes.logical_llm_call");
     expect(backendParams(DEFAULT_FILTERS, "phx", 50, "x").get("before_ns")).toBeNull();
   });
+  it("narrows the cron and subagent kinds by hermes.span_kind (#728)", () => {
+    const cron = backendParams({ ...DEFAULT_FILTERS, kind: "cron" }, "phx");
+    expect(cron.get("name_prefix")).toBe("hermes.turn");
+    expect(cron.get("span_kind")).toBe("cron");
+    const sub = backendParams({ ...DEFAULT_FILTERS, kind: "subagent" }, "phx");
+    expect(sub.get("name_prefix")).toBe("invoke_agent ");
+    expect(sub.get("span_kind")).toBe("subagent");
+    expect(backendParams({ ...DEFAULT_FILTERS, kind: "agent" }, "phx").get("span_kind")).toBeNull();
+  });
   it("reads a source's filter support", () => {
     expect(fieldSupport({ name: "server", free_text: "none" }, "kind")).toBe("server");
     expect(fieldSupport({ name: "server", free_text: "none" }, "text")).toBe("none");

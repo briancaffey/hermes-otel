@@ -121,6 +121,9 @@ const firstName = (kind: string) => {
 export const KIND_PREFIX: Record<string, string> = Object.fromEntries(
   KINDS.map((k) => [k, firstName(k === "cron" ? "agent" : k === "subagent" ? "session" : k)]).filter((e): e is [string, string] => !!e[1])
 );
+// ...and the same span's `hermes.span_kind`, which a backend that can filter
+// on an attribute adds to the name prefix (the API's `span_kind`).
+export const KIND_SPAN_KIND: Record<string, string> = { cron: "cron", subagent: "subagent" };
 
 /** Query for /live/traces; `beforeNs` is the keyset cursor past the first page. */
 export function liveParams(f: TraceFilters, limit = 50, beforeNs?: string | null): URLSearchParams {
@@ -144,6 +147,7 @@ export function backendParams(f: TraceFilters, source: string, limit = 50, befor
   p.set("roots_only", String(rootsOnly));
   if (f.status) p.set("status", f.status);
   if (f.kind && KIND_PREFIX[f.kind]) p.set("name_prefix", KIND_PREFIX[f.kind]);
+  if (f.kind && KIND_SPAN_KIND[f.kind]) p.set("span_kind", KIND_SPAN_KIND[f.kind]);
   if (f.tool.trim()) p.set("tool", f.tool.trim());
   if (f.model.trim()) p.set("model", f.model.trim());
   if (f.session.trim()) p.set("session", f.session.trim());

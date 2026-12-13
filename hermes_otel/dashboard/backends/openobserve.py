@@ -45,8 +45,10 @@ from .paging import (
 )
 from .shapes import (
     CARD_ATTRIBUTE_KEYS,
+    TURN_SPAN,
     SpanRow,
     card_row,
+    describe_turns,
     otlp_kind,
     otlp_status,
     recard_roots,
@@ -306,8 +308,47 @@ class OpenObserveAdapter(BackendAdapter):
             # A tool filter widens to any span, but the row stands for the
             # trace: its root, the matched span its span set (#558).
             recard_roots(page, self._roots([t["traceID"] for t in page["traces"]], start_s, end_s))
+        elif f.roots_only:
+            # The 2.0 root is the session span: the card reads its turn (#728).
+            describe_turns(
+                page, self._turn_attrs([t["traceID"] for t in page["traces"]], start_s, end_s)
+            )
         self._attach_span_counts({t["traceID"]: t for t in page["traces"]}, start_s, end_s)
         return page
+
+    def _turn_attrs(
+        self, trace_ids: List[str], start_s: int, end_s: int
+    ) -> Dict[str, Dict[str, Any]]:
+        """The card attributes of each trace's first ``hermes.turn``, by trace
+        id: one query on the ``trace_id IN`` list, the window a day wider on
+        both sides as for the roots. A failed query leaves the cards as they are."""
+        if not trace_ids:
+            return {}
+        ids = ", ".join(f"'{_sql_escape(t)}'" for t in trace_ids)
+        body = {
+            "query": {
+                "sql": f"SELECT * FROM {self.stream} WHERE trace_id IN ({ids}) "
+                f"AND operation_name = '{TURN_SPAN}' ORDER BY _timestamp ASC "
+                f"LIMIT {len(trace_ids) * 4}",
+                "start_time": max(0, int(start_s) - 86400) * 1_000_000,
+                "end_time": (int(end_s) + 86400) * 1_000_000,
+                "size": len(trace_ids) * 4,
+            }
+        }
+        url = f"{self.query_url}/api/{self.org}/_search?type=traces"
+        try:
+            data = http_post_json(url, body, headers=self._headers(), timeout=15.0)
+        except Exception:
+            return {}
+        hits = data.get("hits") if isinstance(data, dict) else None
+        out: Dict[str, Dict[str, Any]] = {}
+        for row in hits if isinstance(hits, list) else []:
+            if not isinstance(row, dict):
+                continue
+            tid = row.get("trace_id") or row.get("traceId")
+            if tid and tid not in out:
+                out[tid] = _row_to_card_attrs(row)
+        return out
 
     def _roots(self, trace_ids: List[str], start_s: int, end_s: int) -> Dict[str, SpanRow]:
         """The root spans of these traces, by trace id: one query on the

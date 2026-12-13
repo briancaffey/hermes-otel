@@ -538,7 +538,11 @@ def card_from_trace(
             return None
         else:
             card = root if ok(root) else None
-        return card.card(len(rows)) if card is not None else None
+        if card is None:
+            return None
+        row = card.card(len(rows))
+        turn = first_turn_attrs(rows)
+        return describe_turn(row, turn) if turn else row
     matched = next((r for r in sorted(rows, key=lambda r: r.start_ns) if ok(r)), None)
     if matched is None:
         return None
@@ -562,6 +566,55 @@ def as_root_row(row: Dict[str, Any], root: SpanRow) -> Dict[str, Any]:
         }
     )
     return out
+
+
+# ── the 2.0 root describes its turn (#728) ─────────────────────────────
+
+#: The 2.0 root (every trace's top span) and the span under it a card should
+#: describe: the session span carries ids and the usage roll-up, the turn the
+#: prompt, the model and the answer.
+SESSION_SPAN = "invoke_agent hermes.session"
+TURN_SPAN = "hermes.turn"
+
+
+def describe_turn(card: Dict[str, Any], turn_attrs: Dict[str, Any]) -> Dict[str, Any]:
+    """A card of a session span with the card attributes its turn has and it
+    lacks (prompt, model, answer, tool calls): the list row then reads as the
+    turn, as the 1.x root did. Cards of any other span are left alone; the
+    root's own values (ids, the usage roll-up, the status) are kept."""
+    if card.get("rootTraceName") != SESSION_SPAN:
+        return card
+    for span_set in card.get("spanSets") or []:
+        for span in span_set.get("spans") or []:
+            if span.get("name") != SESSION_SPAN:
+                continue
+            have = otlp_attrs_to_dict(span.get("attributes"))
+            extra = {
+                k: v
+                for k, v in turn_attrs.items()
+                if k in CARD_ATTRIBUTE_SET and have.get(k) in (None, "")
+            }
+            if extra:
+                span["attributes"] = otlp_attrs_from_dict({**have, **extra})
+    return card
+
+
+def describe_turns(page: Dict[str, Any], turns: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """:func:`describe_turn` over a page; ``turns`` maps trace id to the
+    attributes of the trace's first ``hermes.turn`` span."""
+    for t in page.get("traces") or []:
+        attrs = turns.get(str(t.get("traceID") or ""))
+        if attrs:
+            describe_turn(t, attrs)
+    return page
+
+
+def first_turn_attrs(rows: Sequence["SpanRow"]) -> Optional[Dict[str, Any]]:
+    """The attributes of the earliest ``hermes.turn`` among a trace's rows."""
+    turns = [r for r in rows if r.name == TURN_SPAN]
+    if not turns:
+        return None
+    return min(turns, key=lambda r: r.start_ns).attrs
 
 
 def recard_roots(page: Dict[str, Any], roots: Dict[str, SpanRow]) -> Dict[str, Any]:

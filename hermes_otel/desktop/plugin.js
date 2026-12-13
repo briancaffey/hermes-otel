@@ -891,6 +891,7 @@ var firstName = (kind) => {
 var KIND_PREFIX = Object.fromEntries(
   KINDS.map((k) => [k, firstName(k === "cron" ? "agent" : k === "subagent" ? "session" : k)]).filter((e) => !!e[1])
 );
+var KIND_SPAN_KIND = { cron: "cron", subagent: "subagent" };
 function liveParams(f, limit = 50, beforeNs) {
   const p = new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) });
   if (f.status) p.set("status", f.status);
@@ -910,6 +911,7 @@ function backendParams(f, source, limit = 50, beforeNs) {
   p.set("roots_only", String(rootsOnly));
   if (f.status) p.set("status", f.status);
   if (f.kind && KIND_PREFIX[f.kind]) p.set("name_prefix", KIND_PREFIX[f.kind]);
+  if (f.kind && KIND_SPAN_KIND[f.kind]) p.set("span_kind", KIND_SPAN_KIND[f.kind]);
   if (f.tool.trim()) p.set("tool", f.tool.trim());
   if (f.model.trim()) p.set("model", f.model.trim());
   if (f.session.trim()) p.set("session", f.session.trim());

@@ -289,6 +289,7 @@ def _parse_filter(
     tool: str = "",
     name_prefix: str = "",
     before_ns: int = 0,
+    span_kind: str = "",
 ) -> StructuredFilter:
     # Attribute equality the search bar offers (#183); adapters translate the
     # keys they know (Phoenix filterCondition, OpenObserve columns, TraceQL,
@@ -300,6 +301,11 @@ def _parse_filter(
         attr_equals["hermes.session_id"] = session.strip()
     if tool.strip():
         attr_equals["tool.name"] = tool.strip()
+    # The cron and sub-agent kinds share their span names with every turn and
+    # session span (2.0, #728): ``hermes.span_kind`` on the same span tells
+    # them apart, wherever the backend's query can say so.
+    if span_kind.strip():
+        attr_equals["hermes.span_kind"] = span_kind.strip()
     return StructuredFilter(
         service=service.strip() or None,
         name_regex=name_regex.strip() or None,
@@ -342,6 +348,9 @@ def search_traces(
     before_ns: int = Query(
         0, ge=0, description="Keyset cursor: only traces that started before this instant (unix ns)"
     ),
+    span_kind: str = Query(
+        "", description="hermes.span_kind of the matched span (the cron and subagent kinds)"
+    ),
 ) -> Dict[str, Any]:
     adapter = _adapter_for(backend)
     start, end = window_s(lookback_hours, start_s, end_s)
@@ -359,6 +368,7 @@ def search_traces(
         tool,
         name_prefix,
         before_ns,
+        span_kind,
     )
     out = adapter.search(f, start, end, limit)
     if not isinstance(out, dict):

@@ -16,6 +16,18 @@
    "body": {
     "query": {
      "end_time": 1791836460000000,
+     "size": 8,
+     "sql": "SELECT * FROM default WHERE trace_id IN ('ab43116e1d6d4a1a449db547c36ca808', '5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1') AND operation_name = 'hermes.turn' ORDER BY _timestamp ASC LIMIT 8",
+     "start_time": 1791660000000000
+    }
+   },
+   "method": "POST",
+   "url": "http://localhost:5080/api/default/_search?type=traces"
+  },
+  {
+   "body": {
+    "query": {
+     "end_time": 1791836460000000,
      "size": 2,
      "sql": "SELECT trace_id, COUNT(*) AS n FROM default WHERE trace_id IN ('ab43116e1d6d4a1a449db547c36ca808', '5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1') GROUP BY trace_id",
      "start_time": 1791660000000000
