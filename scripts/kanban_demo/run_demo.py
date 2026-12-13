@@ -254,13 +254,13 @@ def collect(store: Path, since_ns: int, ids: Dict[str, str]) -> Dict[str, Any]:
                     "summary": a.get("hermes.kanban.summary") or a.get("hermes.kanban.reason"),
                 }
             )
-    # Worker turns: every turn root stamped with one of our cards. Since #388
-    # it nests under the dispatcher's kanban.claim (one trace per run), so it
-    # is a root only when the worker could not join the run's trace.
+    # Worker turns: every turn (``hermes.turn``, cron turns too since 2.0)
+    # stamped with one of our cards. Since #388 it nests under the
+    # dispatcher's kanban.claim (one trace per run).
     roots = [
         s
         for s in spans
-        if s["_name"] in ("agent", "cron")
+        if s["_name"] == "hermes.turn"
         and s.get("attributes", {}).get("hermes.kanban.task_id") in by_id
     ]
     traces = []

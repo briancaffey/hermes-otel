@@ -321,6 +321,8 @@ class TestArtifact:
         (query,) = [layer["query"]["esql"] for layer in layers.values()]
         assert "FROM traces-*" in query
         assert "MEDIAN(" in query
+        # 2.0 tool spans are `execute_tool <tool>` (#748)
+        assert 'name LIKE "execute_tool *"' in query
         # must not aggregate the metrics histogram field at all
         assert "hermes.tool.duration" not in query
 
