@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.35.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.34.0...hermes-otel-v1.35.0) (2026-12-13)
+
+
+### Features
+
+* **config:** content_conventions keeps the full prompt and response in one convention ([80767fd](https://github.com/briancaffey/hermes-otel/commit/80767fd0cc6860e7e891a4ee01f028f54f9810b1)), closes [#697](https://github.com/briancaffey/hermes-otel/issues/697)
+
+
+### Bug Fixes
+
+* **profiles:** give every profile its own tracer when the package is loaded once ([ce3c111](https://github.com/briancaffey/hermes-otel/commit/ce3c11167673349a54a7e575b43655222fc4777e)), closes [#720](https://github.com/briancaffey/hermes-otel/issues/720)
+* **skill:** open a trace by the shortened id the tables print ([ed96c0f](https://github.com/briancaffey/hermes-otel/commit/ed96c0f4468e822196a89a539e424a93f2ecd142)), closes [#721](https://github.com/briancaffey/hermes-otel/issues/721)
+
+
+### Documentation
+
+* compare NeMo Relay's OpenTelemetry export with hermes-otel ([#726](https://github.com/briancaffey/hermes-otel/issues/726)) ([71a3b9e](https://github.com/briancaffey/hermes-otel/commit/71a3b9ed0ccab307f8db03e062c822010d64c04d))
+
 ## [1.34.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.33.5...hermes-otel-v1.34.0) (2026-12-13)
 
 
