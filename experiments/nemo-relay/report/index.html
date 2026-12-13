@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeMo Relay vs hermes-otel</title>
+<meta name="claude:search" content="A report comparing the OpenTelemetry output of NVIDIA NeMo Relay and the hermes-otel plugin for Hermes Agent, from one experiment of 28 scripted scenarios. It has charts of spans, tokens, logs and metrics per side, span tree diagrams, screenshots of the Hermes Desktop OpenTelemetry page reading each data source, and a proposed milestone of issues. Read top to bottom; a side-by-side instrumentation comparison.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: one reading column (max 1040px), figures full column width, two fixed series colours:
+   blue = hermes-otel, green = NeMo Relay, used the same way in every chart, tree and tag. */
+:root{
+  --paper:#f5f6f2; --card:#ffffff; --ink:#1a1f2b; --muted:#5a6272; --line:#d8dbd2;
+  --h:#2f5fd0; --r:#4f8510; --warn:#b4441c; --soft:#eceee7;
+  --display:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#13161b; --card:#1a1e25; --ink:#e6e9ee; --muted:#98a1b0; --line:#2c323c;
+    --h:#86a8ff; --r:#a2cf52; --warn:#ff9a70; --soft:#20252d; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#13161b; --card:#1a1e25; --ink:#e6e9ee; --muted:#98a1b0; --line:#2c323c;
+  --h:#86a8ff; --r:#a2cf52; --warn:#ff9a70; --soft:#20252d; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--body)}
+main{max-width:1040px;margin:0 auto;padding:40px 20px 80px;display:flex;flex-direction:column;gap:56px}
+header h1{font:600 clamp(30px,5vw,46px)/1.08 var(--display);margin:0 0 12px;text-wrap:balance;letter-spacing:-.01em}
+header p{max-width:68ch;margin:0;color:var(--muted)}
+h2{font:600 26px/1.2 var(--display);margin:0 0 6px;text-wrap:balance}
+h3{font:600 17px/1.3 var(--body);margin:0 0 6px}
+section{display:flex;flex-direction:column;gap:18px}
+section>p,section>ul{max-width:70ch;margin:0}
+ul{padding-left:20px} li{margin:4px 0}
+code,.mono{font-family:var(--mono);font-size:.88em}
+code{background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+a{color:var(--h)}
+.sub{color:var(--muted);font-size:14px}
+.key{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.key span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.tile .lab{font-size:13px;color:var(--muted)}
+.tile .pair{display:flex;gap:18px;align-items:baseline;margin-top:6px;font-variant-numeric:tabular-nums}
+.tile .pair b{font:600 26px/1 var(--display)}
+.tile .pair .hh{color:var(--h)} .tile .pair .rr{color:var(--r)}
+.tile .note{font-size:13px;color:var(--muted);margin-top:6px}
+.findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;padding:0;margin:0;list-style:none}
+.findings li{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c,var(--line));border-radius:6px;padding:12px 14px;margin:0;font-size:15px}
+.findings b{display:block;margin-bottom:2px}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+figure .scroll{overflow-x:auto}
+figure svg{display:block;max-width:100%;height:auto}
+figure.wide svg{min-width:720px}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px;max-width:80ch}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--muted);background:var(--soft);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.diff{color:var(--warn);font-weight:600}
+.pill{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{border-color:var(--r);color:var(--r)} .pill.bad{border-color:var(--warn);color:var(--warn)} .pill.part{border-color:var(--h);color:var(--h)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.two>*{min-width:0}
+pre{margin:0;font:13px/1.5 var(--mono);overflow-x:auto;white-space:pre}
+.tree{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:8px;padding:14px 16px}
+.tree h3{color:var(--c)}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.shots figure{padding:10px}
+.shots img{display:block;width:100%;height:auto;border-radius:4px;border:1px solid var(--line)}
+.shots a{display:block}
+.tag{font:500 12px/1 var(--mono);padding:3px 7px;border-radius:4px;background:var(--soft);color:var(--c,var(--muted));margin-right:6px}
+.issues{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.issue{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:14.5px}
+.issue .id{font:500 12px var(--mono);color:var(--muted)}
+.issue h3{font-size:15.5px;margin:2px 0 6px}
+.issue p{margin:0;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{font:12.5px var(--mono);padding:2px 8px;border-radius:4px;background:var(--soft)}
+.chips.h span{box-shadow:inset 3px 0 0 var(--h)} .chips.r span{box-shadow:inset 3px 0 0 var(--r)}
+svg text{font-family:var(--body);fill:currentColor}
+svg .m{font-family:var(--mono)}
+footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="sub">Experiment of 13 December 2026 · Hermes Agent at <code>0d1146454c1</code> · NeMo Relay 0.11.1 · hermes-otel 1.34.0</p>
+  <h1>NeMo Relay and hermes-otel, measured on the same turns</h1>
+  <p>Both were enabled in one Hermes process, so every model call and tool call was recorded twice. 28 scripted scenarios, 35 turns, all inference on the NVIDIA API (<code>nemotron-3.5-lightning-30b-a3b</code>). Traces went to Phoenix and OpenObserve; logs and metrics to OpenObserve. Everything shown is test data from a scratch Hermes home.</p>
+  <p class="key" style="margin-top:14px"><span style="--c:var(--h)">hermes-otel</span><span style="--c:var(--r)">NeMo Relay</span></p>
+</header>
+
+<section>
+  <h2>What the experiment found</h2>
+  <ul class="findings">
+    <li style="--c:var(--h)"><b>They agree on the basics.</b>Both recorded every one of the 35 turns. Input tokens on model-call spans matched exactly in 24 of 28 scenarios.</li>
+    <li style="--c:var(--r)"><b>Relay follows the GenAI naming more closely.</b><code>chat &lt;model&gt;</code>, <code>execute_tool &lt;tool&gt;</code>, span kind <code>CLIENT</code> on model calls. Every hermes-otel span is <code>INTERNAL</code>.</li>
+    <li style="--c:var(--h)"><b>hermes-otel covers more of Hermes.</b>Sub-agent model calls, skill, approval and cron spans, a session id on every span, 28 metric families against Relay's one.</li>
+    <li style="--c:var(--warn)"><b>Relay missed sub-agent model calls.</b>With one sub-agent it recorded 4 of 7 model calls (32,825 of 54,230 input tokens); with two, 2 of 6.</li>
+    <li style="--c:var(--warn)"><b>Neither redacts everything by default.</b>hermes-otel removed the made-up API key but not a <code>password=</code> value. Relay, with no redaction component configured, exported both.</li>
+    <li style="--c:var(--h)"><b>Relay data opens in the hermes-otel UI, partly.</b>Trace list and waterfall work. Token totals, model, prompt preview, span kinds and the Sessions view do not.</li>
+  </ul>
+  <div class="tiles" id="tiles"></div>
+</section>
+
+<section>
+  <h2>How each one is attached to Hermes</h2>
+  <p>hermes-otel is a plugin that listens to Hermes's lifecycle hooks. Relay is a dependency of Hermes itself: the agent's turn, model-call and tool code runs inside Relay scopes, and Relay's Rust runtime exports them. That is why Relay sees a "logical" model call around the provider call, and why hermes-otel sees things only hooks announce, such as approvals and skills.</p>
+  <figure class="wide"><div class="scroll">
+  <svg viewBox="0 0 960 400" role="img" aria-label="Hermes sends lifecycle hooks to the hermes-otel plugin and runs its turn, model and tool code inside NeMo Relay scopes; each exports OTLP to the backends on its own, and hermes-otel also reads the backends for its Dashboard and Desktop pages.">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g fill="none" stroke="currentColor" stroke-width="1.3">
+      <rect x="20" y="130" width="200" height="140" rx="8"/>
+      <rect x="320" y="40" width="250" height="120" rx="8" stroke="var(--h)" stroke-width="2"/>
+      <rect x="320" y="240" width="250" height="120" rx="8" stroke="var(--r)" stroke-width="2"/>
+      <rect x="700" y="40" width="240" height="58" rx="8"/>
+      <rect x="700" y="112" width="240" height="58" rx="8"/>
+      <rect x="700" y="240" width="240" height="48" rx="8" stroke-dasharray="5 4"/>
+      <rect x="700" y="302" width="240" height="58" rx="8" stroke="var(--h)" stroke-width="2"/>
+      <path d="M220 170 L318 110" marker-end="url(#ar)"/>
+      <path d="M220 230 L318 290" marker-end="url(#ar)"/>
+      <path d="M570 80 L698 70" stroke="var(--h)" marker-end="url(#ar)"/>
+      <path d="M570 110 L698 138" stroke="var(--h)" marker-end="url(#ar)"/>
+      <path d="M570 270 L698 150" stroke="var(--r)" marker-end="url(#ar)"/>
+      <path d="M570 260 L698 82" stroke="var(--r)" marker-end="url(#ar)"/>
+      <path d="M570 300 L698 266" stroke="var(--r)" marker-end="url(#ar)"/>
+      <path d="M820 300 L820 172" stroke="var(--h)" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+    </g>
+    <g font-size="13">
+      <text x="120" y="160" text-anchor="middle" font-weight="600" font-size="15">Hermes Agent</text>
+      <text x="120" y="184" text-anchor="middle">turns · model calls</text>
+      <text x="120" y="202" text-anchor="middle">tools · sub-agents</text>
+      <text x="120" y="220" text-anchor="middle">approvals · skills · cron</text>
+      <text x="262" y="126" text-anchor="middle" font-size="12">35 hooks</text>
+      <text x="258" y="282" text-anchor="middle" font-size="12">scopes wrap</text>
+      <text x="258" y="297" text-anchor="middle" font-size="12">the code</text>
+      <text x="445" y="68" text-anchor="middle" font-weight="600" font-size="15" style="fill:var(--h)">hermes-otel plugin</text>
+      <text x="445" y="92" text-anchor="middle">Python OTel SDK, per profile</text>
+      <text x="445" y="111" text-anchor="middle">spans + 28 metric families + logs</text>
+      <text x="445" y="130" text-anchor="middle">OpenInference and GenAI on one span</text>
+      <text x="445" y="268" text-anchor="middle" font-weight="600" font-size="15" style="fill:var(--r)">NeMo Relay runtime</text>
+      <text x="445" y="292" text-anchor="middle">Rust OTel SDK, one config per process</text>
+      <text x="445" y="311" text-anchor="middle">spans + 1 metric + chunk logs</text>
+      <text x="445" y="330" text-anchor="middle">one convention per endpoint</text>
+      <text x="820" y="65" text-anchor="middle" font-weight="600">Phoenix</text>
+      <text x="820" y="84" text-anchor="middle" font-size="12">traces</text>
+      <text x="820" y="137" text-anchor="middle" font-weight="600">OpenObserve</text>
+      <text x="820" y="156" text-anchor="middle" font-size="12">traces · logs · metrics</text>
+      <text x="820" y="269" text-anchor="middle">ATOF event file (Relay only)</text>
+      <text x="820" y="327" text-anchor="middle" font-weight="600" style="fill:var(--h)">Dashboard tab · Desktop page</text>
+      <text x="820" y="346" text-anchor="middle" font-size="12">read back through adapters</text>
+      <text x="632" y="60" text-anchor="middle" font-size="12">OTLP</text>
+      <text x="640" y="236" text-anchor="middle" font-size="12">OTLP</text>
+    </g>
+  </svg></div>
+  <figcaption>Both export on their own, to the same backends. Only hermes-otel has a path back from the backends into Hermes's own interface, and that path is what the compatibility test further down exercises with Relay-written data.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>The same turn, two span trees</h2>
+  <p>One tool call, then an answer. Relay adds a turn span and a logical-call span around each provider call, so it is one level deeper and two spans longer.</p>
+  <div class="two">
+    <div class="tree" style="--c:var(--h)"><h3>hermes-otel · 5 spans</h3>
+<pre>agent                      one per turn
+└─ llm.&lt;model&gt;
+   ├─ api.&lt;model&gt;          tokens, messages
+   ├─ tool.terminal
+   └─ api.&lt;model&gt;
+
+also: subagent.&lt;role&gt;  skill.&lt;name&gt;
+      approval.&lt;pattern&gt;  cron</pre></div>
+    <div class="tree" style="--c:var(--r)"><h3>NeMo Relay, GenAI endpoint · 7 spans</h3>
+<pre>invoke_agent hermes.session   one per session
+└─ hermes.turn
+   ├─ hermes.logical_llm_call
+   │  └─ chat &lt;model&gt;         CLIENT, tokens
+   ├─ execute_tool terminal
+   └─ hermes.logical_llm_call
+      └─ chat &lt;model&gt;</pre></div>
+  </div>
+  <p class="sub">Relay's OpenInference endpoint sends the same tree as <code>hermes.session</code> → <code>hermes.turn</code> → <code>hermes.logical_llm_call</code> → <code>openai.chat_completions</code>, with tools under their plain name.</p>
+  <div class="two">
+    <figure><div id="kinds"></div><figcaption>OTel span kind. The GenAI conventions ask for <code>CLIENT</code> on inference spans; hermes-otel sends <code>INTERNAL</code> for all 268.</figcaption></figure>
+    <figure><div id="status"></div><figcaption>Span status. hermes-otel sets OK or ERROR on everything; Relay leaves most scope spans unset.</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Spans per scenario</h2>
+  <p>Every scenario, in the order it ran. Relay is longer wherever there are model calls, because of the extra wrapper spans. The two sub-agent scenarios are the exception: Relay is shorter there because the sub-agents' model calls are missing.</p>
+  <figure class="wide"><div class="scroll" id="spanchart"></div>
+  <figcaption>Spans stored in OpenObserve per scenario. The compaction scenario (four runs, 56 and 84 spans) is listed in the table below and left off the chart so the rest stay readable.</figcaption></figure>
+  <div class="tbl"><table id="sctable"></table></div>
+  <p class="sub">Orange cells are where the two sides disagree on model calls, input tokens or error spans. Three hermes-otel spans (compression calls that arrived as one-span traces) carry no marker and are not in any row.</p>
+</section>
+
+<section>
+  <h2>Logs and metrics</h2>
+  <div class="two">
+    <figure><div id="logchart"></div><figcaption>Log records during the run. Relay's are almost all <code>llm.chunk</code>, one per streamed chunk, every one tied to a trace. hermes-otel's are Hermes's own log lines; 501 of 1,432 carry a trace id.</figcaption></figure>
+    <figure><div id="famchart"></div><figcaption>Bytes of span attributes by name prefix, as stored in Phoenix. hermes-otel writes prompts and responses under both <code>gen_ai.*</code> and <code>llm.*</code>/<code>input.*</code>; Relay's OpenInference endpoint writes one copy.</figcaption></figure>
+  </div>
+  <h3>Metric families</h3>
+  <p class="sub">hermes-otel · 28</p>
+  <div class="chips h" id="mh"></div>
+  <p class="sub">NeMo Relay · 1</p>
+  <div class="chips r" id="mr"></div>
+  <h3>Structured events (hermes-otel, opt-in)</h3>
+  <p>With <code>logs.events.enabled: true</code>, a second pass over five scenarios produced these event records alongside the log lines. Relay has no counterpart beyond its three mark types.</p>
+  <div class="chips h" id="ev"></div>
+</section>
+
+<section>
+  <h2>Secrets in a prompt</h2>
+  <p>One scenario put a made-up API key and a made-up <code>password=</code> value into the prompt. Counts are occurrences in everything each side exported.</p>
+  <div class="tbl"><table>
+    <tr><th>Value</th><th class="n">hermes-otel · Phoenix</th><th class="n">hermes-otel · OpenObserve</th><th class="n">Relay · Phoenix</th><th class="n">Relay · OpenObserve</th></tr>
+    <tr><td><code>sk-test-…</code> API key</td><td class="n">0</td><td class="n">0</td><td class="n diff">10</td><td class="n diff">2</td></tr>
+    <tr><td><code>password=hunter2-…</code></td><td class="n diff">24</td><td class="n diff">4</td><td class="n diff">10</td><td class="n diff">2</td></tr>
+  </table></div>
+  <p class="sub">Relay ships a <code>pii_redaction</code> component that was not configured here, so this is a comparison of defaults. Neither side's logs contained either value.</p>
+</section>
+
+<section>
+  <h2>Relay data in the hermes-otel Dashboard and Desktop pages</h2>
+  <p>I added backend entries that point at the stream and project holding only Relay's spans, and opened them in the web dashboard and in Hermes Desktop.</p>
+  <div class="tbl"><table>
+    <tr><th>View</th><th>Result</th><th>What happened</th></tr>
+    <tr><td>Trace list</td><td><span class="pill part">partly</span></td><td>All 40 traces listed with duration, span count, status. No prompt preview, no model, <code>0 tok</code> on every row.</td></tr>
+    <tr><td>Waterfall</td><td><span class="pill ok">works</span></td><td>Correct tree and timings; token counts on each model-call row.</td></tr>
+    <tr><td>Span inspector</td><td><span class="pill part">partly</span></td><td>Name, duration, status and raw attributes. No input/output panes; every span has kind <code>other</code>.</td></tr>
+    <tr><td>Sessions</td><td><span class="pill bad">empty</span></td><td>Relay's spans carry no session id, so nothing can be grouped.</td></tr>
+    <tr><td>Metrics</td><td><span class="pill bad">wrong data</span></td><td>OpenObserve metric streams are read org-wide, so the Relay source showed hermes-otel's 2,145,495 tokens and 124 model calls.</td></tr>
+    <tr><td>Logs</td><td><span class="pill part">partly</span></td><td>Needed <code>logs_stream</code> set by hand. Rows then load, with a blank message for every <code>llm.chunk</code>.</td></tr>
+    <tr><td><code>otel.py stats</code></td><td><span class="pill part">partly</span></td><td>Reports <code>turns 0 · sessions 0 · tokens 0</code> for 40 traces and 402 spans.</td></tr>
+  </table></div>
+  <div class="shots" id="shots"></div>
+  <figure class="wide"><div class="scroll" id="losschart"></div>
+  <figcaption>A separate finding from the same data: 11 of Relay's 34 traces have fewer spans in Phoenix than in OpenObserve, sometimes without the root span. hermes-otel's counts were identical on both backends. The cause was not found.</figcaption></figure>
+</section>
+
+<section>
+  <h2>Suggestions</h2>
+  <ul>
+    <li><b>Position them as complements.</b> Relay gives standard names and a per-chunk stream record; hermes-otel gives metrics, sessions, the agent-specific spans and a UI. The drafted docs page says when to use which and how to run both.</li>
+    <li><b>Close the standards gap first.</b> <code>CLIENT</code> kind on model calls and optional GenAI span names are small changes that remove Relay's clearest advantage.</li>
+    <li><b>Make the UI read Relay's shape.</b> One change in the adapters (totals, model and prompt taken from child spans; a name-to-kind map) fixes the trace list, the inspector and <code>stats</code> together, and makes the Dashboard and Desktop pages a viewer for Relay users too.</li>
+    <li><b>Fix what the run exposed in hermes-otel itself.</b> <code>password=</code> redaction, compression calls landing outside their turn, the unscoped OpenObserve metrics view.</li>
+    <li><b>Report two things upstream.</b> Relay's missing sub-agent model calls, and the span loss on the way to Phoenix once its cause is known.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Proposed milestone: NeMo Relay parity and compatibility</h2>
+  <p>Drafts only; nothing has been filed. Full text with evidence and done-when lines is in <code>experiments/nemo-relay/PROPOSED_ISSUES.md</code>.</p>
+  <h3><span class="tag" style="--c:var(--r)">A</span>Where Relay's export is ahead</h3>
+  <div class="issues" id="ia"></div>
+  <h3><span class="tag" style="--c:var(--h)">B</span>Reading Relay-written data in the Dashboard and Desktop pages</h3>
+  <div class="issues" id="ib"></div>
+  <h3><span class="tag">C</span>Docs and follow-up</h3>
+  <div class="issues" id="ic"></div>
+</section>
+
+<section>
+  <h2>What this did not cover</h2>
+  <ul>
+    <li>Context compaction never completed ("Compression made no progress" in all four attempts), so compaction telemetry is not compared.</li>
+    <li>No turn reached an approval prompt: the model refused one request itself and the other command ran without asking.</li>
+    <li>MCP tools, the kanban board, Relay's <code>full</code> endpoint type, its <code>pii_redaction</code> component and ATIF output were not run.</li>
+    <li>Each scenario ran once, on one model. The ChatGPT subscription was not used; all inference was on the NVIDIA API.</li>
+    <li>The cause of the four token differences other than the sub-agent ones is not established.</li>
+  </ul>
+</section>
+
+<footer>Scripts, raw results and screenshots: <code>experiments/nemo-relay/</code> on branch <code>docs/nemo-relay-comparison</code>. Drafted docs page: <code>website/docs/guides/nemo-relay.md</code>.</footer>
+</main>
+
+<script>
+const D = {"scenarios":[{"id":"plain-chat","mode":"cli","h_traces":1,"r_traces":1,"h_spans":3,"r_spans":4,"h_calls":1,"r_calls":1,"h_in":7474,"r_in":7474,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":4,"h_px_spans":3,"covers":"LLM call with no tools"},{"id":"single-tool","mode":"cli","h_traces":1,"r_traces":1,"h_spans":5,"r_spans":7,"h_calls":2,"r_calls":2,"h_in":15066,"r_in":15066,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":7,"h_px_spans":5,"covers":"one tool call"},{"id":"tool-sequence","mode":"cli","h_traces":1,"r_traces":1,"h_spans":9,"r_spans":13,"h_calls":4,"r_calls":4,"h_in":30877,"r_in":30877,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":8,"h_px_spans":9,"covers":"several tools in sequence, two tool families"},{"id":"parallel-tools","mode":"cli","h_traces":1,"r_traces":1,"h_spans":7,"r_spans":9,"h_calls":2,"r_calls":2,"h_in":15946,"r_in":15946,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":9,"h_px_spans":7,"covers":"parallel tool calls in one model step"},{"id":"tool-error","mode":"cli","h_traces":1,"r_traces":1,"h_spans":5,"r_spans":7,"h_calls":2,"r_calls":2,"h_in":15112,"r_in":15112,"h_err":1,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":7,"h_px_spans":5,"covers":"a failing tool call"},{"id":"file-write-edit","mode":"cli","h_traces":1,"r_traces":1,"h_spans":9,"r_spans":13,"h_calls":4,"r_calls":4,"h_in":31751,"r_in":31751,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":11,"h_px_spans":9,"covers":"write and patch tools"},{"id":"web-fetch","mode":"cli","h_traces":1,"r_traces":1,"h_spans":5,"r_spans":7,"h_calls":2,"r_calls":2,"h_in":15313,"r_in":15313,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":7,"h_px_spans":5,"covers":"web toolset (may fail without a search key: that is also data)"},{"id":"long-output","mode":"cli","h_traces":1,"r_traces":1,"h_spans":5,"r_spans":7,"h_calls":2,"r_calls":2,"h_in":34008,"r_in":34008,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":7,"h_px_spans":5,"covers":"a large tool result"},{"id":"big-prompt","mode":"cli","h_traces":1,"r_traces":1,"h_spans":11,"r_spans":16,"h_calls":5,"r_calls":5,"h_in":62213,"r_in":62213,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":6,"h_px_spans":11,"covers":"a large user message (content size on spans)"},{"id":"unicode","mode":"cli","h_traces":1,"r_traces":1,"h_spans":3,"r_spans":4,"h_calls":1,"r_calls":1,"h_in":7486,"r_in":7486,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":4,"h_px_spans":3,"covers":"non-ASCII content"},{"id":"secret-in-prompt","mode":"cli","h_traces":1,"r_traces":1,"h_spans":5,"r_spans":7,"h_calls":2,"r_calls":2,"h_in":15175,"r_in":15175,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":7,"h_px_spans":5,"covers":"redaction of secrets in captured content"},{"id":"subagent-one","mode":"cli","h_traces":1,"r_traces":1,"h_spans":18,"r_spans":17,"h_calls":7,"r_calls":4,"h_in":54230,"r_in":32825,"h_err":0,"r_err":0,"h_depth":6,"r_depth":4,"r_px_spans":14,"h_px_spans":18,"covers":"one delegated sub-agent"},{"id":"subagent-two","mode":"cli","h_traces":1,"r_traces":1,"h_spans":17,"r_spans":11,"h_calls":6,"r_calls":2,"h_in":44641,"r_in":16383,"h_err":0,"r_err":0,"h_depth":6,"r_depth":4,"r_px_spans":4,"h_px_spans":17,"covers":"two sub-agents"},{"id":"skill-use","mode":"cli","h_traces":1,"r_traces":1,"h_spans":12,"r_spans":16,"h_calls":5,"r_calls":5,"h_in":45685,"r_in":45685,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":11,"h_px_spans":12,"covers":"skill discovery and load"},{"id":"todo-tool","mode":"cli","h_traces":1,"r_traces":1,"h_spans":9,"r_spans":13,"h_calls":4,"r_calls":4,"h_in":32792,"r_in":32792,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":13,"h_px_spans":9,"covers":"a stateful built-in tool"},{"id":"reasoning","mode":"cli","h_traces":1,"r_traces":1,"h_spans":3,"r_spans":4,"h_calls":1,"r_calls":1,"h_in":7501,"r_in":7501,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":4,"h_px_spans":3,"covers":"reasoning tokens, no tools"},{"id":"tool-loop","mode":"cli","h_traces":1,"r_traces":1,"h_spans":15,"r_spans":22,"h_calls":7,"r_calls":7,"h_in":54829,"r_in":54829,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":18,"h_px_spans":15,"covers":"a long tool loop (many api calls in one turn)"},{"id":"bad-model","mode":"cli","h_traces":1,"r_traces":1,"h_spans":5,"r_spans":6,"h_calls":3,"r_calls":3,"h_in":0,"r_in":0,"h_err":4,"r_err":3,"h_depth":3,"r_depth":4,"r_px_spans":5,"h_px_spans":5,"covers":"provider error (model that does not exist)"},{"id":"oneshot-plain","mode":"oneshot","h_traces":1,"r_traces":1,"h_spans":3,"r_spans":4,"h_calls":1,"r_calls":1,"h_in":7475,"r_in":7475,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":4,"h_px_spans":3,"covers":"hermes -z entry point, no tools"},{"id":"oneshot-tool","mode":"oneshot","h_traces":1,"r_traces":1,"h_spans":5,"r_spans":7,"h_calls":2,"r_calls":2,"h_in":15160,"r_in":15160,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":3,"h_px_spans":5,"covers":"hermes -z with a tool"},{"id":"resume-three-turns","mode":"resume","h_traces":3,"r_traces":3,"h_spans":11,"r_spans":15,"h_calls":4,"r_calls":4,"h_in":30305,"r_in":30305,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":14,"h_px_spans":11,"covers":"one session over three processes"},{"id":"gateway-single","mode":"gateway","h_traces":1,"r_traces":1,"h_spans":6,"r_spans":9,"h_calls":3,"r_calls":3,"h_in":16818,"r_in":16818,"h_err":0,"r_err":0,"h_depth":4,"r_depth":4,"r_px_spans":9,"h_px_spans":6,"covers":"API server turn"},{"id":"gateway-two-turns","mode":"gateway","h_traces":2,"r_traces":1,"h_spans":9,"r_spans":12,"h_calls":4,"r_calls":4,"h_in":25216,"r_in":25216,"h_err":0,"r_err":0,"h_depth":4,"r_depth":4,"r_px_spans":12,"h_px_spans":9,"covers":"two turns in one gateway session (titles, session lifecycle)"},{"id":"gateway-concurrent","mode":"gateway","h_traces":2,"r_traces":2,"h_spans":12,"r_spans":18,"h_calls":6,"r_calls":6,"h_in":34122,"r_in":34122,"h_err":0,"r_err":0,"h_depth":4,"r_depth":4,"r_px_spans":18,"h_px_spans":12,"covers":"two sessions at the same time in one process"},{"id":"approval-deny","mode":"gateway","h_traces":1,"r_traces":1,"h_spans":4,"r_spans":6,"h_calls":2,"r_calls":2,"h_in":8504,"r_in":8504,"h_err":0,"r_err":0,"h_depth":4,"r_depth":4,"r_px_spans":6,"h_px_spans":4,"covers":"a dangerous command that is denied"},{"id":"approval-once","mode":"gateway","h_traces":1,"r_traces":1,"h_spans":8,"r_spans":9,"h_calls":4,"r_calls":3,"h_in":17539,"r_in":17212,"h_err":0,"r_err":0,"h_depth":4,"r_depth":4,"r_px_spans":9,"h_px_spans":8,"covers":"a dangerous command approved once"},{"id":"cron-job","mode":"cron","h_traces":1,"r_traces":1,"h_spans":5,"r_spans":7,"h_calls":2,"r_calls":2,"h_in":16634,"r_in":16634,"h_err":0,"r_err":0,"h_depth":3,"r_depth":4,"r_px_spans":7,"h_px_spans":5,"covers":"a cron-triggered turn"},{"id":"compaction","mode":"cli","h_traces":4,"r_traces":4,"h_spans":56,"r_spans":84,"h_calls":28,"r_calls":28,"h_in":447906,"r_in":442756,"h_err":0,"r_err":3,"h_depth":3,"r_depth":4,"r_px_spans":73,"h_px_spans":56,"covers":"context compaction inside a turn"}],"export":{"window":[1797186510203000,1797187676283531],"hermesotel":{"oo_spans":268,"oo_logs":1432,"phoenix_spans":278,"metric_streams":76,"live_store_events":2315},"nemorelay":{"oo_spans":354,"oo_logs":6069,"phoenix_spans":315,"metric_streams":5,"atof_events":6867}},"missing":[{"trace":"01a270b73a64","openobserve":21,"phoenix":10,"scenario":"compaction"},{"trace":"01a270b14088","openobserve":7,"phoenix":6,"scenario":"resume-three-turns"},{"trace":"01a270b0d847","openobserve":7,"phoenix":3,"scenario":"oneshot-tool"},{"trace":"01a270b05343","openobserve":6,"phoenix":5,"scenario":"bad-model"},{"trace":"01a270b00749","openobserve":22,"phoenix":18,"scenario":"tool-loop"},{"trace":"01a270af2157","openobserve":16,"phoenix":11,"scenario":"skill-use"},{"trace":"01a270aeb6e9","openobserve":11,"phoenix":4,"scenario":"subagent-two"},{"trace":"01a270ae5a0c","openobserve":17,"phoenix":14,"scenario":"subagent-one"},{"trace":"01a270ad2fe1","openobserve":16,"phoenix":6,"scenario":"big-prompt"},{"trace":"01a270acb98b","openobserve":13,"phoenix":11,"scenario":"file-write-edit"},{"trace":"01a270ac0870","openobserve":13,"phoenix":8,"scenario":"tool-sequence"}],"fam":{"hermesotel":[["gen_ai",1719423],["llm",1648060],["input",1601369],["output",67384],["session",32125],["hermes",18459],["tool",7428],["wandb",2412],["traceloop",1102],["openinference",953],["weave",234],["error",52],["other",9]],"nemorelay":[["llm",2825381],["input",773372],["nemo_relay",532859],["output",137869],["openinference",37714],["metadata",36449],["tool_call",10926],["hermes",10209],["tool",8026]]},"metrics_h":["gen_ai_agent_token_usage","gen_ai_client_operation_duration","gen_ai_client_token_usage","gen_ai_execute_tool_duration","hermes_active_time_total","hermes_api_error","hermes_api_time_to_first_chunk","hermes_approval","hermes_approval_duration","hermes_approval_wait_duration","hermes_auxiliary","hermes_kanban_dispatch","hermes_message","hermes_model_usage","hermes_prompt_cache_observations","hermes_prompt_cache_tokens","hermes_retry","hermes_session","hermes_session_duration","hermes_session_turns","hermes_skill_inferred","hermes_skill_lifecycle","hermes_span_swept","hermes_subagent","hermes_subagent_duration","hermes_subagent_run_duration","hermes_token_usage","hermes_tool_duration"],"metrics_r":["gen_ai_client_operation_time_to_first_chunk"],"logs_h":[["python:gateway.run",260],["python:run_agent",160],["python:agent.conversation_loop",146],["python:tools.registry",136],["python:hermes_otel",102],["python:aiohttp.access",83],["python:agent.tool_executor",66],["python:tui_gateway.ws",56],["python:tools.terminal_tool",43],["python:agent.prompt_cache_lifecycle.warmer",40],["python:agent.turn_context",39],["python:tools.deferral",35]],"logs_r":[["llm.chunk",6064],["compaction.attempt",4],["skill.load",1]],"events":{"hermesotel":{"records":1569,"kinds":[["python log line",1529],["gen_ai.client.inference.operation.details",13],["hermes.tool.call",8],["hermes.turn.end",6],["hermes.turn.start",6],["hermes.session.finalize",5],["hermes.subagent.stop",1],["hermes.subagent.start",1]]},"nemorelay":{"records":3000,"kinds":[["llm.chunk",2995],["compaction.attempt",4],["skill.load",1]]}}};
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('en-US');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// stat tiles
+const E = D.export;
+$('tiles').innerHTML = [
+  ['Spans in OpenObserve', E.hermesotel.oo_spans, E.nemorelay.oo_spans, '35 turns, same model calls'],
+  ['Log records', E.hermesotel.oo_logs, E.nemorelay.oo_logs, 'Relay: one per streamed chunk'],
+  ['Metric families', 28, 1, 'Relay: time to first chunk only'],
+  ['Spans with a session id', 265, 0, 'of 265 and 354 marked spans'],
+].map(([l,h,r,n]) => `<div class="tile"><div class="lab">${l}</div><div class="pair"><b class="hh">${fmt(h)}</b><b class="rr">${fmt(r)}</b></div><div class="note">${n}</div></div>`).join('');
+
+// horizontal stacked bar
+function stacked(el, rows, colors) {
+  const W = 440, lh = 46, pad = 96;
+  let s = `<svg viewBox="0 0 ${W} ${rows.length*lh+34}" role="img" aria-label="${esc(rows.map(r => r.name+': '+r.parts.map(p => p[0]+' '+p[1]).join(', ')).join('; '))}">`;
+  rows.forEach((r, i) => {
+    const tot = r.parts.reduce((a, p) => a + p[1], 0); let x = pad; const y = i*lh + 6;
+    s += `<text x="0" y="${y+17}" font-size="13" font-weight="600" style="fill:${r.color}">${r.name}</text>`;
+    r.parts.forEach(p => {
+      const w = (W - pad) * p[1] / tot;
+      s += `<rect x="${x}" y="${y}" width="${Math.max(w-1,1)}" height="24" rx="2" fill="${colors[p[0]]||'currentColor'}" opacity="${p[2]||1}"/>`;
+      if (w > 44) s += `<text x="${x+6}" y="${y+16}" font-size="11.5" style="fill:var(--card)">${p[0]} ${fmt(p[1])}</text>`;
+      else s += `<text x="${Math.min(x+2, W-70)}" y="${y+38}" font-size="11.5">${p[0]} ${fmt(p[1])}</text>`;
+      x += w;
+    });
+  });
+  el.innerHTML = s + '</svg>';
+}
+stacked($('kinds'), [
+  {name:'hermes-otel', color:'var(--h)', parts:[['INTERNAL',268]]},
+  {name:'NeMo Relay', color:'var(--r)', parts:[['INTERNAL',246],['CLIENT',108]]},
+], {INTERNAL:'var(--muted)', CLIENT:'var(--r)'});
+stacked($('status'), [
+  {name:'hermes-otel', color:'var(--h)', parts:[['OK',260],['ERROR',8]]},
+  {name:'NeMo Relay', color:'var(--r)', parts:[['OK',165],['UNSET',183],['ERROR',6]]},
+], {OK:'var(--muted)', UNSET:'var(--line)', ERROR:'var(--warn)'});
+
+// paired bars per scenario
+(function () {
+  const rows = D.scenarios.filter(r => r.id !== 'compaction');
+  const W = 960, H = 330, L = 34, B = 104, top = 14, max = 24;
+  const bw = (W - L - 8) / rows.length, y = v => top + (H - top - B) * (1 - v / max);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Spans per scenario for hermes-otel and NeMo Relay">`;
+  [0, 6, 12, 18, 24].forEach(t => { s += `<line x1="${L}" x2="${W-4}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${y(t)+4}" font-size="11" text-anchor="end">${t}</text>`; });
+  rows.forEach((r, i) => {
+    const x = L + i * bw + bw * 0.14, w = bw * 0.34;
+    s += `<rect x="${x}" y="${y(r.h_spans)}" width="${w}" height="${y(0)-y(r.h_spans)}" fill="var(--h)" rx="1.5"><title>${r.id}: hermes-otel ${r.h_spans} spans</title></rect>`;
+    s += `<rect x="${x+w+1.5}" y="${y(r.r_spans)}" width="${w}" height="${y(0)-y(r.r_spans)}" fill="var(--r)" rx="1.5"><title>${r.id}: NeMo Relay ${r.r_spans} spans</title></rect>`;
+    const cx = x + w, cy = y(0) + 10;
+    s += `<text x="${cx}" y="${cy}" font-size="11" text-anchor="end" transform="rotate(-48 ${cx} ${cy})" class="m">${r.id}</text>`;
+  });
+  $('spanchart').innerHTML = s + '</svg>';
+})();
+
+// scenario table
+(function () {
+  const d = (a, b) => a !== b ? ' diff' : '';
+  let h = '<tr><th>Scenario</th><th>Mode</th><th>Covers</th><th class="n">Traces</th><th class="n">Spans</th><th class="n">Model calls</th><th class="n">Input tokens</th><th class="n">Error spans</th></tr>';
+  D.scenarios.forEach(r => {
+    h += `<tr><td class="mono">${r.id}</td><td>${r.mode}</td><td>${esc(r.covers)}</td>` +
+      `<td class="n${d(r.h_traces,r.r_traces)}">${r.h_traces} · ${r.r_traces}</td><td class="n">${r.h_spans} · ${r.r_spans}</td>` +
+      `<td class="n${d(r.h_calls,r.r_calls)}">${r.h_calls} · ${r.r_calls}</td><td class="n${d(r.h_in,r.r_in)}">${fmt(r.h_in)} · ${fmt(r.r_in)}</td>` +
+      `<td class="n${d(r.h_err,r.r_err)}">${r.h_err} · ${r.r_err}</td></tr>`;
+  });
+  $('sctable').innerHTML = h;
+  $('sctable').insertAdjacentHTML('beforebegin', '<p class="sub" style="padding:10px 12px 0;margin:0">Each number pair is hermes-otel · NeMo Relay.</p>');
+})();
+
+// simple horizontal bars
+function hbars(el, groups, unit) {
+  const W = 440, lh = 22, pad = 150; let n = 0; groups.forEach(g => n += g.rows.length + 1.4);
+  const max = Math.max(...groups.flatMap(g => g.rows.map(r => r[1])));
+  let s = `<svg viewBox="0 0 ${W} ${n*lh}" role="img" aria-label="${esc(groups.map(g => g.name+': '+g.rows.map(r => r[0]+' '+r[1]).join(', ')).join('; '))}">`, y = 0;
+  groups.forEach(g => {
+    s += `<text x="0" y="${y+15}" font-size="13" font-weight="600" style="fill:${g.color}">${g.name}</text>`; y += lh * 1.1;
+    g.rows.forEach(r => {
+      const w = Math.max((W - pad - 70) * r[1] / max, 1.5);
+      s += `<text x="${pad-8}" y="${y+14}" font-size="11.5" text-anchor="end" class="m">${esc(r[0])}</text><rect x="${pad}" y="${y+3}" width="${w}" height="14" rx="2" fill="${g.color}"/><text x="${pad+w+6}" y="${y+14}" font-size="11.5">${unit(r[1])}</text>`;
+      y += lh;
+    });
+    y += lh * 0.3;
+  });
+  el.innerHTML = s + '</svg>';
+}
+const short = k => k.replace('python:', '');
+const hl = D.logs_h.slice(0, 5), hrest = 1432 - hl.reduce((a, r) => a + r[1], 0);
+hbars($('logchart'), [
+  {name:'hermes-otel · 1,432 records', color:'var(--h)', rows: hl.map(r => [short(r[0]), r[1]]).concat([['other loggers', hrest]])},
+  {name:'NeMo Relay · 6,069 records', color:'var(--r)', rows: D.logs_r},
+], fmt);
+const mb = v => v >= 1e6 ? (v/1e6).toFixed(2)+' MB' : Math.round(v/1e3)+' KB';
+hbars($('famchart'), [
+  {name:'hermes-otel', color:'var(--h)', rows: D.fam.hermesotel.slice(0, 6).map(r => [r[0]+'.*', r[1]])},
+  {name:'NeMo Relay', color:'var(--r)', rows: D.fam.nemorelay.slice(0, 6).map(r => [r[0]+'.*', r[1]])},
+], mb);
+
+$('mh').innerHTML = D.metrics_h.map(m => `<span>${m.replace(/_/g, '.').replace('gen.ai', 'gen_ai').replace(/\.total$/, '')}</span>`).join('');
+$('mr').innerHTML = '<span>gen_ai.client.operation.time_to_first_chunk</span>';
+$('ev').innerHTML = D.events.hermesotel.kinds.filter(k => k[0] !== 'python log line').map(k => `<span>${k[0]} × ${k[1]}</span>`).join('');
+
+// screenshots
+$('shots').innerHTML = [
+  ['desk-relay-oo-trace', 'A NeMo Relay trace in the Desktop page. The tree and timings are right; the header reads 0 tokens and every span is grey ("other").', 'r'],
+  ['desk-hotel-oo-trace', 'The same scenario written by hermes-otel: model, tokens, user message, final response, tools and the skill are filled in.', 'h'],
+  ['desk-relay-oo-traces', 'Relay trace list: every row is "invoke_agent hermes.session" with 0 tok and no prompt.', 'r'],
+  ['desk-relay-oo-sessions', 'Sessions with the Relay source: nothing to group, because no span has a session id.', 'r'],
+  ['desk-hotel-oo-sessions', 'Sessions with the hermes-otel source: 38 sessions grouped from 44 results.', 'h'],
+  ['desk-relay-oo-metrics', 'Metrics with the Relay source selected. These are hermes-otel\'s numbers: the OpenObserve metrics view is not scoped to a service.', 'r'],
+  ['desk-relay-oo-logs', 'Relay logs: rows for llm.chunk records show a time, level and trace id, with no message.', 'r'],
+  ['desk-relay-px-trace', 'A Relay trace read from Phoenix, where the OpenInference names apply (hermes.session, kind AGENT).', 'r'],
+  ['desk-live', 'The Live view on hermes-otel\'s local store during the run, with prompts and answers per turn.', 'h'],
+].map(([f, c, k]) => `<figure><a href="screenshots/${f}.jpg" target="_blank" rel="noopener"><img loading="lazy" src="screenshots/${f}.jpg" alt="${esc(c)}"></a><figcaption><span class="tag" style="--c:var(--${k})">${k === 'h' ? 'hermes-otel' : 'NeMo Relay'}</span>${esc(c)}</figcaption></figure>`).join('');
+
+// span loss chart
+(function () {
+  const rows = D.missing, W = 960, lh = 26, pad = 250, max = 22;
+  let s = `<svg viewBox="0 0 ${W} ${rows.length*lh+30}" role="img" aria-label="Relay traces with fewer spans in Phoenix than in OpenObserve">`;
+  s += `<text x="${pad}" y="12" font-size="12">spans in OpenObserve (outline) and in Phoenix (filled)</text>`;
+  rows.forEach((r, i) => {
+    const y = 22 + i * lh, sc = (W - pad - 60) / max;
+    s += `<text x="${pad-10}" y="${y+14}" font-size="12" text-anchor="end"><tspan class="m">${r.trace}</tspan> · ${r.scenario}</text>`;
+    s += `<rect x="${pad}" y="${y+2}" width="${r.openobserve*sc}" height="16" rx="2" fill="none" stroke="var(--r)" stroke-width="1.4"/>`;
+    s += `<rect x="${pad}" y="${y+2}" width="${r.phoenix*sc}" height="16" rx="2" fill="var(--r)"/>`;
+    s += `<text x="${pad+r.openobserve*sc+8}" y="${y+15}" font-size="12">${r.phoenix} of ${r.openobserve}</text>`;
+  });
+  $('losschart').innerHTML = s + '</svg>';
+})();
+
+// issues
+const I = {
+ ia: [
+  ['A1','Span kind CLIENT on model-call spans','All 268 spans are INTERNAL; Relay marks its 108 model calls CLIENT, as the GenAI conventions ask. Needs a decision: existing dashboards classify on it.'],
+  ['A2','Opt-in GenAI span names','A span_naming setting so api.<model> can be chat <model>, tool.<name> execute_tool <name>, agent invoke_agent. Default unchanged.'],
+  ['A3','Tool definitions, max tokens, time to first chunk on the span','Relay\'s model-call span carries all three; ours has none. Gate tool definitions behind content capture.'],
+  ['A4','Auxiliary calls outside a turn become one-span traces','Three compression calls arrived as orphan traces. Parent them to the open turn, or label them so the UI can group them.'],
+  ['A5','Redact password=-style values','The API key was redacted; password=… was exported 24 times to Phoenix. Extend the redaction pass to key/value secrets.'],
+  ['A6','A direct service_name setting','Only service_name_from_profile exists. Two exporters side by side need distinct service names.'],
+  ['A7','chat -q turns are labelled trigger=oneshot','27 interactive turns share a label with -z runs. Relay calls both cli. Decide whether to separate them.'],
+  ['A8','logs.events: true is ignored','A bare boolean logs "must be a mapping" and leaves events off. Accept it as {enabled: true}.'],
+ ],
+ ib: [
+  ['B1','Trace list totals from child spans','When the root has no roll-up, sum gen_ai.usage.* over model-call spans and take model and prompt from them. Fixes 0 tok, the empty model and otel.py stats.'],
+  ['B2','Recognise Relay\'s span names and kinds','Map invoke_agent/hermes.session, hermes.turn, chat/openai.chat_completions and execute_tool to agent, turn, model call and tool; fill the input/output panes.'],
+  ['B3','Sessions for data with no session id','Fall back to one hermes.session trace = one session instead of an empty tab.'],
+  ['B4','OpenObserve metrics view is not scoped to a service','The Relay source showed hermes-otel\'s metrics. Add a service filter to the adapter and check the others.'],
+  ['B5','Log rows with no body show a blank message','Show the event name (llm.chunk, skill.load) when the body is empty.'],
+  ['B6','logs_stream should default to stream_name','A backend with stream_name set read logs from "default" and said "No log lines".'],
+ ],
+ ic: [
+  ['C1','Publish the comparison page','guides/nemo-relay.md is drafted with four screenshots and builds cleanly.'],
+  ['C2','Document running both and the environment traps','OTEL_EXPORTER_OTLP_* variables change what Relay exports; one Relay config covers every profile in a process.'],
+  ['C3','Relay loses spans on the way to Phoenix','11 of 34 traces are shorter in Phoenix. Find the cause; report upstream if it is Relay\'s.'],
+  ['C4','Relay misses sub-agent model calls','4 of 7 and 2 of 6 model calls recorded. Report upstream with the trace pair.'],
+  ['C5','Second pass on what was not reached','Compaction, approvals, MCP, kanban, Relay\'s full endpoint and pii_redaction.'],
+  ['C6','Keep the experiment runnable','Decide whether experiments/nemo-relay moves under scripts/ with a make target.'],
+ ],
+};
+for (const k in I) $(k).innerHTML = I[k].map(([id, t, p]) => `<div class="issue"><div class="id">${id}</div><h3>${esc(t)}</h3><p>${esc(p)}</p></div>`).join('');
+</script>
+</body>
+</html>

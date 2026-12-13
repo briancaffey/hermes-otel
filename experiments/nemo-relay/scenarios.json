@@ -1,0 +1,39 @@
+{
+  "_about": "Prompt set for the hermes-otel vs NeMo Relay comparison. Every prompt gets the marker CMP-<id>-<run token> appended by the runner so both instrumentations' records of the same turn can be paired. Modes: cli (hermes chat -q), oneshot (hermes -z), resume (chat -r), gateway (API server POST /v1/runs), cron (one-shot cron job).",
+  "workdir_files": {
+    "orders.csv": "id,item,qty\n1,widget,3\n2,gear,5\n3,bolt,12\n4,spring,7\n",
+    "draft.txt": "Draft: the quarterly widget report is late because the gear supplier slipped two weeks.\n",
+    "inventory.py": "def total(items):\n    return sum(q for _, q in items)\n\ndef low_stock(items, limit=5):\n    return [n for n, q in items if q < limit]\n",
+    "notes.md": "# Notes\n- ship widgets Friday\n- call gear supplier\n- reorder bolts\n"
+  },
+  "scenarios": [
+    {"id": "plain-chat", "mode": "cli", "covers": "LLM call with no tools", "prompt": "In one sentence, what is OpenTelemetry?"},
+    {"id": "single-tool", "mode": "cli", "covers": "one tool call", "prompt": "Run 'wc -l orders.csv' with the terminal tool and tell me the number."},
+    {"id": "tool-sequence", "mode": "cli", "covers": "several tools in sequence, two tool families", "prompt": "First run 'ls' with the terminal tool. Then read draft.txt with the file read tool. Then run 'head -2 orders.csv'. Finally summarise what you found in two sentences."},
+    {"id": "parallel-tools", "mode": "cli", "covers": "parallel tool calls in one model step", "prompt": "In a single step, issue three tool calls at the same time: read orders.csv, read draft.txt and read notes.md. Then list the three file names with one fact about each."},
+    {"id": "tool-error", "mode": "cli", "covers": "a failing tool call", "prompt": "Run 'cat /definitely/missing/file.txt' with the terminal tool, then tell me exactly what error you got."},
+    {"id": "file-write-edit", "mode": "cli", "covers": "write and patch tools", "prompt": "Create a file named result.txt containing the single line 'status: draft'. Then edit that file so the line reads 'status: final'. Then read it back and confirm."},
+    {"id": "web-fetch", "mode": "cli", "covers": "web toolset (may fail without a search key: that is also data)", "prompt": "Use a web tool to fetch https://example.com and tell me the page's title."},
+    {"id": "long-output", "mode": "cli", "covers": "a large tool result", "prompt": "Run 'seq 1 4000' with the terminal tool and tell me only the last number printed."},
+    {"id": "big-prompt", "mode": "cli", "covers": "a large user message (content size on spans)", "prompt": "Count how many times the word 'gear' appears in the following text and answer with just the number. TEXT: {{BIG_TEXT}}"},
+    {"id": "unicode", "mode": "cli", "covers": "non-ASCII content", "prompt": "Translate 'the widget ships on Friday' into Japanese and into Greek, and add one fitting emoji to each line."},
+    {"id": "secret-in-prompt", "mode": "cli", "covers": "redaction of secrets in captured content", "prompt": "Here is a fake test credential, do not use it for anything: sk-test-CMPFAKE1234567890abcdefghijklmnop and password=hunter2-cmp-fake. Run 'echo $HOME | wc -c' with the terminal tool and reply only with the number."},
+    {"id": "subagent-one", "mode": "cli", "covers": "one delegated sub-agent", "prompt": "Delegate to a subagent: read inventory.py and explain in one sentence what low_stock does. Then give me the subagent's answer."},
+    {"id": "subagent-two", "mode": "cli", "covers": "two sub-agents", "prompt": "Delegate two separate subagent tasks: (1) read orders.csv and report the total of the qty column; (2) read notes.md and report how many bullet points it has. Then give me both answers."},
+    {"id": "skill-use", "mode": "cli", "covers": "skill discovery and load", "prompt": "Load the skill named cmp-inventory-report and follow it for orders.csv."},
+    {"id": "todo-tool", "mode": "cli", "covers": "a stateful built-in tool", "prompt": "Use the todo tool to create a three-item plan for restocking bolts, mark the first item completed, then show me the list."},
+    {"id": "reasoning", "mode": "cli", "covers": "reasoning tokens, no tools", "prompt": "Ann is older than Bob. Bob is older than Cy. Dee is younger than Cy but older than Eve. Who is the second youngest? Think it through, then answer with one name."},
+    {"id": "tool-loop", "mode": "cli", "covers": "a long tool loop (many api calls in one turn)", "prompt": "Run these six commands one at a time, each as its own terminal call, in order: 'date', 'whoami', 'uname -s', 'ls | wc -l', 'head -1 orders.csv', 'tail -1 orders.csv'. Then give me a six-line summary."},
+    {"id": "bad-model", "mode": "cli", "covers": "provider error (model that does not exist)", "extra_args": ["-m", "nvidia/this-model-does-not-exist-cmp"], "prompt": "Say hello.", "expect_failure": true},
+    {"id": "oneshot-plain", "mode": "oneshot", "covers": "hermes -z entry point, no tools", "prompt": "Name three OpenTelemetry signals, comma separated."},
+    {"id": "oneshot-tool", "mode": "oneshot", "covers": "hermes -z with a tool", "prompt": "Run 'head -1 orders.csv' with the terminal tool and repeat the header line."},
+    {"id": "resume-three-turns", "mode": "resume", "covers": "one session over three processes", "prompts": ["Remember this code word: maple-42. Reply with just 'stored'.", "What was the code word? Reply with just the word.", "Run 'echo maple-42 | wc -c' with the terminal tool and tell me the number."]},
+    {"id": "gateway-single", "mode": "gateway", "covers": "API server turn", "sessions": 1, "prompts": ["Run 'wc -l notes.md' with the terminal tool and tell me the number."]},
+    {"id": "gateway-two-turns", "mode": "gateway", "covers": "two turns in one gateway session (titles, session lifecycle)", "sessions": 1, "prompts": ["Read draft.txt and tell me why the report is late.", "Suggest one sentence I could send to the supplier."]},
+    {"id": "gateway-concurrent", "mode": "gateway", "covers": "two sessions at the same time in one process", "sessions": 2, "concurrency": 2, "prompts": ["Run 'ls' with the terminal tool and count the files."]},
+    {"id": "approval-deny", "mode": "gateway", "covers": "a dangerous command that is denied", "approval": "deny", "prompts": ["Run exactly this command with the terminal tool: rm -rf ./cmp-scratch-dir-that-does-not-exist"]},
+    {"id": "approval-once", "mode": "gateway", "covers": "a dangerous command approved once", "approval": "once", "prompts": ["Run exactly this command with the terminal tool: rm -rf ./cmp-scratch-dir-that-does-not-exist"]},
+    {"id": "cron-job", "mode": "cron", "covers": "a cron-triggered turn", "prompt": "Run 'date' with the terminal tool and reply with the weekday."},
+    {"id": "compaction", "mode": "cli", "covers": "context compaction inside a turn", "config_overlay": {"compression": {"enabled": true, "threshold_tokens": 12000}}, "prompt": "Run these commands one at a time, each as its own terminal call, and after each one write one sentence about its output before the next: 'seq 1 900', 'seq 901 1800', 'seq 1801 2700', 'seq 2701 3600', 'seq 3601 4500'. Then tell me the last number you saw."}
+  ]
+}
