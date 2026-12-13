@@ -73,7 +73,7 @@ The root of every trace since 2.0 (span kind `AGENT`, OTel kind `INTERNAL`): one
 
 [//]: # (generated:session:end)
 
-## `hermes.turn`
+## `hermes.turn` {#agent--cron-turn-root}
 
 The turn (span kind `CHAIN`), named `hermes.turn` for every turn; a cron turn carries `hermes.span_kind=cron`. Before 2.0 it was the root, named `agent` or `cron`, and the input and output the removed `llm.<model>` span recorded are on it now. Set at **start**:
 
