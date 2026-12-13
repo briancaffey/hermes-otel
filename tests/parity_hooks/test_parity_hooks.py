@@ -225,3 +225,20 @@ def test_ttfc_metric_has_relays_labels(ours_with_metrics, relay):
     )
     result = checks.run_check("metrics.ttfc_labels_match", ours_with_metrics, relay)
     assert result.status == checks.PASS, (result.reason, result.observed)
+
+
+@pytest.mark.parametrize("check_id", ["redaction.api_key_absent", "redaction.password_absent"])
+def test_secrets_in_the_prompt_are_redacted_on_export(inmemory_otel_setup, relay, check_id):
+    """What the exporters receive (the pipeline's redact_span) carries neither
+    made-up credential of ``secret-in-prompt``; the raw spans carried both (#738)."""
+    from hermes_otel.pipeline import redact_span
+
+    exporter, _plugin = inmemory_otel_setup
+    tags = run_all(exporter, only=["secret-in-prompt"])
+    raw = exporter.get_finished_spans()
+    tag = lambda s: tags.get(s.trace_id)  # noqa: E731
+    before = from_sdk_spans(raw, scenario=tag)
+    assert checks.run_check(check_id, before, relay).status == checks.FAIL
+    after = from_sdk_spans([redact_span(s) for s in raw], scenario=tag)
+    result = checks.run_check(check_id, after, relay)
+    assert result.status == checks.PASS, (result.reason, result.observed)

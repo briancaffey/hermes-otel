@@ -98,12 +98,6 @@ _PREFIXED = re.compile(
 )
 # ``Bearer <token>`` / ``Basic <b64>``: keep the scheme, mask the credential.
 _AUTH_SCHEME = re.compile(r"(?i)\b(bearer|basic)\s+([A-Za-z0-9._~+/=\-]{8,})")
-# ``Authorization: …``, ``x-api-key: …``, ``api_key=…``, ``"password": "…"`` and friends.
-_ASSIGNMENT = re.compile(
-    r"(?i)\b(authorization|x-api-key|x-honeycomb-team|api[_\-]?key|secret[_\-]?key|"
-    r"access[_\-]?token|refresh[_\-]?token|auth[_\-]?token|token|secret|password|passwd)"
-    r"(\"?'?\s*[:=]\s*[\"']?)(?!(?:bearer|basic)\b)([^\s\"',;&]{4,})"
-)
 # ``scheme://user:password@host`` — mask the password only.
 _URL_USERINFO = re.compile(r"(://[^/\s:@]+:)([^@/\s]+)(@)")
 
@@ -113,14 +107,101 @@ def _fallback(text: str) -> str:
         return text
     out = _PREFIXED.sub(lambda m: mask(m.group(1)), text)
     out = _AUTH_SCHEME.sub(lambda m: f"{m.group(1)} {mask(m.group(2))}", out)
-    out = _ASSIGNMENT.sub(lambda m: f"{m.group(1)}{m.group(2)}{mask(m.group(3))}", out)
     out = _URL_USERINFO.sub(lambda m: f"{m.group(1)}{_MASK}{m.group(3)}", out)
     return out
+
+
+# ── key/value secrets in free text (#738) ─────────────────────────────────
+# ``password=hunter2``, ``api_key: sk…``, ``client_secret = "…"`` written in a
+# prompt, a tool argument or a tool result. Hermes's redactor masks such a pair
+# in a config-file or env-var context but deliberately leaves a bare
+# ``password=…`` in prose alone, so a credential a user pastes into a message
+# reached the export (the parity run's ``secret-in-prompt``). This pass runs
+# after either redactor. The key must be a whole word (``db_password`` counts,
+# ``max_tokens`` / ``token_count`` / ``keyboard`` do not); the value is judged
+# by its shape so code and prose survive (see :func:`_is_secret_value`).
+_KV_SECRET = re.compile(
+    r"(?i)(?<![A-Za-z0-9])"
+    r"(password|passwd|passphrase|pwd|secret|token|api[_\-]?key|access[_\-]?key"
+    r"|private[_\-]?key|client[_\-]?secret|auth[_\-]?token|authorization|x-api-key"
+    r"|x-honeycomb-team)"
+    r"((?:[_\-](?:key|token|value))?[\"']?)"
+    r"([ \t]*[:=][ \t]*)"
+    r"([\"']?)"
+    r"([^\s\"'`,;&]+)"
+)
+_PASSWORD_WORDS = ("pass", "pwd")
+# Values that are syntax, configuration or a placeholder rather than a credential.
+_NOT_SECRET_LITERALS = frozenset(
+    {
+        "true", "false", "yes", "no", "on", "off", "null", "none", "nil", "undefined",
+        "required", "optional", "str", "string", "int", "bool", "boolean", "bytes",
+        "number", "any", "object", "secret", "password", "token", "redacted", "hidden",
+    }
+)  # fmt: skip
+_DOTTED_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
+_LOWER_NAME = re.compile(r"[a-z_]+")
+
+
+def _is_secret_value(key: str, sep: str, quote: str, value: str) -> bool:
+    """Whether *value*, written as ``key<sep>value``, is a credential to mask.
+
+    Not masked: an earlier mask (``***``), a literal or type name
+    (``true``, ``null``, ``str``), a reference or expression (``$VAR``,
+    ``${X}``, ``os.environ[...]``, ``get_token()``, ``self.password``,
+    ``<your token>``, ``{{secret}}``), and, when the separator is spaced
+    (``key = value``, ``Password: value``: code and prose shapes) an
+    unquoted lower-case word (``password = password_input``, ``Password:
+    required``). A password-class key masks anything else; ``token`` /
+    ``secret`` / ``*key`` mask only an opaque-looking value (eight or more
+    characters mixing letters with digits or case), so ``token: abc`` and
+    ``secret: tomorrow`` stay.
+    """
+    v = value.rstrip(".)]}>")
+    if len(v) < 4 or "***" in v or v.startswith("«redacted"):
+        return False
+    if v.lower() in _NOT_SECRET_LITERALS:
+        return False
+    if v[0] in "$%{<[(" or any(c in v for c in "()[]{}<>"):
+        return False
+    if _DOTTED_NAME.fullmatch(v):
+        return False
+    spaced = sep.strip() != sep
+    if spaced and not quote and _LOWER_NAME.fullmatch(v):
+        return False
+    if any(w in key.lower() for w in _PASSWORD_WORDS):
+        return True
+    classes = sum(bool(re.search(p, v)) for p in ("[a-z]", "[A-Z]", "[0-9]"))
+    return len(v) >= 8 and classes >= 2
+
+
+def _kv_sub(m: "re.Match[str]") -> str:
+    key, suffix, sep, quote, value = m.groups()
+    if not _is_secret_value(key + suffix, sep, quote, value):
+        return m.group(0)
+    return f"{key}{suffix}{sep}{quote}{mask(value)}"
+
+
+def redact_key_values(text: str) -> str:
+    """Mask the values of credential-named ``key=value`` / ``key: value`` pairs."""
+    return _KV_SECRET.sub(_kv_sub, text)
+
+
+def _redaction_enabled() -> bool:
+    """Hermes's effective switch (per profile) when Hermes is loaded, else the env var."""
+    try:
+        from agent.redact import _redact_enabled  # type: ignore[import-not-found]
+
+        return bool(_redact_enabled())
+    except Exception:
+        return _fallback_enabled()
 
 
 def redact_text(text: Any) -> Any:
     """Redact secrets from *text*; non-strings and empty strings pass through unchanged.
 
+    Hermes's redactor (or the built-in fallback), then the key/value pass
+    (:func:`redact_key_values`), both off when redaction is switched off.
     Never raises: a redactor failure returns the original text, the same
     choice Hermes makes for its own log formatter.
     """
@@ -128,9 +209,12 @@ def redact_text(text: Any) -> Any:
         return text
     redactor = _resolve_hermes_redactor()
     try:
-        if redactor is not None:
-            return redactor(text)
-        return _fallback(text)
+        out = redactor(text) if redactor is not None else _fallback(text)
+        if ":" in out or "=" in out:
+            enabled = _redaction_enabled() if redactor is not None else _fallback_enabled()
+            if enabled:
+                out = redact_key_values(out)
+        return out
     except Exception:
         return text
 

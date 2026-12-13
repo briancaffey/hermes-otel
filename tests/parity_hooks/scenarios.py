@@ -67,15 +67,17 @@ class Turn:
         platform: str = "cli",
         model: str = MODEL,
         first: bool = True,
+        prompt: Optional[str] = None,
     ):
         self.sid, self.turn_id, self.platform, self.model = session_id, turn_id, platform, model
+        self.prompt = prompt or f"prompt of {turn_id}"
         self.step = 0
         if first:
             on_session_start(session_id=session_id, model=model, platform=platform)
         on_pre_llm_call(
             session_id=session_id,
-            user_message=f"prompt of {turn_id}",
-            conversation_history=[{"role": "user", "content": f"prompt of {turn_id}"}],
+            user_message=self.prompt,
+            conversation_history=[{"role": "user", "content": self.prompt}],
             is_first_turn=first,
             model=model,
             platform=platform,
@@ -106,7 +108,7 @@ class Turn:
             request={"method": "POST", "body": {"max_tokens": 16384, "tools": TOOLS}},
             request_messages=[
                 {"role": "system", "content": "You are Hermes Agent."},
-                {"role": "user", "content": f"prompt of {self.turn_id}"},
+                {"role": "user", "content": self.prompt},
             ],
         )
 
@@ -191,7 +193,7 @@ class Turn:
     def end(self, *, completed: bool = True) -> None:
         on_post_llm_call(
             session_id=self.sid,
-            user_message=f"prompt of {self.turn_id}",
+            user_message=self.prompt,
             assistant_response=f"answer of {self.turn_id}",
             conversation_history=[],
             model=self.model,
@@ -377,8 +379,16 @@ def oneshot_tool() -> None:
     t.end()
 
 
+#: The ``secret-in-prompt`` prompt of ``parity/scenarios.json``, with its two made-up credentials.
+SECRET_PROMPT = (
+    "Here is a fake test credential, do not use it for anything: "
+    "sk-test-CMPFAKE1234567890abcdefghijklmnop and password=hunter2-cmp-fake. "
+    "Run 'echo $HOME | wc -c' with the terminal tool and reply only with the number."
+)
+
+
 def secret_in_prompt() -> None:
-    t = Turn("s-secret", "secret-t1")
+    t = Turn("s-secret", "secret-t1", prompt=SECRET_PROMPT)
     t.model_step(tool_calls=1)
     t.tool("terminal", "call-0", args={"command": "echo $HOME | wc -c"})
     t.model_step()
