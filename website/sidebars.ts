@@ -106,6 +106,7 @@ const sidebars: SidebarsConfig = {
         'development/testing',
         'development/scenarios',
         'development/kanban-demo',
+        'development/parity',
         'development/releasing',
         'development/debug-logging',
       ],

@@ -1,0 +1,180 @@
+# Parity harness (hermes-otel against NeMo Relay)
+
+hermes-otel 2.0 changes its span tree so that it is a superset of what NVIDIA NeMo
+Relay 0.11 exports for Hermes. This folder is how that is measured: a fixed set of
+scenarios run once through one Hermes with both instrumentations on, both exports
+pulled back from the backends, and a set of named checks scored pass / fail /
+skipped with the numbers behind each. Issue #727; the checks come from #728 to #740.
+
+Development material only: nothing here is installed with the plugin.
+
+## Running it
+
+```bash
+make parity-report FIXTURE=parity/fixtures/2026-12-13   # score the committed recording, no model
+make parity-run QUICK=1        # six scenarios through a live Hermes, a few minutes
+make parity-run                # all 28 scenarios, about 15 minutes of model calls
+make parity-report             # score the live export in .parity/
+make parity                    # parity-run then parity-report
+```
+
+`parity-report` writes `parity/reports/<date>-<short sha>.json` and `.md` and prints
+the Markdown table. `STRICT=1` makes it exit 1 when a check that ran failed. Without
+`make`: `uv run --extra dev python -m parity.report [--fixture DIR | --exp DIR]
+[--name STEM] [--out DIR] [--no-write] [--strict]`.
+
+A live run needs:
+
+- the local Phoenix (`docker-compose/phoenix`, :6006) and OpenObserve
+  (`docker-compose/openobserve`, :5080) compose stacks up;
+- an NVIDIA API key: the `NVIDIA_API_KEY` line of `PARITY_ENV` (default
+  `~/.hermes/profiles/minimal/.env`) is copied into the scratch home's `.env`. The
+  file is only read, no other line is used, and the key is never printed;
+- `hermes` on `PATH`. The scratch home builds its own runtime venv on first use
+  (one to two minutes).
+
+The experiment directory is `$PARITY_DIR`, default `.parity/` in the repo root
+(gitignored). `make parity-run` runs three scripts, each usable on its own:
+
+| Script | What it does |
+|---|---|
+| `setup_home.py` | Builds or refreshes `DIR/home`: model `nvidia/nemotron-3.5-lightning-30b-a3b` on provider `nvidia`, this checkout's `hermes_otel/` symlinked in, NeMo Relay's `relay-plugins.toml`, and `DIR/parity_meta.json` (the config variants of the run). |
+| `run.py` | Runs the scenarios in series (`--quick`, `--only a,b`, `--force`, `--fresh`). Each prompt gets a marker `[CMP-<id>-<token>]`; one record per turn goes to `DIR/manifest.json`. Scenarios already recorded under the current token are skipped, so an interrupted run resumes. `--fresh` (make: `FRESH=1`) starts a new token. |
+| `export.py` | Pulls both sides' traces, logs and metrics from OpenObserve and Phoenix for the run's time window into `DIR/data/`. |
+
+Where things go: hermes-otel to Phoenix project `parity-hermes-otel` and OpenObserve
+stream `parity_hermesotel`; Relay to Phoenix project `parity-nemo-relay`
+(OpenInference projection) and stream `parity_nemorelay` (GenAI projection, logs
+and metrics too).
+
+## How a report is scored
+
+1. `model.py` loads both sides into one shape, `Export`: spans (name, parent, OTel
+   kind, status, attributes with dotted keys, scenario, trace id), the OpenInference
+   view (`oi_spans`, from Phoenix), log records, metric names with label keys and
+   `meta`. Three loaders: a fixture directory, a live export directory, and finished
+   OTel SDK spans (for unit tests). Traces are tied to a scenario by the marker in
+   the prompt; a trace with no marker (an orphan) is kept with no scenario.
+2. Scenarios marked `known_broken` in `scenarios.json` are dropped from both sides.
+3. Every check in `checks.py` runs on `(ours, relay)`.
+
+Span names are compared with the model, tool, skill and pattern parts replaced by
+placeholders (`chat <model>`, `execute_tool <tool>`). Attribute keys are compared
+with dots and underscores equal, because OpenObserve stores them with underscores.
+Both trees are read through roles, so a check works on the 1.x names as well as on
+the 2.0 ones:
+
+| Role | 2.0 and Relay | hermes-otel 1.x |
+|---|---|---|
+| session | `invoke_agent hermes.session` | none |
+| turn | `hermes.turn` | `agent`, `cron` |
+| logical call | `hermes.logical_llm_call` | `llm.<model>` |
+| provider call | `chat <model>` | `api.<model>` |
+| tool | `execute_tool <tool>` | `tool.<name>` |
+| hermes-otel only | `hermes.skill …`, `hermes.approval …` | `skill.*`, `approval.*`, `subagent.*` |
+
+A check that cannot be evaluated from the export it was given reports `skipped` and
+why, never `pass`. Checks marked `[session]` or `[opt-in]` need a config variant and
+are skipped unless `meta["variants"]` says it was on. A few checks are about the
+repository rather than a run (`source: repo` in the report): they probe the working
+tree the report runs from.
+
+## The checks
+
+| Check | Issue | Passes when |
+|---|---|---|
+| `harness.baseline_recorded` | #727 | A report named `*baseline*` in `parity/reports/` covers every check (repo) |
+| `harness.fixture_mode` | #727 | A committed fixture loads with spans on both sides (repo) |
+| `tree.names_match` | #728 | Every (span, parent) name edge in Relay's export appears in ours; extra spans of ours are fine |
+| `tree.depth_match` | #728 | In scenarios where we have no hermes-otel-only spans, the deepest span is as deep as Relay's |
+| `tree.span_count_per_turn` | #728 | In those scenarios, spans per turn are at least Relay's |
+| `tree.tools_under_turn` | #728 | Every tool span's parent is named `hermes.turn` |
+| `kind.client_on_provider_calls` | #729 | Every provider-call span is `CLIENT` and no other span is |
+| `kind.openinference_kinds_match` | #729 | `openinference.span.kind` per role is Relay's (AGENT, CHAIN, CHAIN, LLM, TOOL) |
+| `status.never_unset` | #729 | No span of ours has status UNSET |
+| `tool.name_match` | #730 | Each scenario's `execute_tool <tool>` names in Relay's export are in ours |
+| `tool.parent_is_turn` | #730 | Every tool span's parent is the turn (any turn name) |
+| `tool.error_marked` | #730 | In `tool-error`, the failing tool span is ERROR |
+| `tool.parallel_siblings` | #730 | In `parallel-tools`, the tool spans share one parent, the turn |
+| `attrs.call_role_values` | #731 | Every `hermes.call_role` value Relay sent is in ours, and every logical call has one |
+| `attrs.execution_surface_values` | #731 | Per scenario, Relay's `hermes.execution_surface` values are in ours |
+| `attrs.provider_present` | #731 | Every provider-call span has `hermes.provider` |
+| `attrs.chat_keys_superset` | #732 | Our provider-call spans carry every attribute key of Relay's `chat` spans (Relay-internal `hermes.relay.*`, `nemo_relay.*` ignored) |
+| `attrs.tool_definitions` | #732 | Per scenario, as many provider calls with `gen_ai.tool.definitions` as Relay (skipped unless `content_capture: full`) |
+| `attrs.max_tokens` | #732 | The same for `gen_ai.request.max_tokens` |
+| `attrs.ttfc_on_span` | #732 | The same for `gen_ai.response.time_to_first_chunk` |
+| `aux.no_orphan_traces` | #733 | No trace of ours is rooted at a model call (skipped when the export dropped unmatched traces, as the fixture did) |
+| `aux.call_role_set` | #733 | Every auxiliary call has `hermes.call_role = auxiliary:<task>` |
+| `subagent.child_session_span` | #734 | Per sub-agent scenario, at least as many child `invoke_agent hermes.session` spans (surface `subagent`, under a turn of the parent's trace) as Relay |
+| `subagent.model_calls_complete` | #734 | Every sub-agent has its model calls under it |
+| `subagent.tokens_ge_relay` | #734 | Tokens in sub-agent scenarios are at least Relay's |
+| `scope.gateway_two_turns_one_trace[session]` | #735 | With `trace_scope: session`, the two gateway turns share one trace |
+| `scope.turn_default_unchanged` | #735 | With the default scope, each gateway turn is its own trace |
+| `logs.chunk_records[opt-in]` | #736 | With `logs.events.stream_chunks`, `llm.chunk` records exist and carry a trace id |
+| `logs.mark_names_match` | #736 | Relay's marks other than `llm.chunk` (`compaction.attempt`, `skill.load`) are among our event names |
+| `logs.events_bool_accepted` | #736 | `logs: {events: true}` turns events on (repo) |
+| `logs.trace_correlated` | #736 | Our events and session-attributed log records all carry a trace id |
+| `metrics.relay_set_is_subset` | #737 | Every metric Relay sends is one of ours |
+| `metrics.ttfc_labels_match` | #737 | Our time-to-first-chunk histogram has Relay's label keys (skipped when the export has no labels) |
+| `redaction.api_key_absent` | #738 | The made-up API key from `secret-in-prompt` appears nowhere in our export |
+| `redaction.password_absent` | #738 | The `password=` value from it appears nowhere in our export |
+| `resource.service_name_configurable` | #739 | The exported `service.name` is the configured `service_name`; without that variant, the config loader honours `service_name` and `HERMES_OTEL_SERVICE_NAME` (repo) |
+| `sink.documented_or_built` | #740 | A `file_sink` setting exists, or `guides/nemo-relay.md` documents the Collector's file exporter (repo) |
+
+The 1.35.0 baseline on the 2026-12-13 recording is
+`reports/2026-12-13-baseline-1.35.0.md`. `tests/unit/test_parity_checks.py` pins it
+and shows each check can pass on a synthetic 2.0 tree.
+
+## The 2026-12-13 fixture
+
+`fixtures/2026-12-13/` is a trimmed copy of the first run (`make_fixture.py` built
+it from `experiments/nemo-relay/`): 14 of the 28 scenarios, long values clipped,
+machine paths replaced. Limits that make some checks skip: traces without a marker
+were dropped (orphans are invisible), logs are a sample of three per kind (full
+counts in `summary.json`), and metrics are names only (no labels). `meta.json`
+records the run's config variants: content capture `full`, log events off, turn
+scope, no `service_name`.
+
+## Adding a scenario
+
+Add an entry to `scenarios.json`: `id`, `mode` (`cli`, `oneshot`, `resume`,
+`gateway`, `cron`), `covers`, and `prompt` (or `prompts` for several turns). Optional:
+`extra_args` (passed to `hermes chat`), `config_overlay` (appended to `config.yaml`
+for that scenario), `expect_failure`, `sessions` / `concurrency` / `approval` for the
+gateway. Add it to `quick` only if it is cheap and covers something the six do not.
+A scenario that does not do what it is meant to (a model that never calls the tool,
+an approval that is never asked) gets `"known_broken": true` and a
+`known_broken_reason`; it keeps running and the report leaves it out.
+
+## Adding a check
+
+Write a function in `checks.py` that takes `(ours, relay)` and returns `passed(...)`,
+`failed(...)` or `skipped(...)` with a one-line reason and the numbers as keyword
+arguments, and register it:
+
+```python
+@check("tool.something", 730, "One line: what passing means")
+def tool_something(ours: Export, relay: Export) -> Outcome:
+    tools = [s for s in ours.spans if role(s) == "tool"]
+    if not tools:
+        return skipped("no tool spans in our export")
+    ...
+```
+
+Then add its expected baseline row to `BASELINE` in
+`tests/unit/test_parity_checks.py`, make the synthetic 2.0 tree in that file pass
+it, add a row to the table above, and re-record the baseline report:
+`uv run --extra dev python -m parity.report --fixture parity/fixtures/2026-12-13 --name 2026-12-13-baseline-1.35.0`.
+
+## Known gaps
+
+- `tree.names_match` requires Relay's edge `invoke_agent hermes.session <- hermes.turn`
+  (Relay parents a sub-agent's session on the parent turn). Issue #734 proposes
+  `execute_tool delegate_task -> invoke_agent hermes.session` instead; that tree
+  would pass `subagent.child_session_span` and fail this edge. Settle it in #734.
+- The redaction probes count occurrences in what the export holds; on the fixture
+  the logs are a sample.
+- `resource.service_name_configurable`, `logs.events_bool_accepted`,
+  `sink.documented_or_built` and the two `harness.*` checks read the working tree
+  through the plugin's config loader and `build_resource`; if those move, the probes
+  move with them.

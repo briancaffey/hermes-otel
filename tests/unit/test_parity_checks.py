@@ -562,3 +562,11 @@ def test_report_strict_exit_code(tmp_path):
 
 def test_report_missing_export(tmp_path):
     assert report.main(["--exp", str(tmp_path), "--no-write"]) == 2
+
+
+def test_docs_list_every_check():
+    readme = (REPO / "parity" / "README.md").read_text()
+    page = (REPO / "website" / "docs" / "development" / "parity.md").read_text()
+    for cid in checks.REGISTRY:
+        assert f"`{cid}`" in readme, cid
+        assert f"`{cid}`" in page, cid
