@@ -202,16 +202,47 @@ def turn_trigger(
 
 
 def finite_turn() -> bool:
-    """Whether Hermes admitted the current turn as a single-query one
-    (``chat -q``, ``-z``). Newer Hermes runs those turns in its gateway, whose
-    environment has no HERMES_SINGLE_QUERY_SESSION; the turn's admission
-    carries the fact instead (#637). False on a Hermes without it."""
+    """Whether Hermes admitted the current turn as a ``hermes -z`` one-shot.
+
+    Newer Hermes runs single-query turns in its gateway, whose environment has
+    no HERMES_SINGLE_QUERY_SESSION; the turn's admission carries the fact
+    instead (#637). Both ``chat -q`` and ``-z`` are finite; only ``-z`` is
+    also *unattended* (nobody can answer a prompt), which is what tells them
+    apart (#731): ``chat -q`` is an ordinary CLI turn. A Hermes with the finite
+    flag but no unattended one cannot tell them apart and keeps the 1.x
+    answer. False on a Hermes without either."""
     try:
         from gateway.session_finite import finite_turn_required  # type: ignore[import-not-found]
 
-        return finite_turn_required() is True
+        if finite_turn_required() is not True:
+            return False
     except Exception:
         return False
+    try:
+        from gateway.session_finite import unattended_turn  # type: ignore[import-not-found]
+    except Exception:
+        return True
+    try:
+        return unattended_turn() is True
+    except Exception:
+        return False
+
+
+def execution_surface(platform: Any, *, is_subagent: bool = False, kind: Any = None) -> str:
+    """``hermes.execution_surface``: where the session runs, NeMo Relay's value (#731).
+
+    Hermes's Relay integration reports the turn's ``platform`` as it is
+    (``agent/relay_runtime.py``: ``cli``, ``api_server`` for the API server,
+    ``cron``, ``subagent`` for a delegated child, a messaging platform's own
+    name), ``unknown`` when there is none. A child whose platform did not say
+    so is still ``subagent``, a cron run still ``cron``.
+    """
+    if is_subagent:
+        return "subagent"
+    if str(kind or "") == "cron":
+        return "cron"
+    text = str(platform or "").strip().lower()
+    return truncate_string(text, 60) if text else "unknown"
 
 
 def turn_trigger_attributes(platform: Any, is_subagent: bool = False) -> Dict[str, str]:

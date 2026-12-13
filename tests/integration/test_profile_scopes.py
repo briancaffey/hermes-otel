@@ -160,12 +160,14 @@ def test_two_profiles_in_one_process(fake_hermes):
                 metrics = store.metrics()
             finally:
                 store.close()
-            root_span = next(s for s in spans if s["name"] == "agent")
+            root_span = next(s for s in spans if s["name"] == "hermes.turn")
             assert root_span["attributes"]["hermes.profile"] == profile
             assert root_span["attributes"]["hermes.session_id"] == f"s-{profile}"
             # nothing from the other profile leaked into this store
             assert {
-                s["attributes"].get("hermes.session_id") for s in spans if s["name"] == "agent"
+                s["attributes"].get("hermes.session_id")
+                for s in spans
+                if s["name"] == "hermes.turn"
             } == {f"s-{profile}"}
             assert metrics and all(m["attributes"].get("profile") == profile for m in metrics)
         # the default home got nothing: no store, no debug log
@@ -282,7 +284,7 @@ def test_one_import_registered_for_two_profiles(fake_hermes, monkeypatch):
 
         for profile in ("alpha", "beta"):
             spans, metrics = _profile_rows(root, profile)
-            roots = [s for s in spans if s["name"] == "agent"]
+            roots = [s for s in spans if s["name"] == "hermes.turn"]
             assert [s["attributes"]["hermes.session_id"] for s in roots] == [f"s-{profile}"]
             assert roots[0]["attributes"]["hermes.profile"] == profile
             assert metrics and all(m["attributes"].get("profile") == profile for m in metrics)

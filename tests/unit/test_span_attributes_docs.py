@@ -49,9 +49,17 @@ def _code_attributes() -> set:
     return names - _metric_names()
 
 
+def _span_names() -> set:
+    """2.0 span names (``hermes.turn``, ``hermes.skill`` ...) read like attribute
+    names; the page names them, they are not attributes."""
+    from hermes_otel import span_names as SN
+
+    return {v for k, v in vars(SN).items() if k.isupper() and isinstance(v, str)}
+
+
 def _doc_attributes() -> set:
     text = DOC.read_text(encoding="utf-8")
-    return set(_TICKED.findall(text))
+    return set(_TICKED.findall(text)) - _span_names()
 
 
 def test_every_emitted_attribute_is_documented():

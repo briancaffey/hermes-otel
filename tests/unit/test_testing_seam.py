@@ -46,8 +46,8 @@ class TestInMemoryPipeline:
                 session_id="s", completed=True, interrupted=False, model="m", platform="cli"
             )
             names = [s.name for s in p.span_exporter.get_finished_spans()]
-            assert names == ["agent"]
-            assert [s.name for s in p.span_exporters[1].get_finished_spans()] == ["agent"]
+            assert names == ["hermes.turn", "invoke_agent hermes.session"]
+            assert [s.name for s in p.span_exporters[1].get_finished_spans()] == names
             assert p.metric_reader is None and p.log_exporter is None
             assert p.plugin.pipeline.span_processors and p.plugin.is_enabled
         finally:

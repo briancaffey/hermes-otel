@@ -155,13 +155,8 @@ export function traceAttrs(trace: any): Record<string, any> {
   const spanSets = trace.spanSets || (trace.spanSet ? [trace.spanSet] : []);
   if (!spanSets.length) return out;
   const spans = spanSets[0].spans || [];
-  const priority = (s: any) => {
-    const n = (s.name || "").toLowerCase();
-    if (n.startsWith("api.")) return 0;
-    if (n.startsWith("tool.")) return 1;
-    if (n.startsWith("llm.")) return 2;
-    return 3;
-  };
+  const order: Partial<Record<Kind, number>> = { api: 0, tool: 1, llm: 2 };
+  const priority = (s: any) => order[kindOf(s.name || "")] ?? 3;
   for (const sp of spans.slice().sort((a: any, b: any) => priority(a) - priority(b))) {
     for (const a of sp.attributes || []) {
       if (!a.key || out[a.key] != null) continue;
@@ -815,7 +810,7 @@ export function agentBreakdown(rootAttrs: Record<string, any>, spans: NamedAttrs
   };
   const subs: AgentRow[] = top.map((s) => {
     const a = s.attributes || {};
-    const role = a["hermes.subagent.role"] || a["gen_ai.agent.name"] || (s.name.startsWith("subagent.") ? s.name.slice("subagent.".length) : "");
+    const role = a["hermes.subagent.role"] || a["gen_ai.agent.name"] || "";
     return {
       label: role ? String(role) : "subagent",
       main: false,

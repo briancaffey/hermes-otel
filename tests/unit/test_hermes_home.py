@@ -200,5 +200,5 @@ class TestProfileOnTelemetry:
         hooks.on_session_end(
             session_id="s-p", completed=True, interrupted=False, model="m", platform="cli"
         )
-        root = next(s for s in exporter.get_finished_spans() if s.name == "agent")
+        root = next(s for s in exporter.get_finished_spans() if s.name == "hermes.turn")
         assert root.attributes["hermes.profile"] == "beta"

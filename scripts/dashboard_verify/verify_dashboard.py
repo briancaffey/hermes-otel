@@ -626,12 +626,12 @@ class Verifier:
         tool_runs = {
             rid
             for rid, o in by_run.items()
-            if any(s["name"].startswith("tool.") for s in o["spans"])
+            if any(s["name"].startswith("execute_tool ") for s in o["spans"])
         }
         shell_runs = {
             rid
             for rid, o in by_run.items()
-            if any(s["name"] == "tool.terminal" for s in o["spans"])
+            if any(s["name"] == "execute_tool terminal" for s in o["spans"])
         }
         lvl = self.level("tool")
         if lvl == "none":
@@ -651,13 +651,14 @@ class Verifier:
             rows = (
                 self.search(kind="tool", limit=200)
                 if self.live
-                else self.search(name_prefix="tool.", roots_only="false", limit=200)
+                else self.search(name_prefix="execute_tool ", roots_only="false", limit=200)
             )
             got = {r["traceId"]: r for r in rows}
             hit = {rid for rid, o in by_run.items() if o["trace_id"] in got}
             matched_ok = all(
                 all(
-                    str(n).startswith("tool.") for n in got[o["trace_id"]].get("matched", ["tool."])
+                    str(n).startswith("execute_tool ")
+                    for n in got[o["trace_id"]].get("matched", ["execute_tool "])
                 )
                 for rid, o in by_run.items()
                 if o["trace_id"] in got
@@ -802,7 +803,10 @@ class Verifier:
         live_tokens = series_totals(lt or {})
         live_calls = sum(series_totals(lc or {}).values())
         live_tools = sum(
-            1 for o in self.oracle.values() for s in o["spans"] if s["name"].startswith("tool.")
+            1
+            for o in self.oracle.values()
+            for s in o["spans"]
+            if s["name"].startswith("execute_tool ")
         )
         if self.live:
             self.r.add(
@@ -1160,7 +1164,7 @@ class Verifier:
             )
             if self.level("name") != "none" and n_tool == 0:
                 probs.append("kind=tool shows no cards")
-            if n_tool and not self.live and "tool." not in first:
+            if n_tool and not self.live and "execute_tool " not in first:
                 probs.append(f"kind=tool first card is not a tool card: {first[:80]}")
             record("traces-filters")
             self.r.add(

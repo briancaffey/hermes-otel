@@ -55,7 +55,7 @@ class TestShutdownAndReinit:
         exporter, plugin = inmemory_otel_setup
         hooks.on_session_start(session_id="s1", model="m", platform="cli")
         hooks.on_pre_tool_call(tool_name="bash", args={}, task_id="t1", session_id="s1")
-        assert plugin.spans.active_count() == 2
+        assert plugin.spans.active_count() == 3  # session, turn, tool
         assert plugin.sessions.has("s1")
 
         plugin.shutdown()
@@ -65,7 +65,11 @@ class TestShutdownAndReinit:
         assert plugin.sessions.active_count() == 0
         assert plugin.pipeline is None
         # Open spans were ended, not dropped.
-        assert sorted(s.name for s in exporter.get_finished_spans()) == ["agent", "tool.bash"]
+        assert sorted(s.name for s in exporter.get_finished_spans()) == [
+            "execute_tool bash",
+            "hermes.turn",
+            "invoke_agent hermes.session",
+        ]
         plugin.shutdown()  # second call is a no-op, never raises
         # After shutdown, hooks are inert.
         assert plugin.start_span("x", "k") is not None
@@ -137,7 +141,7 @@ class TestPerSessionLeak:
         hooks.on_post_tool_call(
             tool_name="bash", args={}, result="ok", task_id="t1", session_id="s1"
         )
-        tool = next(s for s in exporter.get_finished_spans() if s.name == "tool.bash")
+        tool = next(s for s in exporter.get_finished_spans() if s.name == "execute_tool bash")
         assert tool.attributes["correlation.id"] == "corr-1"
 
     def test_subagent_start_does_not_mint_a_parent_aggregator(self, inmemory_otel_setup):

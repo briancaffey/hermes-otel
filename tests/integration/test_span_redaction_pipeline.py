@@ -98,7 +98,7 @@ def test_terminal_turn_is_masked_in_every_backend_and_the_live_store(redacting_p
 
     for exp in backends:
         spans = exp.get_finished_spans()
-        tool = next(s for s in spans if s.name.startswith("tool."))
+        tool = next(s for s in spans if s.name.startswith("execute_tool "))
         assert tool.attributes.get("hermes.tool.command"), "the hook set no command"
         for s in spans:
             assert _leaks(dict(s.attributes)) == [], s.name

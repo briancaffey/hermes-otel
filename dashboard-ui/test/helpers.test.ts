@@ -148,12 +148,15 @@ describe("statusCode / kindOf / formatting", () => {
     expect(statusCode(null)).toBeNull();
   });
   it("classifies span names and hermes.span_kind overrides", () => {
-    expect(kindOf("api.gpt-4")).toBe("api");
-    expect(kindOf("llm.x")).toBe("llm");
-    expect(kindOf("tool.terminal")).toBe("tool");
-    expect(kindOf("agent")).toBe("agent");
-    expect(kindOf("cron:daily")).toBe("cron");
-    expect(kindOf("subagent.x")).toBe("subagent");
+    // The 2.0 names (#728); the 1.x ones are other now.
+    expect(kindOf("chat gpt-4")).toBe("api");
+    expect(kindOf("hermes.logical_llm_call")).toBe("llm");
+    expect(kindOf("execute_tool terminal")).toBe("tool");
+    expect(kindOf("hermes.turn")).toBe("agent");
+    expect(kindOf("hermes.turn", { "hermes.span_kind": "cron" })).toBe("cron");
+    expect(kindOf("invoke_agent hermes.session")).toBe("session");
+    expect(kindOf("invoke_agent hermes.session", { "hermes.span_kind": "subagent" })).toBe("subagent");
+    expect(kindOf("api.gpt-4")).toBe("other");
     expect(kindOf("anything", { "hermes.span_kind": "skill" })).toBe("skill");
     expect(kindOf("anything", { "hermes.span_kind": "approval" })).toBe("approval");
     expect(kindOf("zzz")).toBe("other");
@@ -183,13 +186,13 @@ describe("traceAttrs", () => {
         {
           spans: [
             {
-              name: "llm.x",
+              name: "hermes.logical_llm_call",
               attributes: [
                 { key: "llm.model_name", value: { stringValue: "from-llm" } },
                 { key: "only.llm", value: { stringValue: "1" } },
               ],
             },
-            { name: "api.x", attributes: [{ key: "llm.model_name", value: { stringValue: "from-api" } }] },
+            { name: "chat x", attributes: [{ key: "llm.model_name", value: { stringValue: "from-api" } }] },
           ],
         },
       ],
@@ -207,15 +210,15 @@ describe("traceAttrs", () => {
       spanSet: {
         spans: [
           {
-            name: "api.m",
+            name: "chat m",
             attributes: [
               { key: "llm.model_name", value: { stringValue: "m" } },
               { key: "gen_ai.usage.total_tokens", value: { intValue: "7004" } },
             ],
           },
-          { name: "tool.terminal", attributes: [{ key: "tool.name", value: { stringValue: "terminal" } }] },
+          { name: "execute_tool terminal", attributes: [{ key: "tool.name", value: { stringValue: "terminal" } }] },
           {
-            name: "agent",
+            name: "hermes.turn",
             attributes: [
               { key: "gen_ai.usage.total_tokens", value: { intValue: "14095" } },
               { key: "hermes.cost.usage", value: { doubleValue: 0.5 } },

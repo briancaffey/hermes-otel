@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import backends as _backends
+from . import span_names as SN
 from .backend_config import BackendConfig
 from .backend_specs import ENV_PRIORITY
 from .backends import _ResolvedBackend
@@ -56,21 +57,41 @@ from .instruments import (
 )
 from .pipeline import _OTEL_AVAILABLE, Pipeline, build_pipeline
 from .plugin_config import SHORT_FINGERPRINT_CHARS, HermesOtelConfig, load_config
+from .semconv import SESSION_ROLLUP_PREFIXES
 from .session_state import PerSession, SessionState
 from .severity import severity_number
-from .span_tracker import SpanTracker, superseded_attributes, sweep_attributes
+from .span_tracker import (
+    SpanTracker,
+    logical_key,
+    session_scope_key,
+    superseded_attributes,
+    sweep_attributes,
+    turn_key,
+)
 
 try:
     from opentelemetry.trace import (
         INVALID_SPAN,
         INVALID_SPAN_CONTEXT,
         NonRecordingSpan,
+        SpanKind,
         set_span_in_context,
     )
 except ImportError:  # pragma: no cover — plugin is unusable without OTel
     # If OTel itself is missing we short-circuit via is_enabled=False before
     # ever returning this; the None is just to keep module-level references valid.
     INVALID_SPAN = None  # type: ignore[assignment]
+
+
+# The ``span_kind`` label of ``hermes.span.swept.count`` keeps its 1.x values
+# (#728): the logical call stands where the ``llm.*`` span stood, and an
+# auxiliary call's spans count as ``aux`` as the 1.x span did.
+_SWEPT_LABELS = {"logical": "llm", "auxlogical": "aux", "auxsession": "aux"}
+
+
+def _swept_label(key: str) -> str:
+    prefix = key.split(":", 1)[0]
+    return _SWEPT_LABELS.get(prefix, prefix)
 
 
 class HermesOTelPlugin:
@@ -94,7 +115,8 @@ class HermesOTelPlugin:
         "tool": "TOOL",
         "llm": "LLM",
         "general": "GENERAL",
-        "agent": "AGENT",
+        SN.AGENT_KIND: "AGENT",
+        "chain": "CHAIN",
     }
     # Traceloop's ``TraceloopSpanKindValues`` (openllmetry's
     # opentelemetry-semantic-conventions-ai): lowercase ``workflow`` / ``task``
@@ -105,7 +127,8 @@ class HermesOTelPlugin:
         "tool": "tool",
         "llm": "task",
         "general": "task",
-        "agent": "agent",
+        SN.AGENT_KIND: SN.AGENT_KIND,
+        "chain": "workflow",
     }
 
     def __init__(self, config: Optional[HermesOtelConfig] = None):
@@ -533,6 +556,7 @@ class HermesOTelPlugin:
         links: Optional[list] = None,
         sweep_with_turn: bool = True,
         family: Optional[str] = None,
+        client: bool = False,
     ):
         """Create and track a new span.
 
@@ -552,7 +576,10 @@ class HermesOTelPlugin:
                         turn sweep: a delegation span outlives the turn that
                         opened it and has its own TTL (#392).
             family: The span's ``disable_spans`` family when it is not the
-                    first segment of ``name`` (the auxiliary ``api.*`` span).
+                    one ``span_names.family`` gives for ``name`` (the
+                    auxiliary call's spans, a sub-agent's session span).
+            client: OTel span kind ``CLIENT`` (a provider request, #729);
+                    every other span is ``INTERNAL``.
             parent: Explicit parent span to nest under, overriding the
                     session-keyed parent stack. Used for sub-agent delegation,
                     where a child's root span must nest under the delegation
@@ -595,7 +622,7 @@ class HermesOTelPlugin:
             if effective_parent is not None and hasattr(effective_parent, "get_span_context"):
                 span_ctx = set_span_in_context(effective_parent)
 
-            if (family or name.split(".", 1)[0]) in self.config.disable_spans:
+            if (family or SN.family(name)) in self.config.disable_spans:
                 span = NonRecordingSpan(
                     effective_parent.get_span_context()
                     if span_ctx is not None
@@ -604,7 +631,11 @@ class HermesOTelPlugin:
                 debug_log(f"start_span: {name} (key={key}) not recorded: family disabled")
             else:
                 span = pipeline.tracer.start_span(
-                    name, attributes=attrs, context=span_ctx, links=links
+                    name,
+                    attributes=attrs,
+                    context=span_ctx,
+                    links=links,
+                    kind=SpanKind.CLIENT if client else SpanKind.INTERNAL,
                 )
                 debug_log(f"start_span: {name} (key={key}, kind={kind})")
             self.spans.start_span(key, span)
@@ -706,7 +737,7 @@ class HermesOTelPlugin:
         ps = self.sessions.peek(session_id)
         if ps is None or not ps.last_api_failed:
             return False
-        if not self.spans.has_span(f"session:{session_id}"):
+        if not self.spans.has_span(turn_key(session_id)):
             return False
         self._finalize_orphan(session_id, reason="turn_failed")
         self.unregister_turn(session_id)
@@ -734,7 +765,7 @@ class HermesOTelPlugin:
     def end_leftover_children(self, session_id: str, reason: str) -> int:
         """End every child span still open under ``session_id`` and say why (#477).
 
-        A tool whose ``post_tool_call`` never fired, an ``api.*`` span cut by a
+        A tool whose ``post_tool_call`` never fired, a ``chat`` span cut by a
         stream abort or an approval that timed out used to stay open past
         the turn's end: never exported until shutdown, and exported with no
         trace of what happened. Each one is ended with status OK (a sweep is
@@ -743,9 +774,17 @@ class HermesOTelPlugin:
         ``hermes.span.swept.count``. Ends children before the root so the
         root still contains them. Returns how many were ended.
         """
-        session_key = f"session:{session_id}"
+        session_key = turn_key(session_id)
+        step_key = logical_key(session_id)
+        # An open model step whose requests all finished ends with the outcome
+        # of its last attempt (#728); one cut mid-request is swept like the
+        # request, after it, so it still contains it.
+        ps = self.sessions.peek(session_id)
+        if not (ps is not None and ps.chat_keys):
+            self.end_logical_call(session_id)
+        keys = sorted(self.spans.pop_session_keys(session_id), key=lambda k: k == step_key)
         swept = 0
-        for key in self.spans.pop_session_keys(session_id):
+        for key in keys:
             span = self.spans.get_span(key)
             if key == session_key or span is None:
                 continue
@@ -755,10 +794,10 @@ class HermesOTelPlugin:
             self.end_span(key, attributes=sweep_attributes(reason), status="ok")
             if not recording:
                 continue
-            self.record_metric(
-                "span_swept", 1, {"span_kind": key.split(":", 1)[0], "reason": reason}
-            )
+            self.record_metric("span_swept", 1, {"span_kind": _swept_label(key), "reason": reason})
             swept += 1
+        if ps is not None:
+            ps.chat_keys.clear()
         if swept:
             debug_log(f"swept {swept} leftover span(s) of session={session_id}: {reason}")
         return swept
@@ -789,9 +828,9 @@ class HermesOTelPlugin:
         Marks the session span (if present) with `hermes.turn.final_status=timed_out`
         and status OK (per PRD: timeouts must not inflate error rates).
         """
-        # End non-session active spans first (api.*, tool.*, llm.*) so the
-        # session span ends last and contains them in the hierarchy.
-        session_key = f"session:{session_id}"
+        # End the turn's children first (chat, tool, logical calls) so the
+        # turn ends last and contains them in the hierarchy.
+        session_key = turn_key(session_id)
         self.end_leftover_children(session_id, reason)
 
         if self.spans.has_span(session_key):
@@ -804,8 +843,8 @@ class HermesOTelPlugin:
                 if ps.stop_reason
                 else ps.api_failure_close("timed_out")
             )
-            self.end_span(
-                session_key, attributes=attributes, status=status, error_message=error_message
+            self.end_turn(
+                session_id, attributes=attributes, status=status, error_message=error_message
             )
             if reason == "ttl":
                 # The turn may only have been quiet (one operation longer than
@@ -817,6 +856,122 @@ class HermesOTelPlugin:
         # belongs to whichever session runs in the *calling* context (#105).
         self.spans.drop_session(session_id)
         self.sessions.pop(session_id)
+
+    # ── The turn's scopes: session, turn, logical call (#728) ─────────────
+
+    def start_session_scope(
+        self,
+        session_id: str,
+        attributes: Dict[str, Any],
+        *,
+        parent: Any = None,
+        links: Optional[list] = None,
+    ):
+        """Open the ``invoke_agent hermes.session`` span a turn nests under.
+
+        One per turn: the trace stays one per turn, the session span its root
+        (or the child of whatever the launcher named: a kanban claim, a remote
+        parent). It is not on the parent stack (the turn is the stack's
+        bottom) and not in the turn's sweep set: :meth:`end_turn` ends it, and
+        is the only place that does.
+        """
+        return self.start_span(
+            name=SN.SESSION,
+            key=session_scope_key(session_id),
+            kind=SN.AGENT_KIND,
+            attributes=attributes,
+            session_id=session_id,
+            parent=parent,
+            links=links,
+            sweep_with_turn=False,
+        )
+
+    #: Turn attributes the session span repeats: the usage and cost roll-up.
+    _SESSION_ROLLUP_PREFIXES = SESSION_ROLLUP_PREFIXES
+
+    def end_turn(
+        self,
+        session_id: str,
+        attributes: Optional[dict] = None,
+        status: Optional[str] = None,
+        error_message: Optional[str] = None,
+        end_time: Optional[int] = None,
+    ) -> None:
+        """End the session's ``hermes.turn`` span, then its session scope.
+
+        Every path that closes a turn comes here (``on_session_end``, finalize
+        and reset, the orphan sweep), so the session span always ends with its
+        turn and with the turn's status, number and usage roll-up. A delegated child's
+        session span belongs to the delegation (``subagent:<child id>``): it
+        takes the roll-up and stays open until ``subagent_stop`` or the
+        child's next turn.
+        """
+        attrs = dict(attributes or {})
+        turn = self.spans.get_span(turn_key(session_id))
+        number = attrs.get("hermes.turn.number")
+        if number is None and turn is not None:
+            number = (getattr(turn, "attributes", None) or {}).get("hermes.turn.number")
+        self.end_span(
+            turn_key(session_id),
+            attributes=attrs,
+            status=status,
+            error_message=error_message,
+            end_time=end_time,
+        )
+        rollup = {k: v for k, v in attrs.items() if k.startswith(self._SESSION_ROLLUP_PREFIXES)}
+        if number is not None:
+            rollup["hermes.turn.number"] = number
+        scope = session_scope_key(session_id)
+        if self.spans.has_span(scope):
+            self.end_span(
+                scope,
+                attributes=rollup,
+                status=status or "ok",
+                error_message=error_message,
+                end_time=end_time,
+            )
+            return
+        record = self.spans.get_subagent(session_id) or {}
+        span = record.get("span")
+        if span is not None and rollup:
+            with contextlib.suppress(Exception):
+                span.set_attributes(rollup)
+
+    def end_logical_call(
+        self,
+        session_id: Optional[str],
+        failed: Optional[bool] = None,
+        error_type: str = "",
+        *,
+        if_idle: bool = False,
+    ) -> bool:
+        """End the session's open ``hermes.logical_llm_call``, if any.
+
+        Its status is its last attempt's: ERROR when that attempt failed (the
+        retries gave up), else OK. ``failed`` overrides what the session's
+        aggregator says (``on_session_end`` has already drained it). With
+        ``if_idle`` the call stays open while one of its requests is in
+        flight. Returns True when a call was ended.
+        """
+        if not session_id:
+            return False
+        key = logical_key(session_id)
+        if not self.spans.has_span(key):
+            return False
+        ps = self.sessions.peek(session_id)
+        if if_idle and ps is not None and ps.chat_keys:
+            return False
+        if ps is not None:
+            ps.chat_keys.clear()
+        if failed is None:
+            failed = bool(ps is not None and ps.last_api_failed)
+            error_type = error_type or (ps.last_error_type if ps is not None else "")
+        self.end_span(
+            key,
+            status="error" if failed else "ok",
+            error_message=(error_type or "model call failed") if failed else None,
+        )
+        return True
 
     # ── Lifecycle ────────────────────────────────────────────────────────
 

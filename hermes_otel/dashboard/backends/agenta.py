@@ -20,7 +20,7 @@ sends into its own namespace instead of storing them as sent (#630):
 gone (``gen_ai.tool.name`` and the span name stay), and a root's
 ``input.value`` / ``output.value`` survive only as
 ``ag.unsupported.data.inputs`` / ``ag.data.outputs``. So the model filter asks
-both model keys, the tool filter matches the span name (``tool.<name>``, which
+both model keys, the tool filter matches the span name (``execute_tool <name>``, which
 both versions keep), free text asks the old and the new text keys, and
 :meth:`AgentaAdapter._attrs` puts a moved value back under the key the plugin
 sent it as when that key is missing.
@@ -36,6 +36,8 @@ from __future__ import annotations
 import copy
 import itertools
 from typing import Any, Dict, List, Optional
+
+from hermes_otel import span_names as SN
 
 from . import default_service_name, register
 from .base import (
@@ -177,7 +179,7 @@ class AgentaAdapter(BackendAdapter):
             if k == "tool.name":
                 # Current Agenta drops ``tool.name``; every version keeps the
                 # name the plugin gives a tool span (#630).
-                conds.append([_cond("span_name", "is", f"tool.{v}")])
+                conds.append([_cond("span_name", "is", SN.execute_tool(v))])
                 continue
             conds.append([_cond("attributes", "eq", v, key=a) for a in _EQUAL_ALIASES.get(k, (k,))])
         if f.status == "error":

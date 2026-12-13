@@ -8,6 +8,7 @@ import time
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import serialize_full, truncate_string
 from ..redaction import redact_text
@@ -302,7 +303,7 @@ def _open_skill_span(
         attributes["hermes.skill.path"] = truncate_string(path, 500)
     attributes.update(_gen_ai_attributes(session_id, "execute_skill"))
     tracer.start_span(
-        name=f"skill.{skill}",
+        name=SN.skill(skill),
         key=key,
         kind="general",
         attributes=attributes,
@@ -433,6 +434,7 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
         "tool.name": tool_name,
         "gen_ai.tool.name": tool_name,
         "gen_ai.tool.call.id": truncate_string(tool_call_id, _ID_MAX),
+        "gen_ai.tool.type": "function",
     }
     preview, original = _preview_marked(tracer, "tool_input", serialize_full(args) or "{}")
     if preview is not None:
@@ -460,6 +462,8 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
     session_id = _resolve_session_id(kwargs)
     if session_id:
         resume_swept_turn(tracer, session_id)
+        # The model step that asked for this tool is over (#728).
+        tracer.end_logical_call(session_id, if_idle=True)
         attributes.update(_tool_session_attributes(tracer, session_id, kwargs))
         summary = tracer.sessions.get_or_create(session_id).turn_summary
         summary.add_tool(tool_name)
@@ -470,7 +474,7 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
         # skill.<name> spans.
 
     tracer.start_span(
-        name=f"tool.{tool_name}",
+        name=SN.execute_tool(tool_name),
         key=key,
         kind="tool",
         attributes=attributes,

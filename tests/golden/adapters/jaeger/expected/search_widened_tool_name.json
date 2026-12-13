@@ -35,11 +35,11 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]
@@ -68,11 +68,11 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]

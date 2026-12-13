@@ -313,6 +313,17 @@ def _eligible(ours: Export, relay: Export) -> Dict[str, tuple]:
     }
 
 
+def _inside_child_turn(tree: Tree, span: Span) -> bool:
+    """True for a span below a delegated sub-agent's turn (two turns above it).
+
+    Relay records a sub-agent as a child session and turn and nothing under
+    that turn (#734); hermes-otel keeps the child's model calls and tools
+    there. Those extra levels are the superset, not a different shape, so the
+    depth comparison leaves them out.
+    """
+    return sum(1 for p in tree.ancestors(span) if role(p) == "turn") >= 2
+
+
 @check(
     "tree.depth_match", 728, "Tree depth equals Relay's in scenarios without hermes-otel-only spans"
 )
@@ -321,10 +332,11 @@ def tree_depth_match(ours: Export, relay: Export) -> Outcome:
     if not eligible:
         return skipped("no scenario in both exports without hermes-otel-only spans")
     ot, rt = Tree(ours.spans), Tree(relay.spans)
-    depths = {
-        sid: (max(ot.depth(s) for s in o), max(rt.depth(s) for s in r))
-        for sid, (o, r) in eligible.items()
-    }
+
+    def deepest(tree: Tree, spans: List[Span]) -> int:
+        return max(tree.depth(s) for s in spans if not _inside_child_turn(tree, s))
+
+    depths = {sid: (deepest(ot, o), deepest(rt, r)) for sid, (o, r) in eligible.items()}
     bad = {sid: list(d) for sid, d in depths.items() if d[0] != d[1]}
     obs = dict(scenarios=len(depths), equal=len(depths) - len(bad), ours_vs_relay=bad)
     if bad:

@@ -138,10 +138,10 @@ class TestFullSessionLifecycle:
         )
 
         spans = exporter.get_finished_spans()
-        # Expect: 2 api spans + 1 tool span + 1 llm span + 1 session span = 5
-        assert len(spans) == 5
+        # Expect: 2 chat spans in 2 logical calls + 1 tool span + turn + session = 7
+        assert len(spans) == 7
 
-        session_span = _span_by_name(spans, "agent")
+        session_span = _span_by_name(spans, "hermes.turn")
         attrs = dict(session_span.attributes)
 
         # Token roll-up: 200+300=500 prompt, 30+80=110 completion, 230+380=610 total
@@ -158,6 +158,13 @@ class TestFullSessionLifecycle:
         # Session I/O: first input and last output
         assert attrs["input.value"] == "What files are here?"
         assert "file.txt" in attrs["output.value"]
+
+        # The session span repeats the GenAI usage roll-up (not the OpenInference
+        # one, so Phoenix does not count the turn twice).
+        scope = dict(_span_by_name(spans, "invoke_agent hermes.session").attributes)
+        assert scope["gen_ai.usage.input_tokens"] == 500
+        assert scope["gen_ai.usage.output_tokens"] == 110
+        assert "llm.token_count.prompt" not in scope
 
     def test_sender_id_propagates_to_api_and_tool_spans(self, inmemory_otel_setup):
         from hermes_otel.plugin_config import HermesOtelConfig
@@ -222,8 +229,8 @@ class TestFullSessionLifecycle:
         )
 
         spans = exporter.get_finished_spans()
-        api_span = _span_by_name(spans, "api.gpt-4")
-        tool_span = _span_by_name(spans, "tool.execute_code")
+        api_span = _span_by_name(spans, "chat gpt-4")
+        tool_span = _span_by_name(spans, "execute_tool execute_code")
         for span in [api_span, tool_span]:
             assert span.attributes["hermes.sender.id"] == "U0B074344DP"
             assert span.attributes["user.id"] == "slack:U0B074344DP"
@@ -326,10 +333,7 @@ class TestFullSessionLifecycle:
         )
 
         spans = exporter.get_finished_spans()
-        llm_span = _span_by_name(spans, "llm.gpt-4")
-        session_span = _span_by_name(spans, "agent")
-        assert llm_span.attributes["hermes.sender.id"] == "123456789012345678"
-        assert llm_span.attributes["user.id"] == "discord:123456789012345678"
+        session_span = _span_by_name(spans, "hermes.turn")
         assert session_span.attributes["hermes.sender.id"] == "123456789012345678"
         assert session_span.attributes["user.id"] == "discord:123456789012345678"
 
@@ -347,7 +351,7 @@ class TestFullSessionLifecycle:
         )
 
         spans = exporter.get_finished_spans()
-        assert len(spans) == 1
+        assert len(spans) == 2
         from opentelemetry.trace import StatusCode
 
-        assert spans[0].status.status_code == StatusCode.OK
+        assert {s.status.status_code for s in spans} == {StatusCode.OK}

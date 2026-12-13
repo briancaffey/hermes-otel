@@ -226,7 +226,7 @@ def mql_for(instrument: str, agg: str, group_by: Optional[str]) -> str:
 class UptraceAdapter(BackendAdapter):
     handles = frozenset({"uptrace"})
     query_lang_label = "UQL"
-    raw_placeholder = 'where _name like "api.%" | where _duration > 1s'
+    raw_placeholder = 'where _name like "chat %" | where _duration > 1s'
     supports_metrics = True
     supports_logs = True
     filter_support = {

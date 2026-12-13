@@ -21,7 +21,7 @@ Modules:
 
 * ``_common``      — tracer lookup, ``_fail_open``, previews, session resolution
 * ``attributes``   — the attribute builders every hook shares
-* ``api_call``     — the ``api.<model>`` attribute and metric builders shared by
+* ``api_call``     — the ``chat <model>`` attribute and metric builders shared by
                      the main-loop, auxiliary and error hooks
 * ``usage``        — token-usage normalization, attributes and metrics
 * ``session``      — ``on_session_start`` / ``on_session_end`` (the turn root),

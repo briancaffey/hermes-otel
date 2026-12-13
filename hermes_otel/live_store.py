@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, TypeVar
 
 from . import semconv as _sc
+from . import span_names as SN
 from .buckets import bucketize
 from .coerce import optional_number
 from .live_summary import _session_of, summarize_trace
@@ -682,7 +683,7 @@ class LiveStore:
             args.extend([f"%{_like(model)}%"] * len(_MODEL_KEYS))
         if tool:
             where.append("name = ?")
-            args.append(f"tool.{tool}" if not tool.startswith("tool.") else tool)
+            args.append(tool if tool.startswith(SN.EXECUTE_TOOL + " ") else SN.execute_tool(tool))
         if start_ns:
             where.append("start_ns >= ?")
             args.append(int(start_ns))
@@ -926,7 +927,7 @@ class LiveStore:
             row["cost"] += s["cost"] or 0
             row["subagentTokens"] += (s.get("subagents") or {}).get("tokens") or 0
             row["toolCalls"] += sum(
-                1 for sp in spans if str(sp.get("name", "")).startswith("tool.")
+                1 for sp in spans if str(sp.get("name", "")).startswith(SN.EXECUTE_TOOL + " ")
             )
             row["startNs"] = min(row["startNs"], s["startNs"])
             row["endNs"] = max(row["endNs"], s["endNs"])

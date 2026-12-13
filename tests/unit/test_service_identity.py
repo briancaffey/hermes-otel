@@ -106,7 +106,7 @@ def _root(exporter, plugin, profile, **host_kwargs):
         platform="cli",
         **host_kwargs,
     )
-    return next(s for s in exporter.get_finished_spans() if s.name == "agent")
+    return next(s for s in exporter.get_finished_spans() if s.name == "hermes.turn")
 
 
 class TestAgentName:

@@ -19,7 +19,7 @@ from hermes_otel.live_summary import root_of, summarize_trace, trace_totals
 
 class TestStatusAndPartial:
     def test_ok_means_no_error_span_in_the_trace(self, store):
-        store.add_span(_span("bad", "tool.terminal", "c", "r", status="ERROR"))
+        store.add_span(_span("bad", "execute_tool terminal", "c", "r", status="ERROR"))
         store.add_span(_span("bad", "agent", "r", None))
         store.add_span(_span("good", "agent", "r2", None))
         assert [t["traceId"] for t in store.query_traces(status="ok")["traces"]] == ["good"]
@@ -27,16 +27,16 @@ class TestStatusAndPartial:
 
     def test_in_flight_trace_is_partial_not_a_child(self, store):
         early = _span(
-            "t", "api.m", "a1", "l", {"gen_ai.usage.total_tokens": 10}, NOW - 9_000_000_000
+            "t", "chat m", "a1", "l", {"gen_ai.usage.total_tokens": 10}, NOW - 9_000_000_000
         )
-        late = _span("t", "api.m", "a2", "l", {"gen_ai.usage.total_tokens": 20})
-        tool = _span("t", "tool.x", "c", "l", start=NOW - 5_000_000_000)
+        late = _span("t", "chat m", "a2", "l", {"gen_ai.usage.total_tokens": 20})
+        tool = _span("t", "execute_tool x", "c", "l", start=NOW - 5_000_000_000)
         store.add_span(late)
         store.add_span(tool)
         store.add_span(early)
         (row,) = store.query_traces()["traces"]
         assert row["partial"] is True
-        assert row["rootName"] == "api.m" and row["tokens"] == 30  # api sum, not one call
+        assert row["rootName"] == "chat m" and row["tokens"] == 30  # api sum, not one call
         root, partial = root_of([late, tool, early])
         assert partial and root is early
         assert trace_totals([late, early])["tokens"] == 30
@@ -46,8 +46,8 @@ class TestStatusAndPartial:
         assert store.trace("t")["trace"]["partial"] is False
 
     def test_summarize_single_orphan(self):
-        s = summarize_trace([_span("t", "tool.x", "c", "missing")])
-        assert s["partial"] is True and s["rootName"] == "tool.x"
+        s = summarize_trace([_span("t", "execute_tool x", "c", "missing")])
+        assert s["partial"] is True and s["rootName"] == "execute_tool x"
 
 
 class TestFilters:
@@ -66,8 +66,10 @@ class TestFilters:
         assert store.query_traces(model="claude")["total"] == 1
 
     def test_like_wildcards_are_literal(self, store):
-        store.add_span(_span("a", "tool.read_file", "r", None, {"input.value": "100% done"}))
-        store.add_span(_span("b", "tool.readXfile", "r2", None, {"input.value": "plain"}))
+        store.add_span(
+            _span("a", "execute_tool read_file", "r", None, {"input.value": "100% done"})
+        )
+        store.add_span(_span("b", "execute_tool readXfile", "r2", None, {"input.value": "plain"}))
         assert store.query_traces(name="read_file")["total"] == 1
         assert store.query_traces(text="100%")["total"] == 1
         assert store.query_traces(text="%")["total"] == 1
@@ -78,8 +80,8 @@ class TestFilters:
     def test_kind_other_and_attribute_kinds(self, store):
         store.add_span(_span("a", "mcp.ping", "r", None))
         store.add_span(_span("b", "x", "r2", None, {"hermes.span_kind": "skill"}))
-        store.add_span(_span("c", "approval.rm", "r3", None))
-        store.add_span(_span("d", "tool.x", "r4", None))
+        store.add_span(_span("c", "hermes.approval rm", "r3", None))
+        store.add_span(_span("d", "execute_tool x", "r4", None))
         store.add_span(
             _span("e", "human_input.clarify", "r5", None, {"hermes.span_kind": "human_input"})
         )

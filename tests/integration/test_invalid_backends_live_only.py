@@ -71,4 +71,4 @@ def test_hooks_register_and_the_live_store_fills(invalid_only_plugin):
     )
 
     names = {s["name"] for s in get_live_store().spans()}
-    assert {"agent", "tool.bash"} <= names
+    assert {"hermes.turn", "execute_tool bash"} <= names

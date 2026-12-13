@@ -36,18 +36,23 @@ def _sub(
         attrs["hermes.subagent.api_call_count"] = calls
     if cost is not None:
         attrs["hermes.subagent.cost.usage"] = cost
-    return span("t", f"subagent.{role}", sid, parent_span, attrs)
+    attrs["hermes.span_kind"] = "subagent"
+    return span("t", "invoke_agent hermes.session", sid, parent_span, attrs)
 
 
 def _delegating_trace():
     return [
-        span("t", "agent", "r", None, ROOT),
-        span("t", "llm.m", "l", "r", {"gen_ai.usage.total_tokens": 100}),
-        span("t", "api.m", "a1", "l", {"gen_ai.usage.total_tokens": 100}),
+        span("t", "hermes.turn", "r", None, ROOT),
+        span("t", "hermes.logical_llm_call", "l", "r", {"gen_ai.usage.total_tokens": 100}),
+        span("t", "chat m", "a1", "l", {"gen_ai.usage.total_tokens": 100}),
         # an orchestrator child that delegated to a grandchild: its roll-up includes the grandchild
         _sub("s1", "l", "p", "c1", tokens=500, calls=4, cost=0.05, role="planner"),
         span(
-            "t", "agent", "cr1", "s1", {"hermes.session_id": "c1", "gen_ai.usage.total_tokens": 300}
+            "t",
+            "hermes.turn",
+            "cr1",
+            "s1",
+            {"hermes.session_id": "c1", "gen_ai.usage.total_tokens": 300},
         ),
         _sub("s11", "cr1", "c1", "g1", tokens=200, calls=2, cost=0.02, role="coder"),
         _sub("s2", "l", "p", "c2", tokens=50, calls=1, cost=0.005),
@@ -60,8 +65,8 @@ class TestTopLevel:
         assert names == ["s1", "s2"]
 
     def test_no_delegation(self):
-        assert top_level_subagents([span("t", "agent", "r", None, ROOT)]) == []
-        assert subagent_totals([span("t", "agent", "r", None, ROOT)]) is None
+        assert top_level_subagents([span("t", "hermes.turn", "r", None, ROOT)]) == []
+        assert subagent_totals([span("t", "hermes.turn", "r", None, ROOT)]) is None
 
 
 class TestTotals:
@@ -75,14 +80,14 @@ class TestTotals:
 
     def test_cost_is_none_unless_every_delegation_is_priced(self):
         spans = [
-            span("t", "agent", "r", None, ROOT),
+            span("t", "hermes.turn", "r", None, ROOT),
             _sub("s1", "r", "p", "c1", tokens=10, cost=0.01),
             _sub("s2", "r", "p", "c2", tokens=20),
         ]
         assert subagent_totals(spans) == {"count": 2, "tokens": 30, "calls": None, "cost": None}
 
     def test_still_running_delegation_counts_without_figures(self):
-        spans = [span("t", "agent", "r", None, ROOT), _sub("s1", "r", "p", "c1")]
+        spans = [span("t", "hermes.turn", "r", None, ROOT), _sub("s1", "r", "p", "c1")]
         assert subagent_totals(spans) == {"count": 1, "tokens": None, "calls": None, "cost": None}
 
 
@@ -95,8 +100,8 @@ class TestRows:
     def test_plain_turn_has_no_subagents(self):
         row = summarize_trace(
             [
-                span("t", "agent", "r", None, ROOT),
-                span("t", "api.m", "a", "r", {"gen_ai.usage.total_tokens": 100}),
+                span("t", "hermes.turn", "r", None, ROOT),
+                span("t", "chat m", "a", "r", {"gen_ai.usage.total_tokens": 100}),
             ]
         )
         assert row["subagents"] is None
@@ -114,14 +119,18 @@ class TestRows:
         spans = [
             span("t", "kanban.claim", "k", None, {"hermes.kanban.task_id": "t1"}),
             span(
-                "t", "agent", "w", "k", {"hermes.session_id": "w", "gen_ai.usage.total_tokens": 70}
+                "t",
+                "hermes.turn",
+                "w",
+                "k",
+                {"hermes.session_id": "w", "gen_ai.usage.total_tokens": 70},
             ),
-            span("t", "api.m", "a1", "w", {"gen_ai.usage.total_tokens": 30}),
-            span("t", "api.m", "a2", "w", {"gen_ai.usage.total_tokens": 40}),
+            span("t", "chat m", "a1", "w", {"gen_ai.usage.total_tokens": 30}),
+            span("t", "chat m", "a2", "w", {"gen_ai.usage.total_tokens": 40}),
             _sub("s1", "w", "w", "c1", tokens=25),
             span(
                 "t",
-                "api.m",
+                "chat m",
                 "a3",
                 "s1",
                 {"gen_ai.usage.total_tokens": 25, "hermes.query_source": "subagent"},
@@ -143,5 +152,5 @@ class TestStoreQueries:
         assert sess["tokens"] == 100 and sess["subagentTokens"] == 550
 
     def test_session_without_delegation(self, store):
-        store.add_span(span("t", "agent", "r", None, ROOT))
+        store.add_span(span("t", "hermes.turn", "r", None, ROOT))
         assert store.sessions()["sessions"][0]["subagentTokens"] is None

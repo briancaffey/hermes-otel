@@ -18,18 +18,24 @@ from hermes_otel.hooks import (
 
 
 class TestOnSessionStart:
-    def test_creates_agent_span(self, mock_tracer):
+    def test_creates_session_and_turn_spans(self, mock_tracer):
         on_session_start(session_id="s1", model="gpt-4", platform="api_server")
+        mock_tracer.start_session_scope.assert_called_once()
+        scope_attrs = mock_tracer.start_session_scope.call_args[0][1]
+        assert scope_attrs["hermes.execution_surface"] == "api_server"
+        assert scope_attrs["gen_ai.operation.name"] == "invoke_agent"
         mock_tracer.start_span.assert_called_once()
         call_kwargs = mock_tracer.start_span.call_args[1]
-        assert call_kwargs["name"] == "agent"
-        assert call_kwargs["key"] == "session:s1"
-        assert call_kwargs["kind"] == "agent"
+        assert call_kwargs["name"] == "hermes.turn"
+        assert call_kwargs["key"] == "turn:s1"
+        assert call_kwargs["kind"] == "chain"
+        assert call_kwargs["parent"] is mock_tracer.start_session_scope.return_value
 
-    def test_creates_cron_span_when_cron(self, mock_tracer):
+    def test_cron_turn_says_cron(self, mock_tracer):
         on_session_start(session_id="s1", model="gpt-4", platform="cli", session_type="cron")
         call_kwargs = mock_tracer.start_span.call_args[1]
-        assert call_kwargs["name"] == "cron"
+        assert call_kwargs["name"] == "hermes.turn"
+        assert call_kwargs["attributes"]["hermes.span_kind"] == "cron"
 
     def test_pushes_parent(self, mock_tracer):
         span = MagicMock()
@@ -96,34 +102,33 @@ class TestOnSessionStart:
 
 
 class TestOnSessionEnd:
-    def test_pops_parent_and_ends_span(self, mock_tracer):
+    def test_pops_parent_and_ends_the_turn(self, mock_tracer):
         on_session_end(
             session_id="s1", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
         mock_tracer.spans.pop_parent.assert_called_once()
-        mock_tracer.end_span.assert_called_once()
-        call_args = mock_tracer.end_span.call_args
-        assert call_args[0][0] == "session:s1"
+        mock_tracer.end_turn.assert_called_once()
+        assert mock_tracer.end_turn.call_args[0][0] == "s1"
 
     def test_status_ok_when_completed(self, mock_tracer):
         on_session_end(
             session_id="s1", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        call_kwargs = mock_tracer.end_span.call_args[1]
+        call_kwargs = mock_tracer.end_turn.call_args[1]
         assert call_kwargs["status"] == "ok"
 
     def test_status_ok_when_interrupted(self, mock_tracer):
         on_session_end(
             session_id="s1", completed=False, interrupted=True, model="gpt-4", platform="cli"
         )
-        call_kwargs = mock_tracer.end_span.call_args[1]
+        call_kwargs = mock_tracer.end_turn.call_args[1]
         assert call_kwargs["status"] == "ok"
 
     def test_status_error_when_neither(self, mock_tracer):
         on_session_end(
             session_id="s1", completed=False, interrupted=False, model="gpt-4", platform="cli"
         )
-        call_kwargs = mock_tracer.end_span.call_args[1]
+        call_kwargs = mock_tracer.end_turn.call_args[1]
         assert call_kwargs["status"] == "error"
 
     def test_rolls_up_session_usage(self, mock_tracer):
@@ -142,7 +147,7 @@ class TestOnSessionEnd:
         on_session_end(
             session_id="s1", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        attrs = mock_tracer.end_span.call_args[1]["attributes"]
+        attrs = mock_tracer.end_turn.call_args[1]["attributes"]
         assert attrs["llm.token_count.prompt"] == 100
         assert attrs["llm.token_count.completion"] == 50
         assert attrs["gen_ai.usage.input_tokens"] == 100
@@ -162,7 +167,7 @@ class TestOnSessionEnd:
         on_session_end(
             session_id="s1", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        attrs = mock_tracer.end_span.call_args[1]["attributes"]
+        attrs = mock_tracer.end_turn.call_args[1]["attributes"]
         assert attrs["input.value"] == "hello"
         assert attrs["output.value"] == "world"
         assert mock_tracer.sessions.peek("s1") is None
@@ -182,7 +187,7 @@ class TestOnSessionEnd:
                 turn_exit_reason="error",
             )
             mock_tracer.sessions.get_or_create("s1")
-        first, second = (c[1]["attributes"] for c in mock_tracer.end_span.call_args_list)
+        first, second = (c[1]["attributes"] for c in mock_tracer.end_turn.call_args_list)
         assert first == second
         assert first["hermes.turn.final_status"] == "failed"
         assert first["hermes.session.failed"] is True
@@ -201,7 +206,7 @@ class TestOnPreToolCall:
         on_pre_tool_call(tool_name="bash", args={"cmd": "ls"}, task_id="t1")
         mock_tracer.start_span.assert_called_once()
         kw = mock_tracer.start_span.call_args[1]
-        assert kw["name"] == "tool.bash"
+        assert kw["name"] == "execute_tool bash"
         assert kw["key"] == "bash:t1"
         assert kw["kind"] == "tool"
 
@@ -481,10 +486,9 @@ class TestOnPostToolCall:
 
 
 class TestOnPreLlmCall:
-    def test_creates_llm_span(self, mock_tracer):
-        # Pre-populate the session span so lazy-create is skipped (normal
-        # first-turn flow: on_session_start runs before on_pre_llm_call).
-        mock_tracer.spans._active_spans["session:s1"] = MagicMock()
+    def test_records_the_input_on_the_turn_and_opens_no_span(self, mock_tracer):
+        # The turn is open (normal first-turn flow: on_session_start ran first).
+        turn = mock_tracer.spans._active_spans["turn:s1"] = MagicMock()
 
         on_pre_llm_call(
             session_id="s1",
@@ -494,12 +498,11 @@ class TestOnPreLlmCall:
             model="gpt-4",
             platform="cli",
         )
-        mock_tracer.start_span.assert_called_once()
-        kw = mock_tracer.start_span.call_args[1]
-        assert kw["name"] == "llm.gpt-4"
-        assert kw["key"] == "llm:s1"
-        assert kw["kind"] == "llm"
-        assert "correlation.id" not in kw["attributes"]  # none passed, none invented (#154)
+        # 2.0 (#728): no llm.* span; the turn carries what it recorded.
+        mock_tracer.start_span.assert_not_called()
+        recorded = {c.args[0]: c.args[1] for c in turn.set_attribute.call_args_list}
+        assert recorded["input.value"] == "hello"
+        assert "correlation.id" not in recorded  # none passed, none invented (#154)
 
     def test_reuses_session_correlation_id_on_child_span(self, mock_tracer):
         mock_tracer.spans._active_spans["session:s1"] = MagicMock()
@@ -560,11 +563,12 @@ class TestOnPreLlmCall:
             model="gpt-4",
             platform="cli",
         )
-        # Two start_span calls: agent (synthesized) + llm.gpt-4
-        assert mock_tracer.start_span.call_count == 2
+        # One start_span call: the synthesized turn, under its session span.
+        assert mock_tracer.start_span.call_count == 1
+        mock_tracer.start_session_scope.assert_called_once()
         first_kw = mock_tracer.start_span.call_args_list[0][1]
-        assert first_kw["name"] == "agent"
-        assert first_kw["key"] == "session:s1"
+        assert first_kw["name"] == "hermes.turn"
+        assert first_kw["key"] == "turn:s1"
         assert first_kw["attributes"].get("hermes.session.synthesized") is True
 
     def test_captures_first_input_in_session_io(self, mock_tracer):
@@ -622,6 +626,7 @@ class TestOnPreLlmCall:
         from hermes_otel.plugin_config import HermesOtelConfig
 
         mock_tracer.config = HermesOtelConfig(capture_sender_id=True)
+        turn = mock_tracer.spans._active_spans["turn:s1"] = MagicMock()
         on_pre_llm_call(
             session_id="s1",
             user_message="hello",
@@ -631,7 +636,7 @@ class TestOnPreLlmCall:
             platform="discord",
             sender_id="123456789012345678",
         )
-        attrs = mock_tracer.start_span.call_args[1]["attributes"]
+        attrs = {c.args[0]: c.args[1] for c in turn.set_attribute.call_args_list}
         assert attrs["hermes.sender.id"] == "123456789012345678"
         assert attrs["user.id"] == "discord:123456789012345678"
         ps = mock_tracer.sessions.peek("s1")
@@ -669,7 +674,8 @@ class TestOnPreLlmCall:
 
 
 class TestOnPostLlmCall:
-    def test_pops_parent_and_ends_span(self, mock_tracer):
+    def test_records_the_output_on_the_turn_and_ends_nothing(self, mock_tracer):
+        turn = mock_tracer.spans._active_spans["turn:s1"] = MagicMock()
         on_post_llm_call(
             session_id="s1",
             user_message="hello",
@@ -678,9 +684,10 @@ class TestOnPostLlmCall:
             model="gpt-4",
             platform="cli",
         )
-        mock_tracer.spans.pop_parent.assert_called_once()
-        mock_tracer.end_span.assert_called_once()
-        assert mock_tracer.end_span.call_args[0][0] == "llm:s1"
+        mock_tracer.spans.pop_parent.assert_not_called()
+        mock_tracer.end_span.assert_not_called()
+        recorded = {c.args[0]: c.args[1] for c in turn.set_attribute.call_args_list}
+        assert recorded["output.value"] == "hi"
 
     def test_captures_last_output_in_session_io(self, mock_tracer):
         ps = mock_tracer.sessions.get_or_create("s1")
@@ -744,6 +751,7 @@ class TestPerCategoryPreviewCaps:
         from hermes_otel.plugin_config import HermesOtelConfig
 
         mock_tracer.config = HermesOtelConfig(llm_input_preview_max_chars=20)
+        turn = mock_tracer.spans._active_spans["turn:s1"] = MagicMock()
         on_pre_llm_call(
             session_id="s1",
             user_message="u" * 300,
@@ -752,13 +760,14 @@ class TestPerCategoryPreviewCaps:
             platform="cli",
             is_first_turn=True,
         )
-        attrs = mock_tracer.start_span.call_args[1]["attributes"]
+        attrs = {c.args[0]: c.args[1] for c in turn.set_attribute.call_args_list}
         assert len(attrs["input.value"]) <= 20
 
     def test_llm_output_cap_governs(self, mock_tracer):
         from hermes_otel.plugin_config import HermesOtelConfig
 
         mock_tracer.config = HermesOtelConfig(llm_output_preview_max_chars=12)
+        turn = mock_tracer.spans._active_spans["turn:s1"] = MagicMock()
         on_post_llm_call(
             session_id="s1",
             user_message="hi",
@@ -767,7 +776,7 @@ class TestPerCategoryPreviewCaps:
             model="m",
             platform="cli",
         )
-        attrs = mock_tracer.end_span.call_args[1]["attributes"]
+        attrs = {c.args[0]: c.args[1] for c in turn.set_attribute.call_args_list}
         assert len(attrs["output.value"]) <= 12
 
     def test_preview_max_chars_fallback_when_specific_unset(self, mock_tracer):
@@ -812,11 +821,11 @@ class TestOnPreApiRequest:
         )
         mock_tracer.start_span.assert_called_once()
         kw = mock_tracer.start_span.call_args[1]
-        assert kw["name"] == "api.gpt-4"
+        assert kw["name"] == "chat gpt-4"
         assert kw["key"] == "api:t1"
         assert kw["kind"] == "llm"
 
-    def test_pushes_parent(self, mock_tracer):
+    def test_is_not_pushed_as_a_parent(self, mock_tracer):
         span = MagicMock()
         mock_tracer.start_span.return_value = span
         on_pre_api_request(
@@ -834,7 +843,8 @@ class TestOnPreApiRequest:
             request_char_count=2000,
             max_tokens=0,
         )
-        mock_tracer.spans.push_parent.assert_called_once_with(span, session_id="s1")
+        # 2.0: tools run after the step, under the turn (#730).
+        mock_tracer.spans.push_parent.assert_not_called()
 
     def test_includes_metadata_attributes(self, mock_tracer):
         on_pre_api_request(
@@ -954,9 +964,9 @@ class TestOnPostApiRequest:
         defaults.update(overrides)
         on_post_api_request(**defaults)
 
-    def test_pops_parent_and_ends_span(self, mock_tracer):
+    def test_ends_the_chat_span_and_pops_nothing(self, mock_tracer):
         self._call_post_api(mock_tracer)
-        mock_tracer.spans.pop_parent.assert_called_once()
+        mock_tracer.spans.pop_parent.assert_not_called()
         mock_tracer.end_span.assert_called_once()
         assert mock_tracer.end_span.call_args[0][0] == "api:t1"
 

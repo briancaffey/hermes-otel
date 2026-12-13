@@ -94,43 +94,41 @@ var KIND_OVERRIDE_ATTR = "hermes.span_kind";
 var KIND_OVERRIDES = [
   "skill",
   "approval",
-  "human_input"
+  "human_input",
+  "cron",
+  "subagent"
 ];
 var KIND_RULES = [
   {
     "kind": "agent",
-    "prefixes": [
-      "agent."
-    ],
+    "prefixes": [],
     "exact": [
-      "agent"
+      "hermes.turn"
     ]
   },
   {
     "kind": "cron",
-    "prefixes": [
-      "cron"
-    ],
+    "prefixes": [],
     "exact": []
   },
   {
     "kind": "session",
     "prefixes": [
-      "session"
+      "invoke_agent "
     ],
     "exact": []
   },
   {
     "kind": "skill",
     "prefixes": [
-      "skill."
+      "hermes.skill "
     ],
     "exact": []
   },
   {
     "kind": "approval",
     "prefixes": [
-      "approval"
+      "hermes.approval"
     ],
     "exact": []
   },
@@ -143,29 +141,29 @@ var KIND_RULES = [
   },
   {
     "kind": "subagent",
-    "prefixes": [
-      "subagent"
-    ],
+    "prefixes": [],
     "exact": []
   },
   {
     "kind": "llm",
-    "prefixes": [
-      "llm."
-    ],
-    "exact": []
+    "prefixes": [],
+    "exact": [
+      "hermes.logical_llm_call"
+    ]
   },
   {
     "kind": "api",
     "prefixes": [
-      "api."
+      "chat "
     ],
-    "exact": []
+    "exact": [
+      "chat"
+    ]
   },
   {
     "kind": "tool",
     "prefixes": [
-      "tool."
+      "execute_tool "
     ],
     "exact": []
   }
@@ -278,13 +276,8 @@ function traceAttrs(trace) {
   const spanSets = trace.spanSets || (trace.spanSet ? [trace.spanSet] : []);
   if (!spanSets.length) return out;
   const spans = spanSets[0].spans || [];
-  const priority = (s) => {
-    const n = (s.name || "").toLowerCase();
-    if (n.startsWith("api.")) return 0;
-    if (n.startsWith("tool.")) return 1;
-    if (n.startsWith("llm.")) return 2;
-    return 3;
-  };
+  const order = { api: 0, tool: 1, llm: 2 };
+  const priority = (s) => order[kindOf(s.name || "")] ?? 3;
   for (const sp of spans.slice().sort((a, b) => priority(a) - priority(b))) {
     for (const a of sp.attributes || []) {
       if (!a.key || out[a.key] != null) continue;
@@ -660,7 +653,7 @@ function agentBreakdown(rootAttrs, spans) {
   };
   const subs = top.map((s) => {
     const a = s.attributes || {};
-    const role = a["hermes.subagent.role"] || a["gen_ai.agent.name"] || (s.name.startsWith("subagent.") ? s.name.slice("subagent.".length) : "");
+    const role = a["hermes.subagent.role"] || a["gen_ai.agent.name"] || "";
     return {
       label: role ? String(role) : "subagent",
       main: false,
@@ -891,18 +884,13 @@ function lookbackLabel(hours) {
   return `${hours}h`;
 }
 var KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
-var KIND_PREFIX = {
-  agent: "agent",
-  cron: "cron",
-  subagent: "subagent",
-  tool: "tool.",
-  llm: "llm.",
-  api: "api.",
-  approval: "approval",
-  human_input: "human_input.",
-  skill: "skill.",
-  session: "session"
+var firstName = (kind) => {
+  const rule = KIND_RULES.find((r) => r.kind === kind);
+  return rule ? [...rule.exact, ...rule.prefixes][0] : void 0;
 };
+var KIND_PREFIX = Object.fromEntries(
+  KINDS.map((k) => [k, firstName(k === "cron" ? "agent" : k === "subagent" ? "session" : k)]).filter((e) => !!e[1])
+);
 function liveParams(f, limit = 50, beforeNs) {
   const p = new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) });
   if (f.status) p.set("status", f.status);
@@ -3270,7 +3258,7 @@ function overrun(roots, all, scale) {
     turnMs: (root.endNs - root.startNs) / 1e6,
     afterMs,
     spans: late.length,
-    subagent: late.some((s) => s.name.startsWith("subagent."))
+    subagent: late.some((s) => kindOf(s.name, s._attrs) === "subagent")
   };
 }
 function barOf(s, scale) {

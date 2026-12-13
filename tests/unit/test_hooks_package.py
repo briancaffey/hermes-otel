@@ -160,7 +160,7 @@ class TestToolSpanIdentity:
         hooks.on_session_end(
             session_id="s1", completed=True, interrupted=False, model="m", platform="cli"
         )
-        tool = next(s for s in exporter.get_finished_spans() if s.name == "tool.bash")
+        tool = next(s for s in exporter.get_finished_spans() if s.name == "execute_tool bash")
         assert tool.attributes["session.id"] == "s1"
         assert tool.attributes["gen_ai.conversation.id"] == "s1"
 

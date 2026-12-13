@@ -143,7 +143,34 @@
     "gen_ai.agent.name": "golden",
     "gen_ai.conversation.id": "20261012_090000_golden",
     "gen_ai.operation.name": "invoke_agent",
+    "hermes.execution_surface": "telegram",
+    "hermes.platform": "telegram",
+    "hermes.profile": "<hermes.profile>",
+    "hermes.session.kind": "session",
+    "hermes.session_id": "20261012_090000_golden",
+    "openinference.span.kind": "AGENT",
+    "session.id": "20261012_090000_golden",
+    "session_id": "20261012_090000_golden",
+    "traceloop.span.kind": "agent"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "invoke_agent hermes.session",
+   "parent": null,
+   "span": "S1",
+   "status": {
+    "code": "OK"
+   },
+   "trace": "T1"
+  },
+  {
+   "attributes": {
+    "gen_ai.agent.name": "golden",
+    "gen_ai.conversation.id": "20261012_090000_golden",
+    "gen_ai.operation.name": "invoke_agent",
     "gen_ai.request.model": "gpt-4",
+    "hermes.execution_surface": "telegram",
     "hermes.platform": "telegram",
     "hermes.profile": "<hermes.profile>",
     "hermes.session.completed": true,
@@ -158,10 +185,10 @@
     "hermes.turn.tools": "bash",
     "hermes.turn.trigger": "user",
     "llm.model_name": "gpt-4",
-    "openinference.span.kind": "AGENT",
+    "openinference.span.kind": "CHAIN",
     "session.id": "20261012_090000_golden",
     "session_id": "20261012_090000_golden",
-    "traceloop.span.kind": "agent",
+    "traceloop.span.kind": "workflow",
     "wandb.is_turn": true,
     "wandb.thread_id": "20261012_090000_golden",
     "weave.agent.version": "<weave.agent.version>"
@@ -169,9 +196,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "agent",
-   "parent": null,
-   "span": "S1",
+   "name": "hermes.turn",
+   "parent": "S1",
+   "span": "S2",
    "status": {
     "code": "OK"
    },
@@ -185,6 +212,7 @@
     "gen_ai.tool.call.id": "tc1",
     "gen_ai.tool.call.result": "ok",
     "gen_ai.tool.name": "bash",
+    "gen_ai.tool.type": "function",
     "hermes.tool.command": "rm -r ./build-cache",
     "hermes.tool.outcome": "completed",
     "hermes.tool.result.chars": 2,
@@ -199,9 +227,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "tool.bash",
-   "parent": "S1",
-   "span": "S2",
+   "name": "execute_tool bash",
+   "parent": "S2",
+   "span": "S3",
    "status": {
     "code": "OK"
    },
@@ -228,9 +256,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "approval.rm_rf",
-   "parent": "S1",
-   "span": "S3",
+   "name": "hermes.approval rm_rf",
+   "parent": "S2",
+   "span": "S4",
    "status": {
     "code": "OK"
    },
@@ -257,9 +285,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "approval.run_script",
-   "parent": "S1",
-   "span": "S4",
+   "name": "hermes.approval run_script",
+   "parent": "S2",
+   "span": "S5",
    "status": {
     "code": "OK"
    },
@@ -286,9 +314,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "approval.force_push",
-   "parent": "S1",
-   "span": "S5",
+   "name": "hermes.approval force_push",
+   "parent": "S2",
+   "span": "S6",
    "status": {
     "code": "OK"
    },

@@ -3,8 +3,8 @@
 The response bodies are the shapes the per-adapter unit tests recorded
 against real backends (each test module's docstring names the image and
 date), re-based onto one shared turn so every adapter answers the same
-scenario list: a root ``agent`` span at ``T0`` with one ``tool.terminal``
-child and one failed ``tool.read_file`` child, plus an older turn ten
+scenario list: a root ``agent`` span at ``T0`` with one ``execute_tool terminal``
+child and one failed ``execute_tool read_file`` child, plus an older turn ten
 minutes before it. Live captures through ``HERMES_OTEL_RECORD_HTTP`` can
 replace a body here without changing the scenario list.
 
@@ -157,7 +157,7 @@ def turn_otlp(trace: str = TRACE, root_id: str = ROOT_ID, t: int = T0) -> List[D
         otlp_span(
             trace,
             TOOL_ID,
-            "tool.terminal",
+            "execute_tool terminal",
             TOOL_START_NS + shift,
             TOOL_DUR_NS,
             root_id,
@@ -167,7 +167,7 @@ def turn_otlp(trace: str = TRACE, root_id: str = ROOT_ID, t: int = T0) -> List[D
         otlp_span(
             trace,
             FAIL_ID,
-            "tool.read_file",
+            "execute_tool read_file",
             FAIL_START_NS + shift,
             FAIL_DUR_NS,
             root_id,
@@ -350,8 +350,16 @@ def jaeger_doc(trace: str, root_id: str, t: int = T0, stringy: bool = False) -> 
     return {
         "traceID": trace,
         "spans": [
-            span(TOOL_ID, "tool.terminal", TOOL_START_NS, TOOL_DUR_NS, root_id, TOOL_ATTRS),
-            span(FAIL_ID, "tool.read_file", FAIL_START_NS, FAIL_DUR_NS, root_id, FAIL_ATTRS, True),
+            span(TOOL_ID, "execute_tool terminal", TOOL_START_NS, TOOL_DUR_NS, root_id, TOOL_ATTRS),
+            span(
+                FAIL_ID,
+                "execute_tool read_file",
+                FAIL_START_NS,
+                FAIL_DUR_NS,
+                root_id,
+                FAIL_ATTRS,
+                True,
+            ),
             span(root_id, "agent", T0 * NS, ROOT_DUR_NS, None, ROOT_ATTRS, root_status(trace) == 2),
         ],
         "processes": {
@@ -447,7 +455,7 @@ def seed_zipkin() -> None:
             span(
                 trace,
                 TOOL_ID,
-                "tool.terminal",
+                "execute_tool terminal",
                 TOOL_START_NS + shift,
                 TOOL_DUR_NS,
                 root_id,
@@ -457,7 +465,7 @@ def seed_zipkin() -> None:
             span(
                 trace,
                 FAIL_ID,
-                "tool.read_file",
+                "execute_tool read_file",
                 FAIL_START_NS + shift,
                 FAIL_DUR_NS,
                 root_id,
@@ -529,14 +537,14 @@ def tempo_search_row(
 
 def tempo_tool_search():
     """Tempo's answer to a widened tool search: each trace's matched
-    ``tool.terminal`` span (timed as the tool, inside the turn) as its span set."""
+    ``execute_tool terminal`` span (timed as the tool, inside the turn) as its span set."""
     rows = [
         tempo_search_row(
             trace,
             TOOL_ID,
             t,
-            attrs={**TOOL_ATTRS, "name": "tool.terminal"},
-            name="tool.terminal",
+            attrs={**TOOL_ATTRS, "name": "execute_tool terminal"},
+            name="execute_tool terminal",
             span_start_ns=TOOL_START_NS,
             span_dur_ns=TOOL_DUR_NS,
         )
@@ -560,9 +568,8 @@ def seed_tempo() -> None:
             {
                 "method": "GET",
                 "path": "/api/search",
-                # The kind predicate, not "tool.": every query's select() names
-                # ``.tool.name``, so "tool." answered every search with these rows.
-                "query_contains": 'name =~ "^tool',
+                # The kind predicate on the span name.
+                "query_contains": 'name =~ "^execute_tool',
                 "json": tempo_tool_search(),
             },
             {
@@ -627,7 +634,7 @@ def seed_gigapipe() -> None:
                                 raw_span(
                                     trace,
                                     TOOL_ID,
-                                    "tool.terminal",
+                                    "execute_tool terminal",
                                     TOOL_START_NS + shift,
                                     TOOL_DUR_NS,
                                     root_id,
@@ -637,7 +644,7 @@ def seed_gigapipe() -> None:
                                 raw_span(
                                     trace,
                                     FAIL_ID,
-                                    "tool.read_file",
+                                    "execute_tool read_file",
                                     FAIL_START_NS + shift,
                                     FAIL_DUR_NS,
                                     root_id,
@@ -732,7 +739,7 @@ def seed_phoenix() -> None:
             "startTime": iso(start_ns, 6, "+00:00"),
             "endTime": iso(start_ns + dur_ns, 6, "+00:00"),
             "parentId": parent,
-            "spanKind": "tool" if name.startswith("tool.") else "agent",
+            "spanKind": "tool" if name.startswith("execute_tool ") else "agent",
             "attributes": json.dumps(nest(attrs)),
             "context": {"traceId": trace, "spanId": sid},
             "trace": {"numSpans": 3},
@@ -769,7 +776,7 @@ def seed_phoenix() -> None:
             node(
                 trace,
                 TOOL_ID,
-                "tool.terminal",
+                "execute_tool terminal",
                 TOOL_START_NS + shift,
                 TOOL_DUR_NS,
                 root_id,
@@ -779,7 +786,7 @@ def seed_phoenix() -> None:
             node(
                 trace,
                 FAIL_ID,
-                "tool.read_file",
+                "execute_tool read_file",
                 FAIL_START_NS + shift,
                 FAIL_DUR_NS,
                 root_id,
@@ -880,7 +887,7 @@ def seed_phoenix() -> None:
             {
                 "method": "POST",
                 "path": "/graphql",
-                "body_contains": "'tool.' in name",
+                "body_contains": "'execute_tool ' in name",
                 "json": {"data": {"node": {"name": "hermes-minimal", "spans": edges(tools)}}},
             },
             {
@@ -1107,9 +1114,22 @@ def seed_signoz() -> None:
             "columns": cols,
             "events": [
                 event(ROOT_ID, "agent", T0 * NS, ROOT_DUR_NS, None, ROOT_ATTRS),
-                event(TOOL_ID, "tool.terminal", TOOL_START_NS, TOOL_DUR_NS, ROOT_ID, TOOL_ATTRS),
                 event(
-                    FAIL_ID, "tool.read_file", FAIL_START_NS, FAIL_DUR_NS, ROOT_ID, FAIL_ATTRS, True
+                    TOOL_ID,
+                    "execute_tool terminal",
+                    TOOL_START_NS,
+                    TOOL_DUR_NS,
+                    ROOT_ID,
+                    TOOL_ATTRS,
+                ),
+                event(
+                    FAIL_ID,
+                    "execute_tool read_file",
+                    FAIL_START_NS,
+                    FAIL_DUR_NS,
+                    ROOT_ID,
+                    FAIL_ATTRS,
+                    True,
                 ),
             ],
         }
@@ -1271,7 +1291,7 @@ def seed_signoz() -> None:
             {
                 "method": "POST",
                 "path": "/api/v4/query_range",
-                "body_contains": '"value": "^tool\\\\."',
+                "body_contains": '"value": "^execute_tool',
                 "json": {
                     "status": "success",
                     "data": {
@@ -1283,7 +1303,7 @@ def seed_signoz() -> None:
                                         "data": list_row(
                                             TRACE,
                                             ROOT_ID,
-                                            name="tool.terminal",
+                                            name="execute_tool terminal",
                                             sid=TOOL_ID,
                                             attrs=TOOL_ATTRS,
                                         )
@@ -1292,7 +1312,7 @@ def seed_signoz() -> None:
                                         "data": list_row(
                                             TRACE,
                                             ROOT_ID,
-                                            name="tool.read_file",
+                                            name="execute_tool read_file",
                                             sid=FAIL_ID,
                                             error=True,
                                             attrs=FAIL_ATTRS,
@@ -1303,7 +1323,7 @@ def seed_signoz() -> None:
                                             OLDER,
                                             OLD_ROOT_ID,
                                             OLD_T,
-                                            name="tool.terminal",
+                                            name="execute_tool terminal",
                                             sid=TOOL_ID,
                                             attrs=TOOL_ATTRS,
                                         )
@@ -1376,7 +1396,7 @@ def seed_openobserve() -> None:
             row(
                 trace,
                 TOOL_ID,
-                "tool.terminal",
+                "execute_tool terminal",
                 TOOL_START_NS + shift,
                 TOOL_DUR_NS,
                 root_id,
@@ -1386,7 +1406,7 @@ def seed_openobserve() -> None:
             row(
                 trace,
                 FAIL_ID,
-                "tool.read_file",
+                "execute_tool read_file",
                 FAIL_START_NS + shift,
                 FAIL_DUR_NS,
                 root_id,
@@ -1554,7 +1574,7 @@ def seed_openobserve() -> None:
             {
                 "method": "POST",
                 "path": "/api/default/_search",
-                "body_contains": "operation_name LIKE 'tool.%'",
+                "body_contains": "operation_name LIKE 'execute\\\\_tool %'",
                 "json": {
                     "hits": turn(TRACE, ROOT_ID)[1:] + turn(OLDER, OLD_ROOT_ID, OLD_T)[1:2],
                     "total": 3,
@@ -1613,7 +1633,7 @@ def seed_uptrace() -> None:
             ),
             span(
                 TOOL_ID,
-                "tool.terminal",
+                "execute_tool terminal",
                 TOOL_START_NS + shift,
                 TOOL_DUR_NS,
                 root_id,
@@ -1623,7 +1643,7 @@ def seed_uptrace() -> None:
             ),
             span(
                 FAIL_ID,
-                "tool.read_file",
+                "execute_tool read_file",
                 FAIL_START_NS + shift,
                 FAIL_DUR_NS,
                 root_id,
@@ -1695,7 +1715,7 @@ def seed_uptrace() -> None:
             {
                 "method": "GET",
                 "path": "/internal/v1/spans/1",
-                "query_contains": "tool.%",
+                "query_contains": "execute_tool",
                 "json": {
                     "count": 3,
                     "spans": turn(TRACE, ROOT_ID)[1:] + turn(OLDER, OLD_ROOT_ID, OLD_T)[1:2],
@@ -1837,7 +1857,7 @@ def seed_clickstack() -> None:
             span_row(
                 trace,
                 TOOL_ID,
-                "tool.terminal",
+                "execute_tool terminal",
                 TOOL_START_NS + shift,
                 TOOL_DUR_NS,
                 root_id,
@@ -1847,7 +1867,7 @@ def seed_clickstack() -> None:
             span_row(
                 trace,
                 FAIL_ID,
-                "tool.read_file",
+                "execute_tool read_file",
                 FAIL_START_NS + shift,
                 FAIL_DUR_NS,
                 root_id,
@@ -1983,7 +2003,7 @@ def seed_clickstack() -> None:
             {
                 "method": "POST",
                 "path": "/",
-                "body_contains": "startsWith(SpanName, 'tool.')",
+                "body_contains": "startsWith(SpanName, 'execute_tool ')",
                 "json": ch(turn(TRACE, ROOT_ID)[1:] + turn(OLDER, OLD_ROOT_ID, OLD_T)[1:2]),
             },
             {
@@ -2328,7 +2348,7 @@ def seed_agenta() -> None:
             span(
                 trace,
                 TOOL_ID,
-                "tool.terminal",
+                "execute_tool terminal",
                 TOOL_START_NS + shift,
                 TOOL_DUR_NS,
                 root_id,
@@ -2339,7 +2359,7 @@ def seed_agenta() -> None:
             span(
                 trace,
                 FAIL_ID,
-                "tool.read_file",
+                "execute_tool read_file",
                 FAIL_START_NS + shift,
                 FAIL_DUR_NS,
                 root_id,
@@ -2381,7 +2401,7 @@ def seed_agenta() -> None:
             {
                 "method": "POST",
                 "path": "/api/spans/query",
-                "body_contains": '"startswith", "value": "tool."',
+                "body_contains": '"startswith", "value": "execute_tool "',
                 "json": {
                     "count": 3,
                     "spans": turn(TRACE, ROOT_ID)[1:] + turn(OLDER, OLD_ROOT_ID, OLD_T)[1:2],

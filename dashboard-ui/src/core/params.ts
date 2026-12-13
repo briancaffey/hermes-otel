@@ -3,6 +3,7 @@
 // /traces/search, and how they round-trip through the URL (nav.ts).
 // No SDK import, so the vitest suite can load it.
 import { fmtAbsTime } from "./lib";
+import { KIND_RULES } from "./semconv.generated";
 import { contextWindow } from "./logs-lib";
 import type { NavState } from "./nav-state";
 
@@ -109,19 +110,17 @@ export function lookbackLabel(hours: number): string {
 
 export const KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
 // A kind is a span-name prefix. The API takes `name_prefix` (contract §2);
-// the live store takes `kind` directly.
-export const KIND_PREFIX: Record<string, string> = {
-  agent: "agent",
-  cron: "cron",
-  subagent: "subagent",
-  tool: "tool.",
-  llm: "llm.",
-  api: "api.",
-  approval: "approval",
-  human_input: "human_input.",
-  skill: "skill.",
-  session: "session",
+// the live store takes `kind` directly. The prefixes are the generated span
+// rules' (2.0 names, #728). A cron turn and a sub-agent's session span share
+// their names with other turns / sessions (only `hermes.span_kind` tells them
+// apart), so a backend filters them by the turn / session name.
+const firstName = (kind: string) => {
+  const rule = KIND_RULES.find((r) => r.kind === kind);
+  return rule ? [...rule.exact, ...rule.prefixes][0] : undefined;
 };
+export const KIND_PREFIX: Record<string, string> = Object.fromEntries(
+  KINDS.map((k) => [k, firstName(k === "cron" ? "agent" : k === "subagent" ? "session" : k)]).filter((e): e is [string, string] => !!e[1])
+);
 
 /** Query for /live/traces; `beforeNs` is the keyset cursor past the first page. */
 export function liveParams(f: TraceFilters, limit = 50, beforeNs?: string | null): URLSearchParams {

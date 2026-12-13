@@ -310,13 +310,17 @@ def test_from_sdk_spans_with_plugin_spans(inmemory_otel_setup):
 
     ours = from_sdk_spans(exporter.get_finished_spans(), scenario="single-tool")
     assert ours.source == "memory"
+    # The 2.0 tree (#728): session > turn > logical call > chat, the tool under the turn.
     roles = sorted(checks.role(s) for s in ours.spans)
-    assert roles == ["logical", "provider", "tool", "turn"]
-    assert all(s.kind == "INTERNAL" and s.scenario == "single-tool" for s in ours.spans)
+    assert roles == ["logical", "provider", "session", "tool", "turn"]
+    assert all(s.scenario == "single-tool" for s in ours.spans)
+    kinds = {checks.role(s): s.kind for s in ours.spans}
+    assert kinds["provider"] == "CLIENT" and kinds["turn"] == "INTERNAL"
     tree = checks.Tree(ours.spans)
-    assert all(tree.depth(s) >= 1 for s in ours.spans)
+    depth = {checks.role(s): tree.depth(s) for s in ours.spans}
+    assert depth == {"session": 1, "turn": 2, "logical": 3, "tool": 3, "provider": 4}
     result = checks.run_check("kind.client_on_provider_calls", ours, Export("relay", "memory"))
-    assert (result.status, result.reason) == ("fail", "0 of 1 provider-call spans CLIENT")
+    assert result.status == "pass"
 
 
 # ── synthetic 2.0 trees: every check can pass ───────────────────────────

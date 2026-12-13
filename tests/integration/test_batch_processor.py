@@ -220,7 +220,7 @@ class TestSessionEndFlushes:
 
         # Flush was synchronous — no sleep.
         assert any(
-            s.name == "agent" for s in exporter.exported
+            s.name == "hermes.turn" for s in exporter.exported
         ), f"agent span missing: {[s.name for s in exporter.exported]}"
 
     def test_session_end_flush_opt_out(self, batch_pipeline):
@@ -238,10 +238,10 @@ class TestSessionEndFlushes:
 
         deadline = time.time() + 2.0
         while time.time() < deadline:
-            if any(s.name == "agent" for s in exporter.exported):
+            if any(s.name == "hermes.turn" for s in exporter.exported):
                 break
             time.sleep(0.02)
-        assert any(s.name == "agent" for s in exporter.exported)
+        assert any(s.name == "hermes.turn" for s in exporter.exported)
 
 
 class TestConcurrentSessions:
@@ -322,8 +322,8 @@ class TestConcurrentSessions:
 
         plugin.pipeline.force_flush()
 
-        # Each session emitted: agent + api + tool = 3 spans.
-        assert len(exporter.exported) == 6, [s.name for s in exporter.exported]
+        # Each session emitted: session + turn + logical + chat + tool = 5 spans.
+        assert len(exporter.exported) == 10, [s.name for s in exporter.exported]
 
         # Group by trace_id; each thread's spans must share one trace.
         traces: dict = {}
@@ -331,9 +331,9 @@ class TestConcurrentSessions:
             traces.setdefault(s.context.trace_id, []).append(s)
         assert len(traces) == 2, f"expected 2 traces, got {len(traces)}"
 
-        # Each trace must be internally consistent: tool parent is api, api parent is agent.
+        # Each trace must be internally consistent: one tree per thread.
         for trace_spans in traces.values():
             names = {s.name for s in trace_spans}
-            assert "agent" in names
-            assert any(n.startswith("api.") for n in names)
-            assert any(n.startswith("tool.") for n in names)
+            assert "hermes.turn" in names
+            assert any(n.startswith("chat ") for n in names)
+            assert any(n.startswith("execute_tool ") for n in names)

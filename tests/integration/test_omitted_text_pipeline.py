@@ -230,21 +230,24 @@ def _assert_content_free(out) -> None:
 
     # What a trace needs is all still there: names, outcomes, error classes, model, session.
     by_name = {s.name: s for s in out["spans"]}
-    assert {"tool.terminal", "tool.read_file", "tool.web_extract", "tool.write_file"} <= set(
-        by_name
-    )
-    failed = by_name["tool.write_file"]
+    assert {
+        "execute_tool terminal",
+        "execute_tool read_file",
+        "execute_tool web_extract",
+        "execute_tool write_file",
+    } <= set(by_name)
+    failed = by_name["execute_tool write_file"]
     assert failed.attributes["tool.name"] == "write_file"
     assert failed.attributes["hermes.tool.outcome"] == "error"
     assert failed.status.status_code.name == "ERROR" and not failed.status.description
     assert "error.message" not in failed.attributes
-    root = next(s for s in out["spans"] if s.parent is None and s.name.startswith("agent"))
+    root = next(s for s in out["spans"] if s.name == "hermes.turn")
     assert root.attributes["hermes.turn.tool_count"] == 4
     assert "terminal" in root.attributes["hermes.turn.tools"]
     assert "hermes.turn.tool_commands" not in root.attributes
     assert "hermes.turn.tool_targets" not in root.attributes
     assert root.attributes["session.id"] == "s-669"
-    api = next(s for s in out["spans"] if s.name.startswith("api."))
+    api = next(s for s in out["spans"] if s.name.startswith("chat "))
     assert api.attributes["error.type"] and api.status.status_code.name == "ERROR"
     exc = next(ev for ev in api.events if ev.name == "exception")
     assert exc.attributes["exception.type"] == "RateLimitError"
@@ -284,14 +287,14 @@ def test_content_off_alone_keeps_them_and_keeps_the_subagent_summary_out(tmp_pat
     assert API_ERROR in dump["exported spans"] and API_ERROR in dump["exported events"]
     for where, text in dump.items():
         assert SUMMARY not in text, f"sub-agent summary reached the {where}"
-    sub = next(s for s in out["spans"] if s.name.startswith("subagent."))
+    sub = next(s for s in out["spans"] if s.attributes.get("hermes.span_kind") == "subagent")
     assert sub.status.description == "failed"
 
 
 def test_the_switches_work_in_full_mode_too(tmp_path, monkeypatch):
     """Independent of ``content_capture``: tool I/O stays, the three groups go."""
     out = _run_turn(tmp_path, monkeypatch, content_capture="full", **STRICT)
-    tool = next(s for s in out["spans"] if s.name == "tool.terminal")
+    tool = next(s for s in out["spans"] if s.name == "execute_tool terminal")
     assert COMMAND in tool.attributes["input.value"]  # content capture is its own switch
     for s in out["spans"]:
         assert not (set(s.attributes) & HermesOtelConfig(**STRICT).omitted_attributes()), s.name

@@ -1,6 +1,6 @@
 // The waterfall's arithmetic: which rows show (folded subtrees, the filter)
 // and where each span's bar sits on the trace's shared time scale.
-import { statusCode, type TreeSpan } from "../../core/lib";
+import { kindOf, statusCode, type TreeSpan } from "../../core/lib";
 
 export type WfRow = { span: TreeSpan; depth: number; hasKids: boolean; match: boolean };
 export type WfFilter = { text: string; errorsOnly: boolean };
@@ -76,7 +76,7 @@ export function overrun(roots: TreeSpan[], all: TreeSpan[], scale: Scale): Overr
     turnMs: (root.endNs - root.startNs) / 1e6,
     afterMs,
     spans: late.length,
-    subagent: late.some((s) => s.name.startsWith("subagent.")),
+    subagent: late.some((s) => kindOf(s.name, s._attrs) === "subagent"),
   };
 }
 

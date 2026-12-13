@@ -13,13 +13,23 @@ from hermes_otel.live_summary import span_kind, summarize_trace, trace_totals
 
 class TestSchema:
     def test_columns_are_extracted_and_indexed(self, store):
-        store.add_span(_span("t1", "agent", "r", None, {"hermes.session_id": "s1"}, status="ERROR"))
+        store.add_span(
+            _span("t1", "hermes.turn", "r", None, {"hermes.session_id": "s1"}, status="ERROR")
+        )
         store.flush()  # rows are batched (#91); a raw connection sees committed rows only
         c = sqlite3.connect(store.db_path)
         row = c.execute(
             "SELECT trace_id, span_id, session_id, name, status, start_ns, end_ns FROM events"
         ).fetchone()
-        assert row == ("t1", "r", "s1", "agent", "ERROR", NOW - 2_000_000_000, NOW - 1_000_000_000)
+        assert row == (
+            "t1",
+            "r",
+            "s1",
+            "hermes.turn",
+            "ERROR",
+            NOW - 2_000_000_000,
+            NOW - 1_000_000_000,
+        )
         assert int(c.execute("PRAGMA user_version").fetchone()[0]) == SCHEMA_VERSION
         plan = c.execute(
             "EXPLAIN QUERY PLAN SELECT seq FROM events WHERE kind='span' AND session_id='s1'"
@@ -42,7 +52,7 @@ class TestSchema:
         s = LiveStore(db_path=path)
         try:
             assert s.stats()["spans"] == 0
-            s.add_span(_span("t", "agent", "r", None))
+            s.add_span(_span("t", "hermes.turn", "r", None))
             assert s.stats()["spans"] == 1 and s.cursor() == 1
         finally:
             s.close()
@@ -63,10 +73,10 @@ class TestSchema:
 class TestHelpers:
     def test_trace_totals_counts_once(self):
         spans = [
-            _span("t", "api.m", "a1", "l", {"gen_ai.usage.total_tokens": 10}),
-            _span("t", "api.m", "a2", "l", {"gen_ai.usage.total_tokens": 20}),
-            _span("t", "llm.m", "l", "r", {"gen_ai.usage.total_tokens": 30}),
-            _span("t", "agent", "r", None, {"gen_ai.usage.total_tokens": 30}),
+            _span("t", "chat m", "a1", "l", {"gen_ai.usage.total_tokens": 10}),
+            _span("t", "chat m", "a2", "l", {"gen_ai.usage.total_tokens": 20}),
+            _span("t", "hermes.logical_llm_call", "l", "r", {"gen_ai.usage.total_tokens": 30}),
+            _span("t", "hermes.turn", "r", None, {"gen_ai.usage.total_tokens": 30}),
         ]
         assert trace_totals(spans) == {"tokens": 30.0, "cost": None}
         spans[-1]["attributes"] = {}
@@ -77,7 +87,7 @@ class TestHelpers:
         # totals are the main loop's; the root reports it as
         # hermes.turn.auxiliary.* instead.
         spans = [
-            _span("t", "api.m", "a1", "r", {"gen_ai.usage.total_tokens": 10}),
+            _span("t", "chat m", "a1", "r", {"gen_ai.usage.total_tokens": 10}),
             _span(
                 "t",
                 "api.cheap",
@@ -85,55 +95,72 @@ class TestHelpers:
                 "r",
                 {"gen_ai.usage.total_tokens": 999, "hermes.query_source": "auxiliary"},
             ),
-            _span("t", "agent", "r", None, {}),
+            _span("t", "hermes.turn", "r", None, {}),
         ]
         assert trace_totals(spans)["tokens"] == 10.0
 
     def test_summarize_trace(self):
         spans = [
-            _span("t", "tool.terminal", "x", "r", status="ERROR"),
+            _span("t", "execute_tool terminal", "x", "r", status="ERROR"),
             _span(
                 "t",
-                "agent",
+                "hermes.turn",
                 "r",
                 None,
                 {"hermes.session_id": "s", "gen_ai.request.model": "m", "hermes.turn.number": 3},
             ),
         ]
         s = summarize_trace(spans)
-        assert s["rootName"] == "agent" and s["rootKind"] == "agent" and s["error"] is True
+        assert s["rootName"] == "hermes.turn" and s["rootKind"] == "agent" and s["error"] is True
         assert s["session"] == "s" and s["model"] == "m" and s["turn"] == 3 and s["spanCount"] == 2
 
     def test_summarize_trace_previews_the_root_content(self):
         long = "x" * 600
         s = summarize_trace(
-            [_span("t", "agent", "r", None, {"input.value": "  hello  ", "output.value": long})]
+            [
+                _span(
+                    "t",
+                    "hermes.turn",
+                    "r",
+                    None,
+                    {"input.value": "  hello  ", "output.value": long},
+                )
+            ]
         )
         assert s["input"] == "hello" and s["output"] == "x" * 240
 
     def test_summarize_trace_marks_a_turn_hermes_ran_on_its_own(self):
-        assert summarize_trace([_span("t", "agent", "r", None, {"hermes.turn.fork": True})])["fork"]
-        assert not summarize_trace([_span("t", "agent", "r", None, {})])["fork"]
+        assert summarize_trace([_span("t", "hermes.turn", "r", None, {"hermes.turn.fork": True})])[
+            "fork"
+        ]
+        assert not summarize_trace([_span("t", "hermes.turn", "r", None, {})])["fork"]
 
     def test_summarize_trace_has_no_preview_without_content(self):
-        s = summarize_trace([_span("t", "agent", "r", None, {"input.value": "  "})])
+        s = summarize_trace([_span("t", "hermes.turn", "r", None, {"input.value": "  "})])
         assert s["input"] is None and s["output"] is None
         # A turn in flight has no root span, so there is nothing to preview.
-        partial = summarize_trace([_span("t", "tool.x", "c", "missing", {"input.value": "args"})])
+        partial = summarize_trace(
+            [_span("t", "execute_tool x", "c", "missing", {"input.value": "args"})]
+        )
         assert partial["partial"] is True and partial["input"] is None
 
     def test_span_kind(self):
-        assert span_kind("api.gpt") == "api" and span_kind("cron:x") == "cron"
+        assert (
+            span_kind("chat gpt") == "api"
+            and span_kind("x", {"hermes.span_kind": "cron"}) == "cron"
+        )
         assert span_kind("x", {"hermes.span_kind": "approval"}) == "approval"
 
 
 class TestQueries:
     def test_traces_group_and_order(self, store):
         store.add_span(
-            _span("t1", "agent", "r1", None, start=NOW - 9_000_000_000, end=NOW - 8_000_000_000)
+            _span(
+                "t1", "hermes.turn", "r1", None, start=NOW - 9_000_000_000, end=NOW - 8_000_000_000
+            )
         )
-        store.add_span(_span("t2", "tool.x", "c2", "r2"))
-        store.add_span(_span("t2", "agent", "r2", None))
+        store.add_span(_span("t2", "execute_tool x", "c2", "r2"))
+        store.add_span(_span("t2", "hermes.turn", "r2", None))
         out = store.query_traces(limit=10)
         assert [t["traceId"] for t in out["traces"]] == ["t2", "t1"] and out["total"] == 2
         assert out["traces"][0]["spanCount"] == 2

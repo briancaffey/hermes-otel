@@ -79,7 +79,7 @@ class TestDispatcherSide:
             session_id=SID, completed=True, interrupted=False, model="gpt-4", platform="telegram"
         )
         spans = exporter.get_finished_spans()
-        claim, root = _one(spans, "kanban.claim"), _one(spans, "agent")
+        claim, root = _one(spans, "kanban.claim"), _one(spans, "hermes.turn")
         assert _parent_span_id(claim) is None
         assert claim.context.trace_id != root.context.trace_id
 
@@ -129,8 +129,8 @@ class TestWorkerSide:
         assert ret is None
         done, tool, root = (
             _one(spans, "kanban.complete"),
-            _one(spans, "tool.kanban_complete"),
-            _one(spans, "agent"),
+            _one(spans, "execute_tool kanban_complete"),
+            _one(spans, "hermes.turn"),
         )
         # Tool spans are never parents; the transition sits next to the tool span
         # under the worker's current parent (its llm span, or the turn root here).
@@ -148,7 +148,7 @@ class TestWorkerSide:
         spans, _ = _worker_turn(
             exporter, lambda: on_kanban_task_blocked(**CARD, reason="needs a human"), "kanban_block"
         )
-        blocked, root = _one(spans, "kanban.block"), _one(spans, "agent")
+        blocked, root = _one(spans, "kanban.block"), _one(spans, "hermes.turn")
         assert blocked.status.status_code.name != "ERROR"
         assert blocked.attributes["hermes.kanban.reason"] == "needs a human"
         assert blocked.attributes["hermes.kanban.outcome"] == "blocked"
@@ -265,7 +265,7 @@ class TestTracePerRun:
 
         spans = exporter.get_finished_spans()
         claim = _one(spans, "kanban.claim")
-        root = _one(spans, "agent")
+        root = _one(spans, "invoke_agent hermes.session")
         exit_span = _one(spans, "kanban.worker_exit")
         assert root.context.trace_id == claim.context.trace_id
         assert _parent_span_id(root) == claim.context.span_id
@@ -294,7 +294,10 @@ class TestTracePerRun:
         on_session_end(
             session_id="w2", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        assert _parent_span_id(_one(exporter.get_finished_spans(), "agent")) is None
+        assert (
+            _parent_span_id(_one(exporter.get_finished_spans(), "invoke_agent hermes.session"))
+            is None
+        )
 
     def test_traceparent_outside_a_worker_is_ignored(self, inmemory_otel_setup, monkeypatch):
         exporter, _ = inmemory_otel_setup
@@ -304,7 +307,10 @@ class TestTracePerRun:
         on_session_end(
             session_id="u1", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        assert _parent_span_id(_one(exporter.get_finished_spans(), "agent")) is None
+        assert (
+            _parent_span_id(_one(exporter.get_finished_spans(), "invoke_agent hermes.session"))
+            is None
+        )
 
 
 class TestBoardHealth:

@@ -417,7 +417,7 @@ def compute_stats(by_trace: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
             a = sp.get("attributes") or {}
             name = str(sp.get("name") or "")
             kind = _sc.span_kind(name, a)
-            short = name.partition(".")[2]  # ``tool.bash`` → ``bash``
+            short = name.partition(" ")[2]  # ``execute_tool bash`` → ``bash``
             if sp.get("status") == "ERROR":
                 errors += 1
             if kind == "tool":

@@ -158,7 +158,7 @@ class TestApiSpanCost:
         fake = pricing(_CostResult(Decimal("0.000123"), "estimated", "provider_models_api"))
         _turn()
 
-        (api,) = _span(exporter, "api.")
+        (api,) = _span(exporter, "chat ")
         assert api.attributes["hermes.cost.usage"] == pytest.approx(0.000123)
         assert api.attributes["hermes.cost.status"] == "estimated"
         assert api.attributes["hermes.cost.source"] == "provider_models_api"
@@ -181,7 +181,7 @@ class TestApiSpanCost:
         pricing(_CostResult(Decimal("0.5"), "actual", "provider_cost_api"))
         _turn()
         assert _cost_points(reader)[0][1]["cost_status"] == "actual"
-        (root,) = _span(exporter, "agent")
+        (root,) = _span(exporter, "hermes.turn")
         assert root.attributes["hermes.cost.status"] == "actual"
 
     @pytest.mark.parametrize(
@@ -200,11 +200,11 @@ class TestApiSpanCost:
         pricing(result)
         _turn()
 
-        (api,) = _span(exporter, "api.")
+        (api,) = _span(exporter, "chat ")
         assert api.attributes["hermes.cost.status"] == result.status
         assert "hermes.cost.usage" not in api.attributes
         assert _cost_points(reader) == []
-        (root,) = _span(exporter, "agent")
+        (root,) = _span(exporter, "hermes.turn")
         assert root.attributes["hermes.cost.status"] == result.status
         assert "hermes.cost.usage" not in root.attributes
 
@@ -214,17 +214,17 @@ class TestApiSpanCost:
         exporter, reader, _ = inmemory_otel_with_metrics
         monkeypatch.setitem(sys.modules, "agent.usage_pricing", None)  # ImportError
         _turn()
-        (api,) = _span(exporter, "api.")
+        (api,) = _span(exporter, "chat ")
         assert not [k for k in api.attributes if k.startswith("hermes.cost")]
         assert _cost_points(reader) == []
-        (root,) = _span(exporter, "agent")
+        (root,) = _span(exporter, "hermes.turn")
         assert not [k for k in root.attributes if k.startswith("hermes.cost")]
 
     def test_estimator_error_fails_open(self, inmemory_otel_with_metrics, pricing):
         exporter, _, _ = inmemory_otel_with_metrics
         pricing(RuntimeError("pricing exploded"))
         _turn()
-        (api,) = _span(exporter, "api.")
+        (api,) = _span(exporter, "chat ")
         assert api.attributes["gen_ai.usage.total_tokens"] == 150
         assert "hermes.cost.status" not in api.attributes
 
@@ -252,7 +252,7 @@ class TestCacheWriteTuples:
 
         (call,) = fake.calls
         assert call["usage"].cache_write_by_ttl == {}
-        (api,) = _span(exporter, "api.")
+        (api,) = _span(exporter, "chat ")
         assert api.attributes["hermes.cost.usage"] == pytest.approx(0.000123)
         assert api.attributes["hermes.cost.status"] == "estimated"
         assert [p[0] for p in _cost_points(reader)] == [pytest.approx(0.000123)]
@@ -265,7 +265,7 @@ class TestCacheWriteTuples:
 
         (call,) = fake.calls
         assert call["usage"].cache_write_by_ttl == {"1h": 4096}
-        (api,) = _span(exporter, "api.")
+        (api,) = _span(exporter, "chat ")
         assert api.attributes["hermes.cost.usage"] == pytest.approx(0.0045268)
 
 
@@ -290,7 +290,7 @@ class TestEndpointKey:
 
         (call,) = fake.calls
         assert call["api_key"] == "vk-123"
-        (api,) = _span(exporter, "api.")
+        (api,) = _span(exporter, "chat ")
         assert api.attributes["hermes.cost.usage"] == pytest.approx(0.0031236)
 
     def test_an_endpoint_with_no_config_entry_prices_without_a_key(
@@ -314,7 +314,7 @@ class TestEndpointKey:
         _api_call()
 
         assert fake.calls[0]["api_key"] == ""
-        (api,) = _span(exporter, "api.")
+        (api,) = _span(exporter, "chat ")
         assert api.attributes["hermes.cost.usage"] == pytest.approx(0.000123)
 
 
@@ -326,7 +326,7 @@ class TestTurnRollup:
             _CostResult(Decimal("0.002"), "actual", "provider_cost_api"),
         )
         _turn(n_calls=2)
-        (root,) = _span(exporter, "agent")
+        (root,) = _span(exporter, "hermes.turn")
         assert root.attributes["hermes.cost.usage"] == pytest.approx(0.003)
         assert root.attributes["hermes.cost.status"] == "estimated"
         assert sum(v for v, _ in _cost_points(reader)) == pytest.approx(0.003)
@@ -338,7 +338,7 @@ class TestTurnRollup:
             _CostResult(None, "unknown", "none", "n/a"),
         )
         _turn(n_calls=2)
-        (root,) = _span(exporter, "agent")
+        (root,) = _span(exporter, "hermes.turn")
         assert root.attributes["hermes.cost.status"] == "partial"
         assert "hermes.cost.usage" not in root.attributes
 
@@ -373,11 +373,16 @@ class TestPerSessionRollup:
 class TestLiveTotals:
     def _spans(self, root_attrs):
         return [
-            {"span_id": "r", "parent_span_id": None, "name": "agent", "attributes": root_attrs},
+            {
+                "span_id": "r",
+                "parent_span_id": None,
+                "name": "hermes.turn",
+                "attributes": root_attrs,
+            },
             {
                 "span_id": "a",
                 "parent_span_id": "r",
-                "name": "api.m",
+                "name": "chat m",
                 "attributes": {"hermes.cost.usage": 0.25},
             },
         ]

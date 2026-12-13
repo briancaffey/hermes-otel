@@ -71,7 +71,7 @@ describe("trace filters in the URL (#281)", () => {
   });
   it("sends the cursor and the kind prefix", () => {
     expect(liveParams(DEFAULT_FILTERS, 50, "123").get("before_ns")).toBe("123");
-    expect(backendParams({ ...DEFAULT_FILTERS, kind: "llm" }, "phx", 50, "9").get("name_prefix")).toBe("llm.");
+    expect(backendParams({ ...DEFAULT_FILTERS, kind: "llm" }, "phx", 50, "9").get("name_prefix")).toBe("hermes.logical_llm_call");
     expect(backendParams(DEFAULT_FILTERS, "phx", 50, "x").get("before_ns")).toBeNull();
   });
   it("reads a source's filter support", () => {
@@ -117,7 +117,7 @@ describe("one row shape for both sources (#281)", () => {
   it("normalises a backend card", () => {
     const t = {
       traceID: "abc",
-      rootTraceName: "agent",
+      rootTraceName: "invoke_agent hermes.session",
       rootServiceName: "hermes-agent",
       startTimeUnixNano: "1700000000000000000",
       durationMs: 1500,
@@ -126,7 +126,7 @@ describe("one row shape for both sources (#281)", () => {
         {
           spans: [
             {
-              name: "agent",
+              name: "invoke_agent hermes.session",
               attributes: [
                 { key: "gen_ai.request.model", value: { stringValue: "nano" } },
                 { key: "gen_ai.usage.total_tokens", value: { intValue: "42" } },
@@ -143,8 +143,8 @@ describe("one row shape for both sources (#281)", () => {
     const r = rowFromBackend(t);
     expect(r).toMatchObject({
       traceId: "abc",
-      rootName: "agent",
-      rootKind: "agent",
+      rootName: "invoke_agent hermes.session",
+      rootKind: "session",
       service: "hermes-agent",
       durationMs: 1500,
       spanCount: 7,
@@ -161,7 +161,7 @@ describe("one row shape for both sources (#281)", () => {
   it("keeps a live row's flags", () => {
     const r = rowFromLive({
       traceId: "t",
-      rootName: "api.x",
+      rootName: "chat x",
       rootKind: "api",
       service: "hermes",
       startNs: 1,

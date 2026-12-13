@@ -118,7 +118,7 @@ class TestSpanProcessor:
             on_pre_tool_call(tool_name="bash", args={"cmd": "ls"}, task_id="t1")
             on_post_tool_call(tool_name="bash", args={"cmd": "ls"}, result="ok", task_id="t1")
             (span,) = pipe.span_exporter.get_finished_spans()
-            assert span.name == "tool.bash"
+            assert span.name == "execute_tool bash"
             assert span.attributes["team"] == "otel"
             assert span.attributes["tool.name"] == "bash"
         finally:

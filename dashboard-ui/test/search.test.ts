@@ -42,7 +42,7 @@ describe("backendParams", () => {
     const p = Object.fromEntries(backendParams(F, "phx"));
     expect(p.backend).toBe("phx");
     expect(p.roots_only).toBe("false");
-    expect(p.name_prefix).toBe("tool.");
+    expect(p.name_prefix).toBe("execute_tool ");
     expect(p.name_regex).toBeUndefined();
     expect(p.free_text).toBe("hello");
     expect(p.tool).toBe("terminal");

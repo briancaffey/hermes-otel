@@ -8,7 +8,7 @@ description: "Every attribute the plugin sets, by span type."
 
 Every attribute the plugin may set, grouped by span type. See [Attribute conventions](/architecture/attributes) for the narrative version of the dual-convention mapping (OpenInference `llm.*` / `input.value` for Phoenix **and** OTel GenAI `gen_ai.*` for Langfuse, Weave and generic dashboards).
 
-Attributes marked **optional** are only set when the underlying data is available. Content is governed by `content_capture`: `full` (the default) puts the complete prompt and response on `api.*` spans; previews elsewhere (`input.value`, `output.value`, `gen_ai.*.messages`, tool args/results) are clipped to `preview_max_chars` (or the per-category cap) and carry a `hermes.preview.*` marker when clipped; `off` records no content at all.
+Attributes marked **optional** are only set when the underlying data is available. Content is governed by `content_capture`: `full` (the default) puts the complete prompt and response on `chat <model>` spans; previews elsewhere (`input.value`, `output.value`, `gen_ai.*.messages`, tool args/results) are clipped to `preview_max_chars` (or the per-category cap) and carry a `hermes.preview.*` marker when clipped; `off` records no content at all.
 
 The tables are generated from the registry in `hermes_otel/semconv.py` by `scripts/gen_semconv.py` (`make ci-semconv` fails when they drift); the **Convention** column says whose vocabulary a name belongs to, `both` when one value is spelled for OpenInference and for the GenAI readers. A test (`tests/unit/test_span_attributes_docs.py`) fails if the code sets an attribute this page does not list, or this page lists one the code never sets.
 
@@ -43,20 +43,39 @@ Every `common_attributes.*` key is set on every span as a plain span attribute (
 
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
-| `openinference.span.kind` | OpenInference | string | `AGENT` (root, subagent) · `LLM` (`llm.*`, `api.*`) · `TOOL` (`tool.*`) · `GENERAL` (skill, approval, human_input, kanban) |
-| `traceloop.span.kind` | Traceloop | string | The same span kinds in Traceloop's lowercase vocabulary: `agent` (root, subagent) · `tool` (`tool.*`) · `task` (everything else; Traceloop has no LLM kind, model spans are identified by `gen_ai.*`) · `unknown`. Filter on this from openllmetry-aware tools such as `opentelemetry-mcp` (since 1.26.0; earlier releases wrote the OpenInference spelling here, #382) |
-| `hermes.turn.number` | hermes | int | 1-based index of the user prompt within the session. A session resumed in a new process (`hermes -r`) continues from the user prompts in its conversation; after a context compaction the count can only stay or grow. On the root and on every `llm.*` / `api.*` / `tool.*` span of the turn |
-| `session.id`, `session_id` | OTel / hermes | string | Hermes session id, on the root and on `llm.*` / `api.*` / `tool.*` / `subagent.*`; `session_id` is the plugin's oldest spelling of the same value, kept for dashboards built on it |
+| `openinference.span.kind` | OpenInference | string | `AGENT` (`invoke_agent hermes.session`, a sub-agent's too) · `CHAIN` (`hermes.turn`, `hermes.logical_llm_call`) · `LLM` (`chat <model>`) · `TOOL` (`execute_tool <tool>`) · `GENERAL` (skill, approval, human_input, kanban) |
+| `traceloop.span.kind` | Traceloop | string | The same span kinds in Traceloop's lowercase vocabulary: `agent` (the session span) · `workflow` (the turn, the logical call) · `tool` (`execute_tool <tool>`) · `task` (everything else; Traceloop has no LLM kind, model spans are identified by `gen_ai.*`) · `unknown`. Filter on this from openllmetry-aware tools such as `opentelemetry-mcp` (since 1.26.0; earlier releases wrote the OpenInference spelling here, #382) |
+| `hermes.turn.number` | hermes | int | 1-based index of the user prompt within the session. A session resumed in a new process (`hermes -r`) continues from the user prompts in its conversation; after a context compaction the count can only stay or grow. On the turn, its session span and every `hermes.logical_llm_call` / `chat <model>` / `execute_tool <tool>` span of the turn |
+| `session.id`, `session_id` | OTel / hermes | string | Hermes session id, on the root and on `hermes.logical_llm_call` / `chat <model>` / `execute_tool <tool>` / a sub-agent's session span; `session_id` is the plugin's oldest spelling of the same value, kept for dashboards built on it |
 | `gen_ai.conversation.id` | gen_ai | string | Same id, gen_ai spelling, wherever `gen_ai.operation.name` is set |
 | `correlation.id` | hermes | string | A correlation id the host passed on the hook (`correlation_id` / `correlation.id` / `x-correlation-id` …), reused on every span of that session. Hermes 0.21 passes none, so the attribute is absent; group by `session.id` instead |
-| `hermes.span.ended_by`, `hermes.span.sweep_reason` | hermes | string | On a child span (`tool.*` / `api.*` / `llm.*` / `approval.*` / `skill.*`) the plugin ended on the operation's behalf because the operation's own end hook never came: `ended_by` is `sweep` and `sweep_reason` says why, `turn_end` (still open at `on_session_end`) · `session_end` (at finalize / reset) · `turn_failed` (every API attempt of the turn failed and the next turn closed it) · `ttl` (the [orphan sweep](/architecture/orphan-sweep), `root_span_ttl_ms`) · `shutdown`. `ended_by` is `superseded`, with no `sweep_reason` and no status, on an `api.*` span whose request Hermes retried without firing `post_api_request` or `api_request_error` for it: the span ends when the retry starts (#701). Absent on a normally ended span (#477) |
+| `hermes.span.ended_by`, `hermes.span.sweep_reason` | hermes | string | On a child span (`execute_tool <tool>` / `chat <model>` / `hermes.logical_llm_call` / `hermes.approval` / `hermes.skill`) the plugin ended on the operation's behalf because the operation's own end hook never came: `ended_by` is `sweep` and `sweep_reason` says why, `turn_end` (still open at `on_session_end`) · `session_end` (at finalize / reset) · `turn_failed` (every API attempt of the turn failed and the next turn closed it) · `ttl` (the [orphan sweep](/architecture/orphan-sweep), `root_span_ttl_ms`) · `shutdown`. `ended_by` is `superseded`, with no `sweep_reason` and no status, on a `chat <model>` span whose request Hermes retried without firing `post_api_request` or `api_request_error` for it: the span ends when the retry starts (#701). Absent on a normally ended span (#477) |
 | `user.id`, `hermes.sender.id` | OTel / hermes | string | Gateway sender identity — only with `capture_sender_id: true`. `user.id` is `platform:sender` |
 
 [//]: # (generated:every-span:end)
 
-## `agent` / `cron` (turn root)
+## `invoke_agent hermes.session`
 
-The root span is named `agent`, or `cron` when the session kind is a cron job. Set at **start**:
+The root of every trace since 2.0 (span kind `AGENT`, OTel kind `INTERNAL`): one per turn, so the trace stays one per turn, and the parent of that turn's `hermes.turn`. A delegated sub-agent gets one too, as a child of its parent's turn (see [sub-agent session](#sub-agent-session)); an auxiliary call made with no turn open gets one of its own, closed with the call. It ends with its turn, with the turn's status.
+
+[//]: # (generated:session:start)
+
+| Attribute | Convention | Type | Meaning |
+|---|---|---|---|
+| `hermes.execution_surface` | hermes | string | Where the agent ran, Hermes's `platform` as NeMo Relay reports it: `cli` (the CLI, `chat -q` and `hermes -z`) · `api_server` · `cron` · `subagent` (a delegated child) · a gateway platform (`telegram`, `discord`, …) · `unknown` when Hermes named none. Also on `hermes.turn` |
+| `gen_ai.operation.name`, `gen_ai.agent.name` | gen_ai | string | `invoke_agent` / the agent: the profile's agent name on a top-level turn, the child role on a sub-agent's |
+| `session.id`, `hermes.session_id`, `gen_ai.conversation.id` | OTel / hermes / gen_ai | string | The Hermes session id (absent on an auxiliary call made outside any session) |
+| `hermes.session.kind`, `hermes.platform` | hermes | string | As on the turn |
+| `hermes.turn.number` | hermes | int | The turn's number, set when the turn ends: the session span covers one turn (the trace stays one per turn) |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.total_tokens`, `hermes.cost.usage`, `hermes.cost.status` | gen_ai / hermes | int, float, string | The turn's GenAI usage and cost roll-up, set when the turn ends (every `gen_ai.usage.*` / `hermes.cost.*` the turn carries; the OpenInference `llm.token_count.*` stay on the turn only, so a reader summing them counts the turn once) |
+| `hermes.trace.remote_parent`, `hermes.session.previous_id` | hermes | bool, string | As on the turn; the span links (`previous_session`, a kanban claim's or remote parent's context) are on this span |
+| `hermes.auxiliary.task`, `hermes.span.after_turn` | hermes | string, bool | On the session span opened for an auxiliary call made with no turn open: its task, and `true` when it followed a turn that had ended (then linked to it, `hermes.link=turn_root`) |
+
+[//]: # (generated:session:end)
+
+## `hermes.turn`
+
+The turn (span kind `CHAIN`), named `hermes.turn` for every turn; a cron turn carries `hermes.span_kind=cron`. Before 2.0 it was the root, named `agent` or `cron`, and the input and output the removed `llm.<model>` span recorded are on it now. Set at **start**:
 
 [//]: # (generated:root-start:start)
 
@@ -73,7 +92,7 @@ The root span is named `agent`, or `cron` when the session kind is a cron job. S
 | `gen_ai.request.model` | gen_ai | string | Model name |
 | `hermes.turn.stop_reason` | hermes | string | Set when `agent_loop_stopped` fires for the turn (`/stop`, the `/new` fast path): the reason Hermes gives; a stopped turn whose end never arrives is swept as `interrupted`, not `timed_out` |
 | `hermes.turn.verify_nudges` | hermes | int | How many times `pre_verify` fired this turn (the agent edited code and was about to finish); never the paths or the response |
-| `hermes.turn.trigger` | hermes | string | What started the turn: `user` (CLI, TUI, desktop, a gateway platform, ACP), `cron`, `kanban` (a worker), `subagent` (a delegated child), `a2a`, `api` (the API server), `oneshot` (`hermes -z`, `chat -q`), `curator`, `batch` or `system`. `/loop`, `/heartbeat` and `/goal` re-entries and bot-to-bot DMs are not observable at turn start and classify as the turn they ride on (#444) |
+| `hermes.turn.trigger` | hermes | string | What started the turn: `user` (CLI, TUI, desktop, a gateway platform, ACP), `cron`, `kanban` (a worker), `subagent` (a delegated child), `a2a`, `api` (the API server), `oneshot` (`hermes -z`, an unattended one-shot turn; `chat -q` is `user`), `curator`, `batch` or `system`. `/loop`, `/heartbeat` and `/goal` re-entries and bot-to-bot DMs are not observable at turn start and classify as the turn they ride on (#444) |
 | `hermes.agent.model_override` | hermes | bool | Whether the turn runs on a model other than the profile's `model.default` (a `delegation.model` child, a kanban `--model` worker, a cron job's own model, `-m`, `/model`); absent when either is unknown |
 | `gen_ai.operation.name` | gen_ai | string | `invoke_agent` |
 | `gen_ai.agent.name` | gen_ai | string | The host's `agent_name` when it passes one, else the active named profile (`coder`), else `hermes-agent`; Weave shows it as the agent |
@@ -89,9 +108,9 @@ The root span is named `agent`, or `cron` when the session kind is a cron job. S
 | `hermes.session.rotation_count` | hermes | int | How many times a compaction rotated the session id during this turn (optional) |
 | `hermes.compaction.kind`, `hermes.compaction.reason`, `hermes.compaction.before_tokens`, `hermes.compaction.after_tokens`, `hermes.compaction.messages_removed` | hermes | string / int | Compaction facts from `post_compaction` on a rotated root, of the latest rotation when there were several: `kind` (`summarize`), `reason` (`pre_api`, `post_tool`, `overflow`, ...), and the token counts and message delta at commit (optional) |
 | `hermes.session.finalize_reason`, `hermes.session.reset_reason` | hermes | string | Set when a still-open root was closed by `on_session_finalize` / `on_session_reset`, with `hermes.turn.final_status` `finalized` / `reset` (optional) |
-| `hermes.link` | hermes | string | On a span **link**: `previous_session` on the link from a replacing session's first root to the old session's last root; `turn_root` on the link from an auxiliary `api.*` span that started after its turn's root ended to that root |
+| `hermes.link` | hermes | string | On a span **link**: `previous_session` on the link from a replacing session's first session span to the old session's last turn; `turn_root` on the link from the session span of an auxiliary call that started after its turn ended to that turn |
 | `hermes.session_id`, `hermes.session.turn_count`, `hermes.session.duration_s`, `hermes.session.finalize_reason`, `hermes.session.reset_reason` | hermes | mixed | On the **log record** `on_session_finalize` / `on_session_reset` emit (exported with `capture_logs`), not on a span |
-| `hermes.cron.job_id` | hermes | string | Cron job id, `cron` roots only: from the hook payload, else parsed from the scheduler's `cron_<job id>_<timestamp>` session id (optional) |
+| `hermes.cron.job_id` | hermes | string | Cron job id, `cron` turns only: from the hook payload, else parsed from the scheduler's `cron_<job id>_<timestamp>` session id (optional) |
 | `hermes.session.is_subagent` | hermes | bool | `true` on a delegated child's own root (optional) |
 | `hermes.subagent.role`, `hermes.subagent.parent_session_id` | hermes | string | On a delegated child's root (optional) |
 
@@ -113,55 +132,56 @@ Set at **end** (turn summary; empty/zero aggregators are omitted):
 | `hermes.turn.skill_count`, `hermes.turn.skills` | hermes | int / string | Skills that loaded successfully this turn |
 | `hermes.turn.api_call_count` | hermes | int | `pre_api_request` hooks fired |
 | `hermes.turn.auxiliary.api_call_count`, `hermes.turn.auxiliary.error_count` | hermes | int | Auxiliary LLM attempts that ran under this turn (titling, compression, MoA, vision, …) and how many failed (optional) |
-| `hermes.turn.auxiliary.input_tokens`, `hermes.turn.auxiliary.output_tokens` | hermes | int | Their token sum, reported **beside** `gen_ai.usage.*`, never inside it: the `moa` provider's main-loop `api.*` span already carries what the MoA facade returns (optional) |
+| `hermes.turn.auxiliary.input_tokens`, `hermes.turn.auxiliary.output_tokens` | hermes | int | Their token sum, reported **beside** `gen_ai.usage.*`, never inside it: the `moa` provider's main-loop `chat <model>` span already carries what the MoA facade returns (optional) |
 | `hermes.turn.auxiliary.cost.usage`, `hermes.turn.auxiliary.cost.status` | hermes | float / string | Their USD sum, with the same `actual` · `estimated` · `partial` · `included` · `unknown` rule as `hermes.cost.status` (optional) |
 | `hermes.cost.usage` | hermes | float | The turn's USD cost: the sum of its API calls' `hermes.cost.usage`, set **only when every call was priced** (optional) |
 | `hermes.cost.status` | hermes | string | `actual` (every call provider-reported) · `estimated` · `partial` (some calls priced, some not: no total) · `included` (subscription route) · `unknown` (no price for the model); absent when no call reported usage |
 | `gen_ai.response.model` | gen_ai | string | Model at turn end |
 | `error.type` | OTel | string | Most recent provider error class this turn (optional) |
 | `input.value`, `output.value` | OpenInference | string | First user message / final assistant response of the turn (previews; optional) |
+| `input.mime_type` | OpenInference | string | `text/plain` for the user message, or `application/json` when `capture_conversation_history` puts the conversation JSON in `input.value` |
+| `gen_ai.input.messages` | gen_ai | string (JSON) | The turn's input in the [OTel GenAI parts schema](#gen-ai-message-schema) |
+| `output.mime_type` | OpenInference | string | `text/plain` (the final assistant response) |
+| `hermes.preview.input.truncated`, `hermes.preview.input.original_chars`, `hermes.preview.output.truncated`, `hermes.preview.output.original_chars` | hermes | bool, int | Set only when the input / output preview was clipped: `true` and the value's original length (optional) |
+| `gen_ai.output.messages` | gen_ai | string (JSON) | The final response in the [OTel GenAI parts schema](#gen-ai-message-schema), with the last request's finish reason |
+| `hermes.conversation.message_count` | hermes | int | Message count when conversation capture is on (optional) |
+| `hermes.conversation.dropped_messages` | hermes | int | How many of the oldest messages were left out to fit `conversation_history_max_chars`; one placeholder message stands in for them in `input.value` and `gen_ai.input.messages` (set only when some were) |
 
 [//]: # (generated:root-end:end)
 
-The root also carries the turn's token roll-up under the `api.*` spans' keys (`gen_ai.usage.*`, `llm.token_count.*`): the sum of its `api.*` spans (optional). It is withheld from a backend whose entry has `root_usage: false`, the preset for `opik` and `langwatch`, which sum usage over every span and would double the trace total ([#327](https://github.com/briancaffey/hermes-otel/issues/327)); the `api.*` spans and `hermes.cost.*` are never touched.
+The turn also carries its token roll-up under the `chat <model>` spans' keys (`gen_ai.usage.*`, `llm.token_count.*`): the sum of its `chat <model>` spans (optional). It is withheld from a backend whose entry has `root_usage: false`, the preset for `opik` and `langwatch`, which sum usage over every span and would double the trace total ([#327](https://github.com/briancaffey/hermes-otel/issues/327)); the `chat <model>` spans and `hermes.cost.*` are never touched.
 
-## `llm.*`
+## `hermes.logical_llm_call`
 
-One per `run_conversation` call (span kind `LLM`).
+One per model step of the agent loop, or per auxiliary call (span kind `CHAIN`), a child of the turn: it wraps the step's provider requests, retries and fallbacks included (Hermes's `api_request_id` is kept across them). OK when its last request succeeded, ERROR when the retries gave up.
 
 [//]: # (generated:llm:start)
 
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
-| `llm.model_name` | OpenInference | string | Model |
-| `llm.provider`, `gen_ai.provider.name`, `gen_ai.system` | both | string | The LLM provider reported by this turn's API calls, in each convention's spelling (see the turn root); absent on the first call before any API request reported one |
+| `hermes.call_role` | hermes | string | `primary` (a step of the agent loop) or `auxiliary:<task>` (`auxiliary:title_generation`, `auxiliary:compression`, …), as NeMo Relay names it. Also on each `chat <model>` span |
+| `llm.model_name` | OpenInference | string | Model of the step's first request |
+| `llm.provider`, `gen_ai.provider.name`, `gen_ai.system` | both | string | The provider of the step's first request, in each convention's spelling |
 | `gen_ai.request.model` | gen_ai | string | Model name |
 | `gen_ai.operation.name` | gen_ai | string | `chat` |
-| `input.value`, `input.mime_type` | OpenInference | string | User message (`text/plain`) or, with `capture_conversation_history`, the conversation JSON (`application/json`) |
-| `gen_ai.input.messages` | gen_ai | string (JSON) | Same content in the [OTel GenAI parts schema](#gen-ai-message-schema) |
-| `output.value`, `output.mime_type` | OpenInference | string | Final assistant response |
-| `hermes.preview.input.truncated`, `hermes.preview.input.original_chars`, `hermes.preview.output.truncated`, `hermes.preview.output.original_chars` | hermes | bool, int | Set only when the preview was clipped: `true` and the value's original length (optional) |
-| `gen_ai.output.messages` | gen_ai | string (JSON) | Same content in the [OTel GenAI parts schema](#gen-ai-message-schema) |
-| `gen_ai.response.model` | gen_ai | string | The response model a provider reported on this turn's API calls; absent when none was reported (never the request model) |
-| `hermes.conversation.message_count` | hermes | int | Message count when conversation capture is on (optional) |
-| `hermes.conversation.dropped_messages` | hermes | int | How many of the oldest messages were left out to fit `conversation_history_max_chars`; one placeholder message stands in for them in `input.value` and `gen_ai.input.messages` (set only when some were) |
 
 [//]: # (generated:llm:end)
 
-## `api.*`
+## `chat <model>`
 
-One per HTTP round-trip to the provider (span kind `LLM`). Set at **start**:
+One per HTTP round-trip to the provider (span kind `LLM`, OTel kind `CLIENT`), a child of its logical call. Set at **start**:
 
 [//]: # (generated:api-start:start)
 
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
+| `hermes.call_role` | hermes | string | The call role of the request's logical call: `primary` or `auxiliary:<task>` |
 | `llm.model_name`, `llm.provider` | OpenInference | string | Model / provider |
 | `gen_ai.request.model`, `gen_ai.system`, `gen_ai.provider.name` | gen_ai | string | Model / provider (`gen_ai.system` is the legacy spelling Langfuse reads); the provider in the GenAI well-known spelling when there is one, else the Hermes id, which `hermes.provider` always carries (#475) |
 | `gen_ai.operation.name` | gen_ai | string | `chat` |
 | `hermes.query_source` | hermes | string | Which loop the call belongs to: `main` (the agent loop), `subagent` (a delegated child's own loop), `auxiliary` (a call Hermes made on the agent's behalf: titling, compression, MoA reference models and aggregator, vision, approval, the kanban decomposer, the `/goal` judge, …; [hooks](/reference/hooks#pre_auxiliary_call--post_auxiliary_call)) |
 | `hermes.auxiliary.task` | hermes | string | The auxiliary task, as Hermes names it (`title_generation`, `compression`, `moa_reference`, `moa_aggregator`, `vision`, `approval`, `kanban_decomposer`, `triage_specifier`, `goal_judge`, …); `unknown` when it sent none. Auxiliary spans only |
-| `hermes.span.after_turn` | hermes | bool | `true` on an auxiliary span that started after its session's turn root had ended (title generation can fire after `on_session_end`): the span is its own root, with a span link (`hermes.link=turn_root`) to the root it followed rather than a parent that ended first (optional; auxiliary spans only) |
+| `hermes.span.after_turn` | hermes | bool | `true` on an auxiliary call that started after its session's turn had ended (title generation can fire after `on_session_end`): the call nests under an `invoke_agent hermes.session` span of its own, which carries a span link (`hermes.link=turn_root`) to the turn it followed rather than a parent that ended first. Set on that session span and on the `chat <model>` span (optional; auxiliary calls only) |
 | `llm.api_mode` | hermes | string | `chat_completions` · `anthropic_messages` · `codex_responses` · … |
 | `llm.request.message_count`, `llm.request.approx_input_tokens`, `llm.request.max_tokens` | hermes | int | Request shape as Hermes reports it |
 | `llm.request.tool_count` | hermes | int | Tools offered on an auxiliary call, when any (optional; auxiliary spans only) |
@@ -199,7 +219,7 @@ Set at **end** (success):
 
 [//]: # (generated:api-end:end)
 
-### `api.*` on failure (`api_request_error`)
+### `chat <model>` on failure (`api_request_error`)
 
 When the request fails, the span ends with `StatusCode.ERROR`, an `exception` event, and:
 
@@ -215,17 +235,18 @@ When the request fails, the span ends with `StatusCode.ERROR`, an `exception` ev
 
 [//]: # (generated:api-failure:end)
 
-The most recent `error.type` is also stamped on the turn's root span at `on_session_end`.
+The most recent `error.type` is also stamped on the turn at `on_session_end`.
 
-## `tool.*`
+## `execute_tool <tool>`
 
-One per tool call (span kind `TOOL`), keyed by Hermes' `tool_call_id` so parallel calls never collide.
+One per tool call (span kind `TOOL`), a child of the turn, keyed by Hermes' `tool_call_id` so parallel calls never collide.
 
 [//]: # (generated:tool:start)
 
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
 | `tool.name`, `gen_ai.tool.name` | both | string | Tool name |
+| `gen_ai.tool.type` | gen_ai | string | `function` |
 | `gen_ai.tool.call.id` | gen_ai | string | Hermes `tool_call_id` (falls back to `task_id` on older Hermes) |
 | `gen_ai.operation.name` | gen_ai | string | `execute_tool` |
 | `input.value`, `gen_ai.tool.call.arguments` | both | string | Tool args (JSON preview; **full** for `mcp_*` tools in `content_capture: full`) |
@@ -238,7 +259,7 @@ One per tool call (span kind `TOOL`), keyed by Hermes' `tool_call_id` so paralle
 | `hermes.tool.command` | hermes | string | First non-empty `command` / `cmd` arg (optional); left out with `capture_tool_command: false` |
 | `hermes.tool.outcome` | hermes | string | `error` · `timeout` · `blocked` · `cancelled` from Hermes' hook status or the tool's own result status; `completed` means the tool returned and nothing reported a failure |
 | `hermes.tool.blocked_by` | hermes | string | Which governance floor blocked the call — `deny_rule` · `hardline` · `stdin_password_guard` (optional; only when positively classified, `outcome=blocked`) |
-| `hermes.tool.decided_by` | hermes | string | `hard_floor` on the tool span when a floor (not a human) blocked the call; see also `hermes.approval.decided_by` on `approval.*` spans (optional) |
+| `hermes.tool.decided_by` | hermes | string | `hard_floor` on the tool span when a floor (not a human) blocked the call; see also `hermes.approval.decided_by` on `hermes.approval` spans (optional) |
 | `hermes.tool.git_commit` | hermes | bool | `true` when a terminal command was a `git commit` (matched as a word, so `git commit-tree` is not one) that exited 0: the call the commit counter ([metrics](/reference/metrics)) and the `commit` [event](/reference/log-events#commit) came from (optional) |
 | `error.message` | OTel | string | Result `error` text when the outcome is `error` (optional); left out with `capture_error_message: false` |
 | `hermes.skill.name`, `hermes.skill.source` | hermes | string | Bare skill name and `skill_view` / `path_match` when the call loaded a skill (optional) |
@@ -249,9 +270,9 @@ One per tool call (span kind `TOOL`), keyed by Hermes' `tool_call_id` so paralle
 
 The utilization attributes are absent when host metrics are off or the tool finished between two samples. See [Host & GPU metrics](/configuration/host-metrics).
 
-## `skill.*`
+## `hermes.skill <name>`
 
-One per skill that loaded successfully this turn (`skill_spans: true`), nested under the root; opens when the loading tool call ends and closes at turn end.
+One per skill that loaded successfully this turn (`skill_spans: true`), nested under the turn; opens when the loading tool call ends and closes at turn end.
 
 [//]: # (generated:skill:start)
 
@@ -266,9 +287,9 @@ One per skill that loaded successfully this turn (`skill_spans: true`), nested u
 
 [//]: # (generated:skill:end)
 
-## `approval.*`
+## `hermes.approval <pattern>`
 
-One per human-in-the-loop (or smart-guardian) approval prompt, named `approval.<pattern_key>`.
+One per human-in-the-loop (or smart-guardian) approval prompt, named `hermes.approval <pattern_key>`.
 
 [//]: # (generated:approval:start)
 
@@ -277,7 +298,7 @@ One per human-in-the-loop (or smart-guardian) approval prompt, named `approval.<
 | `hermes.approval.pattern_key`, `hermes.approval.pattern_keys` | hermes | string | Hermes' approval pattern key, when reported (the span is then `approval.<key>`, else `approval`) |
 | `hermes.approval.surface` | hermes | string | `cli` · `telegram` · … (optional) |
 | `hermes.approval.command`, `hermes.approval.description` | hermes | string | Gated command and Hermes' description (previews; optional) |
-| `gen_ai.tool.call.id` | gen_ai | string | Correlates to the gated `tool.*` span (optional) |
+| `gen_ai.tool.call.id` | gen_ai | string | Correlates to the gated `execute_tool <tool>` span (optional) |
 | `hermes.span_kind` | hermes | string | `approval` |
 | `hermes.approval.granted`, `hermes.approval.timed_out` | hermes | bool | Outcome flags |
 | `hermes.approval.choice` | hermes | string | `once` · `session` · `always` · `deny` · `timeout` · `smart_approve` · `smart_deny` · `notify_failed` |
@@ -295,7 +316,7 @@ One per wait on the person (a `clarify` question, a password prompt), named `hum
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
 | `hermes.span_kind` | hermes | string | `human_input` |
-| `hermes.human_input.kind` | hermes | string | Hermes's kind of wait: `clarify`, a password prompt, … (an approval wait has its own `approval.*` span and is only counted) |
+| `hermes.human_input.kind` | hermes | string | Hermes's kind of wait: `clarify`, a password prompt, … (an approval wait has its own `hermes.approval` span and is only counted) |
 | `hermes.human_input.prompt` | hermes | string | What the person was asked, as Hermes redacted it; a preview under `content_capture` (optional) |
 | `hermes.human_input.outcome` | hermes | string | How the wait ended, as Hermes reports it (`error` when it reported nothing) |
 | `hermes.human_input.wait_s` | hermes | float | Seconds the agent waited on the person (optional) |
@@ -316,29 +337,29 @@ One per kanban board transition ([hooks](/reference/hooks#kanban-board-transitio
 | `hermes.kanban.worker_pid` | hermes | int | The worker process (`kanban.spawn`, `kanban.worker_exit`, `kanban.stale_claim`) |
 | `hermes.kanban.exit_kind`, `hermes.kanban.exit_code`, `hermes.kanban.retry_status` | hermes | string, int, string | How the worker process ended (`clean_exit` · `rate_limited` · `nonzero_exit` · `signaled` · `unknown`), its exit code, and what the dispatcher does next (`kanban.worker_exit`; `retry_status` also on `kanban.stale_claim`) |
 | `hermes.kanban.heartbeat_stale` | hermes | bool | Whether the reclaimed claim had stopped heart-beating (`kanban.stale_claim`) |
-| `hermes.kanban.outcome` | hermes | string | `completed` · `blocked` on the worker-side spans and on the worker's `agent` root; the dispatcher's own outcome word on `kanban.worker_exit` (`crashed`, `timed_out`, …) |
+| `hermes.kanban.outcome` | hermes | string | `completed` · `blocked` on the worker-side spans and on the worker's `hermes.turn`; the dispatcher's own outcome word on `kanban.worker_exit` (`crashed`, `timed_out`, …) |
 | `hermes.kanban.summary`, `hermes.kanban.reason` | hermes | string | The worker's hand-off summary (`kanban.complete`) or block reason (`kanban.block`), preview-clipped; absent when `capture_previews=false` |
 
 [//]: # (generated:kanban:end)
 
-The worker's `agent` root additionally carries `hermes.kanban.task_id`, `hermes.kanban.board`, `hermes.kanban.run_id` and `hermes.kanban.outcome` once the card is completed or blocked.
+The worker's `hermes.turn` additionally carries `hermes.kanban.task_id`, `hermes.kanban.board`, `hermes.kanban.run_id` and `hermes.kanban.outcome` once the card is completed or blocked.
 
-## `subagent.*`
+## Sub-agent session {#sub-agent-session}
 
-One per delegated child agent (span kind `AGENT`); the child's own root nests beneath it (or is linked, cross-process).
+One per delegated child agent: the child's `invoke_agent hermes.session` (span kind `AGENT`), a child of the parent's turn and a sibling of its `execute_tool delegate_task`. The child's `hermes.turn` nests beneath it (or links to it, cross-process); a child that runs several turns gets one session span per turn.
 
 [//]: # (generated:subagent:start)
 
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
 | `gen_ai.operation.name`, `gen_ai.agent.name` | gen_ai | string | `invoke_agent` / child role (`gen_ai.agent.name` absent when no role was reported) |
-| `hermes.subagent.role`, `hermes.subagent.goal` | hermes | string | Child role (only when Hermes reports one; the span is then `subagent.<role>`, else `subagent`) and delegated goal (preview) |
+| `hermes.subagent.role`, `hermes.subagent.goal` | hermes | string | Child role (only when Hermes reports one) and delegated goal (preview). The delegation is the child's `invoke_agent hermes.session` span, a child of the parent's turn, with `hermes.span_kind=subagent` and `hermes.execution_surface=subagent`; a child that runs several turns gets one session span per turn, the stop attributes on the last |
 | `input.value` | OpenInference | string | The goal preview |
 | `hermes.subagent.child_session_id`, `hermes.subagent.child_id` | hermes | string | Child session / sub-agent ids |
 | `hermes.subagent.parent_session_id`, `hermes.subagent.parent_turn_id`, `hermes.subagent.parent_id` | hermes | string | Parent identity |
 | `hermes.subagent.status`, `hermes.subagent.duration_ms`, `hermes.subagent.summary`, `output.value` | hermes / OpenInference | mixed | On stop: reported `child_status`, wall-clock, result summary |
-| `hermes.subagent.model_inherited` | hermes | bool | Set when the child's root starts, with `gen_ai.request.model` (the child's model): whether the child runs on its parent's model (`false` with `delegation.model` set) |
-| `hermes.subagent.usage.input_tokens`, `hermes.subagent.usage.output_tokens`, `hermes.subagent.usage.total_tokens`, `hermes.subagent.api_call_count` | hermes | int | On stop: tokens and API calls of the child's whole subtree (its own turns plus every delegation it made); namespaced so the child root's `gen_ai.usage.*` is not counted twice by a reader that sums agent spans |
+| `hermes.subagent.model_inherited` | hermes | bool | Set when the child's turn starts, with `gen_ai.request.model` (the child's model): whether the child runs on its parent's model (`false` with `delegation.model` set) |
+| `hermes.subagent.usage.input_tokens`, `hermes.subagent.usage.output_tokens`, `hermes.subagent.usage.total_tokens`, `hermes.subagent.api_call_count` | hermes | int | On stop: tokens and API calls of the child's whole subtree (its own turns plus every delegation it made); namespaced so the child's `gen_ai.usage.*` is not counted twice by a reader that sums agent spans |
 | `hermes.subagent.cost.usage`, `hermes.subagent.cost.status` | hermes | mixed | On stop: the subtree's USD and pricing status, by the turn root's rule (an amount only when every call was priced) |
 | `hermes.subagent.swept` | hermes | bool | `true` when the delegation was closed by its TTL (`subagent_span_ttl_ms`) because `subagent_stop` never arrived |
 

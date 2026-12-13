@@ -35,10 +35,11 @@ class TestTurnNumberOnSpans:
         _turn("s1", is_first_turn=True)
         numbers = _turn_numbers(exporter.get_finished_spans())
         assert numbers == {
-            "agent": 1,
-            "llm.gpt-4": 1,
-            "api.gpt-4": 1,
-            "tool.terminal": 1,
+            "invoke_agent hermes.session": 1,
+            "hermes.turn": 1,
+            "hermes.logical_llm_call": 1,
+            "chat gpt-4": 1,
+            "execute_tool terminal": 1,
         }
 
     def test_continuation_turns_increment(self, inmemory_otel_setup):
@@ -58,7 +59,7 @@ class TestTurnNumberOnSpans:
         _turn("a", is_first_turn=False)
         by_session = {}
         for s in exporter.get_finished_spans():
-            if s.name == "agent":
+            if s.name == "hermes.turn":
                 by_session.setdefault(s.attributes.get("session.id"), []).append(
                     s.attributes["hermes.turn.number"]
                 )

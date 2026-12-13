@@ -19,7 +19,7 @@
    "body": {
     "query": "\n        query SearchSpans(\n          $projectId: ID!,\n          $first: Int!,\n          $timeRange: TimeRange!,\n          $filterCondition: String,\n          \n          $sort: SpanSort\n        ) {\n          node(id: $projectId) {\n            ... on Project {\n              name\n              spans(\n                first: $first,\n                \n                timeRange: $timeRange,\n                filterCondition: $filterCondition,\n                sort: $sort\n              ) {\n                edges { node {\n                  spanId name latencyMs statusCode startTime endTime\n                  parentId spanKind attributes\n                  context { traceId spanId }\n                  input { value mimeType }\n                  output { value mimeType }\n                  tokenCountTotal tokenCountPrompt tokenCountCompletion\n                  numChildSpans\n                  trace { numSpans }\n                } }\n              }\n            }\n          }\n        }\n        ",
     "variables": {
-     "filterCondition": "'tool.' in name",
+     "filterCondition": "'execute_tool ' in name",
      "first": 21,
      "projectId": "UHJvamVjdDoy",
      "sort": {
@@ -43,7 +43,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-minimal",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanCount": 3,
     "spanSets": [
      {
@@ -66,11 +66,11 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]
@@ -82,7 +82,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-minimal",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanCount": 3,
     "spanSets": [
      {
@@ -105,11 +105,11 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]

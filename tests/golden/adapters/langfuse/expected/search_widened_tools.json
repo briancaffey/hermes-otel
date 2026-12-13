@@ -18,7 +18,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-agent",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanSets": [
      {
       "matched": 1,
@@ -28,7 +28,7 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          },
          {
@@ -50,7 +50,7 @@
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]
@@ -62,7 +62,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-agent",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanSets": [
      {
       "matched": 1,
@@ -72,7 +72,7 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          },
          {
@@ -94,7 +94,7 @@
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]

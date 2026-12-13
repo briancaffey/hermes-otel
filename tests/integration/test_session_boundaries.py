@@ -25,7 +25,12 @@ def _turn(session_id: str, is_first_turn: bool, *, end: bool = True) -> None:
 
 
 def _roots(exporter):
-    return [s for s in exporter.get_finished_spans() if s.name in ("agent", "cron")]
+    return [s for s in exporter.get_finished_spans() if s.name == "hermes.turn"]
+
+
+def _session_spans(exporter):
+    """The turns' ``invoke_agent hermes.session`` spans: they carry the links."""
+    return [s for s in exporter.get_finished_spans() if s.name == "invoke_agent hermes.session"]
 
 
 class TestFinalize:
@@ -122,10 +127,13 @@ class TestReset:
         assert root.attributes["hermes.session.previous_id"] == "old"
         assert root.attributes["hermes.turn.number"] == 1
         old_roots = [r for r in _roots(exporter) if r.attributes["hermes.session_id"] == "old"]
-        assert len(root.links) == 1
-        assert root.links[0].context.trace_id == old_roots[-1].context.trace_id
-        assert root.links[0].context.span_id == old_roots[-1].context.span_id
-        assert dict(root.links[0].attributes) == {"hermes.link": "previous_session"}
+        # The new session span links to the old session's last turn.
+        scope = _session_spans(exporter)[-1]
+        assert scope.attributes["hermes.session.previous_id"] == "old"
+        assert len(scope.links) == 1
+        assert scope.links[0].context.trace_id == old_roots[-1].context.trace_id
+        assert scope.links[0].context.span_id == old_roots[-1].context.span_id
+        assert dict(scope.links[0].attributes) == {"hermes.link": "previous_session"}
 
     def test_cli_reset_names_only_the_new_session(self, inmemory_otel_setup):
         """The CLI finalizes the old session, then fires reset with the new id only."""
@@ -137,7 +145,7 @@ class TestReset:
         _turn("new", True)
         root = _roots(exporter)[-1]
         assert root.attributes["hermes.session.previous_id"] == "old"
-        assert len(root.links) == 1
+        assert len(_session_spans(exporter)[-1].links) == 1
 
     def test_reset_with_an_open_turn_closes_it_with_the_reset_reason(self, inmemory_otel_setup):
         exporter, plugin = inmemory_otel_setup
@@ -156,7 +164,7 @@ class TestReset:
         _turn("fresh", True)
         root = _roots(exporter)[-1]
         assert "hermes.session.previous_id" not in root.attributes
-        assert root.links == ()
+        assert _session_spans(exporter)[-1].links == ()
 
     def test_reset_fails_open(self, inmemory_otel_setup):
         exporter, plugin = inmemory_otel_setup

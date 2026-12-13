@@ -35,6 +35,7 @@ import json
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 from urllib import parse as _urlparse
 
+from hermes_otel import span_names as SN
 from hermes_otel.coerce import optional_number
 
 from . import default_service_name, register
@@ -85,7 +86,20 @@ _CARD_ATTRIBUTE_KEYS = (
     "tool.name",
 )
 # OpenInference span kinds the exporter sets, as Langfuse types them.
-_OBSERVATION_TYPES = {"tool": "TOOL", "api": "GENERATION", "llm": "GENERATION", "agent": "AGENT"}
+# Keyed by the 2.0 span-name prefix the kind filter sends (``span_names``).
+_OBSERVATION_TYPES = {
+    SN.EXECUTE_TOOL: "TOOL",
+    SN.CHAT: "GENERATION",
+    SN.LOGICAL_LLM_CALL: "CHAIN",
+    SN.TURN: "CHAIN",
+    "invoke_agent": "AGENT",
+}
+
+
+def _observation_type(prefix: str):
+    """The Langfuse type a kind filter's name prefix stands for, if any."""
+    return _OBSERVATION_TYPES.get(prefix.strip(" ."))
+
 
 # Which API a server answers (``v3`` / ``v4``), probed once per query URL;
 # ``query_api: v3|v4`` on the entry pins it.
@@ -107,10 +121,15 @@ _V4_FILTER_SUPPORT = {
 }
 
 
+def _tool_card_name(name: str) -> str:
+    """The plugin's span name for a TOOL observation Langfuse may have named by the tool."""
+    return name if name.startswith(SN.EXECUTE_TOOL + " ") else SN.execute_tool(name)
+
+
 def _span_name(obs: Dict[str, Any]) -> str:
     name = str(obs.get("name") or obs.get("type") or "")
-    if obs.get("type") == "TOOL" and name and not name.startswith("tool."):
-        return f"tool.{name}"
+    if obs.get("type") == "TOOL" and name:
+        return _tool_card_name(name)
     return name
 
 
@@ -256,7 +275,7 @@ class _LangfuseApi:
                 if not widened and o.get("isRootObservation") is False:
                     continue
                 name = str(o.get("name") or "")
-                card_name = f"tool.{name}" if o.get("type") == "TOOL" else name
+                card_name = _tool_card_name(name) if o.get("type") == "TOOL" else name
                 if prefix and not card_name.startswith(prefix):
                     continue
                 trace_id = o.get("traceId")
@@ -380,15 +399,15 @@ class _LangfuseTracesApi(_LangfuseApi):
         return params
 
     # The kind filter widens the search to every span: Langfuse keeps those as
-    # observations, typed by the exporter's OpenInference kind. A ``tool.``
-    # prefix is the TOOL type (Langfuse drops the prefix from the name),
-    # ``api.`` / ``llm.`` are GENERATIONs with the name kept, ``agent`` is the
-    # AGENT type; any other prefix is matched on the name alone (#246).
+    # observations, typed by the exporter's OpenInference kind. An
+    # ``execute_tool `` prefix is the TOOL type, ``chat `` a GENERATION, the
+    # turn and the logical call CHAINs, ``invoke_agent `` the AGENT type; any
+    # other prefix is matched on the name alone (#246).
     def _search_observations(
         self, f: StructuredFilter, start_s: int, end_s: int, limit: int
     ) -> Dict[str, Any]:
         prefix = f.name_prefix or ""
-        obs_type = _OBSERVATION_TYPES.get(prefix.rstrip(".")) if prefix else None
+        obs_type = _observation_type(prefix) if prefix else None
         rows = [
             row
             for _o, _name, row in self._observation_pages(
@@ -529,7 +548,7 @@ class _LangfuseObservationsApi(_LangfuseApi):
         cost, model and the span count join from the metrics API."""
         prefix = f.name_prefix or ""
         widened = bool(not f.roots_only and prefix)
-        obs_type = _OBSERVATION_TYPES.get(prefix.rstrip(".")) if widened else "AGENT"
+        obs_type = _observation_type(prefix) if widened else "AGENT"
         end_s_eff = trace_end_bound(f, end_s, "s", round_up=True)
         session = f.attr_equals.get("hermes.session_id") or f.attr_equals.get("sessionId")
         params: Dict[str, Any] = {}

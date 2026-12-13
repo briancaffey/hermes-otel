@@ -41,8 +41,8 @@ class TestSkillSpanBasics:
         )
 
         spans = exporter.get_finished_spans()
-        skill = _one(spans, "skill.axolotl")
-        agent = _one(spans, "agent")
+        skill = _one(spans, "hermes.skill axolotl")
+        agent = _one(spans, "hermes.turn")
         attrs = dict(skill.attributes)
         assert attrs["hermes.skill.name"] == "axolotl"
         assert attrs["hermes.skill.source"] == "skill_view"
@@ -62,7 +62,7 @@ class TestSkillSpanBasics:
             session_id="s1", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
 
-        skill = _one(exporter.get_finished_spans(), "skill.deploy")
+        skill = _one(exporter.get_finished_spans(), "hermes.skill deploy")
         assert dict(skill.attributes)["hermes.skill.source"] == "path_match"
 
     def test_failed_skill_load_does_not_open_span(self, inmemory_otel_setup):
@@ -86,9 +86,9 @@ class TestSkillSpanBasics:
         )
 
         spans = exporter.get_finished_spans()
-        assert _spans_named(spans, "skill.axolotl") == []
+        assert _spans_named(spans, "hermes.skill axolotl") == []
         # The turn summary must agree with the (absent) span.
-        agent = _one(spans, "agent")
+        agent = _one(spans, "hermes.turn")
         assert "axolotl" not in dict(agent.attributes).get("hermes.turn.skills", "")
 
     def test_parallel_skill_loads_keep_results_with_their_tool_call(self, inmemory_otel_setup):
@@ -122,12 +122,12 @@ class TestSkillSpanBasics:
         spans = exporter.get_finished_spans()
         tools = {
             dict(span.attributes)["gen_ai.tool.call.id"]: span
-            for span in _spans_named(spans, "tool.skill_view")
+            for span in _spans_named(spans, "execute_tool skill_view")
         }
         assert dict(tools["call-a"].attributes)["error.message"] == "not found"
         assert "error.message" not in tools["call-b"].attributes
-        assert _spans_named(spans, "skill.missing") == []
-        assert len(_spans_named(spans, "skill.loaded")) == 1
+        assert _spans_named(spans, "hermes.skill missing") == []
+        assert len(_spans_named(spans, "hermes.skill loaded")) == 1
 
     def test_interrupted_turn_marks_result_status(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
@@ -136,7 +136,7 @@ class TestSkillSpanBasics:
         on_session_end(
             session_id="s1", completed=False, interrupted=True, model="gpt-4", platform="cli"
         )
-        skill = _one(exporter.get_finished_spans(), "skill.axolotl")
+        skill = _one(exporter.get_finished_spans(), "hermes.skill axolotl")
         assert dict(skill.attributes)["hermes.skill.result_status"] == "interrupted"
 
 
@@ -151,9 +151,9 @@ class TestSkillSpanOverlap:
         )
 
         spans = exporter.get_finished_spans()
-        alpha = _one(spans, "skill.alpha")
-        beta = _one(spans, "skill.beta")
-        agent = _one(spans, "agent")
+        alpha = _one(spans, "hermes.skill alpha")
+        beta = _one(spans, "hermes.skill beta")
+        agent = _one(spans, "hermes.turn")
         # Both closed (present in finished spans), both children of the root.
         assert _parent_span_id(alpha) == agent.context.span_id
         assert _parent_span_id(beta) == agent.context.span_id
@@ -166,7 +166,7 @@ class TestSkillSpanOverlap:
         on_session_end(
             session_id="s1", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        assert len(_spans_named(exporter.get_finished_spans(), "skill.axolotl")) == 1
+        assert len(_spans_named(exporter.get_finished_spans(), "hermes.skill axolotl")) == 1
 
 
 class TestSkillSpanConfigAndCompat:
@@ -181,9 +181,9 @@ class TestSkillSpanConfigAndCompat:
         )
 
         spans = exporter.get_finished_spans()
-        assert _spans_named(spans, "skill.axolotl") == []  # no skill span
+        assert _spans_named(spans, "hermes.skill axolotl") == []  # no skill span
         # The tool span still carries the inferred attribute (additive feature).
-        tool = _one(spans, "tool.skill_view")
+        tool = _one(spans, "execute_tool skill_view")
         assert dict(tool.attributes)["hermes.skill.name"] == "axolotl"
 
     def test_counter_and_turn_rollup_preserved(self, inmemory_otel_with_metrics):
@@ -203,7 +203,7 @@ class TestSkillSpanConfigAndCompat:
         assert "hermes.skill.inferred" in names
 
         # Turn-level rollup attributes still land on the agent root.
-        agent = _one(exporter.get_finished_spans(), "agent")
+        agent = _one(exporter.get_finished_spans(), "hermes.turn")
         attrs = dict(agent.attributes)
         assert attrs["hermes.turn.skill_count"] == 1
         assert "axolotl" in attrs["hermes.turn.skills"]
@@ -225,7 +225,7 @@ class TestSkillPathFromEvidence:
             '"skill_dir": "/home/u/.hermes/skills/software-development/code-review"}',
         )
         self._end("s1")
-        attrs = dict(_one(exporter.get_finished_spans(), "skill.code-review").attributes)
+        attrs = dict(_one(exporter.get_finished_spans(), "hermes.skill code-review").attributes)
         assert (
             attrs["hermes.skill.path"] == "/home/u/.hermes/skills/software-development/code-review"
         )
@@ -235,7 +235,7 @@ class TestSkillPathFromEvidence:
         on_session_start(session_id="s1", model="m", platform="cli")
         _load_skill("s1", "axolotl")  # result is just {"success": true}
         self._end("s1")
-        attrs = dict(_one(exporter.get_finished_spans(), "skill.axolotl").attributes)
+        attrs = dict(_one(exporter.get_finished_spans(), "hermes.skill axolotl").attributes)
         assert "hermes.skill.path" not in attrs
         assert attrs["hermes.skill.name"] == "axolotl"
 
@@ -249,6 +249,6 @@ class TestSkillPathFromEvidence:
             "s1", "observability", tool="read_file", args={"path": str(skill_dir / "SKILL.md")}
         )
         self._end("s1")
-        attrs = dict(_one(exporter.get_finished_spans(), "skill.observability").attributes)
+        attrs = dict(_one(exporter.get_finished_spans(), "hermes.skill observability").attributes)
         assert attrs["hermes.skill.source"] == "path_match"
         assert attrs["hermes.skill.path"] == skill_dir.as_posix()

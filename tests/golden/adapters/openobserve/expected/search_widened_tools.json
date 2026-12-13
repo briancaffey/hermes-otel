@@ -5,7 +5,7 @@
     "query": {
      "end_time": 1791750060000000,
      "size": 21,
-     "sql": "SELECT * FROM default WHERE operation_name LIKE 'tool.%' ORDER BY _timestamp DESC LIMIT 21",
+     "sql": "SELECT * FROM default WHERE operation_name LIKE 'execute\\_tool %' ORDER BY _timestamp DESC LIMIT 21",
      "start_time": 1791746400000000
     }
    },
@@ -32,7 +32,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-agent",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanCount": 3,
     "spanSets": [
      {
@@ -43,7 +43,7 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          },
          {
@@ -59,7 +59,7 @@
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]
@@ -71,7 +71,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-agent",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanCount": 3,
     "spanSets": [
      {
@@ -82,7 +82,7 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          },
          {
@@ -98,7 +98,7 @@
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]

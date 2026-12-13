@@ -42,6 +42,7 @@ import os
 from typing import Any, Dict, Optional, Tuple
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import format_traceparent, parse_traceparent, truncate_string
 from ._common import (
@@ -235,7 +236,7 @@ def on_kanban_task_claimed(
     _clear_traceparent()
     span = _transition(
         tracer,
-        "kanban.claim",
+        SN.KANBAN_CLAIM,
         attrs,
         session_id=None,
         parent=_own_root(),
@@ -271,7 +272,7 @@ def on_kanban_worker_spawned(
     _clear_traceparent()  # the worker's environment is already built
     _transition(
         tracer,
-        "kanban.spawn",
+        SN.KANBAN_SPAWN,
         attrs,
         session_id=None,
         parent=_run_parent(tracer, task_id, run_id),
@@ -313,7 +314,7 @@ def on_kanban_worker_exited(
     failed = kind in _FAILED_EXIT_KINDS
     _transition(
         tracer,
-        "kanban.worker_exit",
+        SN.KANBAN_WORKER_EXIT,
         attrs,
         session_id=None,
         parent=_run_parent(tracer, task_id, run_id, forget=True),
@@ -347,7 +348,7 @@ def on_kanban_worker_stale_claim(
         attrs["hermes.kanban.retry_status"] = truncate_string(str(retry_status), _SHORT_MAX)
     _transition(
         tracer,
-        "kanban.stale_claim",
+        SN.KANBAN_STALE_CLAIM,
         attrs,
         session_id=None,
         parent=_run_parent(tracer, task_id, run_id, forget=True),
@@ -410,7 +411,7 @@ def on_kanban_task_completed(
     if not tracer.is_enabled:
         return
     attrs = kanban_identity(task_id, board, assignee, run_id, "completed")
-    _finish(tracer, "kanban.complete", attrs, "completed", "hermes.kanban.summary", summary)
+    _finish(tracer, SN.KANBAN_COMPLETE, attrs, "completed", "hermes.kanban.summary", summary)
 
 
 @_fail_open
@@ -432,7 +433,7 @@ def on_kanban_task_blocked(
     if not tracer.is_enabled:
         return
     attrs = kanban_identity(task_id, board, assignee, run_id, "blocked")
-    _finish(tracer, "kanban.block", attrs, "blocked", "hermes.kanban.reason", reason)
+    _finish(tracer, SN.KANBAN_BLOCK, attrs, "blocked", "hermes.kanban.reason", reason)
 
 
 # --- board health (#397) -----------------------------------------------------

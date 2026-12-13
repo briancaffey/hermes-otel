@@ -43,20 +43,20 @@ def client(tmp_path, monkeypatch):
     sess = {"hermes.session_id": "sess-1", "gen_ai.request.model": MODEL}
     # Turn 1: three API calls, a failing tool, root total 42,638.
     store.add_span(
-        _span(T1, f"api.{MODEL}", "a1", "l1", {"gen_ai.usage.total_tokens": 13989, **sess})
+        _span(T1, f"chat {MODEL}", "a1", "l1", {"gen_ai.usage.total_tokens": 13989, **sess})
     )
-    store.add_span(_span(T1, "tool.terminal", "t1", "l1", sess, status="ERROR"))
+    store.add_span(_span(T1, "execute_tool terminal", "t1", "l1", sess, status="ERROR"))
     store.add_span(
-        _span(T1, f"api.{MODEL}", "a2", "l1", {"gen_ai.usage.total_tokens": 14268, **sess})
+        _span(T1, f"chat {MODEL}", "a2", "l1", {"gen_ai.usage.total_tokens": 14268, **sess})
     )
     store.add_span(
-        _span(T1, f"api.{MODEL}", "a3", "l1", {"gen_ai.usage.total_tokens": 14381, **sess})
+        _span(T1, f"chat {MODEL}", "a3", "l1", {"gen_ai.usage.total_tokens": 14381, **sess})
     )
-    store.add_span(_span(T1, f"llm.{MODEL}", "l1", "root", sess))
+    store.add_span(_span(T1, "hermes.logical_llm_call", "l1", "root", sess))
     store.add_span(
         _span(
             T1,
-            "agent",
+            "hermes.turn",
             "root",
             None,
             {"gen_ai.usage.total_tokens": 42638, "input.value": "list the files", **sess},
@@ -66,7 +66,7 @@ def client(tmp_path, monkeypatch):
     store.add_span(
         _span(
             T2,
-            f"api.{MODEL}",
+            f"chat {MODEL}",
             "b1",
             "root2",
             {"gen_ai.usage.total_tokens": 13828, **sess},
@@ -77,7 +77,7 @@ def client(tmp_path, monkeypatch):
     store.add_span(
         _span(
             T2,
-            "agent",
+            "hermes.turn",
             "root2",
             None,
             {"gen_ai.usage.total_tokens": 13828, **sess},
@@ -138,7 +138,7 @@ class TestTraces:
         )
         assert client.get("/live/traces", params={"text": "list the files"}).json()["total"] == 1
         assert client.get("/live/traces", params={"session": "nope"}).json()["total"] == 0
-        assert client.get("/live/traces", params={"name": "tool.term"}).json()["total"] == 1
+        assert client.get("/live/traces", params={"name": "execute_tool term"}).json()["total"] == 1
         page = client.get("/live/traces", params={"limit": 1, "offset": 1}).json()
         assert page["total"] == 2 and [t["traceId"] for t in page["traces"]] == [T1]
 
@@ -409,7 +409,7 @@ class TestLiveHardening:
         db = tmp_path / "env.db"
         monkeypatch.setenv("HERMES_OTEL_LIVE_DB", str(db))
         writer = LiveStore(db_path=str(db))
-        writer.add_span(_span("t", "agent", "r", None, {"hermes.session_id": "s"}))
+        writer.add_span(_span("t", "hermes.turn", "r", None, {"hermes.session_id": "s"}))
         writer.flush()
         app = FastAPI()
         app.include_router(plugin_api.router)

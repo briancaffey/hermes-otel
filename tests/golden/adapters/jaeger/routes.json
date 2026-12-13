@@ -28,7 +28,7 @@
       {
        "traceID": "ab43116e1d6d4a1a449db547c36ca808",
        "spanID": "aaaa000000000001",
-       "operationName": "tool.terminal",
+       "operationName": "execute_tool terminal",
        "startTime": 1791750001500000,
        "duration": 1120770,
        "references": [
@@ -66,7 +66,7 @@
       {
        "traceID": "ab43116e1d6d4a1a449db547c36ca808",
        "spanID": "aaaa000000000002",
-       "operationName": "tool.read_file",
+       "operationName": "execute_tool read_file",
        "startTime": 1791750003000000,
        "duration": 3595,
        "references": [
@@ -213,7 +213,7 @@
       {
        "traceID": "5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1",
        "spanID": "aaaa000000000001",
-       "operationName": "tool.terminal",
+       "operationName": "execute_tool terminal",
        "startTime": 1791749401500000,
        "duration": 1120770,
        "references": [
@@ -251,7 +251,7 @@
       {
        "traceID": "5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1",
        "spanID": "aaaa000000000002",
-       "operationName": "tool.read_file",
+       "operationName": "execute_tool read_file",
        "startTime": 1791749403000000,
        "duration": 3595,
        "references": [
@@ -408,7 +408,7 @@
       {
        "traceID": "5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1",
        "spanID": "aaaa000000000001",
-       "operationName": "tool.terminal",
+       "operationName": "execute_tool terminal",
        "startTime": 1791749401500000,
        "duration": 1120770,
        "references": [
@@ -446,7 +446,7 @@
       {
        "traceID": "5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1",
        "spanID": "aaaa000000000002",
-       "operationName": "tool.read_file",
+       "operationName": "execute_tool read_file",
        "startTime": 1791749403000000,
        "duration": 3595,
        "references": [
@@ -594,7 +594,7 @@
       {
        "traceID": "ab43116e1d6d4a1a449db547c36ca808",
        "spanID": "aaaa000000000001",
-       "operationName": "tool.terminal",
+       "operationName": "execute_tool terminal",
        "startTime": 1791750001500000,
        "duration": 1120770,
        "references": [
@@ -632,7 +632,7 @@
       {
        "traceID": "ab43116e1d6d4a1a449db547c36ca808",
        "spanID": "aaaa000000000002",
-       "operationName": "tool.read_file",
+       "operationName": "execute_tool read_file",
        "startTime": 1791750003000000,
        "duration": 3595,
        "references": [

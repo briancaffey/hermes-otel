@@ -46,12 +46,12 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          }
         ],
         "durationNanos": "1120770000",
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001",
         "startTimeUnixNano": "1791750001500000000"
        }
@@ -93,12 +93,12 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          }
         ],
         "durationNanos": "1120770000",
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001",
         "startTimeUnixNano": "1791749401500000000"
        }

@@ -1,14 +1,29 @@
-"""Sub-agent delegation hooks: the ``subagent.<role>`` span in the parent's trace."""
+"""Sub-agent delegation hooks: the child's ``invoke_agent hermes.session`` span in the
+parent's trace (2.0, #734; 1.x ``subagent.<role>``).
+
+``subagent_start`` opens the child's session span as a child of the parent's
+turn (a sibling of ``execute_tool delegate_task``), with execution surface
+``subagent``. The child's turns nest under it (``_start_session_span``); a
+child that runs more than one turn gets one session span per turn, like
+Relay. ``subagent_stop`` closes the last with the child's outcome and the
+delegation's cost roll-up.
+"""
 
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import truncate_string
 from ._common import _emit_event, _fail_open, _preview_for, get_tracer, span_context_of
-from .attributes import _ID_MAX, _session_identity_attributes, correlation_attributes
+from .attributes import (
+    _ID_MAX,
+    _gen_ai_attributes,
+    _session_identity_attributes,
+    correlation_attributes,
+)
 from .session import resume_swept_turn
 
 # child_status values hermes-agent reports on subagent_stop that indicate a
@@ -97,19 +112,22 @@ def on_subagent_start(
         debug_log("  subagent_start: no child_session_id, skipping")
         return
 
-    # No role reported → plain ``subagent`` span with no role attribute; a
-    # placeholder role would be indistinguishable from a real one (#155).
+    # No role reported → no role attribute; a placeholder role would be
+    # indistinguishable from a real one (#155).
     role = truncate_string(child_role, _ID_MAX) if child_role else ""
-    span_name = f"subagent.{role}" if role else "subagent"
 
     attributes: Dict[str, Any] = {
-        "gen_ai.operation.name": "invoke_agent",
+        "hermes.span_kind": "subagent",
+        "hermes.execution_surface": "subagent",
+        "hermes.session.is_subagent": True,
         "hermes.subagent.child_session_id": truncate_string(child_session_id, _ID_MAX),
     }
     if role:
         attributes["gen_ai.agent.name"] = role
         attributes["hermes.subagent.role"] = role
-    attributes.update(_session_identity_attributes(parent_session_id))
+    # The child's session: its own id (the parent's is hermes.subagent.parent_session_id).
+    attributes.update(_session_identity_attributes(str(child_session_id), root=True))
+    attributes.update(_gen_ai_attributes(str(child_session_id), "invoke_agent"))
     if parent_session_id:
         attributes["hermes.subagent.parent_session_id"] = truncate_string(
             parent_session_id, _ID_MAX
@@ -130,19 +148,21 @@ def on_subagent_start(
 
     resume_swept_turn(tracer, parent_session_id)
 
-    # Nest under the parent session's in-flight span (api/llm/session). The
-    # delegation span is NOT pushed as a parent — the parent session keeps
-    # working on its own stack; this span is a side branch that the child
-    # rejoins via the tracker's sub-agent registry.
+    # A child of the parent's turn. NOT pushed as a parent: the parent
+    # session keeps working on its own stack; this span is a side branch the
+    # child's turns rejoin via the tracker's sub-agent registry.
+    parent_turn = tracer.spans.get_session_root(parent_session_id) if parent_session_id else None
     span = tracer.start_span(
-        name=span_name,
+        name=SN.SESSION,
         key=key,
-        kind="agent",
+        kind=SN.AGENT_KIND,
         attributes=attributes,
         session_id=parent_session_id,
+        parent=parent_turn,
         # Outlives the parent's turn: background delegation fires
         # subagent_stop turns later (#392). Its own TTL applies instead.
         sweep_with_turn=False,
+        family="subagent",
     )
 
     parent_ps = tracer.sessions.peek(parent_session_id) if parent_session_id else None
@@ -154,9 +174,13 @@ def on_subagent_start(
         # inherited it (delegation.model unset) or runs on its own (#391).
         "parent_model": parent_ps.model if parent_ps is not None else "",
         "context": span_context_of(span),
+        # For the session span of the child's next turn (_claim_delegation_scope).
+        "key": key,
+        "attributes": attributes,
+        "parent_turn": parent_turn,
     }
     tracer.spans.register_subagent(child_session_id, record)
-    debug_log(f"  subagent span started: key={key}, name={span_name}")
+    debug_log(f"  sub-agent session span started: key={key}")
     _emit_event(
         tracer,
         EV.SUBAGENT_START,

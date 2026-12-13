@@ -90,7 +90,7 @@ class TestTerminalTruncationIsVisible:
         exporter, _ = inmemory_otel_setup
         spans, returns, result = _turn(exporter)
         assert returns == [None, None]
-        tool = _one(spans, "tool.terminal")
+        tool = _one(spans, "execute_tool terminal")
         a = tool.attributes
         assert a["hermes.terminal.output.chars"] == 200_000
         assert a["hermes.terminal.returncode"] == 0
@@ -104,7 +104,7 @@ class TestTerminalTruncationIsVisible:
         spans, _, _ = _turn(
             exporter, raw="x" * 1_000, kept="x" * 1_000, extra={"output_total_chars": 9_000}
         )
-        a = _one(spans, "tool.terminal").attributes
+        a = _one(spans, "execute_tool terminal").attributes
         assert a["hermes.terminal.output.truncated"] is True
         assert a["hermes.terminal.output.dropped_chars"] == 8_000
 
@@ -113,7 +113,7 @@ class TestTerminalTruncationIsVisible:
         # Hermes strips it; a size comparison called that truncation.
         exporter, _ = inmemory_otel_setup
         spans, _, _ = _turn(exporter, raw="  100000\n", kept="100000", returncode=2)
-        a = _one(spans, "tool.terminal").attributes
+        a = _one(spans, "execute_tool terminal").attributes
         assert a["hermes.terminal.output.chars"] == 9
         assert a["hermes.terminal.returncode"] == 2
         assert a["hermes.terminal.output.truncated"] is False
@@ -122,9 +122,9 @@ class TestTerminalTruncationIsVisible:
     def test_final_response_size_lands_on_the_turn_root(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         spans, _, _ = _turn(exporter)
-        root = _one(spans, "agent")
+        root = _one(spans, "hermes.turn")
         assert root.attributes["hermes.llm.output.chars"] == len("The output had 100000 lines.")
-        assert "hermes.llm.output.chars" not in _one(spans, "llm.gpt-4").attributes
+        assert not [s for s in spans if s.name == "hermes.logical_llm_call"]
 
     def test_tool_span_without_the_observer_has_only_the_result_size(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
@@ -147,7 +147,7 @@ class TestTerminalTruncationIsVisible:
         on_session_end(
             session_id=SID, completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        a = _one(exporter.get_finished_spans(), "tool.read_file").attributes
+        a = _one(exporter.get_finished_spans(), "execute_tool read_file").attributes
         assert a["hermes.tool.result.chars"] == len('{"content": "abc"}')
         assert not any(k.startswith("hermes.terminal.") for k in a)
 
@@ -155,5 +155,5 @@ class TestTerminalTruncationIsVisible:
         exporter_a, exporter_b, _ = two_exporter_pipeline
         _turn(exporter_a)
         for exporter in (exporter_a, exporter_b):
-            tool = _one(exporter.get_finished_spans(), "tool.terminal")
+            tool = _one(exporter.get_finished_spans(), "execute_tool terminal")
             assert tool.attributes["hermes.terminal.output.truncated"] is True

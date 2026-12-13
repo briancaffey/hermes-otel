@@ -84,7 +84,7 @@ class TestToolUtilizationAttributes:
         plugin.host_metrics = _Broken(None)
         _tool_call()
         (span,) = exporter.get_finished_spans()
-        assert span.name == "tool.terminal"
+        assert span.name == "execute_tool terminal"
 
     def test_post_without_pre_has_no_window(self, inmemory_otel_setup):
         exporter, plugin = inmemory_otel_setup

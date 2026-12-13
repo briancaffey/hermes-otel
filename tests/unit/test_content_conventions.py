@@ -15,6 +15,7 @@ import logging
 import pytest
 
 from hermes_otel import hooks
+from hermes_otel import span_names as SN
 from hermes_otel.plugin_config import (
     CONTENT_CONVENTIONS,
     HermesOtelConfig,
@@ -132,7 +133,9 @@ def turn(inmemory_otel_setup):
         hooks.on_session_finalize(session_id="s")
         spans = {}
         for span in exporter.get_finished_spans():
-            spans.setdefault(span.name.split(".")[0], dict(span.attributes))
+            # by family: api (chat), llm (logical call), tool, agent (the turn)
+            family = SN.family(span.name) or {SN.TURN: "agent"}.get(span.name, span.name)
+            spans.setdefault(family, dict(span.attributes))
         return spans
 
     return run
@@ -274,11 +277,12 @@ class TestOtherSpansAreUntouched:
             "gen_ai.tool.call.arguments",
             "gen_ai.tool.call.result",
         )
-        for family in ("llm", "tool", "agent"):
+        # 2.0: the 1.x llm span's content is on the turn (#728).
+        for family in ("tool", "agent"):
             before = {k for k in base[family] if k in content}
             after = {k for k in spans[family] if k in content}
             assert before == after, family
-            assert before or family == "agent", family  # this short turn has no root preview
+            assert before, family
         assert spans["tool"]["input.value"] == spans["tool"]["gen_ai.tool.call.arguments"]
 
     def test_preview_mode_has_no_full_content_to_choose_between(self, turn):

@@ -26,8 +26,10 @@ Two parent stacks run in parallel:
 :meth:`SpanTracker.get_current_parent` prefers the session-keyed stack
 and falls back to the ContextVar.
 
-Span keys are namespaced strings: ``session:<session_id>``,
-``llm:<session_id>``, ``api:<task_id>``, ``aux:<request_id>``,
+Span keys are namespaced strings: ``session:<session_id>`` (the session
+scope span, :func:`session_scope_key`), ``turn:<session_id>`` (the turn,
+:func:`turn_key`), ``logical:<session_id>`` (the open model step,
+:func:`logical_key`), ``api:<task_id>``, ``aux:<request_id>``,
 ``<tool_name>:<tool_call_id>`` (the task id on a Hermes without tool-call
 ids), ``approval:<session_id>:<tool_call_id>``, ``skill:<session_id>:<name>``,
 ``human_input:<request_id>`` and ``subagent:<child_session_id>``. The same
@@ -66,6 +68,22 @@ except ImportError:  # pragma: no cover — the plugin is unusable without OTel
 _PARENT_STACK: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar(
     "hermes_otel_parent_stack", default=None
 )
+
+
+def turn_key(session_id: Any) -> str:
+    """The key of a session's open ``hermes.turn`` span."""
+    return f"turn:{session_id}"
+
+
+def session_scope_key(session_id: Any) -> str:
+    """The key of a session's ``invoke_agent hermes.session`` span (a top-level
+    session; a delegated child's lives under ``subagent:<child id>``)."""
+    return f"session:{session_id}"
+
+
+def logical_key(session_id: Any) -> str:
+    """The key of a session's open ``hermes.logical_llm_call`` (one at a time)."""
+    return f"logical:{session_id}"
 
 
 SWEEP_REASONS = ("turn_end", "session_end", "turn_failed", "ttl", "shutdown")
@@ -324,8 +342,9 @@ class SpanTracker:
         span — not a new one — closes the turn.
 
         The turn's start and last activity move as they are: the rotation
-        itself is not activity. Span keys that embed the session id follow it: the root
-        (``session:{old}``), an in-flight LLM call (``llm:{old}``), open
+        itself is not activity. Span keys that embed the session id follow it: the turn
+        (``turn:{old}``), its session scope (``session:{old}``), an open model
+        step (``logical:{old}``), open
         skill spans (``skill:{old}:…``) and a pending approval
         (``approval:{old}:…``) are renamed everywhere a key is stored (the
         active spans, their start times, the skill→key mapping and the
@@ -344,7 +363,7 @@ class SpanTracker:
             return False
 
         def rekeyed(key: str) -> str:
-            for family in ("session", "llm"):
+            for family in ("turn", "session", "logical"):
                 if key == f"{family}:{old_id}":
                     return f"{family}:{new_id}"
             for family in ("skill", "approval"):
@@ -357,7 +376,7 @@ class SpanTracker:
             if (
                 self._session_parent_stacks.get(new_id)
                 or self._turn_started_at.get(new_id)
-                or self._active_spans.get(f"session:{new_id}") is not None
+                or self._active_spans.get(turn_key(new_id)) is not None
             ):
                 return False
             moved = False
@@ -595,12 +614,12 @@ class SpanTracker:
 
     def idle_since(self, session_id: str) -> Optional[tuple]:
         """``(perf_counter, epoch ns)`` of the last span that ended under the
-        session's open turn, when nothing but the root and its skill windows is
+        session's open turn, when nothing but the session span, the turn and its skill windows is
         still open; ``None`` while a request or tool is in flight, or when no
         span of the turn has ended yet."""
         with self._lock:
             open_keys = self._session_keys.get(session_id) or ()
-            if any(not k.startswith(("session:", "skill:")) for k in open_keys):
+            if any(not k.startswith(("turn:", "session:", "skill:")) for k in open_keys):
                 return None
             return self._last_span_end.get(session_id)
 

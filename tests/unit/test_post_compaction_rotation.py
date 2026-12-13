@@ -31,6 +31,42 @@ def _pre_llm(session_id, first_turn):
     )
 
 
+def _api_args(session_id):
+    return dict(
+        task_id="task-1",
+        session_id=session_id,
+        platform="cli",
+        model="m",
+        provider="p",
+        base_url="",
+        api_mode="chat",
+        api_call_count=1,
+        message_count=1,
+    )
+
+
+def _pre_api(session_id):
+    hooks.on_pre_api_request(
+        **_api_args(session_id),
+        tool_count=0,
+        approx_input_tokens=1,
+        request_char_count=1,
+        max_tokens=1,
+    )
+
+
+def _post_api(session_id):
+    hooks.on_post_api_request(
+        **_api_args(session_id),
+        api_duration=0.1,
+        finish_reason="stop",
+        response_model="m",
+        usage={"input_tokens": 1, "output_tokens": 1},
+        assistant_content_chars=1,
+        assistant_tool_call_count=0,
+    )
+
+
 def _post_llm(session_id, response="ok"):
     hooks.on_post_llm_call(
         session_id=session_id,
@@ -48,7 +84,8 @@ class TestOnPostCompaction:
 
         hooks.on_session_start(session_id=OLD, model="m", platform="cli")
         _pre_llm(OLD, True)
-        old_root = plugin.spans.get_span(f"session:{OLD}")
+        old_root = plugin.spans.get_span(f"turn:{OLD}")
+        old_scope = plugin.spans.get_span(f"turn:{OLD}")
         ttl = plugin.spans.turn_started_at(OLD)
         assert old_root is not None and ttl is not None
 
@@ -63,8 +100,10 @@ class TestOnPostCompaction:
         )
 
         # The root was re-keyed, not recreated.
-        assert plugin.spans.get_span(f"session:{OLD}") is None
-        assert plugin.spans.get_span(f"session:{NEW}") is old_root
+        assert plugin.spans.get_span(f"turn:{OLD}") is None
+        assert plugin.spans.get_span(f"turn:{NEW}") is old_root
+        # ...and so was its session span.
+        assert plugin.spans.get_span(f"turn:{NEW}") is old_scope
         # The turn registry moved, TTL preserved.
         assert plugin.spans.turn_started_at(OLD) is None
         assert plugin.spans.turn_started_at(NEW) == ttl
@@ -82,7 +121,7 @@ class TestOnPostCompaction:
         )
 
         finished = exporter.get_finished_spans()
-        roots = [s for s in finished if s.name == "agent"]
+        roots = [s for s in finished if s.name == "hermes.turn"]
         # One root for the whole rotated turn — not a timed-out one plus a
         # fresh one.
         assert len(roots) == 1
@@ -100,12 +139,10 @@ class TestOnPostCompaction:
         assert attrs["hermes.compaction.messages_removed"] == 40
         assert attrs["hermes.turn.final_status"] == "completed"
 
-        # Everything the turn produced is one trace, nested under the root.
+        # Everything the turn produced is one trace, under one session span.
         assert all(s.context.trace_id == root.context.trace_id for s in finished)
-        llm_spans = [s for s in finished if s.name == "llm.m"]
-        assert len(llm_spans) == 2
-        for s in llm_spans:
-            assert s.parent.span_id == root.context.span_id
+        (scope,) = [s for s in finished if s.name == "invoke_agent hermes.session"]
+        assert root.parent.span_id == scope.context.span_id
 
     def test_a_turn_that_rotates_twice_keeps_its_first_id(self, inmemory_otel_setup):
         exporter, plugin = inmemory_otel_setup
@@ -124,7 +161,7 @@ class TestOnPostCompaction:
         )
 
         finished = exporter.get_finished_spans()
-        (root,) = [s for s in finished if s.name == "agent"]
+        (root,) = [s for s in finished if s.name == "hermes.turn"]
         attrs = dict(root.attributes)
         assert attrs["session.id"] == THIRD
         assert attrs["hermes.session.rotated_from"] == OLD  # where the root opened
@@ -132,7 +169,7 @@ class TestOnPostCompaction:
         assert attrs["hermes.compaction.reason"] == "pre_api"  # the latest one
         assert attrs["hermes.compaction.after_tokens"] == 2
         assert attrs["hermes.turn.final_status"] == "completed"
-        assert [s.name for s in finished if s.name == "llm.m"] == ["llm.m"]
+        assert sorted(s.name for s in finished) == ["hermes.turn", "invoke_agent hermes.session"]
         assert plugin.spans.active_count() == 0
 
     def test_a_rotated_turn_that_times_out_is_swept_whole(self, inmemory_otel_setup):
@@ -141,23 +178,27 @@ class TestOnPostCompaction:
         exporter, plugin = inmemory_otel_setup
         hooks.on_session_start(session_id=OLD, model="m", platform="cli")
         _pre_llm(OLD, True)
+        _pre_api(OLD)
         on_post_compaction(session_id=NEW, old_session_id=OLD, kind="summarize", reason="post_tool")
 
         plugin._finalize_orphan(NEW, reason="ttl")
 
         finished = {s.name: dict(s.attributes) for s in exporter.get_finished_spans()}
-        assert finished["llm.m"]["hermes.span.ended_by"] == "sweep"
-        assert finished["agent"]["hermes.turn.final_status"] == "timed_out"
+        assert finished["hermes.logical_llm_call"]["hermes.span.ended_by"] == "sweep"
+        assert finished["chat m"]["hermes.span.ended_by"] == "sweep"
+        assert finished["hermes.turn"]["hermes.turn.final_status"] == "timed_out"
+        assert "invoke_agent hermes.session" in finished
         assert plugin.spans.active_count() == 0
 
     def test_the_turn_reads_as_idle_once_its_llm_call_ended(self, inmemory_otel_setup):
         _, plugin = inmemory_otel_setup
         hooks.on_session_start(session_id=OLD, model="m", platform="cli")
         _pre_llm(OLD, True)
+        _pre_api(OLD)
         on_post_compaction(session_id=NEW, old_session_id=OLD, kind="summarize", reason="post_tool")
-        assert plugin.spans.idle_since(NEW) is None  # the LLM call is in flight
+        assert plugin.spans.idle_since(NEW) is None  # the model call is in flight
 
-        _post_llm(NEW)
+        _post_api(NEW)
 
         assert plugin.spans.idle_since(NEW) is not None
 
@@ -189,13 +230,14 @@ class TestOnPostCompaction:
         )
 
         finished = exporter.get_finished_spans()
-        (root,) = [s for s in finished if s.name == "agent"]
+        (root,) = [s for s in finished if s.name == "hermes.turn"]
         assert dict(root.attributes)["hermes.turn.auxiliary.api_call_count"] == 2
-        aux = [s for s in finished if s.name == "api.m"]
+        aux = [s for s in finished if s.name == "chat m"]
         assert len(aux) == 2
-        (llm,) = [s for s in finished if s.name == "llm.m"]
+        logical = {s.context.span_id: s for s in finished if s.name == "hermes.logical_llm_call"}
         for span in aux:
-            assert span.parent.span_id == llm.context.span_id  # inside the turn, not beside it
+            # inside the turn, not beside it: turn > logical call > chat
+            assert logical[span.parent.span_id].parent.span_id == root.context.span_id
             assert dict(span.attributes)["session.id"] == NEW  # the id that held the turn
         assert plugin.sessions.peek(OLD) is None  # nothing re-created under the retired id
 
@@ -203,25 +245,25 @@ class TestOnPostCompaction:
         exporter, plugin = inmemory_otel_setup
         hooks.on_session_start(session_id=OLD, model="m", platform="cli")
         _pre_llm(OLD, True)
-        root = plugin.spans.get_span(f"session:{OLD}")
+        root = plugin.spans.get_span(f"turn:{OLD}")
 
         # In-place compaction: the id is kept, old_session_id is "".
         on_post_compaction(session_id=OLD, old_session_id="", kind="summarize", reason="post_tool")
 
-        assert plugin.spans.get_span(f"session:{OLD}") is root
+        assert plugin.spans.get_span(f"turn:{OLD}") is root
         assert plugin.sessions.previous_session(OLD) is None
         _post_llm(OLD)
         hooks.on_session_end(
             session_id=OLD, completed=True, interrupted=False, model="m", platform="cli"
         )
-        root_span = next(s for s in exporter.get_finished_spans() if s.name == "agent")
+        root_span = next(s for s in exporter.get_finished_spans() if s.name == "hermes.turn")
         assert "hermes.session.rotated" not in dict(root_span.attributes)
 
     def test_without_in_flight_state_it_is_harmless(self, inmemory_otel_setup):
         exporter, plugin = inmemory_otel_setup
         on_post_compaction(session_id=NEW, old_session_id=OLD, kind="summarize", reason="post_tool")
-        assert plugin.spans.get_span(f"session:{NEW}") is None
-        assert plugin.spans.get_span(f"session:{OLD}") is None
+        assert plugin.spans.get_span(f"turn:{NEW}") is None
+        assert plugin.spans.get_span(f"turn:{OLD}") is None
         assert tuple(exporter.get_finished_spans()) == ()
 
     def test_collision_with_live_state_fails_open(self, inmemory_otel_setup):
@@ -230,13 +272,13 @@ class TestOnPostCompaction:
         _pre_llm(OLD, True)
         hooks.on_session_start(session_id=NEW, model="m", platform="cli")
         _pre_llm(NEW, True)
-        root = plugin.spans.get_span(f"session:{OLD}")
-        root_new = plugin.spans.get_span(f"session:{NEW}")
+        root = plugin.spans.get_span(f"turn:{OLD}")
+        root_new = plugin.spans.get_span(f"turn:{NEW}")
 
         # The handler is void and fail-open; the behavior is in the state.
         on_post_compaction(session_id=NEW, old_session_id=OLD)
-        assert plugin.spans.get_span(f"session:{OLD}") is root  # untouched
-        assert plugin.spans.get_span(f"session:{NEW}") is root_new  # untouched
+        assert plugin.spans.get_span(f"turn:{OLD}") is root  # untouched
+        assert plugin.spans.get_span(f"turn:{NEW}") is root_new  # untouched
         assert plugin.sessions.previous_session(NEW) is None  # no chain recorded
 
 
@@ -244,9 +286,9 @@ class TestSpanTrackerMigrate:
     def test_rekeys_session_scoped_span_keys(self):
         t = SpanTracker()
         root, llm, skill = object(), object(), object()
-        t.start_span(f"session:{OLD}", root)
+        t.start_span(f"turn:{OLD}", root)
         t.push_parent(root, OLD)
-        t.start_span(f"llm:{OLD}", llm)
+        t.start_span(f"logical:{OLD}", llm)
         t.push_parent(llm, OLD)
         t.start_span(f"skill:{OLD}:obsidian", skill)
         t.register_skill_span(OLD, "obsidian", key=f"skill:{OLD}:obsidian")
@@ -256,8 +298,8 @@ class TestSpanTrackerMigrate:
         t.mark_started(f"approval:{OLD}:call-1")
         t.start_span("api:task-1", object())  # keyed by task id: stays
         for key in (
-            f"session:{OLD}",
-            f"llm:{OLD}",
+            f"turn:{OLD}",
+            f"logical:{OLD}",
             f"skill:{OLD}:obsidian",
             f"approval:{OLD}:call-1",
             "api:task-1",
@@ -271,10 +313,10 @@ class TestSpanTrackerMigrate:
         assert t.pop_started(f"approval:{OLD}:call-1") is None
         assert t.get_span("api:task-1") is not None
 
-        assert t.get_span(f"session:{OLD}") is None
-        assert t.get_span(f"session:{NEW}") is root
-        assert t.get_span(f"llm:{OLD}") is None
-        assert t.get_span(f"llm:{NEW}") is llm
+        assert t.get_span(f"turn:{OLD}") is None
+        assert t.get_span(f"turn:{NEW}") is root
+        assert t.get_span(f"logical:{OLD}") is None
+        assert t.get_span(f"logical:{NEW}") is llm
         assert t.get_span(f"skill:{OLD}:obsidian") is None
         assert t.get_span(f"skill:{NEW}:obsidian") is skill
         assert t.pop_skill_spans(OLD) == {}
@@ -285,8 +327,8 @@ class TestSpanTrackerMigrate:
         assert [id(s) for s in t._session_parent_stacks[NEW]] == [id(root), id(llm)]
         # The sweep reads the turn's active keys by their new names.
         assert t.pop_session_keys(NEW) == {
-            f"session:{NEW}",
-            f"llm:{NEW}",
+            f"turn:{NEW}",
+            f"logical:{NEW}",
             f"skill:{NEW}:obsidian",
             f"approval:{NEW}:call-1",
             "api:task-1",
@@ -300,11 +342,11 @@ class TestSpanTrackerMigrate:
         # Nothing under the old id.
         assert t.migrate_session(OLD, NEW) is False
         # The successor already has in-flight state: refuse, move nothing.
-        t.start_span(f"session:{OLD}", object())
-        t.start_span(f"session:{NEW}", object())
+        t.start_span(f"turn:{OLD}", object())
+        t.start_span(f"turn:{NEW}", object())
         assert t.migrate_session(OLD, NEW) is False
-        assert t.get_span(f"session:{OLD}") is not None
-        assert t.get_span(f"session:{NEW}") is not None
+        assert t.get_span(f"turn:{OLD}") is not None
+        assert t.get_span(f"turn:{NEW}") is not None
 
 
 class TestSessionStateMigrate:

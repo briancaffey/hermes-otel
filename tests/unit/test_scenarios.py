@@ -47,17 +47,18 @@ def turn_spans(marker="T-x", session="s1", turn=1, **root_attrs):
     return [
         span(
             "r",
-            "agent",
+            "hermes.turn",
             None,
             0,
             100,
             **{"hermes.session_id": session, "hermes.turn.number": turn, **root_attrs},
         ),
-        span("l", "llm.m", "r", 1, 99),
-        span("a1", "api.m", "l", 1, 10, **{"input.value": f"echo {marker}-out"}),
-        span("t1", "tool.terminal", "l", 10, 30, **{"tool.name": "terminal"}),
-        span("t2", "tool.terminal", "l", 15, 35, **{"tool.name": "terminal"}),
-        span("a2", "api.m", "l", 40, 50, **{"output.value": f"{marker}-out"}),
+        span("l", "hermes.logical_llm_call", "r", 1, 10),
+        span("a1", "chat m", "l", 1, 10, **{"input.value": f"echo {marker}-out"}),
+        span("t1", "execute_tool terminal", "r", 10, 30, **{"tool.name": "terminal"}),
+        span("t2", "execute_tool terminal", "r", 15, 35, **{"tool.name": "terminal"}),
+        span("l2", "hermes.logical_llm_call", "r", 40, 50),
+        span("a2", "chat m", "l2", 40, 50, **{"output.value": f"{marker}-out"}),
     ]
 
 
@@ -106,7 +107,7 @@ class TestScenarioFile:
         """A typo in scenarios.yaml would silently check nothing."""
         known_turn = {
             "status", "llm_calls_min", "tools_min", "tools_max", "tool_names_any",
-            "tools_concurrent_min", "tools_per_response_min", "span_prefix_count_min", "subagent_roots_min",
+            "tools_concurrent_min", "tools_per_response_min", "span_prefix_count_min", "subagent_roots_min", "subagent_spans_min",
             "agent_depth_min", "attr_values_min", "span_names_any", "output_contains",
             "root_attrs", "span_attrs_any", "attrs_absent", "attr_max_len", "text_absent",
             "logs_min", "log_levels_any", "events_min", "event_names_any", "events_max",
@@ -225,7 +226,7 @@ class TestEvaluate:
             "llm_calls_min": 3,
             "tools_max": 1,
             "tool_names_any": ["web"],
-            "span_names_any": ["skill."],
+            "span_names_any": ["hermes.skill"],
         }
         got = fails(check.evaluate(ex, "T-x", turn_spans(), None))
         assert len(got) == 4
@@ -244,14 +245,16 @@ class TestEvaluate:
             check.evaluate({"root_attrs": {"hermes.turn.trigger": "api"}}, "T-x", spans, None)
         )
 
-    def test_turn_root_is_the_outermost_agent(self):
+    def test_turn_root_is_the_outermost_turn(self):
         spans = [
             span("k", "kanban.claim"),
-            span("w", "agent", "k", **{"hermes.profile": "b"}),
-            span("c", "agent", "w", **{"hermes.profile": "child"}),
+            span("ws", "invoke_agent hermes.session", "k"),
+            span("w", "hermes.turn", "ws", **{"hermes.profile": "b"}),
+            span("cs", "invoke_agent hermes.session", "w"),
+            span("c", "hermes.turn", "cs", **{"hermes.profile": "child"}),
         ]
         assert check.turn_root(spans)["span_id"] == "w"
-        assert check.turn_root([span("x", "api.m")])["span_id"] == "x"
+        assert check.turn_root([span("x", "chat m")])["span_id"] == "x"
         assert check.turn_root([]) is None
 
     def test_span_attrs_any_presence_and_substring(self):
@@ -308,13 +311,14 @@ class TestEvaluate:
 
     def test_multi_agent_keys(self):
         spans = [
-            span("r", "agent"),
-            span("s", "subagent.researcher", "r"),
-            span("c", "agent", "s", **{"hermes.session.is_subagent": True}),
-            span("x", "api.m", "c", **{"hermes.auxiliary.task": "moa_reference"}),
+            span("rs", "invoke_agent hermes.session"),
+            span("r", "hermes.turn", "rs"),
+            span("s", "invoke_agent hermes.session", "r", **{"hermes.span_kind": "subagent"}),
+            span("c", "hermes.turn", "s", **{"hermes.session.is_subagent": True}),
+            span("x", "chat m", "c", **{"hermes.auxiliary.task": "moa_reference"}),
         ]
         ex = {
-            "span_prefix_count_min": {"subagent.": 1},
+            "subagent_spans_min": 1,
             "subagent_roots_min": 1,
             "agent_depth_min": 2,
             "attr_values_min": {"hermes.auxiliary.task": {"moa_reference": 1}},

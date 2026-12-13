@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import clip_joined, truncate_string
 from ._common import _emit_event, _fail_open, _preview_for, _resolve_session_id, get_tracer
@@ -104,7 +105,7 @@ def on_pre_approval_request(
 
     tracer.spans.mark_started(key)
     tracer.start_span(
-        name=f"approval.{pk}" if pk else "approval",
+        name=SN.approval(pk),
         key=key,
         kind="general",
         attributes=attributes,

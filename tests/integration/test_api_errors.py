@@ -114,7 +114,7 @@ class TestInFlightSpanEndsError:
         )
 
         spans = exporter.get_finished_spans()
-        api_spans = _spans_by_name(spans, "api.gpt-4")
+        api_spans = _spans_by_name(spans, "chat gpt-4")
         # Exactly one api span — closed by the error handler, NOT duplicated by
         # the orphan sweep.
         assert len(api_spans) == 1
@@ -178,7 +178,7 @@ class TestRetryThenSuccess:
             session_id="s1", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
 
-        api_spans = _spans_by_name(exporter.get_finished_spans(), "api.gpt-4")
+        api_spans = _spans_by_name(exporter.get_finished_spans(), "chat gpt-4")
         assert len(api_spans) == 2
         statuses = {s.status.status_code for s in api_spans}
         assert StatusCode.ERROR in statuses
@@ -233,7 +233,7 @@ class TestRetryWithoutATerminalHook:
         _close_turn()
 
         spans = exporter.get_finished_spans()
-        api_spans = _spans_by_name(spans, "api.gpt-4")
+        api_spans = _spans_by_name(spans, "chat gpt-4")
         assert len(api_spans) == 2
         superseded = [s for s in api_spans if s.attributes.get("hermes.span.ended_by")]
         assert [s.attributes["hermes.span.ended_by"] for s in superseded] == ["superseded"]
@@ -259,11 +259,16 @@ class TestRetryWithoutATerminalHook:
 
         spans = exporter.get_finished_spans()
         assert _missing_parents(spans) == []
-        api_spans = _spans_by_name(spans, "api.gpt-4")
+        api_spans = _spans_by_name(spans, "chat gpt-4")
         assert len(api_spans) == 3
-        llm = _span_by_name(spans, "llm.gpt-4")
-        # Every attempt is a sibling under the turn's llm span, not under another attempt.
-        assert {s.parent.span_id for s in api_spans} == {llm.context.span_id}
+        logical = {s.context.span_id for s in _spans_by_name(spans, "hermes.logical_llm_call")}
+        turn = _span_by_name(spans, "hermes.turn")
+        # Every attempt sits under a logical call of the turn, not under another attempt:
+        # the two attempts before the first success share one, the next step has its own.
+        assert {s.parent.span_id for s in api_spans} == logical and len(logical) == 2
+        assert {s.parent.span_id for s in _spans_by_name(spans, "hermes.logical_llm_call")} == {
+            turn.context.span_id
+        }
 
     def test_several_attempts_in_a_row(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
@@ -276,7 +281,7 @@ class TestRetryWithoutATerminalHook:
         _close_turn()
 
         spans = exporter.get_finished_spans()
-        api_spans = _spans_by_name(spans, "api.gpt-4")
+        api_spans = _spans_by_name(spans, "chat gpt-4")
         assert len(api_spans) == 3
         marks = [s.attributes.get("hermes.span.ended_by") for s in api_spans]
         assert marks.count("superseded") == 2
@@ -311,7 +316,7 @@ class TestFatalErrorPropagatesToRoot:
             session_id="s1", completed=False, interrupted=False, model="gpt-4", platform="cli"
         )
 
-        agent = _span_by_name(exporter.get_finished_spans(), "agent")
+        agent = _span_by_name(exporter.get_finished_spans(), "hermes.turn")
         attrs = dict(agent.attributes)
         assert attrs["error.type"] == "AuthenticationError"
         # Incomplete turn → root is ERROR (pre-existing behavior, now annotated).
@@ -338,7 +343,7 @@ class TestFallbackSpanWhenNoInFlight:
         )
 
         spans = exporter.get_finished_spans()
-        api = _span_by_name(spans, "api.gpt-4")
+        api = _span_by_name(spans, "chat gpt-4")
         assert api.status.status_code == StatusCode.ERROR
         assert dict(api.attributes)["error.type"] == "InternalServerError"
         assert _has_exception_event(api)
@@ -347,7 +352,7 @@ class TestFallbackSpanWhenNoInFlight:
         exporter, _ = inmemory_otel_setup
         # Truly minimal payload must not raise and should still surface a span.
         on_api_request_error(error={"type": "Timeout", "message": "no response"})
-        api = _span_by_name(exporter.get_finished_spans(), "api.error")
+        api = _span_by_name(exporter.get_finished_spans(), "chat")
         assert api.status.status_code == StatusCode.ERROR
 
 
@@ -374,7 +379,7 @@ class TestFanOut:
             error={"type": "ServerError", "message": "500"},
         )
         for exp in (exporter_a, exporter_b):
-            api = _span_by_name(exp.get_finished_spans(), "api.gpt-4")
+            api = _span_by_name(exp.get_finished_spans(), "chat gpt-4")
             assert api.status.status_code == StatusCode.ERROR
 
 
@@ -483,7 +488,8 @@ def _failed_turn(session_id="s1", start=True, user_message="hi"):
 
 
 def _roots(exporter):
-    return [s for s in exporter.get_finished_spans() if s.parent is None]
+    """The turns (each under its own ``invoke_agent hermes.session`` root)."""
+    return [s for s in exporter.get_finished_spans() if s.name == "hermes.turn"]
 
 
 class TestTurnEndedByProviderFailure:
@@ -493,8 +499,10 @@ class TestTurnEndedByProviderFailure:
         on_session_finalize(session_id="s1", platform="cli", reason="shutdown")
 
         (root,) = _roots(exporter)
-        assert root.name == "agent"
+        assert root.name == "hermes.turn"
         assert root.status.status_code == StatusCode.ERROR
+        (session,) = [s for s in exporter.get_finished_spans() if s.parent is None]
+        assert session.status.status_code == StatusCode.ERROR
         assert root.attributes["hermes.turn.final_status"] == "failed"
         assert root.attributes["hermes.session.failed"] is True
         assert root.attributes["error.type"] == "APIConnectionError"
@@ -558,7 +566,9 @@ class TestTurnEndedByProviderFailure:
         assert ok.attributes["hermes.turn.number"] == 2
         assert "error.type" not in ok.attributes
         # The failed turn's llm span closed inside its own trace.
-        llm = [s for s in exporter.get_finished_spans() if s.name.startswith("llm.")]
+        llm = [
+            s for s in exporter.get_finished_spans() if s.name.startswith("hermes.logical_llm_call")
+        ]
         assert {s.context.trace_id for s in llm} == {failed.context.trace_id, ok.context.trace_id}
 
     def test_healthy_turn_is_untouched(self, inmemory_otel_setup):

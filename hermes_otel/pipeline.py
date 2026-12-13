@@ -887,7 +887,7 @@ def build_pipeline(
     elif mode == "full":
         logger.info(
             "[hermes-otel] ✓ content_capture=full — complete prompts and responses on every "
-            "api.* span (set content_capture: preview or off to reduce)"
+            "chat span (set content_capture: preview or off to reduce)"
         )
         if config.content_conventions != "both":
             kept = (

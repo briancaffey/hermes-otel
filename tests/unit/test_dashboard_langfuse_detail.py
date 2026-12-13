@@ -170,7 +170,7 @@ class TestChildren:
 
     def test_tool_span_keeps_name_prefix_attributes_and_error_status(self):
         spans = _detail(_trace())
-        tool = spans["tool.terminal"]
+        tool = spans["execute_tool terminal"]
         attrs = _attrs(tool)
         assert attrs["tool.name"] == "terminal"
         assert attrs["input.value"] == "echo hi"

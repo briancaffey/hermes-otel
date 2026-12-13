@@ -82,5 +82,5 @@ def test_root_span_carries_the_trigger(inmemory_otel_setup, monkeypatch):
     monkeypatch.setenv("HERMES_KANBAN_TASK", "t_9")
     on_session_start(session_id="k1", model="m", platform="cli")
     on_session_end(session_id="k1", completed=True, interrupted=False, model="m", platform="cli")
-    (root,) = [s for s in exporter.get_finished_spans() if s.name == "agent"]
+    (root,) = [s for s in exporter.get_finished_spans() if s.name == "hermes.turn"]
     assert root.attributes["hermes.turn.trigger"] == "kanban"

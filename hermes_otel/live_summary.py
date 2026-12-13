@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import semconv as _sc
+from . import span_names as SN
 from .coerce import optional_number
 
 # The vocabulary lives in ``semconv`` (#404); these names stay for the readers.
@@ -62,20 +63,42 @@ def root_of(spans: Sequence[Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]], 
     return min(pool, key=lambda s: int(s.get("start_time_unix_nano") or 0)), True
 
 
+def card_of(
+    spans: Sequence[Dict[str, Any]], root: Optional[Dict[str, Any]]
+) -> Optional[Dict[str, Any]]:
+    """The span a trace's row is read from: the root, or, when the root is the
+    ``invoke_agent hermes.session`` scope (2.0, #728), its ``hermes.turn``.
+
+    The turn carries the turn's figures (number, totals, input and output);
+    the session span repeats only the usage roll-up.
+    """
+    if root is None or root.get("name") != SN.SESSION:
+        return root
+    rid = root.get("span_id")
+    turns = [s for s in spans if s.get("parent_span_id") == rid and s.get("name") == SN.TURN]
+    if not turns:
+        return root
+    return min(turns, key=lambda s: int(s.get("start_time_unix_nano") or 0))
+
+
+def _is_request(span: Dict[str, Any]) -> bool:
+    """A provider request span (``chat <model>``)."""
+    name = str(span.get("name", ""))
+    return name == SN.CHAT or name.startswith(SN.CHAT + " ")
+
+
 def trace_totals(spans: Iterable[Dict[str, Any]]) -> Dict[str, Optional[float]]:
     """Tokens and cost for ONE trace, counted once (#178).
 
-    The ``agent`` root already carries the turn's totals and every ``api.*``
+    The turn already carries the turn's totals and every ``chat`` request
     span carries its own call, so summing all spans doubled every turn. Use
-    the root's figure when it has one; otherwise sum the ``api.*`` spans only
-    (``llm.*`` spans mirror the API spans). Mirrors ``traceTotals`` in
-    ``dashboard-ui/src/core/lib.ts``. A partial trace (no root yet) always sums
-    the ``api.*`` spans.
+    the turn's figure when it has one; otherwise sum the ``chat`` spans only.
+    Mirrors ``traceTotals`` in ``dashboard-ui/src/core/lib.ts``. A partial
+    trace (no root yet) always sums the ``chat`` spans.
     """
     spans = list(spans)
     root, partial = root_of(spans)
-    if partial:
-        root = None
+    root = None if partial else card_of(spans, root)
 
     def pick(keys: Sequence[str]) -> Optional[float]:
         if root is not None:
@@ -84,7 +107,7 @@ def trace_totals(spans: Iterable[Dict[str, Any]]) -> Dict[str, Optional[float]]:
                 return v
         total, seen = 0.0, False
         for s in spans:
-            if not str(s.get("name", "")).startswith("api."):
+            if not _is_request(s):
                 continue
             # Auxiliary attempts (#389) are reported on the root as
             # hermes.turn.auxiliary.*, never inside the turn's totals.
@@ -114,9 +137,21 @@ def top_level_subagents(spans: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]
     delegation is nested when its parent session is another delegation's
     child session.
     """
-    subs = [
-        s for s in spans if span_kind(str(s.get("name") or ""), s.get("attributes")) == "subagent"
-    ]
+    subs: List[Dict[str, Any]] = []
+    by_child: Dict[str, int] = {}
+    for s in spans:
+        if span_kind(str(s.get("name") or ""), s.get("attributes")) != "subagent":
+            continue
+        # A child that ran several turns has one session span per turn; the
+        # delegation is one, and its roll-up is on the last (#734).
+        child = str((s.get("attributes") or {}).get("hermes.subagent.child_session_id") or "")
+        if child and child in by_child:
+            if (s.get("attributes") or {}).get(_SUB_TOKENS) is not None:
+                subs[by_child[child]] = s
+            continue
+        if child:
+            by_child[child] = len(subs)
+        subs.append(s)
     children = {
         str(c)
         for s in subs
@@ -181,6 +216,7 @@ def summarize_trace(spans: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
     root, partial = root_of(spans)
     assert root is not None  # spans is non-empty by contract
+    root = card_of(spans, root) if not partial else root
     start = min(int(s.get("start_time_unix_nano") or 0) for s in spans)
     end = max(int(s.get("end_time_unix_nano") or s.get("start_time_unix_nano") or 0) for s in spans)
     totals = trace_totals(spans)

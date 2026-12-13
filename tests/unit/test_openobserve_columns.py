@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from hermes_otel import span_names as SN
 from hermes_otel.dashboard.backends import openobserve as oo
 from hermes_otel.dashboard.backends._attrs import KNOWN_ATTRIBUTES, dotted, oo_col
 
@@ -16,7 +17,9 @@ _NAME = r"(?:gen_ai|llm|hermes|openinference|session|user|error|input|output|too
 
 def _documented() -> set:
     names = set(re.findall(r"`(" + _NAME + r")`", DOC.read_text(encoding="utf-8")))
-    return {n for n in names if not n.endswith(".*")}
+    # 2.0 span names (``hermes.turn`` ...) read like attributes; they are not.
+    span_names = {v for k, v in vars(SN).items() if k.isupper() and isinstance(v, str)}
+    return {n for n in names if not n.endswith(".*")} - span_names
 
 
 class TestColumnTable:

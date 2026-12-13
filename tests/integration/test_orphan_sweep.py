@@ -78,10 +78,10 @@ class TestOrphanSweep:
         names = [s.name for s in spans]
         # Both the agent (session) span and the orphaned api span must have
         # been finalized by the sweep.
-        assert "agent" in names
-        assert "api.gpt-4" in names
-        # And the session span carries the timed_out status.
-        agent = _span_by_name(spans, "agent")
+        assert "hermes.turn" in names and "invoke_agent hermes.session" in names
+        assert "chat gpt-4" in names
+        # And the turn span carries the timed_out status.
+        agent = _span_by_name(spans, "hermes.turn")
         assert agent.attributes.get("hermes.turn.final_status") == "timed_out"
 
     def test_sweep_does_not_expire_young_sessions(self, inmemory_otel_setup):

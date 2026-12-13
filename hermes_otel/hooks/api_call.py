@@ -1,7 +1,7 @@
 """One provider attempt, shared by every hook that records one (#405).
 
 The main loop's ``pre/post_api_request``, the auxiliary ``pre/post_auxiliary_call``
-and ``api_request_error`` all describe the same thing: an ``api.<model>`` span
+and ``api_request_error`` all describe the same thing: a ``chat <model>`` span
 with the request's shape, the response's usage, cost and timing, and a fallback
 span when the end arrives without a start. Each used to carry its own copy of
 that; the copies live here once. Everything here is attribute and metric
@@ -134,7 +134,7 @@ def request_attributes(
     approx_input_tokens: Any,
     max_tokens: Any,
 ) -> Dict[str, Any]:
-    """The attributes every ``api.<model>`` span starts with: the request's
+    """The attributes every ``chat <model>`` span starts with: the request's
     size, the session and model identity in both conventions, the GenAI
     request parameters, the session context, and (in full capture) the
     complete prompt. Hook-specific keys (``llm.api_mode``, the query source,
@@ -391,6 +391,8 @@ def ensure_span(
     model: Any,
     provider: Any,
     links: Optional[list] = None,
+    parent: Any = None,
+    family: Optional[str] = None,
 ) -> Tuple[Any, bool]:
     """The in-flight span for ``key``, or a fresh one carrying the identity
     the start hook would have set. Returns ``(span, created)``.
@@ -407,7 +409,15 @@ def ensure_span(
     identity.update(_session_identity_attributes(session_id))
     identity.update(_model_attributes(model, provider))
     span = tracer.start_span(
-        name=name, key=key, kind="llm", attributes=identity, session_id=session_id, links=links
+        name=name,
+        key=key,
+        kind="llm",
+        attributes=identity,
+        session_id=session_id,
+        links=links,
+        parent=parent,
+        family=family,
+        client=True,
     )
     return span, True
 

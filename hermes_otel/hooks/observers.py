@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import truncate_string
 from ._common import _fail_open, _preview_for, get_tracer
@@ -68,7 +69,7 @@ def on_human_input_request(
     if preview is not None:
         attributes["hermes.human_input.prompt"] = preview
     tracer.start_span(
-        name=f"human_input.{k}",
+        name=SN.human_input(k),
         key=f"human_input:{request_id}",
         kind="general",
         attributes=attributes,

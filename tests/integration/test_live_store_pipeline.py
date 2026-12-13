@@ -220,14 +220,14 @@ class TestLivePipeline:
 
         spans = store.spans()
         names = sorted(s["name"] for s in spans)
-        assert "agent" in names and "tool.bash" in names
+        assert "hermes.turn" in names and "execute_tool bash" in names
         # span dicts carry the trace tree + attributes the dashboard renders
-        agent = next(s for s in spans if s["name"] == "agent")
+        agent = next(s for s in spans if s["name"] == "hermes.turn")
         assert len(agent["trace_id"]) == 32 and len(agent["span_id"]) == 16
         assert agent["status"] in ("OK", "UNSET")
         assert agent["attributes"].get("hermes.session.kind") == "session"
         # tool span is a child (has a parent in the same trace)
-        tool = next(s for s in spans if s["name"] == "tool.bash")
+        tool = next(s for s in spans if s["name"] == "execute_tool bash")
         assert tool["parent_span_id"] is not None
         assert tool["trace_id"] == agent["trace_id"]
 
@@ -249,7 +249,7 @@ class TestLivePipeline:
             session_id="s3", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
         fresh = store.spans(since=cur)
-        assert any(s["name"] == "agent" for s in fresh)
+        assert any(s["name"] == "hermes.turn" for s in fresh)
 
 
 class TestRootSpanCommitsImmediately:
@@ -278,7 +278,7 @@ class TestRootSpanCommitsImmediately:
             names = sorted(r[0] for r in raw.execute("SELECT name FROM events WHERE kind='span'"))
         finally:
             raw.close()
-        assert "agent" in names and "tool.bash" in names
+        assert "hermes.turn" in names and "execute_tool bash" in names
 
     def test_child_span_end_stays_batched(self, live_plugin):
         import sqlite3
@@ -300,7 +300,7 @@ class TestRootSpanCommitsImmediately:
             names = [r[0] for r in raw.execute("SELECT name FROM events WHERE kind='span'")]
         finally:
             raw.close()
-        assert "tool.bash" in names and "agent" not in names
+        assert "execute_tool bash" in names and "hermes.turn" not in names
         hooks.on_session_end(
             session_id="s8", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
