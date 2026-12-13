@@ -105,6 +105,19 @@
 # Also settable via HERMES_OTEL_CONTENT_CAPTURE.
 # content_capture: "full"
 
+# Which convention carries the complete prompt and response on api.* spans
+# in `full` mode. By default each is written twice, so every backend reads it:
+#   both           (default) gen_ai.input.messages / gen_ai.output.messages
+#                  AND input.value / output.value
+#   genai          the gen_ai.* copy only (OTel GenAI readers: Langfuse,
+#                  generic OTLP backends)
+#   openinference  the input.value / output.value copy only (Phoenix and
+#                  other OpenInference readers)
+# One copy is about half the content stored per api.* span. A copy is dropped
+# only where the other holds the same content; llm.*, tool.* and root spans
+# carry previews and are unchanged. Env: HERMES_OTEL_CONTENT_CONVENTIONS
+# content_conventions: "both"
+
 # Pre-1.11 spellings, still honoured and kept consistent with content_capture:
 # capture_previews: false is `off`; capture_full_prompts / capture_full_responses
 # true is `full` (set one of them false to keep that side as previews).

@@ -669,7 +669,7 @@ ROWS: Tuple[Row, ...] = (
         "content",
         "string (JSON)",
         "**Full** request messages, one copy per convention: `input.value` as sent to the provider, "
-        "`gen_ai.input.messages` in the [OTel GenAI parts schema](#gen-ai-message-schema) — `content_capture: full` (the default)",
+        "`gen_ai.input.messages` in the [OTel GenAI parts schema](#gen-ai-message-schema) — `content_capture: full` (the default). [`content_conventions`](/configuration/conversation-capture#one-convention) `genai` / `openinference` keeps one of the two",
     ),
     Row(
         ("gen_ai.system_instructions",),
