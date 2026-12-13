@@ -21,11 +21,20 @@ class HostMetrics:
     ``stop()`` ends it at shutdown.
     """
 
-    def __init__(self, config: Any, *, meter: Any = None, live_active: bool = False) -> None:
+    def __init__(
+        self,
+        config: Any,
+        *,
+        meter: Any = None,
+        live_active: bool = False,
+        live_store: Any = None,
+    ) -> None:
         from .host_metrics import HostMetricsSampler
 
         self.config = config
         self.live_active = live_active
+        # This tracer's own store: a process can hold one per Hermes home (#720).
+        self.live_store = live_store
         self.sampler = HostMetricsSampler(
             interval_ms=config.host_metrics_interval_ms,
             gpu_vendor=config.host_metrics_gpu,
@@ -72,9 +81,11 @@ class HostMetrics:
         if not self.live_active:
             return
         try:
-            from .live_store_registry import get_live_store
+            store = self.live_store
+            if store is None:
+                from .live_store_registry import get_live_store
 
-            store = get_live_store()
+                store = get_live_store()
             if store is None:
                 return
             ts = sample.wall_ns

@@ -29,7 +29,7 @@ import logging
 import os
 import sys
 import threading
-from typing import Optional, TextIO
+from typing import Dict, Optional, TextIO, Tuple
 
 _DEBUG_ENABLED = os.getenv("HERMES_OTEL_DEBUG", "").strip().lower() in {
     "1",
@@ -38,7 +38,8 @@ _DEBUG_ENABLED = os.getenv("HERMES_OTEL_DEBUG", "").strip().lower() in {
     "on",
 }
 
-_debug_file: Optional[TextIO] = None
+# Open debug logs by path: one per Hermes home this process serves (#720).
+_debug_files: Dict[str, TextIO] = {}
 _debug_lock = threading.Lock()
 
 
@@ -49,15 +50,44 @@ logger = logging.getLogger("hermes_otel")
 logger.addHandler(logging.NullHandler())
 
 
+# ``(process home, path)`` of the first debug log this module opened. A line
+# written with no profile scope and no bound tracer (a background thread, a
+# flush at exit) resolves to the process's own home; it belongs to the home
+# this module was first loaded for, not to a home that loaded no plugin.
+_first_debug_path: Optional[Tuple[str, str]] = None
+
+
 def debug_log_path() -> str:
     """Where :func:`debug_log` writes: ``<hermes home>/plugins/hermes_otel/debug.log``.
 
-    The home is the profile's own under a multiplexed gateway (#70), see
-    :mod:`hermes_otel.hermes_home`; ``$HERMES_HOME`` / ``~/.hermes`` otherwise.
+    The home is the profile's own under a multiplexed gateway (#70): the home
+    of the tracer the running hook is bound to (#720), else the one in force
+    for the caller (:mod:`hermes_otel.hermes_home`), else, outside any profile
+    scope, the home this module first logged for; ``$HERMES_HOME`` /
+    ``~/.hermes`` in a single-profile process.
     """
-    from .hermes_home import resolve_hermes_home
+    from .hermes_home import default_hermes_home, resolve_hermes_home
 
-    return os.path.join(str(resolve_hermes_home()), "plugins", "hermes_otel", "debug.log")
+    home = None
+    try:
+        from .tracer import bound_tracer
+
+        home = getattr(bound_tracer(), "hermes_home", None)
+    except Exception:
+        home = None
+    if home is None:
+        home = resolve_hermes_home()
+        process_home = str(default_hermes_home())
+        first = _first_debug_path
+        if first is not None and first[0] == process_home and str(home) == process_home:
+            return first[1]
+    return os.path.join(str(home), "plugins", "hermes_otel", "debug.log")
+
+
+def _process_home() -> str:
+    from .hermes_home import default_hermes_home
+
+    return str(default_hermes_home())
 
 
 def _private_opener(path: str, flags: int) -> int:
@@ -68,30 +98,34 @@ def debug_log(msg: str) -> None:
     """Write a debug line if debug logging is enabled. Never raises."""
     if not _DEBUG_ENABLED:
         return
-    global _debug_file
+    global _first_debug_path
     try:
+        path = debug_log_path()
         with _debug_lock:
-            if _debug_file is None:
-                path = debug_log_path()
+            f = _debug_files.get(path)
+            if f is None:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 # The log carries span content, so it is owner-only: created
                 # 0600 and tightened if an older, umask-mode file exists.
-                _debug_file = open(path, "a", encoding="utf-8", buffering=1, opener=_private_opener)
+                f = open(path, "a", encoding="utf-8", buffering=1, opener=_private_opener)
+                _debug_files[path] = f
+                if _first_debug_path is None or _first_debug_path[0] != _process_home():
+                    _first_debug_path = (_process_home(), path)
                 try:
                     os.chmod(path, 0o600)
                 except OSError:
                     pass
-            _debug_file.write(f"{msg}\n")
+            f.write(f"{msg}\n")
     except Exception:
         pass
 
 
 def close_debug_log() -> None:
-    """Close the debug log file (tracer shutdown); the next line reopens it."""
-    global _debug_file
+    """Close every open debug log (tracer shutdown); the next line reopens its file."""
     with _debug_lock:
-        f, _debug_file = _debug_file, None
-    if f is not None:
+        files = list(_debug_files.values())
+        _debug_files.clear()
+    for f in files:
         try:
             f.close()
         except Exception:

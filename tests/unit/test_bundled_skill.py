@@ -57,7 +57,7 @@ def _enabled_tracer(monkeypatch, discovery_prompt: bool = False):
         def init(self):
             return True
 
-    monkeypatch.setattr("hermes_otel.tracer.get_tracer", lambda: _T())
+    monkeypatch.setattr("hermes_otel.tracer.tracer_for_home", lambda: _T())
 
 
 def test_bundled_skill_file_exists_and_parses():

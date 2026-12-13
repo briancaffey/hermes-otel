@@ -28,9 +28,12 @@ from __future__ import annotations
 
 import atexit
 import contextlib
+import functools
+import threading
 import time
+from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import backends as _backends
 from .backend_config import BackendConfig
@@ -204,7 +207,10 @@ class HermesOTelPlugin:
         self._register_atexit_flush()
         if self.config.host_metrics:
             self.host_metrics = HostMetrics(
-                self.config, meter=pipeline.meter, live_active=pipeline.live_active
+                self.config,
+                meter=pipeline.meter,
+                live_active=pipeline.live_active,
+                live_store=pipeline.live_store,
             )
             self.host_metrics.start()
         return True
@@ -499,9 +505,12 @@ class HermesOTelPlugin:
         attributes = self._bound_labels(attributes)
         if pipeline.live_active and not spec.compat:
             with contextlib.suppress(Exception):  # never break the hot path
-                from .live_store_registry import get_live_store
+                # This tracer's own store: a process can hold one per home (#720).
+                store = pipeline.live_store
+                if store is None:
+                    from .live_store_registry import get_live_store
 
-                store = get_live_store()
+                    store = get_live_store()
                 if store is not None:
                     store.add_metric(spec.name, value, attributes, time.time_ns())
 
@@ -827,13 +836,87 @@ class HermesOTelPlugin:
         return self.pipeline is not None
 
 
-# Module-level singleton
+# The tracer of the process's first, and usually only, Hermes home. The test
+# helpers install theirs here (``hermes_otel.testing.install_singleton``).
 _tracer = None
+# One tracer per Hermes home (#720). A multiplexed gateway serves several
+# profiles from one process. Loaded from each profile's plugin directory, this
+# package is imported once per profile, so each copy has its own ``_tracer``.
+# Loaded through the ``hermes_agent.plugins`` entry point it is imported once
+# for the process and ``register()`` runs once per profile on the same module:
+# without this table the first profile's tracer (its config, backends, live
+# store and ``service.name``) would serve every profile.
+_tracers: Dict[str, "HermesOTelPlugin"] = {}
+_tracers_lock = threading.Lock()
+# The tracer the running hook was registered for (``bind_tracer``). A hook
+# fires on whatever thread Hermes dispatches it from, with or without the
+# profile's home override, so the hook carries its tracer instead of looking
+# the home up again.
+_bound_tracer: ContextVar[Optional["HermesOTelPlugin"]] = ContextVar(
+    "hermes_otel_bound_tracer", default=None
+)
 
 
 def get_tracer() -> HermesOTelPlugin:
-    """Get or create the singleton tracer instance."""
+    """The tracer for the caller: the one the running hook is bound to, else
+    the process's first (created on first use)."""
+    bound = _bound_tracer.get()
+    if bound is not None:
+        return bound
     global _tracer
     if _tracer is None:
         _tracer = HermesOTelPlugin()
     return _tracer
+
+
+def bound_tracer() -> Optional[HermesOTelPlugin]:
+    """The tracer the running hook is bound to, or ``None`` outside a hook."""
+    return _bound_tracer.get()
+
+
+def tracer_for_home() -> HermesOTelPlugin:
+    """The tracer of the Hermes home in force for the caller (``register()``).
+
+    The first home takes the process's ``_tracer``; any other home gets a
+    tracer of its own, created here inside that home's scope so its config,
+    profile name and files resolve to that home. Registering a home again
+    (a plugin reload) returns the tracer it already has.
+    """
+    global _tracer
+    key = _home_key(resolve_hermes_home())
+    with _tracers_lock:
+        if _tracer is None or all(t is not _tracer for t in _tracers.values()):
+            # No tracer yet, or one this table has not seen (installed by a
+            # test, or made by ``get_tracer()`` first): it serves this home,
+            # and whatever the table held belonged to a tracer since replaced.
+            _tracers.clear()
+            if _tracer is None:
+                _tracer = HermesOTelPlugin()
+            _tracers[key] = _tracer
+            return _tracer
+        tracer = _tracers.get(key)
+        if tracer is None:
+            tracer = _tracers[key] = HermesOTelPlugin()
+        return tracer
+
+
+def _home_key(home: Path) -> str:
+    """One key per home directory, however the path was spelled."""
+    try:
+        return str(Path(home).expanduser().resolve())
+    except OSError:
+        return str(home)
+
+
+def bind_tracer(tracer: HermesOTelPlugin, callback: Callable[..., Any]) -> Callable[..., Any]:
+    """``callback`` as a hook that runs with ``tracer`` as its ``get_tracer()``."""
+
+    @functools.wraps(callback)
+    def bound(*args: Any, **kwargs: Any) -> Any:
+        token = _bound_tracer.set(tracer)
+        try:
+            return callback(*args, **kwargs)
+        finally:
+            _bound_tracer.reset(token)
+
+    return bound

@@ -103,7 +103,7 @@ Each line is the module's own docstring in one sentence.
 | `__init__.py` | Plugin entry point: `register(ctx)` initialises the tracer and loops over `hooks.HOOKS` |
 | `plugin.yaml` | Hermes manifest — declares provided hooks |
 | `requirements.txt`, `after-install.md` | The runtime dependencies Hermes installs, and the note it shows after `hermes plugins install` |
-| `tracer.py` | `HermesOTelPlugin`, the singleton tracer manager: `init()` reads the config, resolves the backends and holds the one `Pipeline`; `record_metric`; `get_tracer()` |
+| `tracer.py` | `HermesOTelPlugin`, the tracer manager, one per Hermes home in the process (`tracer_for_home()`): `init()` reads the config, resolves the backends and holds the one `Pipeline`; `record_metric`; `get_tracer()` returns the tracer the running hook was registered for (`bind_tracer`) |
 | `pipeline.py` | The export pipeline: `build_pipeline()` wires the Resource, one `BatchSpanProcessor` per backend behind the common-attributes, live-store and MCP-ping-filter processors, one metric reader per metrics backend and the logs pipeline into one `Pipeline` with `force_flush()` and `shutdown()` |
 | `pipeline_env.py` | Leaf module: the OTLP endpoint and header environment the exporters see, the host platform the Resource describes, and the token-usage attribute filter the root roll-up applies |
 | `otlp_transport.py` | Builds each backend's OTLP exporters: HTTP/protobuf or gRPC, and the TLS / mTLS files (`certificate_file`, `client_certificate_file`, `client_key_file`, `insecure`) with their `OTEL_EXPORTER_OTLP_*` fallbacks |

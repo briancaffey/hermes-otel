@@ -808,10 +808,9 @@ def build_pipeline(
     # the OTLP processors; it renders the agent's activity even with no OTLP
     # backend configured — install the plugin, open the tab, see traces.
     if config.dashboard_live and _LiveSpanProcessor is not None:
-        from .live_store_registry import get_live_store
+        from .live_store_registry import get_writer_for_home
 
-        store = get_live_store(
-            create=True,
+        store = get_writer_for_home(
             max_rows=config.dashboard_live_max_spans,
             retention_hours=config.dashboard_live_retention_hours,
         )
@@ -1002,12 +1001,14 @@ def init_logs_pipeline(
     )
     live_store = None
     if pipeline.live_active:
-        try:
-            from .live_store_registry import get_live_store
+        live_store = pipeline.live_store  # this home's own (#720)
+        if live_store is None:
+            try:
+                from .live_store_registry import get_live_store
 
-            live_store = get_live_store(create=False)
-        except Exception:  # pragma: no cover
-            live_store = None
+                live_store = get_live_store(create=False)
+            except Exception:  # pragma: no cover
+                live_store = None
     if not processors:
         backend_types = ", ".join(b.type for b in backends) or "none"
         what = "logs.capture" if capture else "logs.events"

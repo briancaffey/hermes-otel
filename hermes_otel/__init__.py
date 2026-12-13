@@ -14,14 +14,17 @@ def register(ctx):
     # does not trigger the relative imports.
     from . import hooks
     from .debug_utils import configure_default_handler, debug_log, logger
-    from .tracer import get_tracer
+    from .tracer import bind_tracer, tracer_for_home
 
     # Install stderr handler on the hermes_otel logger unless the host app
     # has already wired up its own. Keeps the "✓ <backend> at <endpoint>" banner
     # visible without forcing downstream apps to configure logging.
     configure_default_handler()
 
-    tracer = get_tracer()
+    # One tracer per Hermes home: a multiplexed gateway that loads this
+    # package through its entry point calls register() once per profile on
+    # the same module, and each profile needs its own pipeline (#720).
+    tracer = tracer_for_home()
     tracer.init()
     on_unload = getattr(ctx, "on_unload", None)
     if callable(on_unload):
@@ -36,7 +39,7 @@ def register(ctx):
     registered = 0
     for hook_name, callback in hooks.HOOKS:
         try:
-            ctx.register_hook(hook_name, callback)
+            ctx.register_hook(hook_name, bind_tracer(tracer, callback))
             registered += 1
         except Exception:
             debug_log(f"{hook_name} hook unavailable")
@@ -55,7 +58,9 @@ def register(ctx):
         _valid_hooks = None
     if _valid_hooks is not None and "mcp_request_headers" in _valid_hooks:
         try:
-            ctx.register_hook("mcp_request_headers", hooks.on_mcp_request_headers)
+            ctx.register_hook(
+                "mcp_request_headers", bind_tracer(tracer, hooks.on_mcp_request_headers)
+            )
             registered += 1
         except Exception:
             debug_log("mcp_request_headers hook unavailable")

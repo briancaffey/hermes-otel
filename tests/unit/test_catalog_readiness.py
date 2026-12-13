@@ -123,7 +123,7 @@ def enabled_tracer(monkeypatch):
             pass
 
     tracer = _T()
-    monkeypatch.setattr("hermes_otel.tracer.get_tracer", lambda: tracer)
+    monkeypatch.setattr("hermes_otel.tracer.tracer_for_home", lambda: tracer)
     return tracer
 
 
