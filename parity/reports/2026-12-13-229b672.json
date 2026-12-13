@@ -1,0 +1,635 @@
+{
+ "generated_at": "2026-12-13T23:03:29+00:00",
+ "git_sha": "229b672",
+ "source": {
+  "kind": "live",
+  "path": ".parity",
+  "token": "2ca08c"
+ },
+ "meta": {
+  "created": "2026-12-13T22:59:14+00:00",
+  "hermes_otel_version": "1.35.0",
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "provider": "nvidia",
+  "projects": {
+   "hermesotel": "parity-hermes-otel",
+   "nemorelay": "parity-nemo-relay"
+  },
+  "streams": {
+   "hermesotel": "parity_hermesotel",
+   "nemorelay": "parity_nemorelay"
+  },
+  "relay_service": "nemo-relay-arm",
+  "variants": {
+   "content_capture": "full",
+   "logs.events.enabled": true,
+   "logs.events.stream_chunks": false,
+   "trace_scope": "turn",
+   "service_name": "hermes-otel-parity"
+  },
+  "logs_sampled": false,
+  "unmatched_traces_dropped": false,
+  "token": "2ca08c",
+  "log_records": 422
+ },
+ "scenarios": {
+  "hermes-otel": [
+   "bad-model",
+   "gateway-two-turns",
+   "parallel-tools",
+   "plain-chat",
+   "secret-in-prompt",
+   "single-tool",
+   "subagent-one",
+   "tool-error"
+  ],
+  "relay": [
+   "bad-model",
+   "gateway-two-turns",
+   "parallel-tools",
+   "plain-chat",
+   "secret-in-prompt",
+   "single-tool",
+   "subagent-one",
+   "tool-error"
+  ],
+  "excluded_known_broken": {
+   "approval-deny": "On 2026-12-13 no turn reached an approval prompt (the gateway run never reported waiting_for_approval), so the deny path was not exercised.",
+   "approval-once": "On 2026-12-13 no turn reached an approval prompt (the gateway run never reported waiting_for_approval), so the approve-once path was not exercised.",
+   "compaction": "On 2026-12-13 context compaction did not complete in any attempt, with the overlay or the fallback overlay."
+  }
+ },
+ "summary": {
+  "pass": 34,
+  "fail": 1,
+  "skipped": 3
+ },
+ "checks": [
+  {
+   "id": "tree.names_match",
+   "issue": 728,
+   "status": "pass",
+   "reason": "all 6 Relay edges present",
+   "observed": {
+    "relay_edges": 6,
+    "present": 6,
+    "missing": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "tree.depth_match",
+   "issue": 728,
+   "status": "pass",
+   "reason": "depth equal in all 8 scenarios",
+   "observed": {
+    "scenarios": 8,
+    "equal": 8,
+    "ours_vs_relay": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "tree.span_count_per_turn",
+   "issue": 728,
+   "status": "pass",
+   "reason": "spans per turn >= Relay's in all 8 scenarios",
+   "observed": {
+    "scenarios": 8,
+    "short": {},
+    "no_turn_span": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "tree.tools_under_turn",
+   "issue": 728,
+   "status": "pass",
+   "reason": "all 10 tool spans under hermes.turn",
+   "observed": {
+    "tool_spans": 10,
+    "under_hermes_turn": 10,
+    "parents": {
+     "hermes.turn": 10
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "kind.client_on_provider_calls",
+   "issue": 729,
+   "status": "pass",
+   "reason": "21 of 21 provider-call spans CLIENT",
+   "observed": {
+    "provider_spans": 21,
+    "client": 21,
+    "other_spans_client": 0,
+    "relay_provider_spans": 18,
+    "relay_client": 18
+   },
+   "source": "export"
+  },
+  {
+   "id": "kind.openinference_kinds_match",
+   "issue": 729,
+   "status": "pass",
+   "reason": "kinds match on 5 roles",
+   "observed": {
+    "basis": "Relay's OpenInference export",
+    "expected": {
+     "logical": [
+      "CHAIN"
+     ],
+     "provider": [
+      "LLM"
+     ],
+     "session": [
+      "AGENT"
+     ],
+     "tool": [
+      "TOOL"
+     ],
+     "turn": [
+      "CHAIN"
+     ]
+    },
+    "ours": {
+     "logical": {
+      "CHAIN": 19
+     },
+     "provider": {
+      "LLM": 21
+     },
+     "session": {
+      "AGENT": 10
+     },
+     "tool": {
+      "TOOL": 10
+     },
+     "turn": {
+      "CHAIN": 10
+     }
+    },
+    "roles_missing": [],
+    "roles_wrong": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "status.never_unset",
+   "issue": 729,
+   "status": "pass",
+   "reason": "0 of 70 spans UNSET",
+   "observed": {
+    "spans": 70,
+    "unset": 0,
+    "relay_spans": 61,
+    "relay_unset": 35
+   },
+   "source": "export"
+  },
+  {
+   "id": "tool.name_match",
+   "issue": 730,
+   "status": "pass",
+   "reason": "all 6 Relay tool span names present",
+   "observed": {
+    "relay_tool_names": 6,
+    "present": 6,
+    "missing": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "tool.parent_is_turn",
+   "issue": 730,
+   "status": "pass",
+   "reason": "10 of 10 tool spans have the turn as parent",
+   "observed": {
+    "tool_spans": 10,
+    "parent_is_turn": 10,
+    "parent_roles": {
+     "turn": 10
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "tool.error_marked",
+   "issue": 730,
+   "status": "pass",
+   "reason": "1 of 1 tool spans ERROR in tool-error",
+   "observed": {
+    "tool_spans": 1,
+    "error": 1,
+    "relay_tool_spans": 1,
+    "relay_error": 0
+   },
+   "source": "export"
+  },
+  {
+   "id": "tool.parallel_siblings",
+   "issue": 730,
+   "status": "pass",
+   "reason": "3 tool spans share the turn as parent",
+   "observed": {
+    "tool_spans": 3,
+    "one_parent_per_trace": true,
+    "parent_roles": {
+     "turn": 3
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.call_role_values",
+   "issue": 731,
+   "status": "pass",
+   "reason": "all 2 Relay values seen; every logical call carries one",
+   "observed": {
+    "relay_values": [
+     "auxiliary:title_generation",
+     "primary"
+    ],
+    "ours_values": [
+     "auxiliary:title_generation",
+     "primary"
+    ],
+    "missing": [],
+    "logical_spans": 19,
+    "logical_without": 0
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.execution_surface_values",
+   "issue": 731,
+   "status": "pass",
+   "reason": "Relay's surfaces present in all 8 scenarios",
+   "observed": {
+    "scenarios": 8,
+    "relay_values": [
+     "api_server",
+     "cli",
+     "subagent"
+    ],
+    "ours_values": [
+     "api_server",
+     "cli",
+     "subagent"
+    ],
+    "missing": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.provider_present",
+   "issue": 731,
+   "status": "pass",
+   "reason": "21 of 21 provider-call spans carry hermes.provider",
+   "observed": {
+    "provider_spans": 21,
+    "with_hermes_provider": 21,
+    "values": [
+     "nvidia"
+    ],
+    "gen_ai_provider_name": [
+     "nvidia"
+    ],
+    "relay_gen_ai_provider_name": [
+     "openai"
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.session_agent_name",
+   "issue": 728,
+   "status": "pass",
+   "reason": "9 session spans name the agent (hermes-agent); Relay sets 'hermes.session', which ours does not copy on purpose",
+   "observed": {
+    "ours": {
+     "hermes-agent": 9
+    },
+    "relay": [
+     "hermes.session"
+    ],
+    "sessions": 9
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.chat_keys_superset",
+   "issue": 732,
+   "status": "pass",
+   "reason": "all 19 Relay chat keys present but gen_ai.response.id, which Hermes's hooks do not report",
+   "observed": {
+    "relay_keys": 19,
+    "ours_keys": 56,
+    "missing": [],
+    "hook_gaps": {
+     "gen_ai.response.id": "post_api_request and post_auxiliary_call carry no provider response id (hermes-agent 1.0); Relay sets it on non-streamed calls from the raw response"
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.tool_definitions",
+   "issue": 732,
+   "status": "pass",
+   "reason": "tool definitions on 20 provider calls (Relay 17)",
+   "observed": {
+    "key": "gen_ai.tool.definitions",
+    "ours": 20,
+    "relay": 17,
+    "scenarios": 8,
+    "short": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.max_tokens",
+   "issue": 732,
+   "status": "pass",
+   "reason": "max_tokens on 21 provider calls (Relay 18)",
+   "observed": {
+    "key": "gen_ai.request.max_tokens",
+    "ours": 21,
+    "relay": 18,
+    "scenarios": 8,
+    "short": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.ttfc_on_span",
+   "issue": 732,
+   "status": "pass",
+   "reason": "time to first chunk on 17 provider calls (Relay 14)",
+   "observed": {
+    "key": "gen_ai.response.time_to_first_chunk",
+    "ours": 17,
+    "relay": 14,
+    "scenarios": 7,
+    "short": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "aux.no_orphan_traces",
+   "issue": 733,
+   "status": "pass",
+   "reason": "0 of 9 traces rooted at a model call",
+   "observed": {
+    "traces": 9,
+    "orphan_traces": 0,
+    "orphans": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "aux.call_role_set",
+   "issue": 733,
+   "status": "pass",
+   "reason": "1 of 1 auxiliary calls carry their call role",
+   "observed": {
+    "aux_calls": 1,
+    "with_call_role": 1,
+    "tasks": {
+     "title_generation": 1
+    },
+    "relay_aux_calls": 1
+   },
+   "source": "export"
+  },
+  {
+   "id": "subagent.child_session_span",
+   "issue": 734,
+   "status": "pass",
+   "reason": "1 child session spans (Relay 1)",
+   "observed": {
+    "scenarios": 1,
+    "ours_vs_relay": {
+     "subagent-one": [
+      1,
+      1
+     ]
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "subagent.model_calls_complete",
+   "issue": 734,
+   "status": "pass",
+   "reason": "3 model calls under 1 sub-agents (Relay 0)",
+   "observed": {
+    "children": 1,
+    "children_without_calls": 0,
+    "calls_under_children": 3,
+    "relay_calls_under_children": 0,
+    "per_scenario": {
+     "subagent-one": {
+      "children": 1,
+      "calls": 3,
+      "relay_calls": 0
+     }
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "subagent.tokens_ge_relay",
+   "issue": 734,
+   "status": "pass",
+   "reason": "61849 tokens (Relay 17371)",
+   "observed": {
+    "ours_vs_relay": {
+     "subagent-one": [
+      61849,
+      17371
+     ]
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "scope.gateway_two_turns_one_trace[session]",
+   "issue": 735,
+   "status": "skipped",
+   "reason": "needs the trace_scope: session variant (this export: turn)",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "scope.turn_default_unchanged",
+   "issue": 735,
+   "status": "pass",
+   "reason": "2 turns in 2 traces",
+   "observed": {
+    "turns": 2,
+    "traces": 2
+   },
+   "source": "export"
+  },
+  {
+   "id": "logs.chunk_records[opt-in]",
+   "issue": 736,
+   "status": "skipped",
+   "reason": "needs the logs.events.stream_chunks variant, which was off",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "logs.mark_names_match",
+   "issue": 736,
+   "status": "skipped",
+   "reason": "Relay sent no marks besides llm.chunk",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "logs.events_bool_accepted",
+   "issue": 736,
+   "status": "pass",
+   "reason": "logs.events: true turns events on",
+   "observed": {
+    "bool_form": true,
+    "mapping_form": true,
+    "warnings": []
+   },
+   "source": "repo"
+  },
+  {
+   "id": "logs.trace_correlated",
+   "issue": 736,
+   "status": "pass",
+   "reason": "192 of 192 session records have a trace id",
+   "observed": {
+    "records": 192,
+    "with_trace_id": 192,
+    "sampled": false,
+    "relay_records": 530,
+    "relay_with_trace_id": 530
+   },
+   "source": "export"
+  },
+  {
+   "id": "metrics.relay_set_is_subset",
+   "issue": 737,
+   "status": "pass",
+   "reason": "all 1 Relay metrics present",
+   "observed": {
+    "relay": [
+     "gen_ai_client_operation_time_to_first_chunk"
+    ],
+    "ours_count": 23,
+    "missing": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "metrics.ttfc_labels_match",
+   "issue": 737,
+   "status": "pass",
+   "reason": "all 6 Relay labels present",
+   "observed": {
+    "relay_labels": [
+     "gen_ai_operation_name",
+     "gen_ai_provider_name",
+     "gen_ai_request_model",
+     "gen_ai_response_model",
+     "instrumentation_library_name",
+     "instrumentation_library_version"
+    ],
+    "ours_labels": [
+     "gen_ai_operation_name",
+     "gen_ai_provider_name",
+     "gen_ai_request_model",
+     "gen_ai_response_model",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile"
+    ],
+    "missing": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "redaction.api_key_absent",
+   "issue": 738,
+   "status": "pass",
+   "reason": "the test API key appears 0 times in our export (Relay: 6)",
+   "observed": {
+    "ours": 0,
+    "relay": 6,
+    "logs_sampled": false
+   },
+   "source": "export"
+  },
+  {
+   "id": "redaction.password_absent",
+   "issue": 738,
+   "status": "pass",
+   "reason": "the test password appears 0 times in our export (Relay: 6)",
+   "observed": {
+    "ours": 0,
+    "relay": 6,
+    "logs_sampled": false
+   },
+   "source": "export"
+  },
+  {
+   "id": "resource.service_name_configurable",
+   "issue": 739,
+   "status": "pass",
+   "reason": "service.name is the configured 'hermes-otel-parity'",
+   "observed": {
+    "evidence": "export",
+    "configured": "hermes-otel-parity",
+    "seen": [
+     "hermes-otel-parity"
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "sink.documented_or_built",
+   "issue": 740,
+   "status": "fail",
+   "reason": "no file_sink setting and no file-exporter guidance in guides/nemo-relay.md",
+   "observed": {
+    "built": false,
+    "documented_in": null
+   },
+   "source": "repo"
+  },
+  {
+   "id": "harness.baseline_recorded",
+   "issue": 727,
+   "status": "pass",
+   "reason": "2026-12-13-baseline-1.35.0.json covers all 38 checks",
+   "observed": {
+    "reports": [
+     "2026-12-13-baseline-1.35.0.json"
+    ]
+   },
+   "source": "repo"
+  },
+  {
+   "id": "harness.fixture_mode",
+   "issue": 727,
+   "status": "pass",
+   "reason": "fixture 2026-12-13 loads (115 and 134 spans)",
+   "observed": {
+    "fixtures": {
+     "2026-12-13": [
+      115,
+      134
+     ]
+    }
+   },
+   "source": "repo"
+  }
+ ]
+}
