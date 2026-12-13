@@ -29,6 +29,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import functools
+import os
 import threading
 import time
 from contextvars import ContextVar
@@ -227,6 +228,13 @@ class HermesOTelPlugin:
             return False
         self.pipeline = pipeline
         self.config_fingerprint = fingerprint
+        # A launcher that parents the session span (kanban's TRACEPARENT,
+        # HERMES_OTEL_TRACEPARENT) fixes its trace id: ids reserved for log
+        # correlation could not be used, so none are (#736).
+        self.spans.reservations = not (
+            os.environ.get("HERMES_KANBAN_TASK", "").strip()
+            or (self.config.remote_parent and os.environ.get("HERMES_OTEL_TRACEPARENT", "").strip())
+        )
         self._register_atexit_flush()
         if self.config.host_metrics:
             self.host_metrics = HostMetrics(
@@ -404,9 +412,7 @@ class HermesOTelPlugin:
                 attrs.setdefault("hermes.session_id", str(session_id))
                 attrs.setdefault("gen_ai.conversation.id", str(session_id))
                 if span is None:
-                    span = self.spans.get_current_parent(
-                        str(session_id)
-                    ) or self.spans.get_session_root(str(session_id))
+                    span = self.spans.correlation_span(str(session_id))
             context = set_span_in_context(span) if span is not None else None
             otel_logger = provider.get_logger(_ev.SCOPE_NAME, self.plugin_version)
             from opentelemetry._logs import LogRecord, SeverityNumber
@@ -875,16 +881,24 @@ class HermesOTelPlugin:
         bottom) and not in the turn's sweep set: :meth:`end_turn` ends it, and
         is the only place that does.
         """
-        return self.start_span(
-            name=SN.SESSION,
-            key=session_scope_key(session_id),
-            kind=SN.AGENT_KIND,
-            attributes=attributes,
-            session_id=session_id,
-            parent=parent,
-            links=links,
-            sweep_with_turn=False,
+        reserved = self.spans.pop_reserved(session_id)
+        gen = self.spans.id_generator
+        use = (
+            gen.use(reserved.trace_id, reserved.span_id)
+            if reserved is not None and gen is not None and parent is None
+            else contextlib.nullcontext()
         )
+        with use:
+            return self.start_span(
+                name=SN.SESSION,
+                key=session_scope_key(session_id),
+                kind=SN.AGENT_KIND,
+                attributes=attributes,
+                session_id=session_id,
+                parent=parent,
+                links=links,
+                sweep_with_turn=False,
+            )
 
     #: Turn attributes the session span repeats: the usage and cost roll-up.
     _SESSION_ROLLUP_PREFIXES = SESSION_ROLLUP_PREFIXES

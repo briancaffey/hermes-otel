@@ -1336,6 +1336,27 @@ ROWS: Tuple[Row, ...] = (
         "Tool name as the `hermes.tool.call` event carries it",
     ),
     Row(
+        ("hermes.compaction.outcome",),
+        "event",
+        "session",
+        "",
+        "`committed` on the `compaction.attempt` event: Hermes's `post_compaction` fires only for a committed compaction (#736)",
+    ),
+    Row(
+        ("hermes.chunk.index", "hermes.chunk.kind", "hermes.chunk.chars"),
+        "event",
+        "llm",
+        "",
+        "On the opt-in `llm.chunk` event (`logs.events.stream_chunks`): the chunk's 0-based position in its stream (counted by the plugin from Hermes's `on_stream_delta` calls), `text` or `reasoning` as Hermes reports it, and the delta's length in characters; the delta text itself is never exported",
+    ),
+    Row(
+        ("hermes.turn.id", "hermes.api.iteration"),
+        "event",
+        "llm",
+        "",
+        "Hermes's `turn_id` and loop `iteration` on the `llm.chunk` event, as `on_stream_delta` passes them",
+    ),
+    Row(
         ("hermes.commit.subject",),
         "event",
         "tool",
@@ -1725,6 +1746,10 @@ EVENT_INFERENCE_DETAILS = "gen_ai.client.inference.operation.details"
 # Bare, as opencode-plugin-otel names it, so one LogQL / SQL filter
 # (``event.name = "commit"``) reads both agents (#478).
 EVENT_COMMIT = "commit"
+# Bare, as NeMo Relay names its marks for the same occurrences (#736).
+EVENT_SKILL_LOAD = "skill.load"
+EVENT_COMPACTION_ATTEMPT = "compaction.attempt"
+EVENT_LLM_CHUNK = "llm.chunk"
 EVENT_NAMES: Tuple[str, ...] = (
     EVENT_TURN_START,
     EVENT_TURN_END,
@@ -1738,6 +1763,9 @@ EVENT_NAMES: Tuple[str, ...] = (
     EVENT_AUXILIARY_CALL,
     EVENT_INFERENCE_DETAILS,
     EVENT_COMMIT,
+    EVENT_SKILL_LOAD,
+    EVENT_COMPACTION_ATTEMPT,
+    EVENT_LLM_CHUNK,
 )
 
 

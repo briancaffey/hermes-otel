@@ -376,7 +376,16 @@ def _tool_session_attributes(tracer, session_id: str, kwargs: dict) -> Dict[str,
 
 
 def _record_skill_load(
-    tracer, session_id: str, summary, tool_name: str, args: Any, outcome: str, result_json: dict
+    tracer,
+    session_id: str,
+    summary,
+    tool_name: str,
+    args: Any,
+    outcome: str,
+    result_json: dict,
+    *,
+    call_id: Any = None,
+    span: Any = None,
 ) -> None:
     """A skill loaded by this tool call joins the turn summary and (opt-in)
     opens its execution-window span, once the load is known to have succeeded.
@@ -395,6 +404,22 @@ def _record_skill_load(
     if not succeeded:
         return
     summary.add_skill(skill)
+    # Relay's ``skill.load`` mark, for the same occurrence (#736): a skill
+    # Hermes loaded through a tool call. Our attribute names, not Relay's.
+    _emit_event(
+        tracer,
+        EV.SKILL_LOAD,
+        f"skill {skill} loaded",
+        {
+            "hermes.skill.name": skill,
+            "hermes.skill.source": skill_source,
+            "gen_ai.tool.name": tool_name,
+            "gen_ai.tool.call.id": call_id,
+        },
+        session_id=session_id,
+        span=span,
+        content=False,
+    )
     if tracer.config.skill_spans:
         _open_skill_span(
             tracer, session_id, skill, skill_source, _skill_dir_for(skill_source, args, result_json)
@@ -582,7 +607,17 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
         attributes.update(_tool_session_attributes(tracer, session_id, kwargs))
         summary = tracer.sessions.get_or_create(session_id).turn_summary
         summary.add_outcome(outcome)
-        _record_skill_load(tracer, session_id, summary, tool_name, args, outcome, result_json)
+        _record_skill_load(
+            tracer,
+            session_id,
+            summary,
+            tool_name,
+            args,
+            outcome,
+            result_json,
+            call_id=attributes.get("gen_ai.tool.call.id"),
+            span=tracer.spans.get_span(key),
+        )
 
     # Map outcome to span status. Only "error" is ERROR; other non-ok outcomes
     # (timeout, blocked, ...) are OK to avoid polluting error rates.

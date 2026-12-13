@@ -729,6 +729,45 @@ def on_session_reset(
 # continuation nests under it.
 
 
+def _emit_compaction_attempt(
+    tracer, session_id, old_id, kind, reason, before_tokens, after_tokens, messages_removed
+) -> None:
+    """Relay's ``compaction.attempt`` mark for the same occurrence (#736).
+
+    ``post_compaction`` fires once per *committed* compaction, so the outcome
+    is always ``committed``; Hermes reports no skipped or failed attempt.
+    """
+    attrs: Dict[str, Any] = {EV.ATTR_COMPACTION_OUTCOME: "committed"}
+    for attr, value in (("hermes.compaction.kind", kind), ("hermes.compaction.reason", reason)):
+        if value is not None and str(value):
+            attrs[attr] = truncate_string(str(value), 120)
+    for attr, value in (
+        ("hermes.compaction.before_tokens", before_tokens),
+        ("hermes.compaction.after_tokens", after_tokens),
+        ("hermes.compaction.messages_removed", messages_removed),
+    ):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            attrs[attr] = int(value)
+    if old_id:
+        attrs["hermes.session.rotated_from"] = truncate_string(old_id, _ID_MAX)
+    tokens = ""
+    if "hermes.compaction.before_tokens" in attrs and "hermes.compaction.after_tokens" in attrs:
+        tokens = (
+            f" ({attrs['hermes.compaction.before_tokens']} -> "
+            f"{attrs['hermes.compaction.after_tokens']} tokens)"
+        )
+    _emit_event(
+        tracer,
+        EV.COMPACTION_ATTEMPT,
+        f"compaction {attrs.get('hermes.compaction.kind', '')} committed{tokens}".replace(
+            "  ", " "
+        ),
+        attrs,
+        session_id=session_id or None,
+        content=False,
+    )
+
+
 @_fail_open
 def on_post_compaction(
     session_id: Optional[str] = None,
@@ -747,14 +786,25 @@ def on_post_compaction(
         f"on_post_compaction fired: new={new_id or '?'}, old={old_id or '?'}, "
         f"kind={kind or '?'}, reason={reason or '?'}"
     )
-    if not new_id or not old_id or old_id == new_id:
-        return  # Compaction kept the session id: nothing to migrate.
     tracer = get_tracer()
     if not tracer.is_enabled:
         return
-    if not tracer.migrate_session(old_id, new_id):
+    rotated = bool(new_id and old_id and old_id != new_id)
+    if rotated and not tracer.migrate_session(old_id, new_id):
         debug_log("  no in-flight state under the old id; nothing to migrate")
-        return
+        rotated = False
+    _emit_compaction_attempt(
+        tracer,
+        new_id or old_id,
+        old_id if old_id != new_id else "",
+        kind,
+        reason,
+        before_tokens,
+        after_tokens,
+        messages_removed,
+    )
+    if not rotated:
+        return  # Compaction kept the session id: nothing to migrate.
     # The re-keyed root was created under the old id: rewrite its identity
     # and mark the rotation, so backends and evaluators read the turn as one
     # continuation instead of a timed-out root plus a fresh one.

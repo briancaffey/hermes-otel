@@ -627,7 +627,12 @@ class HermesOtelConfig:
     )
     log_events: bool = _field(
         False,
-        "Emit structured `hermes.*` / GenAI events (log records with an event name) from the hooks; `logs.events.enabled`",
+        "Emit structured `hermes.*` / GenAI events (log records with an event name) from the hooks; `logs.events.enabled`, or `logs.events: true`",
+        "Logs",
+    )
+    log_events_stream_chunks: bool = _field(
+        False,
+        "Also emit one `llm.chunk` event per streamed chunk Hermes reports (`on_stream_delta`); high volume, off by default; needs `logs.events`; `logs.events.stream_chunks`",
         "Logs",
     )
     log_events_content: str = _field(
@@ -1117,8 +1122,15 @@ _LOGS_BLOCK: Dict[str, Any] = {
         "max_export_batch_size": "log_batch_max_export_batch_size",
         "export_timeout_ms": "log_batch_export_timeout_ms",
     },
-    "events": {"enabled": "log_events", "content": "log_events_content"},
+    "events": {
+        "enabled": "log_events",
+        "content": "log_events_content",
+        "stream_chunks": "log_events_stream_chunks",
+    },
 }
+#: Sub-blocks that also take a bare boolean, read as their ``enabled`` key
+#: (``logs.events: true``, #736).
+_LOGS_BOOL_BLOCKS: Dict[str, str] = {"events": "enabled"}
 # flat field -> ("block", "path") for rendering the effective yaml as a block
 LOGS_FLAT_TO_BLOCK: Dict[str, Tuple[str, ...]] = {}
 for _k, _v in _LOGS_BLOCK.items():
@@ -1146,6 +1158,8 @@ def _flatten_logs_block(block: Any, flat: Dict[str, Any]) -> Dict[str, Any]:
             if isinstance(target, dict):
                 if isinstance(v, dict):
                     _walk(v, target, f"{prefix}{k}.")
+                elif isinstance(v, bool) and k in _LOGS_BOOL_BLOCKS and spec is _LOGS_BLOCK:
+                    _walk({_LOGS_BOOL_BLOCKS[k]: v}, target, f"{prefix}{k}.")
                 else:
                     logger.warning(
                         f"[hermes-otel] config.yaml {prefix}{k} must be a mapping; ignoring"

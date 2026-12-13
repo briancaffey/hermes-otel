@@ -427,7 +427,10 @@ def _attribute(
 
     * ``context``: the record already carries a trace id (a span was current
       on the logging thread); the session is the one it names, else the tag's.
-    * ``session_tag``: the tracker has an open span for the tagged session.
+    * ``session_tag``: the tracker has a span for the tagged session (else
+      for the one the record names): its innermost open span, else its latest
+      ended turn, else the ids reserved for its first span
+      (``SpanTracker.correlation_span``, #736).
     * ``single_session``: exactly one session has a turn in flight and the
       record does not name another one (#186 policy).
     * ``session_tag`` again, ids left empty: Hermes knows the session even
@@ -437,6 +440,8 @@ def _attribute(
         return ATTRIBUTION_CONTEXT, named_session or tagged_session
     if tagged_session and _stamp(rec, span_for_session(tagged_session)):
         return ATTRIBUTION_SESSION_TAG, tagged_session
+    if named_session and not tagged_session and _stamp(rec, span_for_session(named_session)):
+        return ATTRIBUTION_SESSION_TAG, named_session
     found = resolve() if resolve is not None else None
     if found:
         session, span = found
@@ -496,7 +501,7 @@ class HermesLogProcessor(LogRecordProcessor):  # type: ignore[misc]
         if tracker is None:
             return None
         try:
-            return tracker.get_current_parent(session_id) or tracker.get_session_root(session_id)
+            return tracker.correlation_span(session_id)
         except Exception:
             return None
 

@@ -50,13 +50,36 @@ from typing import Any, Dict, Optional
 # StatusCode, and the plugin is unusable without the OTel API anyway, so
 # failing fast here beats a NameError on the first closed span.
 try:
-    from opentelemetry.trace import Status, StatusCode
+    from opentelemetry.trace import (
+        NonRecordingSpan,
+        SpanContext,
+        Status,
+        StatusCode,
+        TraceFlags,
+    )
 
     _OTEL_AVAILABLE = True
 except ImportError:  # pragma: no cover — the plugin is unusable without OTel
     _OTEL_AVAILABLE = False
     Status = None  # type: ignore[assignment]
     StatusCode = None  # type: ignore[assignment]
+    NonRecordingSpan = SpanContext = TraceFlags = None  # type: ignore[assignment]
+
+
+def _context_of(span: Any) -> Any:
+    """``span``'s valid SpanContext, or None."""
+    try:
+        ctx = span.get_span_context() if span is not None else None
+    except Exception:
+        return None
+    return ctx if ctx is not None and getattr(ctx, "is_valid", False) else None
+
+
+def _placeholder(ctx: Any) -> Any:
+    """A non-recording span carrying ``ctx`` (for log correlation), or None."""
+    if ctx is None or NonRecordingSpan is None:
+        return None
+    return NonRecordingSpan(ctx)
 
 
 # Per-context parent span stack. Using ContextVar (not threading.local)
@@ -79,6 +102,10 @@ def session_scope_key(session_id: Any) -> str:
     """The key of a session's ``invoke_agent hermes.session`` span (a top-level
     session; a delegated child's lives under ``subagent:<child id>``)."""
     return f"session:{session_id}"
+
+
+#: Keys whose span, once ended, is a session's latest context for log correlation.
+_CORRELATED_PREFIXES = ("turn:", "session:", "subagent:")
 
 
 def logical_key(session_id: Any) -> str:
@@ -170,6 +197,18 @@ class SpanTracker:
         # session_id -> (perf_counter, epoch ns) of the last span that ended
         # under the session's open turn; dropped with the turn's keys.
         self._last_span_end: Dict[str, tuple] = {}
+        # Log correlation (#736). session_id -> SpanContext of the session's
+        # latest ended turn or session span (what a record logged after the
+        # turn, at finalize, carries), and session_id -> the ids reserved for
+        # the session's next session span (what a record logged before the
+        # session's first span carries; ``start_session_scope`` uses them).
+        # ``id_generator`` is the pipeline's ReservableIdGenerator, set by the
+        # tracer; ``reservations`` is off when a launcher parents the session
+        # span elsewhere (TRACEPARENT), whose trace id cannot be known early.
+        self._last_context: "OrderedDict[str, Any]" = OrderedDict()
+        self._reserved: "OrderedDict[str, Any]" = OrderedDict()
+        self.id_generator: Any = None
+        self.reservations = True
 
     # Per-session tables keyed by a session id Hermes may never close: the
     # same cap SessionState uses for its own.
@@ -309,6 +348,73 @@ class SpanTracker:
         with self._lock:
             live = [(sid, st[0]) for sid, st in self._session_parent_stacks.items() if st]
         return live[0] if len(live) == 1 else None
+
+    # ── Log correlation (#736) ───────────────────────────────────────────
+
+    def correlation_span(self, session_id: Optional[str]) -> Any:
+        """The span a log record or event of ``session_id`` should carry ids of.
+
+        The innermost open span of the session (its stack, else its open
+        session span, which in ``trace_scope: session`` outlives the turns);
+        else the session's latest ended turn (a record written after the turn,
+        or at finalize); else, for a delegated child, its delegation span; else,
+        for a session that has not opened a span in this process yet, a
+        placeholder carrying the ids reserved for its next session span, so a line Hermes logs before the first hook still lands
+        in the trace that follows. ``None`` when none applies.
+        """
+        if not session_id:
+            return None
+        sid = str(session_id)
+        with self._lock:
+            stack = self._session_parent_stacks.get(sid)
+            if stack:
+                return stack[-1]
+            scope = self._active_spans.get(session_scope_key(sid))
+            if scope is not None:
+                return scope
+            ctx = self._last_context.get(sid)
+            record = self._subagent_registry.get(sid) if ctx is None else None
+        if record is not None:
+            # A delegated child before its first span: its session span will
+            # open under the delegation, so the delegation's ids are the
+            # truthful ones (the reserved ids would not be used).
+            span = record.get("span")
+            if _context_of(span) is not None:
+                return span
+            return _placeholder(record.get("context"))
+        if ctx is None:
+            ctx = self.reserve_session_context(sid)
+        return _placeholder(ctx)
+
+    def remember_context(self, session_id: str, span: Any) -> None:
+        """Keep ``span``'s context as the session's latest ended span."""
+        ctx = _context_of(span)
+        if ctx is None or not session_id:
+            return
+        with self._lock:
+            self._remember(self._last_context, str(session_id), ctx)
+
+    def reserve_session_context(self, session_id: str) -> Any:
+        """The context reserved for ``session_id``'s next session span, made on
+        first use; ``None`` when reservations are off or the pipeline has no
+        reservable id generator."""
+        gen = self.id_generator
+        if gen is None or not self.reservations or SpanContext is None:
+            return None
+        with self._lock:
+            ctx = self._reserved.get(session_id)
+            if ctx is None:
+                trace_id, span_id = gen.reserve()
+                ctx = SpanContext(
+                    trace_id, span_id, is_remote=False, trace_flags=TraceFlags(TraceFlags.SAMPLED)
+                )
+                self._remember(self._reserved, session_id, ctx)
+            return ctx
+
+    def pop_reserved(self, session_id: str) -> Any:
+        """The ids reserved for ``session_id`` (and forget them), or None."""
+        with self._lock:
+            return self._reserved.pop(str(session_id), None)
 
     def drop_session(self, session_id: str) -> None:
         """Forget every per-session record for ``session_id``.
@@ -660,6 +766,9 @@ class SpanTracker:
         """
         with self._lock:
             span = self._active_spans.pop(key, None)
+            ctx = _context_of(span) if span and key.startswith(_CORRELATED_PREFIXES) else None
+            if ctx is not None:
+                self._remember(self._last_context, key.split(":", 1)[1], ctx)
         if not span:
             return
 

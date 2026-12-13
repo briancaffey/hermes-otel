@@ -4,6 +4,7 @@
    "attributes": {
     "event.name": "hermes.session.finalize",
     "gen_ai.conversation.id": "old",
+    "hermes.log.attribution": "context",
     "hermes.platform": "cli",
     "hermes.session.duration_s": "<num>",
     "hermes.session.finalize_reason": "new_command",
@@ -13,8 +14,8 @@
    "body": "session old finalized (new_command): 1 turn(s) over <s>",
    "event_name": "hermes.session.finalize",
    "severity": "INFO",
-   "span": null,
-   "trace": null
+   "span": "S1",
+   "trace": "T1"
   },
   {
    "attributes": {

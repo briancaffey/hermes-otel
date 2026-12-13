@@ -242,3 +242,88 @@ def test_secrets_in_the_prompt_are_redacted_on_export(inmemory_otel_setup, relay
     after = from_sdk_spans([redact_span(s) for s in raw], scenario=tag)
     result = checks.run_check(check_id, after, relay)
     assert result.status == checks.PASS, (result.reason, result.observed)
+
+
+# ── logs (#736) ─────────────────────────────────────────────────────────
+
+
+def _sdk_log(rec):
+    """An SDK log record as parity's LogRecord."""
+    from parity.model import LogRecord
+
+    r = rec.log_record
+    return LogRecord(
+        name=r.event_name or None,
+        logger=getattr(rec, "instrumentation_scope", None) and rec.instrumentation_scope.name,
+        trace_id=format(r.trace_id, "032x") if r.trace_id else None,
+        span_id=format(r.span_id, "016x") if r.span_id else None,
+        severity=r.severity_text,
+        body=r.body,
+        attributes=dict(r.attributes or {}),
+    )
+
+
+@pytest.fixture
+def ours_with_logs(inmemory_otel_setup, monkeypatch):
+    """The scenarios with logs.capture, logs.events and logs.events.stream_chunks on."""
+    from unittest.mock import patch
+
+    from helpers.otel_logs import InMemoryLogExporter
+    from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
+    from opentelemetry.sdk.resources import Resource
+
+    from hermes_otel import log_handler as lh
+    from hermes_otel import redaction
+    from hermes_otel.plugin_config import HermesOtelConfig
+    from hermes_otel.testing import attach_logs
+
+    monkeypatch.setattr(redaction, "_hermes_resolved", True)
+    monkeypatch.setattr(redaction, "_hermes_redactor", None)
+    exporter, plugin = inmemory_otel_setup
+    plugin.config = HermesOtelConfig(
+        capture_logs=True, log_events=True, log_events_stream_chunks=True
+    )
+    logs = InMemoryLogExporter()
+    with patch.object(
+        lh, "build_log_processors", return_value=[(SimpleLogRecordProcessor(logs), object())]
+    ):
+        attach_logs(plugin, [], resource=Resource.create({"service.name": "t"}))
+    try:
+        tags = run_all(exporter)
+        records = [_sdk_log(r) for r in logs.get_finished_logs()]
+    finally:
+        lh.uninstall_handler(None)
+    meta = {
+        "variants": {"logs.events.enabled": True, "logs.events.stream_chunks": True},
+        "logs_sampled": False,
+    }
+    return from_sdk_spans(
+        exporter.get_finished_spans(),
+        scenario=lambda s: tags.get(s.trace_id),
+        logs=records,
+        meta=meta,
+    )
+
+
+@pytest.mark.parametrize(
+    "check_id",
+    [
+        "logs.events_bool_accepted",
+        "logs.mark_names_match",
+        "logs.trace_correlated",
+        "logs.chunk_records[opt-in]",
+    ],
+)
+def test_logs_checks_pass_against_relay(ours_with_logs, check_id):
+    _ours, relay = load_fixture(FIXTURE)  # every Relay mark, the broken scenarios' too
+    result = checks.run_check(check_id, ours_with_logs, relay)
+    assert result.status == checks.PASS, (result.reason, result.observed)
+
+
+def test_the_first_line_of_a_session_is_in_its_trace(ours_with_logs):
+    """Hermes logs a turn's first line before the first hook; it carries the
+    ids reserved for the session span that follows (#736)."""
+    lines = [r for r in ours_with_logs.logs if str(r.body).startswith("conversation turn")]
+    assert lines and all(r.trace_id for r in lines)
+    traces = {s.trace_id for s in ours_with_logs.spans}
+    assert {r.trace_id for r in lines} <= traces

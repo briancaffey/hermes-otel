@@ -65,7 +65,8 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | `log_batch_max_export_batch_size` | int | `512` | Log batch processor: records per export request; `logs.batch.max_export_batch_size`. Bounds: ≥ 1 |
 | `log_batch_export_timeout_ms` | int | `30000` | Log batch processor: per-export timeout; `logs.batch.export_timeout_ms`. Bounds: ≥ 1 |
 | `log_live_min_level` | string | `"INFO"` | Floor for the dashboard's live Logs tab (`INFO` default; the OTLP path keeps `log_level`); `logs.live_min_level` |
-| `log_events` | bool | `false` | Emit structured `hermes.*` / GenAI events (log records with an event name) from the hooks; `logs.events.enabled` |
+| `log_events` | bool | `false` | Emit structured `hermes.*` / GenAI events (log records with an event name) from the hooks; `logs.events.enabled`, or `logs.events: true` |
+| `log_events_stream_chunks` | bool | `false` | Also emit one `llm.chunk` event per streamed chunk Hermes reports (`on_stream_delta`); high volume, off by default; needs `logs.events`; `logs.events.stream_chunks` |
 | `log_events_content` | string | `"inherit"` | Content on events: `inherit` (follow `content_capture`) / `full` / `preview` / `off`; `logs.events.content` |
 | `emit_genai_metrics` | bool | `true` | Also emit the OTel GenAI spec metrics (`gen_ai.client.*`, `gen_ai.agent.*`) |
 | `metrics_temporality` | string \| null | *(unset)* | Metric temporality for OTLP export: `cumulative` (Prometheus family) or `delta` (Datadog, New Relic, Logfire); unset = SDK default; a backend entry's own value wins |

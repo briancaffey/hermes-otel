@@ -68,7 +68,7 @@ BASELINE = {
     "scope.turn_default_unchanged": ("pass", "2 turns in 2 traces"),
     "logs.chunk_records[opt-in]": ("skipped", "needs the logs.events.stream_chunks variant"),
     "logs.mark_names_match": ("fail", "0 of 2 Relay marks present"),
-    "logs.events_bool_accepted": ("fail", "logs.events: true gives log_events=False"),
+    "logs.events_bool_accepted": ("pass", "logs.events: true turns events on"),
     "logs.trace_correlated": ("fail", "44 of 48 session records (a sample) have a trace id"),
     "metrics.relay_set_is_subset": ("fail", "1 of 1 Relay metrics missing"),
     "metrics.ttfc_labels_match": ("skipped", "this export does not record metric labels"),
@@ -563,7 +563,7 @@ def test_report_writes_json_and_markdown(tmp_path, capsys):
     code = report.main(["--fixture", str(FIXTURE), "--out", str(tmp_path), "--name", "t"])
     assert code == 0
     data = json.loads((tmp_path / "t.json").read_text())
-    assert data["summary"] == {"pass": 10, "fail": 23, "skipped": 4}
+    assert data["summary"] == {"pass": 11, "fail": 22, "skipped": 4}
     assert data["scenarios"]["excluded_known_broken"].keys() == set(BROKEN)
     md = (tmp_path / "t.md").read_text()
     assert "| `kind.client_on_provider_calls` | fail |" in md

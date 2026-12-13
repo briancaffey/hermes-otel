@@ -184,7 +184,10 @@ def build_inmemory_plugin(
 
     resource = Resource.create({"service.name": service_name})
     span_exporters = [InMemorySpanExporter() for _ in range(exporters)]
-    provider = TracerProvider(resource=resource)
+    from .pipeline import ReservableIdGenerator
+
+    id_generator = ReservableIdGenerator()
+    provider = TracerProvider(resource=resource, id_generator=id_generator)
     common = (config.common_attributes if config is not None else None) or {}
     if common:  # ahead of the exporters, as build_pipeline attaches it (#480)
         provider.add_span_processor(CommonAttributesProcessor(common))
@@ -195,6 +198,7 @@ def build_inmemory_plugin(
         processors.append(proc)
 
     plugin = HermesOTelPlugin(config=config)
+    plugin.spans.id_generator = id_generator
     if profile_name is not None:
         plugin.profile_name = profile_name
     attach_pipeline(

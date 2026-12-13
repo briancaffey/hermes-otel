@@ -13,12 +13,14 @@ Each driver reproduces the event order the 1.35 half of the recording shows
 
 from __future__ import annotations
 
+import logging
 from typing import Callable, Dict, List, Optional, Sequence
 
 from hermes_otel.hooks import (
     on_api_request_error,
     on_post_api_request,
     on_post_auxiliary_call,
+    on_post_compaction,
     on_post_llm_call,
     on_post_tool_call,
     on_pre_api_request,
@@ -28,9 +30,14 @@ from hermes_otel.hooks import (
     on_session_end,
     on_session_finalize,
     on_session_start,
+    on_stream_delta,
     on_subagent_start,
     on_subagent_stop,
 )
+
+#: Hermes's turn-setup logger: its first line of a session is written before
+#: the first hook opens a span (agent/turn_context.py, #736).
+TURN_LOG = logging.getLogger("agent.turn_context")
 
 MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 PROVIDER = "nvidia"
@@ -72,6 +79,9 @@ class Turn:
         self.sid, self.turn_id, self.platform, self.model = session_id, turn_id, platform, model
         self.prompt = prompt or f"prompt of {turn_id}"
         self.step = 0
+        TURN_LOG.info(
+            "conversation turn: session=%s", session_id, extra={"session_tag": f" [{session_id}]"}
+        )
         if first:
             on_session_start(session_id=session_id, model=model, platform=platform)
         on_pre_llm_call(
@@ -180,12 +190,35 @@ class Turn:
         on_post_tool_call(
             tool_name=name,
             args=args or {"command": "ls"},
-            result='{"error": "No such file", "exit_code": 1}' if error else '{"output": "ok"}',
+            result=(
+                '{"error": "No such file", "exit_code": 1}'
+                if error
+                else (
+                    '{"success": true, "content": "..."}'
+                    if name == "skill_view"
+                    else '{"output": "ok"}'
+                )
+            ),
             task_id=f"{self.turn_id}-task",
             tool_call_id=call_id,
             session_id=self.sid,
             status="error" if error else "ok",
         )
+
+    def stream(self, deltas: int = 3) -> None:
+        """What ``on_stream_delta`` reports while a reply streams (registered only
+        with ``logs.events.stream_chunks``)."""
+        for i in range(deltas):
+            on_stream_delta(
+                session_id=self.sid,
+                turn_id=self.turn_id,
+                iteration=self.step,
+                delta=f"part {i} ",
+                kind="text",
+                model=self.model,
+                provider=PROVIDER,
+                surface=self.platform,
+            )
 
     def aux(self, task: str, request_id: str) -> None:
         auxiliary_call(self.sid, self.turn_id, task, request_id, platform=self.platform)
@@ -240,6 +273,7 @@ def auxiliary_call(
 
 def plain_chat() -> None:
     t = Turn("s-plain", "plain-t1")
+    t.stream()
     t.model_step()
     t.end()
 
@@ -395,6 +429,23 @@ def secret_in_prompt() -> None:
     t.end()
 
 
+def compaction() -> None:
+    # A forced compaction that commits and keeps the session id (Hermes fires
+    # no hook for the attempts Relay reports as skipped, #736).
+    t = Turn("s-compact", "compact-t1")
+    t.model_step()
+    on_post_compaction(
+        session_id="s-compact",
+        old_session_id="",
+        kind="summarize",
+        reason="manual",
+        before_tokens=9000,
+        after_tokens=2500,
+        messages_removed=6,
+    )
+    t.end()
+
+
 def resume_three_turns() -> None:
     for n, tools in enumerate((1, 0, 0)):
         t = Turn("s-resume", f"resume-t{n}", first=True)
@@ -428,6 +479,7 @@ SCENARIOS: Dict[str, Callable[[], None]] = {
     "cron-job": cron_job,
     "oneshot-tool": oneshot_tool,
     "secret-in-prompt": secret_in_prompt,
+    "compaction": compaction,
     "resume-three-turns": resume_three_turns,
     "aux-no-turn": aux_no_turn,
 }

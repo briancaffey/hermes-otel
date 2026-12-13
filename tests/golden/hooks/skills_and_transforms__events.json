@@ -97,6 +97,24 @@
   },
   {
    "attributes": {
+    "event.name": "skill.load",
+    "gen_ai.conversation.id": "20261012_090000_golden",
+    "gen_ai.tool.call.id": "sk1",
+    "gen_ai.tool.name": "skill_view",
+    "hermes.log.attribution": "context",
+    "hermes.platform": "cli",
+    "hermes.session_id": "20261012_090000_golden",
+    "hermes.skill.name": "golden_skill",
+    "hermes.skill.source": "skill_view"
+   },
+   "body": "skill golden_skill loaded",
+   "event_name": "skill.load",
+   "severity": "INFO",
+   "span": "S5",
+   "trace": "T1"
+  },
+  {
+   "attributes": {
     "event.name": "hermes.tool.call",
     "gen_ai.conversation.id": "20261012_090000_golden",
     "gen_ai.tool.call.id": "tc1",

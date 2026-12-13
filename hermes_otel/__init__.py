@@ -44,6 +44,17 @@ def register(ctx):
         except Exception:
             debug_log(f"{hook_name} hook unavailable")
 
+    # Opt-in hooks (#736): registered only when their switch is on, so the
+    # default install declares and registers the same set.
+    for hook_name, callback, field_name in hooks.OPT_IN_HOOKS:
+        if not getattr(tracer.config, field_name, False):
+            continue
+        try:
+            ctx.register_hook(hook_name, bind_tracer(tracer, callback))
+            registered += 1
+        except Exception:
+            debug_log(f"{hook_name} hook unavailable")
+
     # Trace-context propagation to MCP servers. `mcp_request_headers` is not a
     # hook in any Hermes release (it was proposed upstream in
     # NousResearch/hermes-agent#52211 and withdrawn because the MCP SDK 2.x

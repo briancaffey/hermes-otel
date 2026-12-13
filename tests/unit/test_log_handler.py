@@ -937,6 +937,9 @@ class _FakeTracker:
     def get_session_root(self, session_id):
         return (self._holder.get("tracker") or {}).get(session_id)
 
+    def correlation_span(self, session_id):
+        return (self._holder.get("tracker") or {}).get(session_id)
+
 
 class TestLiveSinkOnTheProvider:
     def test_live_rows_match_the_exported_record(self, tmp_path, monkeypatch):

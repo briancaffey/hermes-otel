@@ -4,6 +4,7 @@
    "attributes": {
     "event.name": "hermes.session.finalize",
     "gen_ai.conversation.id": "20261012_090000_golden",
+    "hermes.log.attribution": "context",
     "hermes.platform": "cli",
     "hermes.session.duration_s": "<num>",
     "hermes.session.finalize_reason": "cli_exit",
@@ -13,8 +14,8 @@
    "body": "session 20261012_090000_golden finalized (cli_exit): 1 turn(s) over <s>",
    "event_name": "hermes.session.finalize",
    "severity": "INFO",
-   "span": null,
-   "trace": null
+   "span": "S1",
+   "trace": "T1"
   },
   {
    "attributes": {

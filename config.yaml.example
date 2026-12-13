@@ -218,9 +218,10 @@
 #     max_queue_size: 2048
 #     max_export_batch_size: 512
 #     export_timeout_ms: 30000
-#   events:                        # structured hermes.* / GenAI events (off by default)
-#     enabled: false
+#   events:                        # structured hermes.* / GenAI events (off by default;
+#     enabled: false               #   `events: true` is short for `enabled: true`)
 #     content: inherit             # inherit (follow content_capture) | full | preview | off
+#     stream_chunks: false         # one llm.chunk event per streamed delta (high volume)
 #
 # Per backend, `logs:` on an entry may be `true` / `false` (the signal switch)
 # or a mapping with the same `level`, `exclude_loggers`, `logger_levels`,

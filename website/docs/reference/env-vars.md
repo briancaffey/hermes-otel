@@ -170,6 +170,7 @@ Every scalar or list field of the config file can be overridden by `HERMES_OTEL_
 | `HERMES_OTEL_LOG_BATCH_EXPORT_TIMEOUT_MS` | `log_batch_export_timeout_ms` | int | `30000` |
 | `HERMES_OTEL_LOG_LIVE_MIN_LEVEL` | `log_live_min_level` | string | `"INFO"` |
 | `HERMES_OTEL_LOG_EVENTS` | `log_events` | bool | `false` |
+| `HERMES_OTEL_LOG_EVENTS_STREAM_CHUNKS` | `log_events_stream_chunks` | bool | `false` |
 | `HERMES_OTEL_LOG_EVENTS_CONTENT` | `log_events_content` | string | `"inherit"` |
 | `HERMES_OTEL_EMIT_GENAI_METRICS` | `emit_genai_metrics` | bool | `true` |
 | `HERMES_OTEL_METRICS_TEMPORALITY` | `metrics_temporality` | string | *(unset)* |

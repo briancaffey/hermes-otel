@@ -178,6 +178,51 @@ Emitted from **`post_tool_call`**. Severity: INFO. Body: `commit`.
 | `gen_ai.tool.call.id` |  |
 | `hermes.commit.subject` | yes |
 
+### `skill.load`
+
+Emitted from **`post_tool_call`**. Severity: INFO. Body: `skill <name> loaded`.
+
+Relay parity: NeMo Relay's `skill.load` mark, under the same name; Relay puts its fields in the body, this event in attributes.
+
+| Attribute | Content-gated |
+|---|---|
+| `hermes.skill.name` |  |
+| `hermes.skill.source` |  |
+| `gen_ai.tool.name` |  |
+| `gen_ai.tool.call.id` |  |
+
+### `compaction.attempt`
+
+Emitted from **`post_compaction`**. Severity: INFO. Body: `compaction <kind> committed (<before> -> <after> tokens)`.
+
+Relay parity: NeMo Relay's `compaction.attempt` mark, under the same name. Hermes fires `post_compaction` only for a committed compaction, so `hermes.compaction.outcome` is always `committed`: the attempts Relay reports as `skipped` have no hook and no event here.
+
+| Attribute | Content-gated |
+|---|---|
+| `hermes.compaction.outcome` |  |
+| `hermes.compaction.kind` |  |
+| `hermes.compaction.reason` |  |
+| `hermes.compaction.before_tokens` |  |
+| `hermes.compaction.after_tokens` |  |
+| `hermes.compaction.messages_removed` |  |
+| `hermes.session.rotated_from` |  |
+
+### `llm.chunk`
+
+Emitted from **`on_stream_delta (only with `logs.events.stream_chunks: true`)`**. Severity: DEBUG. Body: `chunk <index>`.
+
+Relay parity: NeMo Relay's `llm.chunk` mark, under the same name. Hermes's stream observer reports the delta text and its kind, not the provider's chunk object, so there is no usage, finish reason or choice index per chunk.
+
+| Attribute | Content-gated |
+|---|---|
+| `hermes.chunk.index` |  |
+| `hermes.chunk.kind` |  |
+| `hermes.chunk.chars` |  |
+| `hermes.turn.id` |  |
+| `hermes.api.iteration` |  |
+| `gen_ai.request.model` |  |
+| `gen_ai.provider.name` |  |
+
 ### `gen_ai.client.inference.operation.details`
 
 Emitted from **`post_api_request`**. Severity: INFO. Body: `<operation> <model> (<input>/<output> tokens)`.

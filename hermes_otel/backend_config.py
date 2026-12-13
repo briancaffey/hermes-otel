@@ -259,6 +259,8 @@ def _coerce_backend_log_overrides(raw: Dict[str, Any], idx: int) -> Dict[str, An
             else:
                 out[k] = parsed
         elif k == "events":
+            if isinstance(v, bool):  # ``events: false`` is ``{enabled: false}`` (#736)
+                v = {"enabled": v}
             if not isinstance(v, dict):
                 logger.warning(
                     f"[hermes-otel] config.yaml {where}.events must be a mapping; ignoring"

@@ -108,6 +108,9 @@ def render_events_table() -> str:
         out.append(
             f"Emitted from **`{spec['hook']}`**. Severity: {spec['severity']}. Body: `{spec['body']}`."
         )
+        if spec.get("relay"):
+            out.append("")
+            out.append(f"Relay parity: {spec['relay']}.")
         out.append("")
         out.append("| Attribute | Content-gated |")
         out.append("|---|---|")

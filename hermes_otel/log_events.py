@@ -36,11 +36,20 @@ KANBAN_TRANSITION = _sc.EVENT_KANBAN_TRANSITION
 AUXILIARY_CALL = _sc.EVENT_AUXILIARY_CALL
 INFERENCE_DETAILS = _sc.EVENT_INFERENCE_DETAILS
 COMMIT = _sc.EVENT_COMMIT
+SKILL_LOAD = _sc.EVENT_SKILL_LOAD
+COMPACTION_ATTEMPT = _sc.EVENT_COMPACTION_ATTEMPT
+LLM_CHUNK = _sc.EVENT_LLM_CHUNK
 
 # Event-only attributes (the spans carry *_ms; events report seconds per semconv).
 ATTR_TOOL_DURATION_S = "hermes.tool.duration_s"
 ATTR_TURN_DURATION_S = "hermes.turn.duration_s"
 ATTR_COMMIT_SUBJECT = "hermes.commit.subject"
+ATTR_COMPACTION_OUTCOME = "hermes.compaction.outcome"
+ATTR_CHUNK_INDEX = "hermes.chunk.index"
+ATTR_CHUNK_KIND = "hermes.chunk.kind"
+ATTR_CHUNK_CHARS = "hermes.chunk.chars"
+ATTR_TURN_ID = "hermes.turn.id"
+ATTR_API_ITERATION = "hermes.api.iteration"
 
 # Attribute-name prefixes each event copies from its span's attribute dict.
 TOOL_PREFIXES = ("gen_ai.tool.", "hermes.tool.")
@@ -231,6 +240,48 @@ EVENTS: Dict[str, Dict[str, Any]] = {
             "gen_ai.tool.name",
             "gen_ai.tool.call.id",
             "hermes.commit.subject (content)",
+        ),
+    },
+    "skill.load": {
+        "hook": "post_tool_call",
+        "severity": "INFO",
+        "body": "skill <name> loaded",
+        "relay": "NeMo Relay's `skill.load` mark, under the same name; Relay puts its fields in the body, this event in attributes",
+        "attributes": (
+            "hermes.skill.name",
+            "hermes.skill.source",
+            "gen_ai.tool.name",
+            "gen_ai.tool.call.id",
+        ),
+    },
+    "compaction.attempt": {
+        "hook": "post_compaction",
+        "severity": "INFO",
+        "body": "compaction <kind> committed (<before> -> <after> tokens)",
+        "relay": "NeMo Relay's `compaction.attempt` mark, under the same name. Hermes fires `post_compaction` only for a committed compaction, so `hermes.compaction.outcome` is always `committed`: the attempts Relay reports as `skipped` have no hook and no event here",
+        "attributes": (
+            "hermes.compaction.outcome",
+            "hermes.compaction.kind",
+            "hermes.compaction.reason",
+            "hermes.compaction.before_tokens",
+            "hermes.compaction.after_tokens",
+            "hermes.compaction.messages_removed",
+            "hermes.session.rotated_from",
+        ),
+    },
+    "llm.chunk": {
+        "hook": "on_stream_delta (only with `logs.events.stream_chunks: true`)",
+        "severity": "DEBUG",
+        "body": "chunk <index>",
+        "relay": "NeMo Relay's `llm.chunk` mark, under the same name. Hermes's stream observer reports the delta text and its kind, not the provider's chunk object, so there is no usage, finish reason or choice index per chunk",
+        "attributes": (
+            "hermes.chunk.index",
+            "hermes.chunk.kind",
+            "hermes.chunk.chars",
+            "hermes.turn.id",
+            "hermes.api.iteration",
+            "gen_ai.request.model",
+            "gen_ai.provider.name",
         ),
     },
     "gen_ai.client.inference.operation.details": {

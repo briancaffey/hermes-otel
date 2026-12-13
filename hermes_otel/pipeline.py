@@ -54,6 +54,7 @@ try:
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import Event, ReadableSpan, SpanProcessor, TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
+    from opentelemetry.sdk.trace.id_generator import RandomIdGenerator
     from opentelemetry.trace import Status
 
     _OTEL_AVAILABLE = True
@@ -468,6 +469,50 @@ else:  # pragma: no cover — plugin is unusable without OTel
     CommonAttributesProcessor = None  # type: ignore[assignment, misc]
 
 
+# ── ids reserved ahead of a span (#736) ───────────────────────────────
+
+
+class ReservableIdGenerator(RandomIdGenerator if _OTEL_AVAILABLE else object):  # type: ignore[misc]
+    """Random ids, except that a span started inside :meth:`use` gets ids
+    reserved earlier with :meth:`reserve`.
+
+    Hermes logs a turn's first lines before the hook that opens its session
+    span. The log processor reserves that span's ids then, stamps the lines
+    with them, and the session span is started with the same ids, so the lines
+    belong to the trace that follows (``SpanTracker.correlation_span``). The
+    SDK asks for a trace id only for a span without a valid parent; a session
+    span started under a parent keeps the parent's trace id, which is why
+    reservations are off whenever a launcher supplies one.
+    """
+
+    def __init__(self) -> None:
+        self._local = threading.local()
+
+    def reserve(self) -> tuple:
+        return RandomIdGenerator.generate_trace_id(self), RandomIdGenerator.generate_span_id(self)
+
+    @contextlib.contextmanager
+    def use(self, trace_id: int, span_id: int):
+        self._local.ids = [trace_id, span_id]
+        try:
+            yield
+        finally:
+            self._local.ids = None
+
+    def _take(self, index: int) -> int:
+        ids = getattr(self._local, "ids", None)
+        if ids and ids[index]:
+            value, ids[index] = ids[index], 0
+            return value
+        return 0
+
+    def generate_trace_id(self) -> int:
+        return self._take(0) or RandomIdGenerator.generate_trace_id(self)
+
+    def generate_span_id(self) -> int:
+        return self._take(1) or RandomIdGenerator.generate_span_id(self)
+
+
 # ── the Resource ───────────────────────────────────────────────────────
 
 
@@ -800,7 +845,11 @@ def build_pipeline(
         from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 
         provider_kwargs["sampler"] = ParentBased(TraceIdRatioBased(config.sample_rate))
+    id_generator = ReservableIdGenerator()
+    provider_kwargs["id_generator"] = id_generator
     provider = TracerProvider(**provider_kwargs)
+    if tracker is not None:
+        tracker.id_generator = id_generator
 
     def _attach(processor: Any) -> None:
         # Every processor sits behind the same MCP keepalive filter so
