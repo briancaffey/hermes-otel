@@ -35,6 +35,11 @@ differences" listed in `differences.json`. `STRICT=1` makes it exit 1 when a che
 `make`: `uv run --extra dev python -m parity.report [--fixture DIR | --exp DIR]
 [--name STEM] [--out DIR] [--no-write] [--strict]`.
 
+Two hand-written files sit beside the generated ones: `reports/CONSISTENCY.md`, the audit
+of 1.x span names left in the repository after the 2.0 sweep (#755), and `upstream/`, the
+drafts of reports for NeMo Relay and Hermes Agent that the runs turned up (#753; none
+filed).
+
 A live run needs:
 
 - the local Phoenix (`docker-compose/phoenix`, :6006) and OpenObserve
