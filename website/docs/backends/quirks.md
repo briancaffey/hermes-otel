@@ -459,6 +459,7 @@ Format: **quirk** → treatment (issue).
 - No column for the OTLP `event_name` field → events filter on the `event.name` attribute (#268). A list panel returns only the columns asked for, and numeric attributes come back empty unless requested as `float64` (#297).
 - The autocomplete catalogue is one bounded page → one search per metric namespace.
 - Ports remapped (4318 → 4328, 4317 → 4327, 8080 → 3301) so it coexists with LGTM and Jaeger.
+- Fresh volume, v0.154.0 / collector v0.166.0 (2026-12-14): the collector waits for its schema migrations (about three minutes on a loaded host) before it accepts OTLP; a batch sent in that window was lost (0 spans in ClickHouse) → wait for `Starting health_check extension` in `signoz-otel-collector`'s log before sending. 2.0 check after that: 41 of 42; metric totals read 5 of 8 model calls (open, the same shortfall as Uptrace 2.2.0).
 
 ### Jaeger (`jaeger`, v1 and v2)
 - Traces only → `metrics=False, logs=False` in the spec; a forced `metrics: true` is expected to 404.
