@@ -2490,7 +2490,7 @@ function Bars({ values, label }) {
 function Facts({ items }) {
   const shown = items.filter((i) => i.value != null && i.value !== "" && i.value !== false);
   if (!shown.length) return null;
-  return /* @__PURE__ */ React.createElement("dl", { className: "ho-facts" }, shown.map((i) => /* @__PURE__ */ React.createElement("div", { key: i.label, className: "ho-fact" }, /* @__PURE__ */ React.createElement("dt", null, i.label), /* @__PURE__ */ React.createElement("dd", null, i.value))));
+  return /* @__PURE__ */ React.createElement("dl", { className: "ho-facts" }, shown.map((i) => /* @__PURE__ */ React.createElement("div", { key: i.label, className: i.wide ? "ho-fact ho-fact-wide" : "ho-fact" }, /* @__PURE__ */ React.createElement("dt", null, i.label), /* @__PURE__ */ React.createElement("dd", null, i.value))));
 }
 function SourcePicker({ need }) {
   const { source, setSource, status: status2 } = useSourceInfo();
@@ -2856,20 +2856,24 @@ function Copyable({ value: value2, label }) {
 }
 
 // src/desktop/views/about.tsx
+function versionFacts(r) {
+  const items = versionRows(r).map((v) => ({ label: v.label, value: v.value ?? "not reported", wide: !!v.value?.startsWith("http") }));
+  return [...items.filter((i) => !i.wide), ...items.filter((i) => i.wide)];
+}
 function DestinationRow({ d }) {
   const detail = [rowsText(d), sizeText(d.size_bytes)].filter(Boolean).join(" \xB7 ");
-  return /* @__PURE__ */ React3.createElement("tr", null, /* @__PURE__ */ React3.createElement("td", null, /* @__PURE__ */ React3.createElement("div", null, d.name || d.type), /* @__PURE__ */ React3.createElement("div", { className: "ho-muted" }, d.kind === "local_store" ? "this machine" : d.type, d.origin === "relay" ? " \xB7 from NeMo Relay" : "")), /* @__PURE__ */ React3.createElement("td", null, d.enabled ? modeText(d.mode) : "off"), /* @__PURE__ */ React3.createElement("td", null, writtenText(d)), /* @__PURE__ */ React3.createElement("td", null, readableText(d)), /* @__PURE__ */ React3.createElement("td", { className: "ho-about-path" }, d.path ? /* @__PURE__ */ React3.createElement(Copyable, { value: d.path, label: "Copy" }) : /* @__PURE__ */ React3.createElement("span", { className: "ho-muted" }, "none"), detail ? /* @__PURE__ */ React3.createElement("div", { className: "ho-muted" }, detail) : null, d.note || d.error ? /* @__PURE__ */ React3.createElement("div", { className: "ho-tone-warn" }, d.note || d.error) : null));
+  return /* @__PURE__ */ React3.createElement("tr", null, /* @__PURE__ */ React3.createElement("td", null, /* @__PURE__ */ React3.createElement("div", null, d.name || d.type), /* @__PURE__ */ React3.createElement("div", { className: "ho-muted" }, d.kind === "local_store" ? "this machine" : d.name && d.name !== d.type ? d.type : "", d.origin === "relay" ? " \xB7 from NeMo Relay" : "")), /* @__PURE__ */ React3.createElement("td", null, d.enabled ? modeText(d.mode) : "off"), /* @__PURE__ */ React3.createElement("td", null, writtenText(d)), /* @__PURE__ */ React3.createElement("td", null, readableText(d)), /* @__PURE__ */ React3.createElement("td", { className: "ho-about-path" }, d.path ? /* @__PURE__ */ React3.createElement(Copyable, { value: d.path, label: "Copy" }) : /* @__PURE__ */ React3.createElement("span", { className: "ho-muted" }, "none"), detail ? /* @__PURE__ */ React3.createElement("div", { className: "ho-muted" }, detail) : null, d.note || d.error ? /* @__PURE__ */ React3.createElement("div", { className: "ho-tone-warn" }, d.note || d.error) : null));
 }
 function Content({ r }) {
-  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(Section, { title: "Versions" }, /* @__PURE__ */ React3.createElement(Facts, { items: versionRows(r).map((v) => ({ label: v.label, value: v.value ?? "not reported" })) })), /* @__PURE__ */ React3.createElement(Section, { title: "Destinations", hint: `mode: ${modeText(r.mode)}` }, r.destinations.length ? /* @__PURE__ */ React3.createElement("table", { className: "ho-insp-table ho-about-table" }, /* @__PURE__ */ React3.createElement("thead", null, /* @__PURE__ */ React3.createElement("tr", null, /* @__PURE__ */ React3.createElement("th", null, "Destination"), /* @__PURE__ */ React3.createElement("th", null, "Mode"), /* @__PURE__ */ React3.createElement("th", null, "Written"), /* @__PURE__ */ React3.createElement("th", null, "Read"), /* @__PURE__ */ React3.createElement("th", null, "Path or endpoint"))), /* @__PURE__ */ React3.createElement("tbody", null, r.destinations.map((d, i) => /* @__PURE__ */ React3.createElement(DestinationRow, { key: `${d.kind}-${d.name}-${i}`, d })))) : /* @__PURE__ */ React3.createElement(Blank, { title: "No destinations" })), /* @__PURE__ */ React3.createElement(Section, { title: "Configuration" }, /* @__PURE__ */ React3.createElement(
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(Section, { title: "Versions" }, /* @__PURE__ */ React3.createElement(Facts, { items: versionFacts(r) })), /* @__PURE__ */ React3.createElement(Section, { title: "Destinations", hint: `mode: ${modeText(r.mode)}` }, r.destinations.length ? /* @__PURE__ */ React3.createElement("table", { className: "ho-insp-table ho-about-table" }, /* @__PURE__ */ React3.createElement("thead", null, /* @__PURE__ */ React3.createElement("tr", null, /* @__PURE__ */ React3.createElement("th", null, "Destination"), /* @__PURE__ */ React3.createElement("th", null, "Mode"), /* @__PURE__ */ React3.createElement("th", null, "Written"), /* @__PURE__ */ React3.createElement("th", null, "Read"), /* @__PURE__ */ React3.createElement("th", null, "Path or endpoint"))), /* @__PURE__ */ React3.createElement("tbody", null, r.destinations.map((d, i) => /* @__PURE__ */ React3.createElement(DestinationRow, { key: `${d.kind}-${d.name}-${i}`, d })))) : /* @__PURE__ */ React3.createElement(Blank, { title: "No destinations" })), /* @__PURE__ */ React3.createElement(Section, { title: "Configuration" }, /* @__PURE__ */ React3.createElement(
     Facts,
     {
       items: [
-        { label: "Config file", value: r.config.path ? /* @__PURE__ */ React3.createElement(Copyable, { value: r.config.path, label: "Copy the config file path" }) : "none" },
+        { label: "Config file", value: r.config.path ? /* @__PURE__ */ React3.createElement(Copyable, { value: r.config.path, label: "Copy" }) : "none", wide: true },
         { label: "Found by", value: r.config.path_source },
         { label: "File exists", value: r.config.exists ? "yes" : "no" },
         { label: "Fingerprint", value: r.config.fingerprint },
-        { label: "HERMES_HOME", value: r.hermes_home }
+        { label: "HERMES_HOME", value: r.hermes_home, wide: true }
       ]
     }
   )), /* @__PURE__ */ React3.createElement(Section, { title: "Links" }, /* @__PURE__ */ React3.createElement("ul", { className: "ho-about-links" }, r.links.map((l) => /* @__PURE__ */ React3.createElement("li", { key: l.url }, /* @__PURE__ */ React3.createElement(ExternalLink, { href: l.url }, l.label))))));
@@ -6349,6 +6353,10 @@ var base_default = `/*
 
 .ho-fact {
   min-width: 0;
+}
+
+.ho-fact-wide {
+  grid-column: 1 / -1;
 }
 
 .ho-fact dt {

@@ -349,13 +349,14 @@ export function Bars({ values, label }: { values: number[]; label: string }) {
 }
 
 /** Label and value pairs in a compact grid; entries with no value are left out. */
-export function Facts({ items }: { items: { label: string; value: React.ReactNode }[] }) {
+/** Label/value pairs in a grid; a `wide` item (a path, a URL) takes a whole row. */
+export function Facts({ items }: { items: { label: string; value: React.ReactNode; wide?: boolean }[] }) {
   const shown = items.filter((i) => i.value != null && i.value !== "" && i.value !== false);
   if (!shown.length) return null;
   return (
     <dl className="ho-facts">
       {shown.map((i) => (
-        <div key={i.label} className="ho-fact">
+        <div key={i.label} className={i.wide ? "ho-fact ho-fact-wide" : "ho-fact"}>
           <dt>{i.label}</dt>
           <dd>{i.value}</dd>
         </div>

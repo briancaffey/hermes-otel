@@ -12,6 +12,12 @@ import { client } from "../host";
 import { Copyable, ExternalLink } from "../setup/text";
 import { Blank, Busy, Facts, Fault, IconButton, Section, Spacer, Toolbar } from "../ui";
 
+/** The versions, with a URL value (the schema) last and on its own row so it does not wrap in a narrow cell. */
+function versionFacts(r: AboutReport) {
+  const items = versionRows(r).map((v) => ({ label: v.label, value: v.value ?? "not reported", wide: !!v.value?.startsWith("http") }));
+  return [...items.filter((i) => !i.wide), ...items.filter((i) => i.wide)];
+}
+
 function DestinationRow({ d }: { d: Destination }) {
   const detail = [rowsText(d), sizeText(d.size_bytes)].filter(Boolean).join(" · ");
   return (
@@ -19,7 +25,7 @@ function DestinationRow({ d }: { d: Destination }) {
       <td>
         <div>{d.name || d.type}</div>
         <div className="ho-muted">
-          {d.kind === "local_store" ? "this machine" : d.type}
+          {d.kind === "local_store" ? "this machine" : d.name && d.name !== d.type ? d.type : ""}
           {d.origin === "relay" ? " · from NeMo Relay" : ""}
         </div>
       </td>
@@ -39,7 +45,7 @@ function Content({ r }: { r: AboutReport }) {
   return (
     <>
       <Section title="Versions">
-        <Facts items={versionRows(r).map((v) => ({ label: v.label, value: v.value ?? "not reported" }))} />
+        <Facts items={versionFacts(r)} />
       </Section>
       <Section title="Destinations" hint={`mode: ${modeText(r.mode)}`}>
         {r.destinations.length ? (
@@ -66,11 +72,11 @@ function Content({ r }: { r: AboutReport }) {
       <Section title="Configuration">
         <Facts
           items={[
-            { label: "Config file", value: r.config.path ? <Copyable value={r.config.path} label="Copy the config file path" /> : "none" },
+            { label: "Config file", value: r.config.path ? <Copyable value={r.config.path} label="Copy" /> : "none", wide: true },
             { label: "Found by", value: r.config.path_source },
             { label: "File exists", value: r.config.exists ? "yes" : "no" },
             { label: "Fingerprint", value: r.config.fingerprint },
-            { label: "HERMES_HOME", value: r.hermes_home },
+            { label: "HERMES_HOME", value: r.hermes_home, wide: true },
           ]}
         />
       </Section>
