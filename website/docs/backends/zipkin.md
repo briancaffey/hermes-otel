@@ -1,5 +1,5 @@
 ---
-sidebar_position: 7
+sidebar_position: 9
 title: "Zipkin"
 description: "Send Hermes traces to Zipkin through the zipkin-otel image: one container, read back by the read adapter."
 ---

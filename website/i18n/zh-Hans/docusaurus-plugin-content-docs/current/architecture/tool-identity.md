@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 4
 title: "工具标识与结果"
 description: "插件如何从原始工具参数推断 hermes.tool.target、hermes.tool.command、hermes.tool.outcome 和 hermes.skill.name。"
 ---

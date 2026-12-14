@@ -1,5 +1,5 @@
 ---
-sidebar_position: 13
+sidebar_position: 27
 title: "Elastic"
 description: "把 Hermes 的 trace、指标和日志发送到 Elastic：Elastic Cloud 托管 OTLP 或自托管的 EDOT Collector。"
 ---

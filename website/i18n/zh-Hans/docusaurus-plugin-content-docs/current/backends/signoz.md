@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 7
 title: "SigNoz"
 description: "把 Hermes 的 trace、指标和日志发送到 SigNoz，自托管或云服务均可。"
 ---

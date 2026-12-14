@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 4
 title: "Scenario harness"
 description: "Real Hermes runs (one-shot, resumed, through the gateway, cron and kanban) with telemetry expectations checked against the local store and every configured backend."
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 9
+sidebar_position: 19
 title: "Uptrace"
 description: "Uptrace：基于 ClickHouse 和 Postgres 的开源 trace、指标和日志后端，每个项目一个 DSN。"
 ---
@@ -62,7 +62,7 @@ export UPTRACE_DSN='http://project1_secret@localhost:14318?grpc=14317'
 | 14317 | Uptrace | OTLP/gRPC |
 | 14318 | Uptrace | **UI 和 OTLP/HTTP：插件导出到这里** |
 
-14318 避开了 LGTM、Jaeger 和 SigNoz 使用的 4318。最可能冲突的是主机上运行在 5432 的 PostgreSQL：停掉它或重新映射（`ports: ["5433:5432"]`）。
+14318 避开了 LGTM、Jaeger 和上游 SigNoz 安装使用的 4318（仓库自带的 SigNoz 栈映射到 4328）。最可能冲突的是主机上运行在 5432 的 PostgreSQL：停掉它或重新映射（`ports: ["5433:5432"]`）。
 
 ## 在 UI 中查看 {#in-the-ui}
 

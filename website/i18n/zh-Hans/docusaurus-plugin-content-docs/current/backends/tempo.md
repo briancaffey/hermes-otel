@@ -1,5 +1,5 @@
 ---
-sidebar_position: 7
+sidebar_position: 16
 title: "Grafana Tempo"
 description: "把 Hermes 的 trace 发送到独立部署的 Grafana Tempo，可在本地运行，也可使用 Grafana Cloud。"
 ---

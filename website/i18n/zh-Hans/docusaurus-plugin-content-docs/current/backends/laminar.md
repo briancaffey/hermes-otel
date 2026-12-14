@@ -1,5 +1,5 @@
 ---
-sidebar_position: 17
+sidebar_position: 31
 title: "Laminar"
 description: "将 Hermes 的 trace 和日志发送到自托管 Laminar 或 Laminar 云服务：带 span 类型，以及每次调用的 token 和费用。"
 ---

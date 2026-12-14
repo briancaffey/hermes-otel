@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 2
 title: "Hermes Desktop"
 description: "The OpenTelemetry page in Hermes Desktop: live turns, trace search with a waterfall inspector, sessions, metrics, logs, setup and versions, plus a telemetry pane beside each chat."
 ---

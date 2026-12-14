@@ -244,7 +244,7 @@ What the plugin does here:
 
 ### H. Reading it back: query API, auth, version splits
 
-Hermes Desktop and the other readers read fifteen types through a read adapter. Each speaks a different API, and four have two versions of it.
+Hermes Desktop and the other readers read fifteen types through fourteen read adapters. Each speaks a different API, and four of them (Phoenix, Langfuse, Jaeger, Uptrace) handle API changes between versions of their backend.
 
 | Backend | Read API | Read-side auth vs write-side | Version split | How the adapter finds a turn's root |
 |---|---|---|---|---|
@@ -554,7 +554,7 @@ Format: **quirk** → treatment. Facts already in a Part 1 matrix are not repeat
 6. **Token totals that are right in every UI.** Both attribute conventions on every span; the root roll-up withheld from the two backends that sum every span.
 7. **Isolation.** One `BatchSpanProcessor`, one metric reader and one log processor per backend, each with its own queue. A slow or dead backend never blocks the agent or the other backends.
 8. **Headers that cannot misfire.** `${VAR}` expands in header values; per-backend headers win over the global block; a vendor credential alone never switches export on; a `headers_helper` command can mint a short-lived credential and is re-run on a 401/403.
-9. **One way to read back.** Eight read APIs (GraphQL, TraceQL + PromQL + LogQL, SQL, a query builder, two REST dialects, two Jaeger generations, two Langfuse generations) behind one search bar, one trace-detail shape and one metric panel, with the one-shot counter problem solved per backend.
+9. **One way to read back.** Fourteen read adapters (GraphQL; TraceQL, PromQL and LogQL; LogsQL; SQL on ClickHouse, GreptimeDB and OpenObserve; SigNoz's query builder; the Jaeger v1 and v3 APIs; Zipkin v2; MQL and the REST APIs of Langfuse, Agenta, Aspire and Uptrace) behind one search bar, one trace-detail shape and one metric panel, with the one-shot counter problem solved per backend.
 
 ## Open (as of 2026-12-14)
 

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 9
 title: "Logs and events"
 description: "The third signal: Python log records and structured hermes.* / GenAI events, attributed to the turn exactly, redacted, shipped to any OTLP logs backend and the local store."
 ---

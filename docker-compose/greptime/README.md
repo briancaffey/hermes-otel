@@ -30,7 +30,8 @@ Host port **4398** (upstream 4000): a Node dev server on `[::1]:4000` makes
 backends:
   - type: greptime
     endpoint: http://localhost:4398        # the type appends /v1/otlp/v1/traces
-capture_logs: true
+logs:
+  capture: true
 ```
 The banner reads `✓ GreptimeDB at http://localhost:4398/v1/otlp/v1/traces`. The
 type sends `X-Greptime-Pipeline-Name: greptime_trace_v1` on traces **only**

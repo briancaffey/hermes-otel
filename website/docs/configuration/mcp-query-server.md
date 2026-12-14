@@ -1,5 +1,5 @@
 ---
-sidebar_position: 10
+sidebar_position: 15
 title: "Query your traces over MCP"
 description: "Let Hermes, Claude Code or Cursor search hermes-otel traces through Traceloop's opentelemetry-mcp server: which backends qualify, how to register it, what a Hermes turn looks like through its tools, and the caveats of v0.2.2."
 ---

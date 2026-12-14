@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 5
 title: "Langfuse"
 description: "Send Hermes traces to Langfuse Cloud or a self-hosted Langfuse; the plugin builds Basic auth from your public and secret keys."
 ---

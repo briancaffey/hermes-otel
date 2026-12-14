@@ -57,7 +57,7 @@ hermes plugins install briancaffey/hermes-otel/hermes_otel --enable
 | pip | 修改归档 URL 中的发布版本，然后重新构建镜像。 |
 
 :::warning 重装会替换插件目录
-你放在 `~/.hermes/plugins/hermes_otel/` 中的任何文件都会被删除。插件本身不在其中保存任何内容：配置文件是 `$HERMES_HOME/hermes_otel.yaml`，本地存储是 `$HERMES_HOME/hermes_otel_local.db`。如果插件目录中还有旧的 `config.yaml`，请先移出：
+你放在 `~/.hermes/plugins/hermes_otel/` 中的任何文件都会被删除。插件本身只在其中写入 `debug.log`（开启 `HERMES_OTEL_DEBUG` 时），因此重新安装也会删除调试日志。配置文件是 `$HERMES_HOME/hermes_otel.yaml`，本地存储是 `$HERMES_HOME/hermes_otel_local.db`。如果插件目录中还有旧的 `config.yaml`，请先移出：
 
 ```bash
 mv ~/.hermes/plugins/hermes_otel/config.yaml ~/.hermes/hermes_otel.yaml
@@ -121,7 +121,7 @@ RUN uv pip install --no-cache --python /opt/hermes/.venv/bin/python \
 [hermes-otel] Registered 35 hooks
 ```
 
-可达性那一行来自后台线程，因此可能稍后出现。35 是 `plugin.yaml` 声明的全部钩子数量。如果某个 Hermes 版本不认识某个钩子名称，注册的数量会更少。
+可达性那一行来自后台线程，因此可能稍后出现。35 是 `plugin.yaml` 声明的全部钩子数量。`logs.events.stream_chunks: true` 会再加上 `on_stream_delta`（36 个）。如果某个 Hermes 版本不认识某个钩子名称，注册的数量会更少。
 
 如果看到 `Registered 0 hooks` 或没有横幅：
 

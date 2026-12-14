@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 4
 title: "可观测性技能"
 description: "hermes_otel:observability 是插件内置的 Hermes 技能：一个终端查询工具，智能体可在聊天中运行它来列出轮次、把 trace 绘制成 span 树、汇总 token 和费用，并从本地存储或任意已配置的后端读取指标和日志。"
 ---

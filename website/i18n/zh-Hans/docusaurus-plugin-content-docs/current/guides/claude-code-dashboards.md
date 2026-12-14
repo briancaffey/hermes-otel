@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 4
 title: Claude Code 仪表盘
 description: "在为 Claude Code 遥测数据构建的 Grafana 仪表盘上显示 Hermes：metric_name_compat 开关、LGTM 栈自带的仪表盘、在同一个 Grafana 中并排显示 Claude Code 和 Hermes，以及每个面板对 Hermes 能显示什么、不能显示什么。"
 ---

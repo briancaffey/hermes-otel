@@ -34,7 +34,8 @@ backends:
     endpoint: http://localhost:8100
     api_key_env: LMNR_PROJECT_API_KEY
     # metrics are off by default for this type (answers 200 and drops the payload)
-capture_logs: true
+logs:
+  capture: true
 ```
 
 ## Verify

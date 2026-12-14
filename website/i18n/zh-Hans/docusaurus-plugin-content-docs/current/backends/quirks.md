@@ -1,5 +1,5 @@
 ---
-sidebar_position: 1
+sidebar_position: 3
 title: "后端特殊行为"
 description: "各个后端有哪些不同（接收路径、认证、路由、信号、时间性、token 总量、属性上限、读取 API），以及 hermes-otel 如何处理每一处差异。"
 ---
@@ -250,7 +250,7 @@ Weave 和 Elastic 按**资源属性**路由。插件只有一个 TracerProvider�
 
 ### H. 读回：查询 API、认证、版本差异 {#h-reading-it-back-query-api-auth-version-splits}
 
-Hermes Desktop 和其他读取方通过读取适配器读取十五种 type。每种使用不同的 API，其中四种的 API 有两个版本。
+Hermes Desktop 和其他读取方通过十四个读取适配器读取十五种 type。每种使用不同的 API，其中四个适配器（Phoenix、Langfuse、Jaeger、Uptrace）处理其后端不同版本之间的 API 变化。
 
 | 后端 | 读取 API | 读取侧认证与写入侧对比 | 版本差异 | 适配器如何找到轮次的根 span |
 |---|---|---|---|---|
@@ -560,7 +560,7 @@ Hermes Desktop 和其他读取方通过读取适配器读取十五种 type。每
 6. **在每个 UI 中都正确的 token 总量。** 每个 span 上同时有两种属性约定；对那两个对每个 span 求和的后端不发送根 span 汇总。
 7. **隔离。** 每个后端一个 `BatchSpanProcessor`、一个指标读取器和一个日志处理器，各有自己的队列。缓慢或宕机的后端永远不会阻塞智能体或其他后端。
 8. **不会出错的请求头。** `${VAR}` 在请求头值中展开；按后端的请求头优先于全局块；仅有厂商凭据永远不会开启导出；`headers_helper` 命令可以生成短期凭据，并在 401/403 时重新运行。
-9. **统一的读回方式。** 八种读取 API（GraphQL、TraceQL + PromQL + LogQL、SQL、一个查询构建器、两种 REST 方言、两代 Jaeger、两代 Langfuse）统一在一个搜索栏、一种 trace 详情形态和一个指标面板之后，一次性计数器问题按后端分别解决。
+9. **统一的读回方式。** 十四个读取适配器（GraphQL；TraceQL、PromQL 和 LogQL；LogsQL；ClickHouse、GreptimeDB 和 OpenObserve 上的 SQL；SigNoz 的查询构建器；Jaeger v1 和 v3 API；Zipkin v2；MQL 以及 Langfuse、Agenta、Aspire 和 Uptrace 的 REST API）统一在一个搜索栏、一种 trace 详情形态和一个指标面板之后，一次性计数器问题按后端分别解决。
 
 ## 未解决（截至 2026-12-14） {#open-as-of-2026-12-14}
 

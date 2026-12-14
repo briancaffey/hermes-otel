@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 12
 title: "短期凭据"
 description: "headers_helper：为后端条目生成 OTLP 请求头的命令；后端返回 401/403 时重新运行一次并重试该批一次。适用于 Google Cloud 访问令牌、vault 签发的 OIDC 令牌、轮换的 API 密钥。"
 ---
@@ -70,7 +70,8 @@ backends:
     headers_helper: /home/me/.hermes/mint-gcp-headers.sh
     metrics: true
     logs: true
-capture_logs: true
+logs:
+  capture: true
 ```
 
 尚未针对 Google Cloud 项目运行过。任何带命令行的签发方都以同样方式工作（`vault read -field=token …`、`op read`）。
@@ -90,7 +91,8 @@ backends:
   - type: openobserve
     endpoint: http://localhost:5080/api/default/v1/traces
     headers_helper: /home/me/.hermes/mint-oo-headers.sh
-capture_logs: true
+logs:
+  capture: true
 ```
 
 该条目不需要 `user` / `password`。修改密码后，把新密码写入该文件；下一批会收到 401，运行一次 helper，然后重试成功。

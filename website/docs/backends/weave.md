@@ -1,5 +1,5 @@
 ---
-sidebar_position: 12
+sidebar_position: 26
 title: "W&B Weave"
 description: "Send Hermes traces to W&B Weave over OTLP/HTTP, with GenAI agent attributes."
 ---

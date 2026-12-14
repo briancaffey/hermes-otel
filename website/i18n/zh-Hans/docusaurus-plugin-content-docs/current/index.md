@@ -1,6 +1,6 @@
 ---
 slug: /
-sidebar_position: 0
+sidebar_position: 1
 title: "hermes-otel"
 description: "Hermes Agent 的 OpenTelemetry 插件：自动将 LLM trace、工具调用、token 指标和日志导出到 Phoenix、Langfuse、LangSmith、SigNoz、Jaeger、Zipkin、GreptimeDB、ClickStack、VictoriaMetrics 系列、Aspire Dashboard、Gigapipe、Agenta、Grafana Tempo 和 LGTM、Uptrace、OpenObserve、Parseable、Honeycomb、W&B Weave、Elastic、OpenLIT、MLflow、Comet Opik、Laminar、LangWatch、Latitude，或任意 OTLP Collector。"
 hide_table_of_contents: true

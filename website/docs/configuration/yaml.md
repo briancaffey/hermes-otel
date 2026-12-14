@@ -1,10 +1,10 @@
 ---
-sidebar_position: 2
-title: "config.yaml"
+sidebar_position: 6
+title: "hermes_otel.yaml"
 description: "The plugin's config file by topic: resource attributes, content, metrics, disabling instruments and span families, lifecycle and backends."
 ---
 
-# `config.yaml`
+# `hermes_otel.yaml`
 
 This page walks through the config file by topic, with defaults. The [config schema](/reference/config-schema) is generated from the code and lists every field. The repository ships an annotated `config.yaml.example`. For where the file lives and how env vars override it, see the [overview](/configuration/overview).
 

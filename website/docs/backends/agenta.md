@@ -1,5 +1,5 @@
 ---
-sidebar_position: 13
+sidebar_position: 15
 title: "Agenta"
 description: "Send Hermes traces to Agenta, an open-source LLMOps platform with native OTLP ingest and a spans query API the plugin reads."
 ---

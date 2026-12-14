@@ -38,7 +38,8 @@ backends:
     user: api
     password: api
     ui_url: http://localhost:3050              # "open in" link to HyperDX search
-capture_logs: true
+logs:
+  capture: true
 ```
 The banner reads `✓ ClickStack at http://localhost:4408/v1/traces`. Without a
 key the entry is skipped at startup (every batch would be a 401).

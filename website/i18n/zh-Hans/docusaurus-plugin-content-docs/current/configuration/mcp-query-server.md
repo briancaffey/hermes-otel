@@ -1,5 +1,5 @@
 ---
-sidebar_position: 10
+sidebar_position: 15
 title: "通过 MCP 查询 trace"
 description: "让 Hermes、Claude Code 或 Cursor 通过 Traceloop 的 opentelemetry-mcp 服务器搜索 hermes-otel 的 trace：哪些后端可用、如何注册、一个 Hermes 轮次通过其工具看起来如何，以及 v0.2.2 的注意事项。"
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 16
+sidebar_position: 30
 title: "Comet Opik"
 description: "Send Hermes traces to a self-hosted Opik or Comet cloud: threads per session, span types, model, usage and cost per call."
 ---

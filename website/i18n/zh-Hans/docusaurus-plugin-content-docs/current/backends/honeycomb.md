@@ -1,5 +1,5 @@
 ---
-sidebar_position: 11
+sidebar_position: 25
 title: "Honeycomb"
 description: "通过 OTLP/HTTP 将 Hermes 的 trace、指标和日志发送到 Honeycomb 云服务。"
 ---

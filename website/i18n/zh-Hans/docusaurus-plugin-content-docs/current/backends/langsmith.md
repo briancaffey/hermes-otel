@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 6
 title: "LangSmith"
 description: "通过 OTLP 将 Hermes 的 trace 发送到 LangSmith，作为一个普通的 backends: 条目。"
 ---

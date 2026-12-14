@@ -57,7 +57,7 @@ Hermes does not touch the venv when you install with `--no-deps`, when `security
 | pip | Change the release in the archive URL and rebuild the image. |
 
 :::warning A reinstall replaces the plugin directory
-Anything you keep inside `~/.hermes/plugins/hermes_otel/` is deleted. The plugin keeps nothing there itself: the config is `$HERMES_HOME/hermes_otel.yaml` and the local store is `$HERMES_HOME/hermes_otel_local.db`. If an old `config.yaml` is still inside the plugin directory, move it out first:
+Anything you keep inside `~/.hermes/plugins/hermes_otel/` is deleted. The plugin itself writes only `debug.log` there (with `HERMES_OTEL_DEBUG` on), so a reinstall also deletes the debug log. The config is `$HERMES_HOME/hermes_otel.yaml` and the local store is `$HERMES_HOME/hermes_otel_local.db`. If an old `config.yaml` is still inside the plugin directory, move it out first:
 
 ```bash
 mv ~/.hermes/plugins/hermes_otel/config.yaml ~/.hermes/hermes_otel.yaml
@@ -121,7 +121,7 @@ On startup the plugin prints a banner, for example with Phoenix configured:
 [hermes-otel] Registered 35 hooks
 ```
 
-The reachability line comes from a background thread, so it can appear later. 35 is every hook `plugin.yaml` declares. A Hermes build that does not know a hook name registers fewer.
+The reachability line comes from a background thread, so it can appear later. 35 is every hook `plugin.yaml` declares. `logs.events.stream_chunks: true` adds `on_stream_delta` (36). A Hermes build that does not know a hook name registers fewer.
 
 If you see `Registered 0 hooks` or no banner:
 

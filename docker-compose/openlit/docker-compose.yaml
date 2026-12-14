@@ -5,14 +5,14 @@
 # Two containers:
 #
 #   clickhouse  — telemetry storage (the otel_* tables)
-#   openlit     — UI + an embedded OpenTelemetry Collector (OTLP receiver →
-#                 ClickHouse exporter) run by an OpAMP supervisor
+#   openlit     — UI + an OTLP receiver that writes to ClickHouse (up to
+#                 2.1.0 an embedded OpenTelemetry Collector did the receiving)
 #
-# The Collector config in openlit/otel-collector-config.yaml is REQUIRED with
-# the released image (2.1.0, what `latest` resolves to on 2026-10-05): without
-# the mount nothing listens on 4317/4318 and exports fail with "connection
-# reset". Upstream main replaced the Collector with a first-party receiver
-# (openlit PR #1588); once that ships in an image the mount is simply unused.
+# The pinned image (2.2.0) runs its own OTLP receiver and
+# took all three signals on 4318 on 2026-12-14; it does not read the mounted
+# openlit/otel-collector-config.yaml. The mount is kept for images up to 2.1.0,
+# whose embedded Collector needed it: without it nothing listened on 4317/4318
+# and exports failed with "connection reset".
 #
 # Dropped from upstream: the ClickHouse log-tuning config and the init script
 # (the Collector's ClickHouse exporter creates the otel_* tables on start), the
@@ -38,7 +38,8 @@
 #       endpoint: http://localhost:4338
 #       # api_key_env: OTEL_OPENLIT_API_KEY   # optional; scopes ingest to an
 #       #   org/project (Bearer header). Without a key data lands in the default DB.
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 
@@ -72,7 +73,8 @@ services:
       clickhouse:
         condition: service_healthy
     environment:
-      # The embedded Collector's receiver bind address (otel-collector-config.yaml).
+      # The embedded Collector's receiver bind address (otel-collector-config.yaml;
+      # read by images up to 2.1.0).
       OTEL_BIND_HOST: 0.0.0.0
       # Upstream defaults this to "true" (anonymous usage telemetry).
       TELEMETRY_ENABLED: "false"

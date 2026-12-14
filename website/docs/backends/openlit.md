@@ -1,5 +1,5 @@
 ---
-sidebar_position: 14
+sidebar_position: 28
 title: "OpenLIT"
 description: "Send Hermes traces, metrics and logs to a self-hosted OpenLIT (ClickHouse, GenAI-semconv views) over OTLP/HTTP."
 ---

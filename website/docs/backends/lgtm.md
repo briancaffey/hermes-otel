@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 18
 title: "Grafana LGTM"
 description: "Grafana, Loki, Tempo and Prometheus in one container: traces, metrics and logs from one docker compose command."
 ---
@@ -33,8 +33,9 @@ backends:
   - type: lgtm
     endpoint: http://localhost:4318/v1/traces
 
-capture_logs: true   # optional: Python logs to Loki, with trace ids
-log_level: INFO
+logs:
+  capture: true      # optional: Python logs to Loki, with trace ids
+  level: INFO
 ```
 
 Give the full `/v1/traces` URL. The type derives `/v1/metrics` and `/v1/logs` from it, so a bare `http://localhost:4318` does not work. There is no `OTEL_LGTM_ENDPOINT`: use a `backends:` entry, or [`OTEL_TEMPO_ENDPOINT`](/backends/tempo) for traces only. Restart Hermes.
@@ -114,7 +115,8 @@ backends:
   - type: phoenix
     endpoint: http://localhost:6006/v1/traces
 
-capture_logs: true
+logs:
+  capture: true
 ```
 
 Traces go to both. Metrics and logs go only to LGTM, because Phoenix takes traces only. See [Multi-backend fan-out](/backends/multi-backend).

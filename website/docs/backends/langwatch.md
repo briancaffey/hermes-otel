@@ -1,5 +1,5 @@
 ---
-sidebar_position: 18
+sidebar_position: 32
 title: "LangWatch"
 description: "Send Hermes traces, metrics and logs to a self-hosted LangWatch or LangWatch cloud under /api/otel: threads per session, evaluation workflow."
 ---

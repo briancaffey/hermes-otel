@@ -1,5 +1,5 @@
 ---
-sidebar_position: 20
+sidebar_position: 34
 title: "telemetry.dev"
 description: "使用通用 otlp 类型，把 Hermes 的 trace、指标和日志发送到 telemetry.dev：一个基于 gen_ai.* 约定的托管式 LLM 与智能体可观测性服务。"
 ---

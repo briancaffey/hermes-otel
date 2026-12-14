@@ -1,5 +1,5 @@
 ---
-sidebar_position: 11
+sidebar_position: 21
 title: "Parseable"
 description: "Send Hermes traces, metrics and logs to Parseable and inspect agent runs in Agent Observability."
 ---

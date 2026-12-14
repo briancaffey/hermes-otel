@@ -1,12 +1,12 @@
 ---
 sidebar_position: 2
 title: "配置 schema"
-description: "完整的 config.yaml schema，逐字段说明。"
+description: "完整的 hermes_otel.yaml schema，逐字段说明。"
 ---
 
 # 配置 schema {#config-schema}
 
-插件配置文件的每个键。插件读取它找到的第一个文件：`HERMES_OTEL_CONFIG` 中的路径，然后 `~/.hermes/hermes_otel.yaml`，然后旧版的 `~/.hermes/plugins/hermes_otel/config.yaml`（重新安装会删除它）。按主题的介绍见 [`hermes_otel.yaml`](/configuration/yaml)。
+插件配置文件的每个键。插件读取它找到的第一个文件：`HERMES_OTEL_CONFIG` 中的路径，然后 `~/.hermes/hermes_otel.yaml`，然后旧版的 `~/.hermes/plugins/hermes_otel/config.yaml`（重新安装会替换插件目录并删除它）。按主题的介绍见 [`hermes_otel.yaml`](/configuration/yaml)。
 
 字段表由 `scripts/gen_config_docs.py` 从 `HermesOtelConfig` 生成。
 
@@ -97,7 +97,7 @@ description: "完整的 config.yaml schema，逐字段说明。"
 
 [//]: # (generated:config-fields:end)
 
-当 `backends:` 至少有一个可用条目时，跳过环境变量后端检测。如果所有条目都在加载时被丢弃（例如缺少 `type`），则运行环境变量检测。
+条目会被检查两次。加载文件时，不是映射、缺少 `type` 或含有加载器拒绝的值（例如非布尔值的 `insecure`）的条目会被丢弃并记录警告；如果所有条目都因此被丢弃，该列表视为未设置，运行环境变量后端检测。加载成功但在启动时无法构建的条目（例如缺少端点或凭据）会被跳过并记录警告；如果所有条目都以这种方式被跳过，则不运行环境变量检测，插件只写入本地存储（除非本地存储已关闭）。
 
 ## `backends[]` 条目 {#backends-entries}
 

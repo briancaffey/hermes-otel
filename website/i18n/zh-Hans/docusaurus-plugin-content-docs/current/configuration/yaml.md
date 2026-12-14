@@ -1,10 +1,10 @@
 ---
-sidebar_position: 2
-title: "config.yaml"
+sidebar_position: 6
+title: "hermes_otel.yaml"
 description: "按主题介绍插件的配置文件：资源属性、内容、指标、关闭仪器和 span 类别、生命周期以及后端。"
 ---
 
-# `config.yaml` {#configyaml}
+# `hermes_otel.yaml` {#hermes_otelyaml}
 
 本页按主题介绍配置文件及其默认值。[配置 schema](/reference/config-schema) 由代码生成，列出所有字段。仓库附带一个带注释的 `config.yaml.example`。文件的位置以及环境变量如何覆盖它，见[概览](/configuration/overview)。
 

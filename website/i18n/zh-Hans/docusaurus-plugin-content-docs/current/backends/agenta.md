@@ -1,5 +1,5 @@
 ---
-sidebar_position: 13
+sidebar_position: 15
 title: "Agenta"
 description: "将 Hermes 的 trace 发送到 Agenta：一个开源 LLMOps 平台，原生支持 OTLP 写入，并提供插件可读取的 span 查询 API。"
 ---

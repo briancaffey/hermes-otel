@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 7
 title: "限制"
 description: "你可能遇到的限制，以及每项限制的说明位置。"
 ---

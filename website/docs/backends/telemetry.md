@@ -1,5 +1,5 @@
 ---
-sidebar_position: 20
+sidebar_position: 34
 title: "telemetry.dev"
 description: "Send Hermes traces, metrics and logs to telemetry.dev, hosted LLM and agent observability built on the gen_ai.* conventions, with the generic otlp type."
 ---

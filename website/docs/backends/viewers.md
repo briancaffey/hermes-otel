@@ -1,5 +1,5 @@
 ---
-sidebar_position: 32
+sidebar_position: 22
 title: "otel-desktop-viewer and otel-tui"
 description: "Two single-binary OTLP viewers to look at a Hermes turn with nothing to set up: otel-desktop-viewer (browser UI, DuckDB, JSON-RPC) and otel-tui (terminal UI). Generic type: otlp."
 ---

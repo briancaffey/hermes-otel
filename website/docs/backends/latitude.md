@@ -1,5 +1,5 @@
 ---
-sidebar_position: 19
+sidebar_position: 33
 title: "Latitude"
 description: "Send Hermes traces to a self-hosted Latitude ingest service or Latitude cloud (OpenTelemetry GenAI semantic conventions)."
 ---

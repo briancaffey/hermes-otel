@@ -1,5 +1,5 @@
 ---
-sidebar_position: 9
+sidebar_position: 11
 title: "ClickStack"
 description: "把 Hermes 的 trace、指标和日志发送到 ClickStack（HyperDX），即 ClickHouse 的单容器可观测性栈；读取适配器直接查询 ClickHouse。"
 ---

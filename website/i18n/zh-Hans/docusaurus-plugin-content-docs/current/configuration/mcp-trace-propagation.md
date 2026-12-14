@@ -1,5 +1,5 @@
 ---
-sidebar_position: 9
+sidebar_position: 14
 title: "MCP trace 传播"
 description: "把 MCP 服务器的 span 链接到智能体 trace 的现状：插件侧已实现，等待 Hermes 支持。"
 ---
@@ -18,7 +18,7 @@ description: "把 MCP 服务器的 span 链接到智能体 trace 的现状：插
 - Hermes 拒绝了请求头钩子（[hermes-agent#52211](https://github.com/NousResearch/hermes-agent/issues/52211)）。它的 MCP Python SDK 在协议内部携带 trace context（请求的 `_meta`，依据 [SEP-414](https://github.com/modelcontextprotocol/modelcontextprotocol/issues/414)）。
 - 缺口在 Hermes：它在自己的 MCP 循环线程上发送 MCP 请求，在那里智能体的 span 不是当前的 OpenTelemetry context。因此 SDK 没有可携带的父 span。
 
-只有当运行中的 Hermes 把 `mcp_request_headers` 列为有效钩子时，插件才注册它。它没有在 `plugin.yaml` 中声明，也不在目前注册的 35 个钩子之中。
+只有当运行中的 Hermes 把 `mcp_request_headers` 列为有效钩子时，插件才注册它。它没有在 `plugin.yaml` 中声明，因此不在其中声明的 35 个钩子之中（开启 `logs.events.stream_chunks` 时注册 36 个，多出的是 `on_stream_delta`）。
 
 ## Hermes 支持之后 {#once-hermes-supports-it}
 

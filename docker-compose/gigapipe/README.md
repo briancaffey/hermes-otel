@@ -28,7 +28,8 @@ belong to Uptrace).
 backends:
   - type: gigapipe
     endpoint: http://localhost:3110        # the type appends /v1/traces; metrics and logs derived
-capture_logs: true
+logs:
+  capture: true
 ```
 The banner reads `✓ Gigapipe at http://localhost:3110/v1/traces`. The read
 adapter defaults every read API to the same origin (`prometheus_url`,

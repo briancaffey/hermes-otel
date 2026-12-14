@@ -1,5 +1,5 @@
 ---
-sidebar_position: 11
+sidebar_position: 13
 title: "Aspire Dashboard"
 description: "把 Hermes 的 trace、指标和日志发送到独立版 .NET Aspire Dashboard：一个容器，无需账号，带 GenAI 可视化器，并提供 trace 和日志的读取 API。"
 ---
@@ -32,7 +32,8 @@ backends:
   - type: aspire
     endpoint: http://localhost:4418        # OTLP/HTTP (18890 in the container)
     query_port: 18888                      # read side: the UI port
-capture_logs: true
+logs:
+  capture: true
 ```
 
 启动横幅显示 `✓ Aspire Dashboard at http://localhost:4418/v1/traces`。打开 http://localhost:18888 查看 Traces、Structured logs 和 Metrics。在 `chat` span 上，GenAI 可视化器会显示采集到的提示词和回复。

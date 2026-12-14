@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 2
 title: "属性约定"
 description: "每个 span 上同时输出两套约定：gen_ai.*（Langfuse、SigNoz）和 OpenInference llm.*（Phoenix）。"
 ---

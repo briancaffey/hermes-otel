@@ -1,5 +1,5 @@
 ---
-sidebar_position: 11
+sidebar_position: 8
 title: "配置档、多路复用网关和 A2A"
 description: "在多个 Hermes 配置档（profile）中运行 hermes-otel：按配置档安装和设置、多路复用网关如何处理每个配置档的遥测、hermes.profile 属性和标签，以及转发到另一个配置档的 A2A 轮次如何获得配置。"
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 1
 title: "Span 层级"
 description: "每种 span 代表什么、如何嵌套，以及各自携带的属性。"
 ---
@@ -13,23 +13,23 @@ description: "每种 span 代表什么、如何嵌套，以及各自携带的属
 ```text
 invoke_agent hermes.session                   [AGENT]  one per turn: the trace root
 └── hermes.turn                               [CHAIN]  the turn
-    ├── hermes.skill {name}                   [SKILL]  from the load to the turn end; may overlap
+    ├── hermes.skill <name>                   [SKILL]  from the load to the turn end; may overlap
     ├── hermes.logical_llm_call               [CHAIN]  one model step, hermes.call_role=primary
-    │   └── chat {model}                      [LLM]    one HTTP round-trip (OTel kind CLIENT); retries are siblings
-    ├── execute_tool {name}                   [TOOL]
-    ├── execute_tool skill_view               [TOOL]   the call that loads hermes.skill {name}
-    ├── execute_tool {name}                   [TOOL]   parallel tool calls are siblings
+    │   └── chat <model>                      [LLM]    one HTTP round-trip (OTel kind CLIENT); retries are siblings
+    ├── execute_tool <name>                   [TOOL]
+    ├── execute_tool skill_view               [TOOL]   the call that loads hermes.skill <name>
+    ├── execute_tool <name>                   [TOOL]   parallel tool calls are siblings
     ├── hermes.approval {pattern_key}         [APPROVAL] human wait; gen_ai.tool.call.id → the gated tool
     ├── execute_tool delegate_task            [TOOL]   the tool call that delegates
     ├── invoke_agent hermes.session           [AGENT]  the sub-agent (hermes.execution_surface=subagent)
     │   └── hermes.turn                       [CHAIN]  the child's turn, in the same trace
-    │       └── hermes.logical_llm_call → chat {model}, execute_tool {name} ...
+    │       └── hermes.logical_llm_call → chat <model>, execute_tool <name> ...
     └── hermes.logical_llm_call               [CHAIN]  the next step, after the tool results
-        └── chat {model}                      [LLM]
+        └── chat <model>                      [LLM]
 ```
 
 - 一个 trace（链路追踪）就是一个轮次，根是 `invoke_agent hermes.session` span。
-- `chat {model}` 在响应到达时结束，早于 Hermes 执行该响应所请求的工具。
+- `chat <model>` 在响应到达时结束，早于 Hermes 执行该响应所请求的工具。
 - `execute_tool` span 是轮次的子 span，而不是模型步骤的子 span。Hermes 在步骤之间执行工具：请求工具的那一步此时已经结束。
 - 每个 span 都以 `OK` 或 `ERROR` 结束，状态从不为 unset。
 
@@ -82,7 +82,7 @@ Span 链接（`/new` 或 `/reset` 之后的 `previous_session`，以及远程父
 
 每个模型步骤一个，是轮次的子 span。Span 类型 `CHAIN`。Hermes 在重试和回退之间保持同一步骤的 `api_request_id`，因此每次尝试都是同一逻辑调用下的一个 `chat` span。新的 id、工具调用或轮次结束都会结束它。它带有 `hermes.call_role`（`primary` 或 `auxiliary:<task>`）以及第一次请求的模型和提供商，只有在 Hermes 放弃时才以 `ERROR` 结束。
 
-## `chat {model}` {#chat-model}
+## `chat <model>` {#chat-model}
 
 每次与提供商的 HTTP 往返一个，是其逻辑调用的子 span。Span 类型 `LLM`，OTel span kind 为 `CLIENT`。每次调用的 token 数在这里读取，而不是在逻辑调用上。
 
@@ -102,7 +102,7 @@ Span 链接（`/new` 或 `/reset` 之后的 `previous_session`，以及远程父
 
 ### 辅助调用 {#auxiliary}
 
-Hermes 还会代表智能体调用模型：会话标题、上下文压缩、Mixture-of-Agents 的参考模型和聚合模型、视觉、审批分类、kanban 分解器、`/goal` 评判。每个这样的调用都是一个 `hermes.call_role=auxiliary:<task>` 的 `hermes.logical_llm_call`，内含一个 `chat {model}` span。两者都带有 `hermes.query_source=auxiliary` 和 `hermes.auxiliary.task=<task>`。
+Hermes 还会代表智能体调用模型：会话标题、上下文压缩、Mixture-of-Agents 的参考模型和聚合模型、视觉、审批分类、kanban 分解器、`/goal` 评判。每个这样的调用都是一个 `hermes.call_role=auxiliary:<task>` 的 `hermes.logical_llm_call`，内含一个 `chat <model>` span。两者都带有 `hermes.query_source=auxiliary` 和 `hermes.auxiliary.task=<task>`。
 
 - 有打开的轮次时，它们是该轮次的子 span。
 - 没有打开的轮次时（kanban 调度器），它们有自己的 `invoke_agent hermes.session` span。
@@ -122,7 +122,7 @@ hermes.turn
 
 轮次把辅助用量记为 `hermes.turn.auxiliary.*`，与 `gen_ai.usage.*` 合计并列，不计入其中。主循环的 `chat` span 已经带有 MoA 外观层返回的内容。主循环 span 带 `hermes.query_source=main`，在子智能体内为 `subagent`。
 
-## `execute_tool {name}` {#execute_tool-name}
+## `execute_tool <name>` {#execute_tool-name}
 
 每次工具调用一个（`execute_tool terminal`、`execute_tool read_file`），是轮次的子 span。Span 类型 `TOOL`。
 
@@ -138,7 +138,7 @@ hermes.turn
 
 只有 `error` 会把 span 状态设为 `ERROR`。成功的 `git commit` 会加上 `hermes.tool.git_commit`（提交信息的第一行）、一个 `hermes.commit.count` 数据点和一个 `commit` 事件。
 
-## `hermes.skill {name}` {#skill}
+## `hermes.skill <name>` {#skill}
 
 一个轮次中每加载一个技能就有一个。技能只加载一次（一次 `skill_view` 调用，或读取 `/skills/<name>/` 下的文件），之后指导轮次的其余部分。因此该 span 从加载时开始，到轮次结束时结束，是 `hermes.turn` 的子 span。一个轮次中加载两个技能，就是两个相互重叠的兄弟 span。在同一轮次中再次加载同一技能不会打开第二个 span。`skill_spans: false` 关闭这些 span；`hermes.skill.name` 属性和 `hermes.skill.inferred` 计数器仍然保留。
 

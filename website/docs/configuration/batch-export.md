@@ -1,5 +1,5 @@
 ---
-sidebar_position: 7
+sidebar_position: 11
 title: "Batch export tuning"
 description: "Tune the BatchSpanProcessor — queue size, flush cadence, batch size, export timeout — for high-throughput deployments."
 ---

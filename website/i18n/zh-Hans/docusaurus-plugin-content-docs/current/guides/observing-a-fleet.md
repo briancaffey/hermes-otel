@@ -1,5 +1,5 @@
 ---
-sidebar_position: 1
+sidebar_position: 3
 title: 观测智能体集群
 description: "同时运行多个 Hermes 智能体（委派的子智能体、运行在其他配置档和模型上的 kanban worker、swarm、Mixture-of-Agents、cron）时，每一种在 trace 后端中是什么样子：用哪个属性识别它，它挂在哪个 span 下，以及如何查询它的费用。"
 ---

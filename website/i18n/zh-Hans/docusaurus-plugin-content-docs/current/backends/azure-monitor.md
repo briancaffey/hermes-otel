@@ -1,5 +1,5 @@
 ---
-sidebar_position: 34
+sidebar_position: 24
 title: "Azure Monitor（经由 Collector）"
 description: "通过仓库自带的 OpenTelemetry Collector（azuremonitor 目标）或 Container Apps 代理，把 Hermes 的 trace、指标和日志发送到 Azure Monitor / Application Insights。通用类型：otlp。"
 ---
@@ -54,7 +54,8 @@ backends:
        endpoint: http://localhost:4448/v1/traces   # /v1/metrics and /v1/logs are derived
        metrics: true                               # the otlp default, spelled out
        logs: true                                  # the otlp default, spelled out
-   capture_logs: true                              # log export is off until this is set
+   logs:
+     capture: true                                 # log export is off until this is set
    ```
 
 4. 运行一个 Hermes 轮次，然后在门户的 **Logs** 下检查。span 进入 `dependencies`，日志记录进入 `traces`，指标进入 `customMetrics`。`cloud_RoleName` 来自 `service.name`（除非你设置了 `resource_attributes`，否则为 `hermes-agent`）：

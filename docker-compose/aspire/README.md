@@ -28,7 +28,8 @@ backends:
   - type: aspire
     endpoint: http://localhost:4418        # OTLP/HTTP (18890 in the container)
     query_port: 18888                      # read path: the UI port
-capture_logs: true
+logs:
+  capture: true
 ```
 The banner reads `✓ Aspire Dashboard at http://localhost:4418/v1/traces`.
 

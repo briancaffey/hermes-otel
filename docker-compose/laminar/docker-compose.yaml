@@ -44,7 +44,8 @@
 #       api_key_env: LMNR_PROJECT_API_KEY
 #       # Metrics default off for this type: /v1/metrics answers 200 and drops
 #       # the payload. Logs default on.
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 

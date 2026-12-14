@@ -1,5 +1,5 @@
 ---
-sidebar_position: 1
+sidebar_position: 6
 title: "概览"
 description: "插件从头到尾如何串起来：钩子注册、tracer 初始化、span 生命周期、span 导出。"
 ---
@@ -52,9 +52,9 @@ all processors → one TracerProvider
 |---|---|
 | `on_session_start` | 启动 `invoke_agent hermes.session` 根 span，并在其下启动 `hermes.turn` |
 | `pre_llm_call` | 在 `hermes.turn` 上设置用户消息（在后续轮次中，先启动会话 span 和轮次） |
-| `pre_api_request` | 遇到新的 `api_request_id` 时，结束打开的 `hermes.logical_llm_call` 并启动下一个；然后在其下启动 `chat {model}` |
+| `pre_api_request` | 遇到新的 `api_request_id` 时，结束打开的 `hermes.logical_llm_call` 并启动下一个；然后在其下启动 `chat <model>` |
 | `post_api_request` | 在 `chat` 上设置 token 数并结束它 |
-| `pre_tool_call` | 结束空闲的逻辑调用；在轮次下启动 `execute_tool {name}` |
+| `pre_tool_call` | 结束空闲的逻辑调用；在轮次下启动 `execute_tool <name>` |
 | `post_tool_call` | 设置结果和结果状态；结束 `execute_tool` span |
 | `post_llm_call` | 在 `hermes.turn` 上设置最终回答 |
 | `on_session_end` | 设置轮次摘要和用量；结束逻辑调用、轮次和会话 span；刷新 |
@@ -96,7 +96,7 @@ all processors → one TracerProvider
 | `span_names.py` | span 名称 |
 | `hooks/` | 每个钩子族一个模块；`HOOKS` 在 `__init__.py` 中 |
 | `span_tracker.py` | 打开的 span、父 span 栈、孤儿清理、`end_all` |
-| `session_state.py` | 每个会话的合计和轮次摘要 |
+| `session_state.py` | 每个会话在钩子之间保存的状态：token 和费用合计、首个输入、最后输出、本轮次的工具和模型调用 |
 | `semconv.py` | 所有属性名和事件名；参考表格的来源 |
 | `redaction.py` | `redact_text`：在 Hermes 内使用 Hermes 的脱敏器，否则使用内置规则集 |
 | `instruments.py` | 指标仪器表、View、时间性（temporality） |

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 1
+sidebar_position: 5
 title: "Overview"
 description: "How to configure hermes-otel: the config file, env vars, and when a change takes effect."
 ---
@@ -23,7 +23,7 @@ The plugin checks three locations in this order:
 |---|---|---|
 | 1 | `$HERMES_OTEL_CONFIG` | An explicit path. Used even if the file is missing, so a typo is reported. |
 | 2 | `$HERMES_HOME/hermes_otel.yaml` | **Recommended.** It survives an upgrade. `$HERMES_HOME` defaults to `~/.hermes`. |
-| 3 | `$HERMES_HOME/plugins/hermes_otel/config.yaml` | Still read, but **replaced on every reinstall**. See [Upgrading](/getting-started/installation#upgrading). |
+| 3 | `$HERMES_HOME/plugins/hermes_otel/config.yaml` | Still read, but **deleted by every reinstall**, which replaces the plugin directory. See [Upgrading](/getting-started/installation#upgrading). |
 
 If both 2 and 3 exist, 2 wins and the plugin logs a warning.
 
@@ -43,7 +43,7 @@ The file needs `PyYAML`. Hermes installs it with the plugin's other dependencies
 | How | Set | Behaviour |
 |---|---|---|
 | Env vars | One backend's variables | If several backends are set, the first in `ENV_PRIORITY` (`hermes_otel/backend_specs.py`) wins: LangSmith first, Phoenix last. |
-| File | A `backends:` list | Env-var detection is skipped. An invalid entry is skipped with a warning. If every entry is invalid, the plugin writes to the local store only (unless the local store is off). See [Multi-backend](/backends/multi-backend). |
+| File | A `backends:` list | Env-var detection is skipped. An invalid entry is skipped with a warning. If every entry fails at startup (for example, a missing endpoint), the plugin writes to the local store only (unless the local store is off). If every entry is dropped while the file loads (for example, no `type`), env-var detection runs as if there were no list. See the [config schema](/reference/config-schema#backends-entries). See [Multi-backend](/backends/multi-backend). |
 
 Each destination can also read, write or both. See [Read and write modes](/configuration/read-write-modes).
 

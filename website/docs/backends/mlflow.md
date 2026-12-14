@@ -1,5 +1,5 @@
 ---
-sidebar_position: 15
+sidebar_position: 29
 title: "MLflow"
 description: "Send Hermes traces to an MLflow 3.6+ experiment: GenAI Traces view, token and cost roll-ups."
 ---

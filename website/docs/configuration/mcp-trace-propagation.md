@@ -1,5 +1,5 @@
 ---
-sidebar_position: 9
+sidebar_position: 14
 title: "MCP trace propagation"
 description: "Status of linking MCP-server spans into the agent's trace: implemented on the plugin side, waiting on Hermes."
 ---
@@ -18,7 +18,7 @@ The plugin side is done; Hermes does not support it yet. No released Hermes offe
 - Hermes declined a header hook ([hermes-agent#52211](https://github.com/NousResearch/hermes-agent/issues/52211)). Its MCP Python SDK carries trace context inside the protocol (the request's `_meta`, per [SEP-414](https://github.com/modelcontextprotocol/modelcontextprotocol/issues/414)).
 - The gap is in Hermes: it sends MCP requests on its own MCP loop thread, where the agent's span is not the current OpenTelemetry context. The SDK therefore has no parent to carry.
 
-The plugin registers `mcp_request_headers` only when the running Hermes lists it as a valid hook. It is not declared in `plugin.yaml` and is not one of the 35 hooks registered today.
+The plugin registers `mcp_request_headers` only when the running Hermes lists it as a valid hook. It is not declared in `plugin.yaml`, so it is not one of the 35 hooks declared there (36 registered with `logs.events.stream_chunks`, which adds `on_stream_delta`).
 
 ## Once Hermes supports it
 

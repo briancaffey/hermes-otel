@@ -1,5 +1,5 @@
 ---
-sidebar_position: 12
+sidebar_position: 26
 title: "W&B Weave"
 description: "通过 OTLP/HTTP 将 Hermes 的 trace 发送到 W&B Weave，带 GenAI 智能体属性。"
 ---

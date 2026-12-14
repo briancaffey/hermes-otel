@@ -1,5 +1,5 @@
 ---
-sidebar_position: 11
+sidebar_position: 25
 title: "Honeycomb"
 description: "Send Hermes traces, metrics and logs to Honeycomb's cloud over OTLP/HTTP."
 ---

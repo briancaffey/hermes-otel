@@ -1,5 +1,5 @@
 ---
-sidebar_position: 13
+sidebar_position: 27
 title: "Elastic"
 description: "Send Hermes traces, metrics and logs to Elastic: Elastic Cloud managed OTLP or a self-hosted EDOT Collector."
 ---

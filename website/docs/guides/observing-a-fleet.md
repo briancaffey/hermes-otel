@@ -1,5 +1,5 @@
 ---
-sidebar_position: 1
+sidebar_position: 3
 title: Observing a fleet
 description: "Several Hermes agents at once — delegated children, kanban workers on other profiles and models, a swarm, Mixture-of-Agents, cron — and what each one looks like in a trace backend: the attribute that identifies it, the span it hangs from, and how to ask what it cost."
 ---

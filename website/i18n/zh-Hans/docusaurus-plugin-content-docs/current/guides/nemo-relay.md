@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 1
 title: hermes-otel 2.0 与 NeMo Relay
 description: "hermes-otel 2.0 导出与 NVIDIA NeMo Relay 0.11 相同的 span 树，并在其上补充更多数据：共同的树、对等检查及结果、已知差异、读取 Relay 的数据、同时运行两者，以及如何复现这些数字。"
 ---
@@ -304,7 +304,8 @@ backends:
     endpoint: http://localhost:4448/v1/traces   # /v1/metrics and /v1/logs are derived
     metrics: true
     logs: true
-capture_logs: true
+logs:
+  capture: true
 ```
 
 target 文件 `docker-compose/collector/targets/file.yaml` 会合并到栈的基础配置之上（`otlp` 接收器，以及 `memory_limiter` 和 `batch` 处理器）：

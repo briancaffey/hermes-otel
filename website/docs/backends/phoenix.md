@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 4
 title: "Phoenix"
 description: "Run Phoenix locally in Docker or send to Arize AX cloud: an LLM tracing UI built on OpenInference."
 ---

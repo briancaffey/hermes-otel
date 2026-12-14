@@ -1,5 +1,5 @@
 ---
-sidebar_position: 18
+sidebar_position: 32
 title: "LangWatch"
 description: "通过 /api/otel 将 Hermes 的 trace、指标和日志发送到自托管 LangWatch 或 LangWatch 云服务：每个会话一个 thread，支持评估工作流。"
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 9
 title: "日志与事件"
 description: "第三种信号：Python 日志记录和结构化的 hermes.* / GenAI 事件，精确归属到轮次，经过脱敏，发往任意 OTLP 日志后端和本地存储。"
 ---

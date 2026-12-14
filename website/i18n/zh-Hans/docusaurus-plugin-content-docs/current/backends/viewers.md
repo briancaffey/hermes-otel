@@ -1,5 +1,5 @@
 ---
-sidebar_position: 32
+sidebar_position: 22
 title: "otel-desktop-viewer 与 otel-tui"
 description: "两个单文件 OTLP 查看器，无需任何配置即可查看一个 Hermes 轮次：otel-desktop-viewer（浏览器 UI、DuckDB、JSON-RPC）和 otel-tui（终端 UI）。通用类型：otlp。"
 ---

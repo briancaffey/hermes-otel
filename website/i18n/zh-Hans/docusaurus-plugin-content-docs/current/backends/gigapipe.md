@@ -1,5 +1,5 @@
 ---
-sidebar_position: 12
+sidebar_position: 14
 title: "Gigapipe (qryn)"
 description: "将 Hermes 的 trace、指标和日志发送到 Gigapipe（原 qryn）：以 OTLP 写入，在同一端口上提供 Tempo、Prometheus 和 Loki API，由 LGTM 适配器读回。"
 ---

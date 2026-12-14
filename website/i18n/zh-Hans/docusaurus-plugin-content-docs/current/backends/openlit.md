@@ -1,5 +1,5 @@
 ---
-sidebar_position: 14
+sidebar_position: 28
 title: "OpenLIT"
 description: "通过 OTLP/HTTP 将 Hermes 的 trace、指标和日志发送到自托管的 OpenLIT（ClickHouse，GenAI 语义约定视图）。"
 ---

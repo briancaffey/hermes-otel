@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 18
 title: "Grafana LGTM"
 description: "Grafana、Loki、Tempo 和 Prometheus 打包在一个容器里：一条 docker compose 命令即可接收 trace、指标和日志。"
 ---
@@ -33,8 +33,9 @@ backends:
   - type: lgtm
     endpoint: http://localhost:4318/v1/traces
 
-capture_logs: true   # 可选：把 Python 日志发送到 Loki，附带 trace id
-log_level: INFO
+logs:
+  capture: true      # 可选：把 Python 日志发送到 Loki，附带 trace id
+  level: INFO
 ```
 
 请填写完整的 `/v1/traces` URL。该类型会据此推导出 `/v1/metrics` 和 `/v1/logs`，所以只写 `http://localhost:4318` 是不行的。没有 `OTEL_LGTM_ENDPOINT`：请使用 `backends:` 条目，或者只发 trace 时用 [`OTEL_TEMPO_ENDPOINT`](/backends/tempo)。然后重启 Hermes。
@@ -114,7 +115,8 @@ backends:
   - type: phoenix
     endpoint: http://localhost:6006/v1/traces
 
-capture_logs: true
+logs:
+  capture: true
 ```
 
 trace 会发往两者。指标和日志只发往 LGTM，因为 Phoenix 只接收 trace。参见[多后端扇出](/backends/multi-backend)。

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 7
+sidebar_position: 9
 title: "Zipkin"
 description: "通过 zipkin-otel 镜像将 Hermes 的 trace 发送到 Zipkin：一个容器，由读取适配器读回。"
 ---

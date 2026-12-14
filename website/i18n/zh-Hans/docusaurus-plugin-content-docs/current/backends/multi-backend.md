@@ -1,5 +1,5 @@
 ---
-sidebar_position: 9
+sidebar_position: 2
 title: "多后端分发"
 description: "把同样的 Hermes span 并行发送到多个后端，每个后端在各自的非阻塞工作线程上运行。"
 ---

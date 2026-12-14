@@ -1,5 +1,5 @@
 ---
-sidebar_position: 7
+sidebar_position: 5
 title: "Kanban demo"
 description: "One command that works four cards on a scratch kanban board and reads every kanban span, metric point and event back from the local store and Jaeger."
 ---

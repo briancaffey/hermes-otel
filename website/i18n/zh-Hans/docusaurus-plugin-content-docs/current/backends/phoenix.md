@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 4
 title: "Phoenix"
 description: "在 Docker 中本地运行 Phoenix，或发送到 Arize AX 云服务：基于 OpenInference 的 LLM trace UI。"
 ---

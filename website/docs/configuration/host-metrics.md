@@ -1,5 +1,5 @@
 ---
-sidebar_position: 10
+sidebar_position: 13
 title: "Host & GPU metrics"
 description: "Correlate an agent's turns and tool calls with CPU and GPU load on the machine it runs on — as OTel metrics and span attributes, on every backend."
 ---

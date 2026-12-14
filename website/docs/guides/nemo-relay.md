@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 1
 title: hermes-otel 2.0 and NeMo Relay
 description: "hermes-otel 2.0 exports the same span tree as NVIDIA NeMo Relay 0.11 and adds to it: the shared tree, the parity checks and results, the known differences, reading Relay's data, running both, and how to reproduce the numbers."
 ---
@@ -304,7 +304,8 @@ backends:
     endpoint: http://localhost:4448/v1/traces   # /v1/metrics and /v1/logs are derived
     metrics: true
     logs: true
-capture_logs: true
+logs:
+  capture: true
 ```
 
 The target file, `docker-compose/collector/targets/file.yaml`, is merged over the stack's base config (the `otlp` receiver and the `memory_limiter` and `batch` processors):

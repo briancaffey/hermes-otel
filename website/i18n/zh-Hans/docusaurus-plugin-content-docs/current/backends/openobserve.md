@@ -1,5 +1,5 @@
 ---
-sidebar_position: 10
+sidebar_position: 20
 title: "OpenObserve"
 description: "OpenObserve：开源的 trace、指标和日志，一个容器搞定，使用 HTTP Basic 认证。"
 ---

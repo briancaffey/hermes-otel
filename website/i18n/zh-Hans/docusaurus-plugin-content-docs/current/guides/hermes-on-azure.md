@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 5
 title: 在 Azure 上运行 Hermes
 description: "在 Azure Container Apps 上运行 Hermes Agent，并用 hermes-otel 把 trace 和日志发送到 Azure Monitor / Application Insights：一个可部署的演示，包含 Bicep、容器镜像和 GitHub Actions 流水线。"
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 7
+sidebar_position: 16
 title: "Grafana Tempo"
 description: "Send Hermes traces to a standalone Grafana Tempo, locally or on Grafana Cloud."
 ---

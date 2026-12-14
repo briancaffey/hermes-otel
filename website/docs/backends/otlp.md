@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 17
 title: "Generic OTLP"
 description: "Send Hermes traces, metrics and logs to any OTLP/HTTP or OTLP/gRPC endpoint, with optional TLS and mutual TLS."
 ---

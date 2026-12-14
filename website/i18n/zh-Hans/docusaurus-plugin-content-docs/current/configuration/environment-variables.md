@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 7
 title: "环境变量"
 description: "在哪里设置环境变量，以及它们如何与配置文件组合。"
 ---

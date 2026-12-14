@@ -40,7 +40,8 @@ backends:
   - type: langwatch
     endpoint: http://localhost:5560
     api_key_env: LANGWATCH_API_KEY
-capture_logs: true
+logs:
+  capture: true
 ```
 
 ## Verify

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 6
 title: "LangSmith"
 description: "Send Hermes traces to LangSmith over OTLP, as a regular backends: entry."
 ---

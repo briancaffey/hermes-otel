@@ -1,5 +1,5 @@
 ---
-sidebar_position: 9
+sidebar_position: 11
 title: "ClickStack"
 description: "Send Hermes traces, metrics and logs to ClickStack (HyperDX), ClickHouse's observability stack in one container; the read adapter queries ClickHouse directly."
 ---

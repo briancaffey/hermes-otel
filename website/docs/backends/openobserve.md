@@ -1,5 +1,5 @@
 ---
-sidebar_position: 10
+sidebar_position: 20
 title: "OpenObserve"
 description: "OpenObserve: open-source traces, metrics and logs in one container, with HTTP Basic auth."
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 1
 title: "对话采集"
 description: "content_capture：full（默认）、preview 或 off。提示词、工具输入输出和回复中的哪些内容会写到 span 上，以及如何查看模型看到的完整对话。"
 ---

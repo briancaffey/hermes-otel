@@ -27,7 +27,8 @@
 #     - type: otlp
 #       name: parseable
 #       endpoint: http://localhost:4348/v1/traces
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Datasets `hermes-traces`, `hermes-metrics` and `hermes-logs` are created on
 # first ingest. If you change the credentials, change PARSEABLE_BASIC_AUTH

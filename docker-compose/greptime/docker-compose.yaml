@@ -26,7 +26,8 @@
 #   backends:
 #     - type: greptime
 #       endpoint: http://localhost:4398
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 

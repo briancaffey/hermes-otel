@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 17
 title: "通用 OTLP"
 description: "把 Hermes 的 trace、指标和日志发送到任意 OTLP/HTTP 或 OTLP/gRPC 端点，可选 TLS 和双向 TLS。"
 ---

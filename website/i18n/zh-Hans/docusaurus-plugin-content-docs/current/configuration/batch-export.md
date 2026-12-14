@@ -1,5 +1,5 @@
 ---
-sidebar_position: 7
+sidebar_position: 11
 title: "批量导出调优"
 description: "为高吞吐部署调整 BatchSpanProcessor：队列大小、刷新节奏、批大小、导出超时。"
 ---

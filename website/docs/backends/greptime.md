@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 10
 title: "GreptimeDB"
 description: "Send Hermes traces, metrics and logs to GreptimeDB: OTLP in, SQL, PromQL and a Jaeger-compatible API out, all three read back by the read adapter."
 ---

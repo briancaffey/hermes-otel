@@ -1,5 +1,5 @@
 ---
-sidebar_position: 33
+sidebar_position: 23
 title: "OpenTelemetry Collector"
 description: "在 hermes-otel 前面放一个 contrib Collector，用于需要签名或交换式认证的目的地（Azure Monitor、AWS、Google Cloud），以及原样打印插件发送的内容。通用类型：otlp。"
 ---
@@ -27,7 +27,8 @@ backends:
     endpoint: http://localhost:4448/v1/traces   # /v1/metrics and /v1/logs are derived
     metrics: true            # the otlp default, spelled out
     logs: true               # the otlp default, spelled out
-capture_logs: true           # log export is off until this is set
+logs:
+  capture: true              # log export is off until this is set
 ```
 
 compose 文件只发布 OTLP/HTTP 接收器（主机端口 4448）。`type: otlp` 条目可以使用 OTLP/gRPC（`protocol: grpc`），但这个栈没有开放 gRPC 端口。

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 10
 title: "采样"
 description: "如何对一部分 trace 采样：使用 ParentBased(TraceIdRatioBased)，始终看到完整的 trace，不会是残缺的。"
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 16
+sidebar_position: 30
 title: "Comet Opik"
 description: "将 Hermes 的 trace 发送到自托管 Opik 或 Comet 云服务：每个会话一个 thread，带 span 类型，以及每次调用的模型、用量和费用。"
 ---

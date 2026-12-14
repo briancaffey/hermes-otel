@@ -30,7 +30,8 @@
 #       endpoint: http://localhost:10428          # traces
 #       metrics_endpoint: http://localhost:8428   # VictoriaMetrics
 #       logs_endpoint: http://localhost:9428      # VictoriaLogs
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 

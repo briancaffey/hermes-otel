@@ -1,5 +1,5 @@
 ---
-sidebar_position: 11
+sidebar_position: 21
 title: "Parseable"
 description: "将 Hermes 的 trace、指标和日志发送到 Parseable，并在 Agent Observability 中查看智能体运行。"
 ---

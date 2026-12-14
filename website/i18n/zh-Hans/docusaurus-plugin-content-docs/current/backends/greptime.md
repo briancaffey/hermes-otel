@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 10
 title: "GreptimeDB"
 description: "将 Hermes 的 trace、指标和日志发送到 GreptimeDB：以 OTLP 写入，通过 SQL、PromQL 和兼容 Jaeger 的 API 读取，三种信号都由读取适配器读回。"
 ---

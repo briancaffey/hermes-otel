@@ -1,5 +1,5 @@
 ---
-sidebar_position: 33
+sidebar_position: 23
 title: "OpenTelemetry Collector"
 description: "A contrib Collector in front of hermes-otel for destinations with signed or exchanged auth (Azure Monitor, AWS, Google Cloud), and for printing exactly what the plugin sends. Generic type: otlp."
 ---
@@ -27,7 +27,8 @@ backends:
     endpoint: http://localhost:4448/v1/traces   # /v1/metrics and /v1/logs are derived
     metrics: true            # the otlp default, spelled out
     logs: true               # the otlp default, spelled out
-capture_logs: true           # log export is off until this is set
+logs:
+  capture: true              # log export is off until this is set
 ```
 
 The compose file publishes only the OTLP/HTTP receiver (host port 4448). A `type: otlp` entry can use OTLP/gRPC (`protocol: grpc`), but this stack opens no gRPC port.

@@ -36,7 +36,8 @@ backends:
     endpoint: http://localhost:4448/v1/traces   # /v1/metrics and /v1/logs are derived
     metrics: true
     logs: true
-capture_logs: true
+logs:
+  capture: true
 ```
 The plugin's `debug.log` shows `export collector: N span(s) -> SUCCESS` for
 the Collector's 200, whatever the target does next. Target-side failures are

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 17
+sidebar_position: 31
 title: "Laminar"
 description: "Send Hermes traces and logs to a self-hosted Laminar or Laminar cloud: span types, tokens and cost per call."
 ---

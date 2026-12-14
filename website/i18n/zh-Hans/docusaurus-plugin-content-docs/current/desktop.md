@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 2
 title: "Hermes Desktop"
 description: "Hermes Desktop 中的 OpenTelemetry 页面：实时轮次、带瀑布图检查器的 trace 搜索、会话、指标、日志、设置和版本，以及每个聊天旁的遥测面板。"
 ---

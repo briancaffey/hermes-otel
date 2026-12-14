@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 2
 title: Migrating from 1.x to 2.0
 description: "A checklist for moving from hermes-otel 1.x to 2.0: renamed spans, new parents and kinds, moved attributes, renamed local store keys, changed defaults, and before and after queries for Tempo, Phoenix, Langfuse, OpenObserve and Elastic."
 ---
@@ -32,7 +32,7 @@ agent / cron                                invoke_agent hermes.session         
 
 ### Span names, parents and kinds
 
-Kinds are written as `openinference.span.kind`, OTel span kind.
+The kinds column gives two values: the `openinference.span.kind` attribute, then the OTel span kind.
 
 | 1.x span (parent) | 2.0 span (parent) | 2.0 kinds |
 |---|---|---|

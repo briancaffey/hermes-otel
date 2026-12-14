@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 8
 title: "Jaeger"
 description: "将 Hermes 的 trace 发送到本地 Jaeger 容器（v1 或 v2），经典的分布式追踪 UI。"
 ---

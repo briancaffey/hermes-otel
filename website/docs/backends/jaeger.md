@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 8
 title: "Jaeger"
 description: "Send Hermes traces to a local Jaeger container (v1 or v2), the classic distributed-tracing UI."
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 12
 title: "Short-lived credentials"
 description: "headers_helper: a command that mints the OTLP headers for a backend entry, re-run once and the batch retried once when the backend answers 401/403. For Google Cloud access tokens, vault-issued OIDC tokens, rotated API keys."
 ---
@@ -70,7 +70,8 @@ backends:
     headers_helper: /home/me/.hermes/mint-gcp-headers.sh
     metrics: true
     logs: true
-capture_logs: true
+logs:
+  capture: true
 ```
 
 Not yet run against a Google Cloud project. Any issuer with a command line works the same way (`vault read -field=token …`, `op read`).
@@ -90,7 +91,8 @@ backends:
   - type: openobserve
     endpoint: http://localhost:5080/api/default/v1/traces
     headers_helper: /home/me/.hermes/mint-oo-headers.sh
-capture_logs: true
+logs:
+  capture: true
 ```
 
 The entry needs no `user` / `password`. After a password change, write the new one to the file; the next batch gets a 401, one helper run and a retry that lands.

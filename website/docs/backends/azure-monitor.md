@@ -1,5 +1,5 @@
 ---
-sidebar_position: 34
+sidebar_position: 24
 title: "Azure Monitor (via Collector)"
 description: "Send Hermes traces, metrics and logs to Azure Monitor / Application Insights through the repo's OpenTelemetry Collector (azuremonitor target) or the Container Apps agent. Generic type: otlp."
 ---
@@ -54,7 +54,8 @@ Measured with hermes-otel 1.x on 2026-11-22 (one model call and one terminal cal
        endpoint: http://localhost:4448/v1/traces   # /v1/metrics and /v1/logs are derived
        metrics: true                               # the otlp default, spelled out
        logs: true                                  # the otlp default, spelled out
-   capture_logs: true                              # log export is off until this is set
+   logs:
+     capture: true                                 # log export is off until this is set
    ```
 
 4. Run a Hermes turn and check the portal under **Logs**. Spans go to `dependencies`, log records to `traces`, metrics to `customMetrics`. `cloud_RoleName` comes from `service.name` (`hermes-agent` unless you set `resource_attributes`):

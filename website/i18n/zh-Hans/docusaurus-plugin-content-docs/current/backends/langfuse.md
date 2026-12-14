@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 5
 title: "Langfuse"
 description: "把 Hermes 的 trace 发送到 Langfuse Cloud 或自托管的 Langfuse；插件用你的公钥和私钥构造 Basic 认证。"
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 10
+sidebar_position: 13
 title: "主机与 GPU 指标"
 description: "把智能体的轮次和工具调用与其所在机器的 CPU 和 GPU 负载关联起来：以 OTel 指标和 span 属性的形式，发往每个后端。"
 ---

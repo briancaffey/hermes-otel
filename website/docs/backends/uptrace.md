@@ -1,5 +1,5 @@
 ---
-sidebar_position: 9
+sidebar_position: 19
 title: "Uptrace"
 description: "Uptrace: open-source traces, metrics and logs on ClickHouse and Postgres, with a DSN per project."
 ---
@@ -62,7 +62,7 @@ That DSN belongs to the seeded project (`hermes-agent` in org `hermes-otel`, tok
 | 14317 | Uptrace | OTLP/gRPC |
 | 14318 | Uptrace | **UI and OTLP/HTTP: the plugin exports here** |
 
-14318 avoids the 4318 of LGTM, Jaeger and SigNoz. A host PostgreSQL on 5432 is the likely conflict: stop it or remap (`ports: ["5433:5432"]`).
+14318 avoids 4318, which LGTM, Jaeger and an upstream SigNoz install use (the bundled SigNoz stack maps 4328). A host PostgreSQL on 5432 is the likely conflict: stop it or remap (`ports: ["5433:5432"]`).
 
 ## In the UI
 

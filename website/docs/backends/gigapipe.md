@@ -1,5 +1,5 @@
 ---
-sidebar_position: 12
+sidebar_position: 14
 title: "Gigapipe (qryn)"
 description: "Send Hermes traces, metrics and logs to Gigapipe (formerly qryn): OTLP in, the Tempo, Prometheus and Loki APIs out on one port, read back by the LGTM adapter."
 ---

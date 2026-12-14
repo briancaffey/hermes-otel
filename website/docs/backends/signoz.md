@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 7
 title: "SigNoz"
 description: "Send Hermes traces, metrics and logs to SigNoz, self-hosted or cloud."
 ---

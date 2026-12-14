@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 2
 title: "隐私模式"
 description: "content_capture: off 不记录提示词、回复、工具参数或工具结果，同时保留结构元数据。"
 ---

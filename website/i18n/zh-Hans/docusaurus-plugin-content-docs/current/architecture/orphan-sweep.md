@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 5
 title: "孤儿 span 清理"
 description: "当 on_session_end 从未触发时（例如宿主在轮次中途崩溃后），插件如何清理过期的会话。"
 ---

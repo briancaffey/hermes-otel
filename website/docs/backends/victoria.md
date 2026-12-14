@@ -1,5 +1,5 @@
 ---
-sidebar_position: 10
+sidebar_position: 12
 title: "VictoriaMetrics family"
 description: "Send Hermes traces, metrics and logs to VictoriaTraces, VictoriaMetrics and VictoriaLogs, one OTLP route each, read back through the Jaeger, Prometheus and LogsQL APIs."
 ---

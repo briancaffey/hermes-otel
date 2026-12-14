@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 3
 title: "Web 仪表盘标签页（Hermes 已弃用）"
 description: "Hermes 已弃用其 Web 仪表盘。插件的 OTel 标签页在那里仍然可用；Hermes Desktop 是主要界面。"
 ---

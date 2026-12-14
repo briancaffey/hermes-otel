@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 3
 title: "轮次摘要"
 description: "汇总在 hermes.turn span 上的轮次级属性，仪表盘无需跨子 span 做 JOIN。"
 ---

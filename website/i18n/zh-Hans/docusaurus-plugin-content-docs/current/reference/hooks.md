@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 6
 title: "钩子参考"
 description: "本插件订阅的 Hermes 生命周期钩子，以及每个钩子记录的内容。"
 ---
@@ -20,7 +20,7 @@ span 名称及其组成的树见 [span 层级](/architecture/span-hierarchy)。�
 
 在 Hermes 运行工具之前。
 
-- **span：** 在 `hermes.turn` 下打开 `execute_tool {name}`。如果当前打开的 `hermes.logical_llm_call` 没有正在进行的请求，先结束它。
+- **span：** 在 `hermes.turn` 下打开 `execute_tool <name>`。如果当前打开的 `hermes.logical_llm_call` 没有正在进行的请求，先结束它。
 - **属性：** `tool.name`、`gen_ai.tool.name`、`gen_ai.tool.call.id`、`input.value` 和 `gen_ai.tool.call.arguments`（参数 JSON）、`hermes.tool.target`、`hermes.tool.command`；调用加载技能时还有 `hermes.skill.name` 和 `hermes.skill.source`。
 - **指标：** `hermes.skill.inferred`。
 
@@ -53,7 +53,7 @@ span 名称及其组成的树见 [span 层级](/architecture/span-hierarchy)。�
 
 在每个发往提供方的 HTTP 请求之前。重试或回退保持该步骤的 `api_request_id`。
 
-- **span：** 在该步骤的 `hermes.logical_llm_call` 下打开 `chat {model}`（kind 为 `CLIENT`）。已知的 `api_request_id` 加入当前打开的逻辑调用。新的 id 会结束它并打开下一个逻辑调用，带有 `hermes.call_role=primary`。
+- **span：** 在该步骤的 `hermes.logical_llm_call` 下打开 `chat <model>`（kind 为 `CLIENT`）。已知的 `api_request_id` 加入当前打开的逻辑调用。新的 id 会结束它并打开下一个逻辑调用，带有 `hermes.call_role=primary`。
 - **属性：** 模型和提供方、`llm.api_mode`、`hermes.query_source`、`hermes.call_role`、请求大小、Hermes 传入的每个请求参数（`gen_ai.request.temperature`、`gen_ai.request.stream` 等）。在 `content_capture: full` 下还有完整请求。
 - **分叉轮次：** Hermes 的后台记忆和技能回顾以分叉（fork）方式运行。它共享会话 id，且不触发任何轮次钩子。此时该钩子会打开一个会话 span 和一个带 `hermes.turn.fork` 标记的 `hermes.turn`，因此分叉自成一个 trace（链路追踪），其用量也不会计入下一个用户轮次。
 
@@ -80,7 +80,7 @@ span 名称及其组成的树见 [span 层级](/architecture/span-hierarchy)。�
 
 辅助调用的每次提供方尝试各一次：Hermes 为智能体发起的调用，例如标题、压缩、Mixture-of-Agents、视觉、审批分类、看板分解器和 `/goal` 评判。主循环的请求钩子看不到这些调用。
 
-- **span：** 在所属轮次下的一个带 `hermes.call_role=auxiliary:<task>` 的 `hermes.logical_llm_call`，其下是该次尝试的 `chat {model}`。没有打开的轮次时，它有自己的会话 span。在其轮次结束之后才开始的尝试（标题生成可能如此）有自己的会话 span，带有 `hermes.span.after_turn=true` 以及一个指向已结束 trace 的链接。
+- **span：** 在所属轮次下的一个带 `hermes.call_role=auxiliary:<task>` 的 `hermes.logical_llm_call`，其下是该次尝试的 `chat <model>`。没有打开的轮次时，它有自己的会话 span。在其轮次结束之后才开始的尝试（标题生成可能如此）有自己的会话 span，带有 `hermes.span.after_turn=true` 以及一个指向已结束 trace 的链接。
 - **属性：** `hermes.query_source=auxiliary`、`hermes.auxiliary.task`，然后是与主循环 `chat` span 相同的模型、token、费用和时长属性。失败为 `ERROR` 并带 `error.type`。流式尝试没有用量。
 - **轮次汇总：** 轮次上的 `hermes.turn.auxiliary.*`，与轮次总计并列，从不计入其中。主循环的 `moa` 调用已经携带了外层调用的用量，因此加上各次尝试会重复计算。
 - **指标：** `hermes.auxiliary.count`，以及带 `query_source=auxiliary` 的 token、费用和模型用量。
@@ -245,15 +245,15 @@ Hermes hook              OTel operation
 ──────────────────────   ─────────────────────────────────────
 on_session_start         open  invoke_agent hermes.session + hermes.turn
 pre_llm_call             attrs hermes.turn (opens session span + turn on a later turn)
-pre_api_request          open  chat {model} under hermes.logical_llm_call (opens a fork turn first)
-pre_tool_call            open  execute_tool {name} under the turn
+pre_api_request          open  chat <model> under hermes.logical_llm_call (opens a fork turn first)
+pre_tool_call            open  execute_tool <name> under the turn
 subagent_start           open  invoke_agent hermes.session (child, under the parent's turn)
 transform_terminal_output  attrs execute_tool terminal
-post_tool_call           close execute_tool {name}
-post_api_request         close chat {model} (OK)
-api_request_error        close chat {model} (ERROR)
-pre_auxiliary_call       open  hermes.logical_llm_call + chat {model} (auxiliary)
-post_auxiliary_call      close chat {model} + its logical call
+post_tool_call           close execute_tool <name>
+post_api_request         close chat <model> (OK)
+api_request_error        close chat <model> (ERROR)
+pre_auxiliary_call       open  hermes.logical_llm_call + chat <model> (auxiliary)
+post_auxiliary_call      close chat <model> + its logical call
 post_llm_call            attrs hermes.turn (final response)
 transform_llm_output     attr  hermes.turn (response size; closes a fork turn)
 on_stream_delta          event llm.chunk (only with logs.events.stream_chunks)

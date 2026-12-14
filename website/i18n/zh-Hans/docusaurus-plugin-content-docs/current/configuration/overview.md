@@ -1,5 +1,5 @@
 ---
-sidebar_position: 1
+sidebar_position: 5
 title: "概览"
 description: "如何配置 hermes-otel：配置文件、环境变量，以及修改何时生效。"
 ---
@@ -23,7 +23,7 @@ hermes-otel 读取两个来源：
 |---|---|---|
 | 1 | `$HERMES_OTEL_CONFIG` | 显式路径。即使文件不存在也会使用，因此拼写错误会被报告。 |
 | 2 | `$HERMES_HOME/hermes_otel.yaml` | **推荐。** 升级后仍保留。`$HERMES_HOME` 默认为 `~/.hermes`。 |
-| 3 | `$HERMES_HOME/plugins/hermes_otel/config.yaml` | 仍会读取，但**每次重新安装都会被替换**。见[升级](/getting-started/installation#upgrading)。 |
+| 3 | `$HERMES_HOME/plugins/hermes_otel/config.yaml` | 仍会读取，但**每次重新安装都会删除它**，因为重新安装会替换插件目录。见[升级](/getting-started/installation#upgrading)。 |
 
 如果 2 和 3 同时存在，以 2 为准，插件会记录一条警告。
 
@@ -43,7 +43,7 @@ curl -o ~/.hermes/hermes_otel.yaml \
 | 方式 | 设置 | 行为 |
 |---|---|---|
 | 环境变量 | 一个后端的变量 | 如果设置了多个后端，以 `ENV_PRIORITY`（`hermes_otel/backend_specs.py`）中排在最前的为准：LangSmith 第一，Phoenix 最后。 |
-| 文件 | `backends:` 列表 | 跳过环境变量检测。无效条目被跳过并记录警告。如果所有条目都无效，插件只写入本地存储（除非本地存储已关闭）。见[多后端](/backends/multi-backend)。 |
+| 文件 | `backends:` 列表 | 跳过环境变量检测。无效条目被跳过并记录警告。如果所有条目都在启动时失败（例如缺少端点），插件只写入本地存储（除非本地存储已关闭）。如果所有条目都在加载文件时被丢弃（例如缺少 `type`），则像没有该列表一样运行环境变量检测。见[配置 schema](/reference/config-schema#backends-entries)。见[多后端](/backends/multi-backend)。 |
 
 每个目的地还可以只读、只写或读写。见[读写模式](/configuration/read-write-modes)。
 

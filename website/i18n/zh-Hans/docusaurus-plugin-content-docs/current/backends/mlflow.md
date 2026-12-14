@@ -1,5 +1,5 @@
 ---
-sidebar_position: 15
+sidebar_position: 29
 title: "MLflow"
 description: "将 Hermes 的 trace 发送到 MLflow 3.6+ 实验：GenAI Traces 视图，token 和费用汇总。"
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 10
+sidebar_position: 12
 title: "VictoriaMetrics 系列"
 description: "将 Hermes 的 trace、指标和日志分别发送到 VictoriaTraces、VictoriaMetrics 和 VictoriaLogs，每个各用一条 OTLP 路由，并通过 Jaeger、Prometheus 和 LogsQL API 读回。"
 ---

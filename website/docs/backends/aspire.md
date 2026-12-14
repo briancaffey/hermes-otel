@@ -1,5 +1,5 @@
 ---
-sidebar_position: 11
+sidebar_position: 13
 title: "Aspire Dashboard"
 description: "Send Hermes traces, metrics and logs to the standalone .NET Aspire Dashboard: one container, no account, a GenAI visualizer, and a read API for traces and logs."
 ---
@@ -32,7 +32,8 @@ backends:
   - type: aspire
     endpoint: http://localhost:4418        # OTLP/HTTP (18890 in the container)
     query_port: 18888                      # read side: the UI port
-capture_logs: true
+logs:
+  capture: true
 ```
 
 The startup banner reads `✓ Aspire Dashboard at http://localhost:4418/v1/traces`. Open http://localhost:18888 for Traces, Structured logs and Metrics. On a `chat` span the GenAI visualizer shows the captured prompt and response.

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 9
+sidebar_position: 2
 title: "Multi-backend fan-out"
 description: "Send the same Hermes spans to several backends in parallel, each on its own non-blocking worker."
 ---

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 2
 title: 从 1.x 迁移到 2.0
 description: "从 hermes-otel 1.x 迁移到 2.0 的检查清单：重命名的 span、新的父级和 kind、移动的属性、重命名的本地存储配置键、变更的默认值，以及 Tempo、Phoenix、Langfuse、OpenObserve 和 Elastic 的迁移前后查询。"
 ---
@@ -32,7 +32,7 @@ agent / cron                                invoke_agent hermes.session         
 
 ### span 名称、父级和 kind {#span-names-parents-and-kinds}
 
-kind 的写法为“`openinference.span.kind`，OTel span kind”。
+kind 列给出两个值：先是 `openinference.span.kind` 属性，然后是 OTel span kind。
 
 | 1.x span（父级） | 2.0 span（父级） | 2.0 kind |
 |---|---|---|

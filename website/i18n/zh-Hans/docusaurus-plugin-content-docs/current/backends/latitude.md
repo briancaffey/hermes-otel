@@ -1,5 +1,5 @@
 ---
-sidebar_position: 19
+sidebar_position: 33
 title: "Latitude"
 description: "将 Hermes 的 trace 发送到自托管的 Latitude 摄取服务或 Latitude 云服务（OpenTelemetry GenAI 语义约定）。"
 ---

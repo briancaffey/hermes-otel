@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 5
 title: "Orphan-span sweep"
 description: "How the plugin cleans up stale sessions when on_session_end never fires — e.g. after a host crash mid-turn."
 ---
