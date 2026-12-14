@@ -81,9 +81,9 @@ loads the plugin once for all three; the fixture stops it at the end:
 
 | test | the turn | what the receiver must show |
 |---|---|---|
-| `test_one_turn_exports_spans_metrics_and_events` | one scripted answer | the `agent` root (`hermes.turn.number` 1, `hermes.turn.trigger` oneshot, usage 12/7), `llm.scripted-model` under it, `api.scripted-model` under that; `hermes.token.usage` sums by token type; `hermes.turn.start` / `hermes.turn.end` events |
-| `test_tool_call_turn_exports_a_tool_span` | a scripted `terminal` call (`echo e2e-marker`), then an answer | `tool.terminal` in the root's trace (`completed`), the tool output sent back to the model, `hermes.tool.call` event, `hermes.tool.duration` histogram, the root's roll-up (24 input tokens, `hermes.turn.tool_count` 1) |
-| `test_resumed_turn_is_turn_two` | `hermes chat -r <session>` in a new process | `hermes.turn.number` 2 on the new trace, the replayed conversation in the model request, `hermes.session.turns` adds one session of 2 turns ([#466](https://github.com/briancaffey/hermes-otel/issues/466) regression; read as the increase over the series' previous point, since a gateway's histogram spans sessions) |
+| `test_one_turn_exports_spans_metrics_and_events` | one scripted answer | the `invoke_agent hermes.session` root (usage 12/7), `hermes.turn` under it (`hermes.turn.number` 1, `hermes.turn.trigger` `oneshot` or `user` depending on the Hermes version), a `hermes.logical_llm_call` under the turn and `chat scripted-model` under that; `hermes.token.usage` sums by token type; `hermes.turn.start` / `hermes.turn.end` events |
+| `test_tool_call_turn_exports_a_tool_span` | a scripted `terminal` call (`echo e2e-marker`), then an answer | `execute_tool terminal` under the turn (`completed`), the tool output sent back to the model, `hermes.tool.call` event, `hermes.tool.duration` histogram, two logical calls, the roll-up (24 input tokens on the root, `hermes.turn.tool_count` 1 on the turn) |
+| `test_resumed_turn_is_turn_two` | `hermes chat -r <session>` in a new process | `hermes.turn.number` 2 on the new trace's turn, the replayed conversation in the model request, `hermes.session.turns` adds one session of 2 turns ([#466](https://github.com/briancaffey/hermes-otel/issues/466) regression; read as the increase over the series' previous point, since a gateway's histogram spans sessions) |
 
 Two loopback servers stand in for the world (`tests/e2e_ci/_servers.py`):
 

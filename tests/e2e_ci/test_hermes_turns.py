@@ -3,9 +3,10 @@
 Three turn shapes, each a separate ``hermes chat`` process against the
 scripted provider, asserted on what the OTLP receiver decoded:
 
-* one turn → the ``agent`` root, ``llm.<model>`` under it, ``api.<model>``
-  under that, token metrics and the ``hermes.turn.*`` log events;
-* a tool-call turn → ``tool.terminal`` inside the trace, the
+* one turn → the ``invoke_agent hermes.session`` root, ``hermes.turn``
+  under it, a ``hermes.logical_llm_call`` under that and ``chat <model>``
+  under the logical call, token metrics and the ``hermes.turn.*`` log events;
+* a tool-call turn → ``execute_tool terminal`` under the turn, the
   ``hermes.tool.call`` event and the tool duration histogram;
 * a resumed turn (``chat -r <session>`` in a new process) →
   ``hermes.turn.number == 2`` on the new trace (#466).
@@ -17,15 +18,20 @@ from typing import List, Optional
 
 from e2e_ci._servers import MODEL_ID, OtlpReceiver, Span, text, tool_call
 
+SESSION = "invoke_agent hermes.session"
+TURN = "hermes.turn"
+LOGICAL = "hermes.logical_llm_call"
+CHAT = f"chat {MODEL_ID}"
+
 HELLO = "Hello from the scripted provider."
 
 
 def _root(receiver: OtlpReceiver, session_id: str, turn) -> Span:
-    """The session root span of ``session_id``: named ``agent``, no parent."""
+    """The session root span of ``session_id``: ``invoke_agent hermes.session``, no parent."""
     spans = receiver.spans_for_session(session_id)
-    roots = [s for s in spans if s.name == "agent" and s.parent_span_id is None]
+    roots = [s for s in spans if s.name == SESSION and s.parent_span_id is None]
     assert len(roots) == 1, (
-        f"expected one agent root for {session_id}, got {[s.name for s in spans]}\n"
+        f"expected one session root for {session_id}, got {[s.name for s in spans]}\n"
         + turn.describe()
     )
     return roots[0]
@@ -83,7 +89,7 @@ def test_one_turn_exports_spans_metrics_and_events(hermes):
     sid = turn.session_id
 
     # The agent loop made exactly one model request; it streamed and asked
-    # for usage, which is what the api.* span's token attributes come from.
+    # for usage, which is what the chat span's token attributes come from.
     agent_requests = [
         r for r in hermes.provider.chat_requests() if not r.body.get("response_format")
     ]
@@ -91,19 +97,22 @@ def test_one_turn_exports_spans_metrics_and_events(hermes):
     assert agent_requests[0].body.get("model") == MODEL_ID
 
     root = _root(receiver, sid, turn)
-    assert root.attributes["hermes.turn.number"] == 1
-    assert root.attributes["hermes.turn.trigger"] == "oneshot"
-    assert root.attributes["gen_ai.request.model"] == MODEL_ID
     assert root.attributes["gen_ai.usage.input_tokens"] == 12
     assert root.attributes["gen_ai.usage.output_tokens"] == 7
     assert root.status == "STATUS_CODE_OK"
 
-    (llm,) = _children(receiver, root, f"llm.{MODEL_ID}")
-    assert llm.attributes["hermes.turn.number"] == 1
-    assert llm.attributes["gen_ai.provider.name"] == "custom"
-    assert llm.trace_id == root.trace_id
+    (turn_span,) = _children(receiver, root, TURN)
+    assert turn_span.attributes["hermes.turn.number"] == 1
+    # `oneshot` on a Hermes that reports the single-query admission, else `user`.
+    assert turn_span.attributes["hermes.turn.trigger"] in ("oneshot", "user")
+    assert turn_span.attributes["gen_ai.request.model"] == MODEL_ID
+    assert turn_span.attributes["gen_ai.usage.input_tokens"] == 12
+    assert turn_span.trace_id == root.trace_id
 
-    (api,) = _children(receiver, llm, f"api.{MODEL_ID}")
+    (logical,) = _children(receiver, turn_span, LOGICAL)
+    assert logical.attributes["gen_ai.provider.name"] == "custom"
+
+    (api,) = _children(receiver, logical, CHAT)
     assert api.attributes["gen_ai.usage.input_tokens"] == 12
     assert api.attributes["gen_ai.usage.output_tokens"] == 7
     assert api.attributes["openinference.span.kind"] == "LLM"
@@ -155,22 +164,24 @@ def test_tool_call_turn_exports_a_tool_span(hermes):
     assert tool_messages and "e2e-marker" in tool_messages[0].get("content", ""), tool_messages
 
     root = _root(receiver, sid, turn)
-    tools = [s for s in receiver.spans if s.name == "tool.terminal" and s.trace_id == root.trace_id]
+    (turn_span,) = _children(receiver, root, TURN)
+    tools = _children(receiver, turn_span, "execute_tool terminal")
     assert len(tools) == 1, [s.name for s in receiver.spans]
     (tool,) = tools
-    assert "agent" in _ancestors(receiver, tool), _ancestors(receiver, tool)
+    assert SESSION in _ancestors(receiver, tool), _ancestors(receiver, tool)
     assert tool.attributes["gen_ai.tool.name"] == "terminal"
     assert tool.attributes["hermes.tool.outcome"] == "completed"
     assert tool.attributes["openinference.span.kind"] == "TOOL"
     assert tool.status == "STATUS_CODE_OK"
 
-    # Two model requests → two api.* spans in the trace; the root rolls up both.
-    apis = [
-        s for s in receiver.spans if s.name == f"api.{MODEL_ID}" and s.trace_id == root.trace_id
-    ]
+    # Two model requests → two logical calls, each with its chat span; the
+    # turn and the session root roll up both.
+    logicals = _children(receiver, turn_span, LOGICAL)
+    assert len(logicals) >= 2, [s.name for s in receiver.spans]
+    apis = [s for s in receiver.spans if s.name == CHAT and s.trace_id == root.trace_id]
     assert len(apis) >= 2, [s.name for s in receiver.spans]
     assert root.attributes["gen_ai.usage.input_tokens"] == 24
-    assert root.attributes["hermes.turn.tool_count"] == 1
+    assert turn_span.attributes["hermes.turn.tool_count"] == 1
 
     (event,) = _events(receiver, "hermes.tool.call", sid)
     assert event.body == "tool terminal completed"
@@ -199,9 +210,8 @@ def test_resumed_turn_is_turn_two(hermes):
     assert roles[-1] == "user" and "assistant" in roles[:-1], roles
 
     root = _root(receiver, first_session, turn)
-    assert root.attributes["hermes.turn.number"] == 2, root.attributes
-    (llm,) = _children(receiver, root, f"llm.{MODEL_ID}")
-    assert llm.attributes["hermes.turn.number"] == 2
+    (turn_span,) = _children(receiver, root, TURN)
+    assert turn_span.attributes["hermes.turn.number"] == 2, turn_span.attributes
     (start,) = _events(receiver, "hermes.turn.start", first_session)
     assert start.body == "turn 2 started"
     # What this session added: on Hermes main one gateway runs every `hermes
