@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from parity.checks import FAIL, PASS, REGISTRY, REPO, REPORTS, SKIPPED, Result, run_all
+from parity.checks import FAIL, PASS, REGISTRY, REPO, REPORTS, SKIPPED, Result, measures, run_all
 from parity.model import Export, load_fixture, load_live
 
 SCENARIOS = REPO / "parity" / "scenarios.json"
@@ -92,6 +92,7 @@ def build(
         "summary": counts,
         "checks": [r.to_dict() for r in results],
         "differences": differences(),
+        "measures": measures(ours.without(excluded), relay.without(excluded)),
     }
 
 
@@ -125,6 +126,32 @@ def markdown(report: Dict[str, Any]) -> str:
         lines.append(
             f"| `{c['id']}` | {result} | {_cell(c['reason'], 160)}. {_observed(c)} | #{c['issue']} |"
         )
+    m = report.get("measures") or {}
+    if m:
+        o, r = m.get("hermes-otel") or {}, m.get("relay") or {}
+        lines += [
+            "",
+            "## Measured",
+            "",
+            "| Measure | hermes-otel | Relay |",
+            "|---|---|---|",
+        ]
+        for key in o:
+            lines.append(f"| {key} | {_cell(o.get(key), 120)} | {_cell(r.get(key), 120)} |")
+        per = m.get("per_scenario") or {}
+        if per:
+            lines += [
+                "",
+                "| Scenario | spans (ours / Relay) | depth | tokens |",
+                "|---|---|---|---|",
+            ]
+            for sid, v in per.items():
+                a, b = v.get("hermes-otel") or {}, v.get("relay") or {}
+                lines.append(
+                    f"| {sid} | {a.get('spans', '-')} / {b.get('spans', '-')} | "
+                    f"{a.get('depth', '-')} / {b.get('depth', '-')} | "
+                    f"{a.get('tokens', '-')} / {b.get('tokens', '-')} |"
+                )
     diffs = report.get("differences") or []
     if diffs:
         lines += [

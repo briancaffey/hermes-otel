@@ -827,6 +827,34 @@ def aux_call_role_set(ours: Export, relay: Export) -> Outcome:
     return failed(f"{good} of {len(units)} auxiliary calls carry their call role", **obs)
 
 
+# ── tokens per scenario (#754) ──────────────────────────────────────────
+
+
+@check(
+    "tokens.per_scenario_ge_relay",
+    754,
+    "In every scenario both sides recorded, our provider-call tokens are at least Relay's",
+)
+def tokens_per_scenario_ge_relay(ours: Export, relay: Export) -> Outcome:
+    o_by, r_by = by_scenario(ours.spans), by_scenario(relay.spans)
+    both = sorted(set(o_by) & set(r_by))
+    if not both:
+        return skipped("no scenario on both sides")
+    per = {sid: [_tokens(o_by[sid]), _tokens(r_by[sid])] for sid in both}
+    short = {sid: v for sid, v in per.items() if v[0] < v[1]}
+    equal = sorted(sid for sid, v in per.items() if v[0] == v[1])
+    obs = dict(
+        scenarios=len(both),
+        equal=len(equal),
+        more=len(both) - len(equal) - len(short),
+        short=short,
+        ours_vs_relay=per,
+    )
+    if short:
+        return failed(f"fewer tokens than Relay in {len(short)} of {len(both)} scenarios", **obs)
+    return passed(f"tokens >= Relay's in all {len(both)} scenarios ({len(equal)} equal)", **obs)
+
+
 # ── coverage of the scenarios the first run did not reach (#754) ───────
 
 APPROVAL_SCENARIOS = ("approval-deny", "approval-once")
@@ -1393,3 +1421,51 @@ def harness_fixture_mode(ours: Export, relay: Export) -> Outcome:
 
 # The checks on what the UIs and tools show (#742 to #749) register themselves here.
 from parity import ui_checks as _ui_checks  # noqa: E402,F401  (registers into REGISTRY)
+
+# ── headline numbers for a report (not a check) ─────────────────────────
+
+
+def measures(ours: Export, relay: Export) -> Dict[str, Any]:
+    """The measured numbers a report records next to its checks: per side the
+    spans, traces, deepest tree, span names, OpenInference kinds, provider calls,
+    tool spans, tokens, log records, metric families and how often the two
+    made-up secrets appear; and per scenario the spans, depth and tokens of each
+    side. Log counts are complete even when the export keeps a sample."""
+
+    def side(exp: Export) -> Dict[str, Any]:
+        tree = Tree(exp.spans)
+        text = exp.text()
+        return {
+            "spans": len(exp.spans),
+            "traces": len({s.trace_id for s in exp.spans}),
+            "max_depth": max((tree.depth(s) for s in exp.spans), default=0),
+            "span_names": len({norm(s.name) for s in exp.spans}),
+            "oi_kinds": sorted({k for s in (exp.oi_spans or exp.spans) if (k := s.oi_kind)}),
+            "provider_calls": len(_of_role(exp.spans, "provider")),
+            "tool_spans": len(_of_role(exp.spans, "tool")),
+            "tokens": _tokens(exp.spans),
+            "log_records": sum(exp.log_counts.values()) or len(exp.logs),
+            "log_kinds": len(exp.log_counts),
+            "metric_families": len(exp.metrics),
+            "secrets_found": text.count(API_KEY_PROBE) + text.count(PASSWORD_PROBE),
+        }
+
+    def per_scenario(exp: Export) -> Dict[str, Dict[str, int]]:
+        tree = Tree(exp.spans)
+        return {
+            sid: {
+                "spans": len(spans),
+                "depth": max(tree.depth(s) for s in spans),
+                "tokens": _tokens(spans),
+            }
+            for sid, spans in by_scenario(exp.spans).items()
+        }
+
+    o, r = per_scenario(ours), per_scenario(relay)
+    return {
+        "hermes-otel": side(ours),
+        "relay": side(relay),
+        "per_scenario": {
+            sid: {"hermes-otel": o.get(sid), "relay": r.get(sid)} for sid in sorted(set(o) | set(r))
+        },
+    }

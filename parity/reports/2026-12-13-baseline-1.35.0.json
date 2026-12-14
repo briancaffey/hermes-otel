@@ -61,7 +61,7 @@
   }
  },
  "summary": {
-  "pass": 12,
+  "pass": 13,
   "fail": 34,
   "skipped": 10
  },
@@ -692,6 +692,73 @@
    "source": "export"
   },
   {
+   "id": "tokens.per_scenario_ge_relay",
+   "issue": 754,
+   "status": "pass",
+   "reason": "tokens >= Relay's in all 13 scenarios (11 equal)",
+   "observed": {
+    "scenarios": 13,
+    "equal": 11,
+    "more": 2,
+    "short": {},
+    "ours_vs_relay": {
+     "bad-model": [
+      0,
+      0
+     ],
+     "cron-job": [
+      16769,
+      16769
+     ],
+     "gateway-two-turns": [
+      25499,
+      25499
+     ],
+     "oneshot-tool": [
+      15363,
+      15363
+     ],
+     "parallel-tools": [
+      17009,
+      17009
+     ],
+     "plain-chat": [
+      7636,
+      7636
+     ],
+     "resume-three-turns": [
+      30668,
+      30668
+     ],
+     "secret-in-prompt": [
+      15393,
+      15393
+     ],
+     "single-tool": [
+      15180,
+      15180
+     ],
+     "skill-use": [
+      46095,
+      46095
+     ],
+     "subagent-one": [
+      55434,
+      33647
+     ],
+     "subagent-two": [
+      46144,
+      17073
+     ],
+     "tool-error": [
+      15298,
+      15298
+     ]
+    }
+   },
+   "source": "export"
+  },
+  {
    "id": "coverage.approval_compared",
    "issue": 754,
    "status": "skipped",
@@ -926,7 +993,7 @@
    "id": "harness.baseline_recorded",
    "issue": 727,
    "status": "pass",
-   "reason": "2026-12-13-baseline-1.35.0.json covers all 56 checks",
+   "reason": "2026-12-13-baseline-1.35.0.json covers all 57 checks",
    "observed": {
     "reports": [
      "2026-12-13-baseline-1.35.0.json"

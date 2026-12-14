@@ -27,7 +27,10 @@ live. Its report is named `<date>-<sha>-<variant>`. Run variants one at a time, 
 next to another run: the export reads the backends by time window.
 
 `parity-report` writes `parity/reports/<date>-<short sha>.json` and `.md` and prints
-the Markdown table. `STRICT=1` makes it exit 1 when a check that ran failed. Without
+the Markdown table, then a "Measured" section (spans, traces, deepest tree, span names,
+OpenInference kinds, provider calls, tokens, log records, metric families and secrets
+found per side, and spans / depth / tokens per scenario) and the "Documented
+differences" listed in `differences.json`. `STRICT=1` makes it exit 1 when a check that ran failed. Without
 `make`: `uv run --extra dev python -m parity.report [--fixture DIR | --exp DIR]
 [--name STEM] [--out DIR] [--no-write] [--strict]`.
 
@@ -115,6 +118,7 @@ tree the report runs from.
 | `attrs.ttfc_on_span` | #732 | The same for `gen_ai.response.time_to_first_chunk` |
 | `aux.no_orphan_traces` | #733 | No trace of ours is rooted at a model call (skipped when the export dropped unmatched traces, as the fixture did) |
 | `aux.call_role_set` | #733 | Every auxiliary call has `hermes.call_role = auxiliary:<task>` |
+| `tokens.per_scenario_ge_relay` | #754 | In every scenario both sides recorded, our provider-call tokens (input + output) are at least Relay's |
 | `coverage.approval_compared` | #754 | Both approval scenarios reached a prompt: each has our `hermes.approval` span and both sides recorded the turn |
 | `coverage.compaction_compared` | #754 | The compaction scenario compacted: our export has its `auxiliary:compression` call and both sides recorded the turn |
 | `coverage.mcp_compared` | #754 | An MCP tool call is recorded by both sides (skipped: no MCP scenario yet) |

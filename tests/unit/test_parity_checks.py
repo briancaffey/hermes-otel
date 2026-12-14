@@ -65,6 +65,7 @@ BASELINE = {
     "attrs.ttfc_on_span": ("fail", "time to first chunk on 0 provider calls against Relay's 31"),
     "aux.no_orphan_traces": ("skipped", "this export kept only traces matched to a scenario"),
     "aux.call_role_set": ("fail", "0 of 1 auxiliary calls carry their call role"),
+    "tokens.per_scenario_ge_relay": ("pass", "tokens >= Relay's in all 13 scenarios (11 equal)"),
     "coverage.approval_compared": ("skipped", "no approval scenario in this export"),
     "coverage.compaction_compared": ("skipped", "no compaction scenario in this export"),
     "coverage.mcp_compared": ("skipped", "no MCP scenario in parity/scenarios.json yet"),
@@ -146,7 +147,12 @@ ISSUE_CHECK_IDS = {
     747: {"ui.relay_log_rows_have_text", "ui.logs_stream_default"},
     748: {"tools.otel_py_tree_renders", "tools.dashboard_verify_pass"},
     749: {"ui.compat_table_all_pass"},
-    754: {"coverage.approval_compared", "coverage.compaction_compared", "coverage.mcp_compared"},
+    754: {
+        "tokens.per_scenario_ge_relay",
+        "coverage.approval_compared",
+        "coverage.compaction_compared",
+        "coverage.mcp_compared",
+    },
 }  # fmt: skip
 
 
@@ -644,7 +650,9 @@ def test_report_writes_json_and_markdown(tmp_path, capsys):
     code = report.main(["--fixture", str(FIXTURE), "--out", str(tmp_path), "--name", "t"])
     assert code == 0
     data = json.loads((tmp_path / "t.json").read_text())
-    assert data["summary"] == {"pass": 24, "fail": 22, "skipped": 10}
+    assert data["summary"] == {"pass": 25, "fail": 22, "skipped": 10}
+    assert data["measures"]["hermes-otel"]["spans"] == 107
+    assert data["measures"]["per_scenario"]["plain-chat"]["relay"]["tokens"] == 7636
     assert data["scenarios"]["excluded_known_broken"].keys() == set(BROKEN)
     md = (tmp_path / "t.md").read_text()
     assert "| `kind.client_on_provider_calls` | fail |" in md
