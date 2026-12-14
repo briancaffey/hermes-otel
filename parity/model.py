@@ -536,7 +536,7 @@ def _phoenix_vocab(*row_sets: Sequence[Mapping[str, Any]]) -> List[str]:
 
 
 def _read(path: Path, default: Any) -> Any:
-    return json.loads(path.read_text()) if path.exists() else default
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
 
 # ── loaders ─────────────────────────────────────────────────────────────

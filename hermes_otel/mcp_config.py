@@ -196,7 +196,7 @@ def existing_server_names(hermes_home: Path) -> List[str]:
     try:
         from . import yaml_compat
 
-        data = yaml_compat.safe_load(path.read_text()) or {}
+        data = yaml_compat.safe_load(path.read_text(encoding="utf-8")) or {}
     except Exception:
         return []
     servers = data.get("mcp_servers") if isinstance(data, dict) else None

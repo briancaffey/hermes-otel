@@ -47,7 +47,10 @@ def final_report(reports: Path = REPORTS) -> Path:
     found = [p for p in reports.glob("*.json") if _FINAL.match(p.name)]
     if not found:
         raise SystemExit(f"no <date>-<sha>.json report in {reports}")
-    return max(found, key=lambda p: (json.loads(p.read_text()).get("generated_at") or "", p.name))
+    return max(
+        found,
+        key=lambda p: (json.loads(p.read_text(encoding="utf-8")).get("generated_at") or "", p.name),
+    )
 
 
 def newest_variants(final: Path) -> Dict[str, Tuple[Path, Dict]]:
@@ -69,7 +72,7 @@ def newest_variants(final: Path) -> Dict[str, Tuple[Path, Dict]]:
 
 
 def _load(path: Path) -> Dict[str, Any]:
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _cell(text: Any) -> str:

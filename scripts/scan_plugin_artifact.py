@@ -167,7 +167,7 @@ def _evict_cache(cache_dir: Optional[Path], ref: str, rel_path: str) -> None:
 def _load_lock() -> Dict[str, object]:
     if not LOCK_PATH.exists():
         raise SystemExit(f"missing lock file: {LOCK_PATH} (run with --update-lock)")
-    return json.loads(LOCK_PATH.read_text())
+    return json.loads(LOCK_PATH.read_text(encoding="utf-8"))
 
 
 def load_scanner(ref: Optional[str], verify: bool, update_lock: bool, dest: Path):
@@ -183,7 +183,7 @@ def load_scanner(ref: Optional[str], verify: bool, update_lock: bool, dest: Path
 
     pkg = dest / "tools"
     pkg.mkdir(parents=True, exist_ok=True)
-    (pkg / "__init__.py").write_text("")
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
 
     fetched: Dict[str, str] = {}
     for rel in SCANNER_FILES:
@@ -235,7 +235,8 @@ def load_scanner(ref: Optional[str], verify: bool, update_lock: bool, dest: Path
                 },
                 indent=2,
             )
-            + "\n"
+            + "\n",
+            encoding="utf-8",
         )
         print(f"[lock] re-pinned to {ref}")
 

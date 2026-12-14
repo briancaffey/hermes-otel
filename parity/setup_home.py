@@ -205,7 +205,7 @@ def default_dir() -> Path:
 
 
 def plugin_version() -> str:
-    text = (REPO / "hermes_otel" / "plugin.yaml").read_text()
+    text = (REPO / "hermes_otel" / "plugin.yaml").read_text(encoding="utf-8")
     m = re.search(r"^version:\s*['\"]?([^'\"\s]+)", text, re.M)
     return m.group(1) if m else "unknown"
 
@@ -214,7 +214,7 @@ def read_key(env_file: Path) -> str:
     """The NVIDIA_API_KEY value of ``env_file``; nothing else is read into memory."""
     if not env_file.is_file():
         raise SystemExit(f"env file not found: {env_file}")
-    for line in env_file.read_text().splitlines():
+    for line in env_file.read_text(encoding="utf-8").splitlines():
         key, sep, value = line.partition("=")
         if sep and key.strip() == "NVIDIA_API_KEY" and value.strip():
             return value.strip()
@@ -222,7 +222,9 @@ def read_key(env_file: Path) -> str:
 
 
 def openobserve_password() -> str:
-    compose = (REPO / "docker-compose" / "openobserve" / "docker-compose.yaml").read_text()
+    compose = (REPO / "docker-compose" / "openobserve" / "docker-compose.yaml").read_text(
+        encoding="utf-8"
+    )
     for line in compose.splitlines():
         if line.strip().startswith("ZO_ROOT_USER_PASSWORD:"):
             return line.split(":", 1)[1].strip().strip("\"'")
@@ -279,7 +281,7 @@ def main() -> int:
         fh.write("".join(f"{k}={v}\n" for k, v in env.items()))
 
     events = not args.no_events
-    (home / "config.yaml").write_text(CONFIG)
+    (home / "config.yaml").write_text(CONFIG, encoding="utf-8")
     (home / "hermes_otel.yaml").write_text(
         HERMES_OTEL.format(
             project=PROJECTS["hermesotel"],
@@ -288,7 +290,8 @@ def main() -> int:
             events="true" if events else "false",
             stream_chunks="true" if stream_chunks else "false",
             stream=STREAMS["hermesotel"],
-        )
+        ),
+        encoding="utf-8",
     )
     (exp / "relay-plugins.toml").write_text(
         RELAY.format(
@@ -296,7 +299,8 @@ def main() -> int:
             service=RELAY_SERVICE,
             project=PROJECTS["nemorelay"],
             stream=STREAMS["nemorelay"],
-        )
+        ),
+        encoding="utf-8",
     )
     link = home / "plugins" / "hermes_otel"
     if link.is_symlink() and link.resolve() != (REPO / "hermes_otel").resolve():
@@ -321,7 +325,7 @@ def main() -> int:
             "service_name": SERVICE_NAME,
         },
     }
-    (exp / "parity_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    (exp / "parity_meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     print(f"home: {home}")
     print(f"relay config: {exp / 'relay-plugins.toml'}")
     return 0

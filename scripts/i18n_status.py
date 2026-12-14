@@ -81,6 +81,7 @@ def last_commit_time(path: Path, repo: Path = REPO) -> Optional[int]:
         cwd=repo,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     ).stdout.strip()
     return int(out) if out else None

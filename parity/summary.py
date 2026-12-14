@@ -54,7 +54,7 @@ GROUPS = {
 
 
 def _load(path: str) -> Dict[str, Any]:
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def _name(path: str) -> str:
@@ -162,7 +162,7 @@ def main(argv=None) -> int:
     )
     if args.variant:
         text += "\nVariant reports: " + ", ".join(f"`{_name(p)}`" for p in args.variant) + ".\n"
-    Path(args.out).write_text(text)
+    Path(args.out).write_text(text, encoding="utf-8")
     print(text, end="")
     return 0
 

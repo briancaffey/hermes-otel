@@ -136,7 +136,7 @@ class Host:
 def load_prompts() -> Dict[str, Dict[str, Any]]:
     import yaml
 
-    doc = yaml.safe_load((SCENARIOS / "scenarios.yaml").read_text())
+    doc = yaml.safe_load((SCENARIOS / "scenarios.yaml").read_text(encoding="utf-8"))
     return {p["id"]: p for p in doc.get("scenarios", doc.get("prompts", []))}
 
 
@@ -163,7 +163,7 @@ def run_batch(profile: str, only: List[str], token: str) -> Path:
 
 
 def load_manifest(path: Path) -> List[Dict[str, Any]]:
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     runs = doc.get("runs", doc) if isinstance(doc, dict) else doc
     if isinstance(runs, dict):
         runs = list(runs.values())
@@ -1529,7 +1529,7 @@ def write_report(
     shots = sorted(p.name for p in out.glob("*.png"))
     if shots:
         lines += ["", "## Screenshots", ""] + [f"- `{s}`" for s in shots]
-    (out / "report.md").write_text("\n".join(lines) + "\n")
+    (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (out / "report.json").write_text(
         json.dumps(
             {
@@ -1541,7 +1541,8 @@ def write_report(
                 "notes": rep.notes,
             },
             indent=2,
-        )
+        ),
+        encoding="utf-8",
     )
 
 
@@ -1601,7 +1602,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     import yaml
 
-    expect = (yaml.safe_load((HERE / "backends.yaml").read_text()) or {}).get("types") or {}
+    expect = (yaml.safe_load((HERE / "backends.yaml").read_text(encoding="utf-8")) or {}).get(
+        "types"
+    ) or {}
     prompts = load_prompts()
     token = args.batch or datetime.now().strftime("B%y%m%d-%H%M%S")
     if args.run_batch:

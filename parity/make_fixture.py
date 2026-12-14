@@ -40,7 +40,7 @@ def scanner_safe(text: str) -> str:
 
 def dump_rows(rows, path) -> None:
     """One record per line, so no scanner pattern spans two records."""
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         fh.write("[\n")
         fh.write(",\n".join(scanner_safe(json.dumps(r, separators=(",", ":"), ensure_ascii=False)) for r in rows))  # fmt: skip
         fh.write("\n]\n")
@@ -50,7 +50,7 @@ def rewrite(directory: str) -> None:
     for name in sorted(os.listdir(directory)):
         if name.endswith(".json") and name not in ("summary.json", "meta.json"):
             path = os.path.join(directory, name)
-            dump_rows(json.load(open(path)), path)
+            dump_rows(json.load(open(path, encoding="utf-8")), path)
 
 
 def scrub(text: str, exp: str) -> str:
@@ -81,8 +81,8 @@ def write_meta(exp: str, out: str) -> None:
     meta = {}
     path = os.path.join(exp, "parity_meta.json")
     if os.path.exists(path):
-        meta = json.load(open(path))
-    scen = json.load(open(SCENARIOS))
+        meta = json.load(open(path, encoding="utf-8"))
+    scen = json.load(open(SCENARIOS, encoding="utf-8"))
     out_meta = {
         "_about": "How this recording was made (parity/make_fixture.py from a live parity run); parity/model.py:load_fixture reads it. known_broken: the scenarios left out of the checks at the time.",
         "recorded": (meta.get("created") or "")[:10],
@@ -99,7 +99,7 @@ def write_meta(exp: str, out: str) -> None:
             if s.get("known_broken")
         },
     }
-    with open(os.path.join(out, "meta.json"), "w") as fh:
+    with open(os.path.join(out, "meta.json"), "w", encoding="utf-8") as fh:
         fh.write(json.dumps(out_meta, indent=2, ensure_ascii=False) + "\n")
 
 
@@ -115,12 +115,12 @@ def main(exp: str, out: str) -> None:
     exp = os.path.realpath(exp)
     data = os.path.join(exp, "data")
     os.makedirs(out, exist_ok=True)
-    turns = json.load(open(os.path.join(exp, "manifest.json")))["turns"]
+    turns = json.load(open(os.path.join(exp, "manifest.json"), encoding="utf-8"))["turns"]
     markers = {t["marker"].strip(): t["scenario"] for t in turns if t["scenario"] in KEEP}
     summary = {}
     for arm in ("hermesotel", "nemorelay"):
         for src in ("oo_traces", "phoenix"):
-            rows = json.load(open(os.path.join(data, f"{src}_{arm}.json")))
+            rows = json.load(open(os.path.join(data, f"{src}_{arm}.json"), encoding="utf-8"))
             by_trace = {}
             for row in rows:
                 by_trace.setdefault(trace_id(row), []).append(row)
@@ -132,7 +132,7 @@ def main(exp: str, out: str) -> None:
                     kept += [dict(span, _scenario=scenario) for span in spans]
             dump_rows(fix(kept, exp, top=True), os.path.join(out, f"{arm}.{src}.json"))
             summary[f"{arm}.{src}"] = len(kept)
-        logs = json.load(open(os.path.join(data, f"oo_logs_{arm}.json")))
+        logs = json.load(open(os.path.join(data, f"oo_logs_{arm}.json"), encoding="utf-8"))
         seen, sample = {}, []
         for row in logs:
             kind = row.get("event_name") or row.get("nemo_relay_mark_name") or row.get("instrumentation_library_name") or "?"  # fmt: skip
@@ -141,10 +141,10 @@ def main(exp: str, out: str) -> None:
                 sample.append(row)
         dump_rows(fix(sample, exp, top=True), os.path.join(out, f"{arm}.logs.sample.json"))
         summary[f"{arm}.logs"] = {"records": len(logs), "kinds": seen}
-        metrics = json.load(open(os.path.join(data, f"oo_metrics_{arm}.json")))
+        metrics = json.load(open(os.path.join(data, f"oo_metrics_{arm}.json"), encoding="utf-8"))
         names = sorted(metrics) if isinstance(metrics, dict) else sorted({m.get("__name__", "?") for m in metrics})  # fmt: skip
         summary[f"{arm}.metric_streams"] = names
-    json.dump(summary, open(os.path.join(out, "summary.json"), "w"), indent=1)
+    json.dump(summary, open(os.path.join(out, "summary.json"), "w", encoding="utf-8"), indent=1)
     write_meta(exp, out)
     print(json.dumps({k: v for k, v in summary.items() if isinstance(v, int)}))
 

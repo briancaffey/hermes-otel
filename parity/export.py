@@ -51,7 +51,7 @@ WINDOW_MARGIN_S = 15
 
 def _env(path: Path) -> dict:
     out = {}
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         key, sep, value = line.partition("=")
         if sep:
             out[key] = value
@@ -141,14 +141,14 @@ def main() -> int:
     data = exp / "data"
     data.mkdir(exist_ok=True)
     meta = (
-        json.loads((exp / "parity_meta.json").read_text())
+        json.loads((exp / "parity_meta.json").read_text(encoding="utf-8"))
         if (exp / "parity_meta.json").exists()
         else {}
     )
     projects = meta.get("projects") or DEFAULT_PROJECTS
     streams = meta.get("streams") or DEFAULT_STREAMS
     auth = {"Authorization": _env(exp / "home" / ".env")["OO_BASIC"]}
-    manifest = json.loads(manifest_path.read_text())
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     records = manifest["turns"] if isinstance(manifest, dict) else manifest
     if not records:
         sys.exit("the manifest has no turns")
@@ -167,10 +167,10 @@ def main() -> int:
         stream = streams[arm]
         traces = oo_search("traces", f'SELECT * FROM "{stream}"', start_us, end_us, auth)
         logs = oo_search("logs", f'SELECT * FROM "{stream}"', start_us, end_us, auth)
-        (data / f"oo_traces_{arm}.json").write_text(json.dumps(traces))
-        (data / f"oo_logs_{arm}.json").write_text(json.dumps(logs))
+        (data / f"oo_traces_{arm}.json").write_text(json.dumps(traces), encoding="utf-8")
+        (data / f"oo_logs_{arm}.json").write_text(json.dumps(logs), encoding="utf-8")
         px = phoenix_spans(projects[arm], start_us)
-        (data / f"phoenix_{arm}.json").write_text(json.dumps(px))
+        (data / f"phoenix_{arm}.json").write_text(json.dumps(px), encoding="utf-8")
         summary[arm] = {"oo_spans": len(traces), "oo_logs": len(logs), "phoenix_spans": len(px)}
 
     # Metrics: OpenObserve keeps one stream per metric; split by service.name.
@@ -194,14 +194,14 @@ def main() -> int:
             if rows:
                 metrics[arm][name] = rows
     for arm in services:
-        (data / f"oo_metrics_{arm}.json").write_text(json.dumps(metrics[arm]))
+        (data / f"oo_metrics_{arm}.json").write_text(json.dumps(metrics[arm]), encoding="utf-8")
         summary[arm]["metric_streams"] = len(metrics[arm])
 
     # The two local records.
     atof = exp / "relay-out" / "events.jsonl"
     if atof.exists():
         shutil.copy(atof, data / "relay_atof.jsonl")
-        summary["nemorelay"]["atof_events"] = sum(1 for _ in atof.open())
+        summary["nemorelay"]["atof_events"] = sum(1 for _ in atof.open(encoding="utf-8"))
     db = exp / "home" / "hermes_otel_local.db"
     if db.exists():
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
@@ -217,11 +217,13 @@ def main() -> int:
                 row["data"] = json.loads(row["data"])
             except (TypeError, ValueError, KeyError):
                 pass
-        (data / "local_store_events.json").write_text(json.dumps(rows, default=str))
+        (data / "local_store_events.json").write_text(
+            json.dumps(rows, default=str), encoding="utf-8"
+        )
         summary["hermesotel"]["local_store_events"] = len(rows)
     if meta:
-        (data / "parity_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    (data / "export_summary.json").write_text(json.dumps(summary, indent=2))
+        (data / "parity_meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    (data / "export_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
     return 0
 

@@ -39,14 +39,14 @@ def differences(path: Path = DIFFERENCES) -> List[Dict[str, Any]]:
     each with ``id``, ``what``, ``why`` and ``more`` (the side that has more)."""
     if not path.exists():
         return []
-    return list(json.loads(path.read_text()).get("differences") or [])
+    return list(json.loads(path.read_text(encoding="utf-8")).get("differences") or [])
 
 
 def known_broken(path: Path = SCENARIOS) -> Dict[str, str]:
     """Scenario id -> reason, for the scenarios excluded from pass/fail."""
     if not path.exists():
         return {}
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     return {
         s["id"]: s.get("known_broken_reason", "")
         for s in data.get("scenarios", [])
@@ -58,7 +58,9 @@ def git_sha() -> str:
     """HEAD's short sha, with ``-dirty`` when the plugin or the harness has uncommitted changes."""
 
     def git(*args: str) -> str:
-        out = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=True)
+        out = subprocess.run(
+            ["git", *args], cwd=REPO, capture_output=True, text=True, encoding="utf-8", check=True
+        )
         return out.stdout.strip()
 
     try:
@@ -186,7 +188,7 @@ def load(args: argparse.Namespace):
 
 def _rel(path: Path) -> str:
     try:
-        return str(path.resolve().relative_to(REPO))
+        return path.resolve().relative_to(REPO).as_posix()
     except ValueError:
         return str(path)
 
@@ -224,9 +226,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not args.name and ours.meta.get("variant"):
             stem += f"-{ours.meta['variant']}"
         (out / f"{stem}.json").write_text(
-            json.dumps(report, indent=1, default=str, ensure_ascii=False) + "\n"
+            json.dumps(report, indent=1, default=str, ensure_ascii=False) + "\n", encoding="utf-8"
         )
-        (out / f"{stem}.md").write_text(md)
+        (out / f"{stem}.md").write_text(md, encoding="utf-8")
         md += f"\nWritten: {_rel(out / (stem + '.json'))} and .md\n"
     print(md, end="")
     if args.strict and report["summary"][FAIL]:

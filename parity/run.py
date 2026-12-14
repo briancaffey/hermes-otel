@@ -118,23 +118,23 @@ class Exp:
             self.env.pop(var, None)
         tok_file = self.x / "run_token"
         if args.fresh and tok_file.exists():
-            old = tok_file.read_text().strip()
+            old = tok_file.read_text(encoding="utf-8").strip()
             if self.manifest_path.exists():
                 self.manifest_path.replace(self.x / f"manifest.{old}.json")
             tok_file.unlink()
         if args.token:
             self.token = args.token
         elif tok_file.exists():
-            self.token = tok_file.read_text().strip()
+            self.token = tok_file.read_text(encoding="utf-8").strip()
         else:
             self.token = secrets.token_hex(3)
-        tok_file.write_text(self.token + "\n")
+        tok_file.write_text(self.token + "\n", encoding="utf-8")
         self.manifest = self._load_manifest()
 
     # ── manifest ─────────────────────────────────────────────────────────
     def _load_manifest(self) -> Dict[str, Any]:
         if self.manifest_path.exists():
-            data = json.loads(self.manifest_path.read_text())
+            data = json.loads(self.manifest_path.read_text(encoding="utf-8"))
         else:
             data = {"token": self.token, "turns": [], "scenarios": {}}
         data.setdefault("turns", [])
@@ -143,7 +143,7 @@ class Exp:
 
     def save(self) -> None:
         tmp = self.manifest_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.manifest, indent=2, ensure_ascii=False))
+        tmp.write_text(json.dumps(self.manifest, indent=2, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.manifest_path)
 
     def add_turn(self, rec: Dict[str, Any]) -> None:
@@ -154,10 +154,10 @@ class Exp:
     def prepare(self, scen: Dict[str, Any]) -> None:
         self.work.mkdir(parents=True, exist_ok=True)
         for name, content in scen["workdir_files"].items():
-            (self.work / name).write_text(content)
+            (self.work / name).write_text(content, encoding="utf-8")
         skill = self.home / "skills" / "cmp-inventory-report" / "SKILL.md"
         skill.parent.mkdir(parents=True, exist_ok=True)
-        skill.write_text(SKILL)
+        skill.write_text(SKILL, encoding="utf-8")
 
     def db(self) -> sqlite3.Connection:
         return sqlite3.connect(f"file:{self.home / 'state.db'}?mode=ro", uri=True, timeout=10)
@@ -207,7 +207,9 @@ class Exp:
         log_path = self.home / "logs" / "agent.log"
         if log_path.exists():
             logtxt = "\n".join(
-                ln for ln in log_path.read_text(errors="replace").splitlines() if session_id in ln
+                ln
+                for ln in log_path.read_text(errors="replace", encoding="utf-8").splitlines()
+                if session_id in ln
             )
         return {
             "child_sessions": children,
@@ -219,7 +221,9 @@ class Exp:
 
     def scratch_gateway_pids(self) -> List[int]:
         """Processes whose environment carries HERMES_HOME=<this home> and that run a gateway."""
-        out = subprocess.run(["ps", "-axo", "pid="], capture_output=True, text=True).stdout
+        out = subprocess.run(
+            ["ps", "-axo", "pid="], capture_output=True, text=True, encoding="utf-8"
+        ).stdout
         pids = []
         needle = f"HERMES_HOME={self.home}"
         for tok in out.split():
@@ -227,7 +231,10 @@ class Exp:
             if pid == os.getpid():
                 continue
             info = subprocess.run(
-                ["ps", "eww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True
+                ["ps", "eww", "-o", "command=", "-p", str(pid)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
             ).stdout
             if needle + " " in info + " " and " gateway " in info:
                 pids.append(pid)
@@ -271,8 +278,8 @@ def run_proc(exp: Exp, cmd: List[str], out_dir: Path, label: str, timeout: float
             proc.kill()
             proc.wait(timeout=10)
             res.update(exit_code=None, timed_out=True)
-    res["stdout"] = so_p.read_text(errors="replace")
-    res["stderr"] = se_p.read_text(errors="replace")
+    res["stdout"] = so_p.read_text(errors="replace", encoding="utf-8")
+    res["stderr"] = se_p.read_text(errors="replace", encoding="utf-8")
     return res
 
 
@@ -590,9 +597,12 @@ def run_cron(exp: Exp, s: Dict[str, Any], out: Path, big: str, attempt: int) -> 
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=120,
     )
-    (out / "cron_create.txt").write_text(create.stdout + "\n--- stderr ---\n" + create.stderr)
+    (out / "cron_create.txt").write_text(
+        create.stdout + "\n--- stderr ---\n" + create.stderr, encoding="utf-8"
+    )
     m = CRON_ID_RE.search(create.stdout + create.stderr)
     if not m:
         rec.update(
@@ -625,6 +635,7 @@ def run_cron(exp: Exp, s: Dict[str, Any], out: Path, big: str, attempt: int) -> 
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=60,
         )
         rec["cron_rm_exit"] = rm.returncode
@@ -759,7 +770,7 @@ def main() -> int:
     args.exp = args.exp or os.environ.get("PARITY_DIR") or str(REPO / ".parity")
     if not (Path(args.exp) / "home" / "config.yaml").exists():
         sys.exit(f"no scratch home in {args.exp}; run parity/setup_home.py first")
-    scen = json.loads(Path(args.scenarios).read_text())
+    scen = json.loads(Path(args.scenarios).read_text(encoding="utf-8"))
     exp = Exp(args)
     exp.prepare(scen)
     big = big_text()

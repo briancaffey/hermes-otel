@@ -1388,8 +1388,10 @@ def sink_documented_or_built(ours: Export, relay: Export) -> Outcome:
 
     built = any(f.name == "file_sink" for f in fields(HermesOtelConfig))
     guide = REPO / "website" / "docs" / "guides" / "nemo-relay.md"
-    documented = bool(guide.exists() and _FILE_EXPORTER.search(guide.read_text()))
-    obs = dict(built=built, documented_in=str(guide.relative_to(REPO)) if documented else None)
+    documented = bool(guide.exists() and _FILE_EXPORTER.search(guide.read_text(encoding="utf-8")))
+    obs = dict(
+        built=built, documented_in=guide.relative_to(REPO).as_posix() if documented else None
+    )
     if built or documented:
         return passed(
             "file_sink built" if built else "the Collector's file exporter is documented", **obs
@@ -1412,7 +1414,7 @@ def harness_baseline_recorded(ours: Export, relay: Export) -> Outcome:
     found = []
     for path in sorted(REPORTS.glob("*baseline*.json")):
         try:
-            ids = {c["id"] for c in json.loads(path.read_text()).get("checks", [])}
+            ids = {c["id"] for c in json.loads(path.read_text(encoding="utf-8")).get("checks", [])}
         except (OSError, ValueError, KeyError, TypeError):
             continue
         if set(REGISTRY) <= ids:
