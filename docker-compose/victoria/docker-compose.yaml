@@ -36,7 +36,7 @@
 
 services:
   victoria-traces:
-    image: victoriametrics/victoria-traces:${VICTORIA_TRACES_VERSION:-v0.12.0}
+    image: victoriametrics/victoria-traces:v0.13.0
     container_name: hermes-otel-victoria-traces
     restart: unless-stopped
     command:
@@ -49,7 +49,7 @@ services:
       - victoria_traces:/victoria-traces-data
 
   victoria-logs:
-    image: victoriametrics/victoria-logs:${VICTORIA_LOGS_VERSION:-v1.53.0}
+    image: victoriametrics/victoria-logs:v1.56.0
     container_name: hermes-otel-victoria-logs
     restart: unless-stopped
     command:
@@ -62,7 +62,7 @@ services:
       - victoria_logs:/victoria-logs-data
 
   victoria-metrics:
-    image: victoriametrics/victoria-metrics:${VICTORIA_METRICS_VERSION:-v1.153.0}
+    image: victoriametrics/victoria-metrics:v1.158.0
     container_name: hermes-otel-victoria-metrics
     restart: unless-stopped
     command:

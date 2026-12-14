@@ -37,7 +37,7 @@
 
 services:
   parseable:
-    image: quay.io/parseablehq/parseable:${PARSEABLE_VERSION:-v3.2.4}
+    image: quay.io/parseablehq/parseable:v3.2.9
     container_name: hermes-otel-parseable
     restart: unless-stopped
     command: ["parseable", "local-store"]
@@ -56,7 +56,7 @@ services:
       - "${PARSEABLE_PORT:-8010}:8000"
 
   otelcol:
-    image: otel/opentelemetry-collector-contrib:${PARSEABLE_OTELCOL_VERSION:-0.162.0}
+    image: otel/opentelemetry-collector-contrib:0.167.0
     container_name: hermes-otel-parseable-otelcol
     restart: unless-stopped
     depends_on:
