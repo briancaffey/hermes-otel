@@ -15,7 +15,7 @@ NeMo Relay exports one metric family: `gen_ai.client.operation.time_to_first_chu
 | Claude Code twins (`claude_code.*`) | 4 | Only with `metric_name_compat: claude_code` or `both`. |
 | Host and GPU metrics | 5 more | Only with `host_metrics: true`. |
 
-With the default config, 34 instruments are recorded. A backend shows an instrument only after it has a point: the export of the newest parity run held 30 metric families. The rest of this page lists the instruments by purpose.
+With the default config, 34 instruments are recorded. A backend shows an instrument only after it has a point: the export of the newest parity run held 27 metric families. The rest of this page lists the instruments by purpose.
 
 ## The metrics most people need
 

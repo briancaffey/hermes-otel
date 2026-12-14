@@ -39,7 +39,7 @@
     },
     {
       "id": "status-on-scope-spans",
-      "what": "Session, turn and logical-call spans are OK or ERROR on ours (0 of 350 spans UNSET) and UNSET on Relay.",
+      "what": "Session, turn and logical-call spans are OK or ERROR on ours (0 of 384 spans UNSET) and UNSET on Relay.",
       "why": "The plugin sets the outcome it knows on every span it ends (#729); Relay sets a status only on calls and tools.",
       "more": "hermes-otel"
     },
@@ -57,13 +57,13 @@
     },
     {
       "id": "stream-chunks",
-      "what": "llm.chunk: Relay sends one mark per provider chunk by default (5176 in the final run, 364 in the chunks variant); ours only with logs.events.stream_chunks: true, one per text delta Hermes's stream observer delivers (31 in the chunks variant).",
+      "what": "llm.chunk: Relay sends one mark per provider chunk by default (5369 in the final run, 322 in the chunks variant); ours only with logs.events.stream_chunks: true, one per text delta Hermes's stream observer delivers (39 in the chunks variant).",
       "why": "Hermes's on_stream_delta reports the text after scrubbing, not each provider chunk, and reasoning deltas only with plugins.stream_reasoning_deltas; per-chunk records are opt-in because a long reply is hundreds of them.",
       "more": "relay"
     },
     {
       "id": "logs-and-metrics",
-      "what": "Ours sends Hermes's own log lines by logger plus structured events (52 kinds, 1566 records) and 30 metric families; Relay sends its marks and llm.chunk (3 kinds, 5180 records) and 1 metric family.",
+      "what": "Ours sends Hermes's own log lines by logger plus structured events (52 kinds, 1706 records) and 27 metric families; Relay sends its marks and llm.chunk (3 kinds, 5372 records) and 1 metric family.",
       "why": "The plugin bridges Hermes's Python logging and records its own instruments; Relay exports what its runtime marks.",
       "more": "hermes-otel"
     },

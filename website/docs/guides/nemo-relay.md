@@ -17,9 +17,9 @@ The [parity harness](/development/parity) measures this. It runs fixed scenarios
 
 [//]: # (generated:parity-source:start)
 
-- Run: one live run of every scenario (28 scored), recorded 2026-12-14T01:31:18+00:00, model `nvidia/nemotron-3.5-lightning-30b-a3b` on provider `nvidia`, hermes-otel from the 2.0 branch (its version field still read 1.35.0; the release sets 2.0.0) with NeMo Relay 0.11 in the same Hermes process.
-- Report: `parity/reports/2026-12-13-9d8e212.json`, scored at commit `9d8e212`.
-- Config variants: `2026-12-13-3771e2b-session.json`, `2026-12-13-3771e2b-chunks.json`, each a run of the four variant scenarios.
+- Run: one live run of every scenario (28 scored), recorded 2026-12-14T10:00:30+00:00, model `nvidia/nemotron-3.5-lightning-30b-a3b` on provider `nvidia`, hermes-otel from the 2.0 branch (its version field still read 1.35.0; the release sets 2.0.0) with NeMo Relay 0.11 in the same Hermes process.
+- Report: `parity/reports/2026-12-14-d5c4baf.json`, scored at commit `d5c4baf`.
+- Config variants: `2026-12-14-72f7d8f-session.json`, `2026-12-14-72f7d8f-chunks.json`, each a run of the four variant scenarios.
 - Before: `parity/reports/2026-12-13-baseline-1.35.0.json` (hermes-otel 1.35 on the `parity/fixtures/2026-12-13` recording).
 
 [//]: # (generated:parity-source:end)
@@ -61,12 +61,6 @@ invoke_agent hermes.session            invoke_agent hermes.session
    ├─ execute_tool search_files           ├─ execute_tool search_files
    ├─ hermes.logical_llm_call             ├─ hermes.logical_llm_call
    │  └─ chat <model>                     │  └─ chat <model>
-   ├─ execute_tool search_files           ├─ execute_tool search_files
-   ├─ hermes.logical_llm_call             ├─ hermes.logical_llm_call
-   │  └─ chat <model>                     │  └─ chat <model>
-   ├─ execute_tool terminal               ├─ execute_tool terminal
-   ├─ hermes.logical_llm_call             ├─ hermes.logical_llm_call
-   │  └─ chat <model>                     │  └─ chat <model>
    ├─ execute_tool delegate_task          ├─ execute_tool delegate_task
    ├─ invoke_agent hermes.session         ├─ invoke_agent hermes.session
    │  └─ hermes.turn                      │  └─ hermes.turn
@@ -100,8 +94,8 @@ Each check on the full run and on two configuration variants: `trace_scope: sess
 | Report | pass | fail | skipped |
 |---|---|---|---|
 | hermes-otel 1.35 (baseline) | 13 | 34 | 10 |
-| hermes-otel 2.0, full run | 52 | 2 | 3 |
-| hermes-otel 2.0, `session` variant | 44 | 0 | 13 |
+| hermes-otel 2.0, full run | 54 | 0 | 3 |
+| hermes-otel 2.0, `session` variant | 42 | 2 | 13 |
 | hermes-otel 2.0, `chunks` variant | 45 | 0 | 12 |
 
 [//]: # (generated:parity-headline:end)
@@ -111,39 +105,39 @@ Each check on the full run and on two configuration variants: `trace_scope: sess
 | Check | Full run | `session` | `chunks` | Passes when | Observed in the full run |
 |---|---|---|---|---|---|
 | `tree.names_match` | pass | pass | pass | Every (span, parent) name edge Relay exports also appears in ours | all 6 Relay edges present |
-| `tree.depth_match` | pass | pass | pass | Tree depth equals Relay's in scenarios without hermes-otel-only spans | depth equal in all 25 scenarios |
-| `tree.span_count_per_turn` | pass | pass | pass | Spans per turn at least Relay's, scenarios without hermes-otel-only spans | spans per turn &gt;= Relay's in all 25 scenarios |
-| `tree.tools_under_turn` | pass | pass | pass | Tool spans are children of a span named hermes.turn, as in Relay | all 62 tool spans under hermes.turn |
-| `kind.client_on_provider_calls` | pass | pass | pass | Provider-call spans are CLIENT; no other span is | 108 of 108 provider-call spans CLIENT |
+| `tree.depth_match` | pass | fail | pass | Tree depth equals Relay's in scenarios without hermes-otel-only spans | depth equal in all 25 scenarios |
+| `tree.span_count_per_turn` | pass | fail | pass | Spans per turn at least Relay's, scenarios without hermes-otel-only spans | spans per turn &gt;= Relay's in all 25 scenarios |
+| `tree.tools_under_turn` | pass | pass | pass | Tool spans are children of a span named hermes.turn, as in Relay | all 74 tool spans under hermes.turn |
+| `kind.client_on_provider_calls` | pass | pass | pass | Provider-call spans are CLIENT; no other span is | 119 of 119 provider-call spans CLIENT |
 | `kind.openinference_kinds_match` | pass | pass | pass | openinference.span.kind per role matches Relay's projection | kinds match on 5 roles |
-| `status.never_unset` | pass | pass | pass | Every span of ours has status OK or ERROR | 0 of 350 spans UNSET |
-| `tool.name_match` | pass | pass | pass | Relay's execute_tool &lt;tool&gt; spans appear by the same name in ours | all 31 Relay tool span names present |
-| `tool.parent_is_turn` | pass | pass | pass | Every tool span's parent is the turn span | 62 of 62 tool spans have the turn as parent |
+| `status.never_unset` | pass | pass | pass | Every span of ours has status OK or ERROR | 0 of 384 spans UNSET |
+| `tool.name_match` | pass | pass | pass | Relay's execute_tool &lt;tool&gt; spans appear by the same name in ours | all 32 Relay tool span names present |
+| `tool.parent_is_turn` | pass | pass | pass | Every tool span's parent is the turn span | 74 of 74 tool spans have the turn as parent |
 | `tool.error_marked` | pass | skipped | skipped | A failing tool call's span has status ERROR | 1 of 1 tool spans ERROR in tool-error |
 | `tool.parallel_siblings` | pass | skipped | skipped | Parallel tool calls are siblings under the turn | 3 tool spans share the turn as parent |
 | `attrs.call_role_values` | pass | pass | pass | hermes.call_role on every logical call, with every value Relay used | all 3 Relay values seen; every logical call carries one |
 | `attrs.execution_surface_values` | pass | pass | pass | hermes.execution_surface values per scenario include Relay's | Relay's surfaces present in all 28 scenarios |
-| `attrs.provider_present` | pass | pass | pass | Every provider-call span carries hermes.provider | 108 of 108 provider-call spans carry hermes.provider |
+| `attrs.provider_present` | pass | pass | pass | Every provider-call span carries hermes.provider | 119 of 119 provider-call spans carry hermes.provider |
 | `attrs.session_agent_name` | pass | pass | pass | Top-level session spans name the agent in gen_ai.agent.name (Relay's hermes.session differs on purpose) | 33 session spans name the agent (hermes-agent); Relay sets 'hermes.session', which ours does not copy on purpose |
 | `attrs.chat_keys_superset` | pass | pass | pass | Our provider-call spans carry every attribute key of Relay's chat spans | all 19 Relay chat keys present but gen_ai.response.id, which Hermes's hooks do not report |
-| `attrs.tool_definitions` | pass | pass | pass | gen_ai.tool.definitions on provider calls (content_capture: full) | tool definitions on 96 provider calls (Relay 90) |
-| `attrs.max_tokens` | pass | pass | pass | gen_ai.request.max_tokens wherever Relay has it | max_tokens on 102 provider calls (Relay 96) |
-| `attrs.ttfc_on_span` | pass | pass | pass | gen_ai.response.time_to_first_chunk on the provider-call span | time to first chunk on 93 provider calls (Relay 87) |
+| `attrs.tool_definitions` | pass | pass | pass | gen_ai.tool.definitions on provider calls (content_capture: full) | tool definitions on 109 provider calls (Relay 95) |
+| `attrs.max_tokens` | pass | pass | pass | gen_ai.request.max_tokens wherever Relay has it | max_tokens on 115 provider calls (Relay 101) |
+| `attrs.ttfc_on_span` | pass | pass | pass | gen_ai.response.time_to_first_chunk on the provider-call span | time to first chunk on 106 provider calls (Relay 92) |
 | `aux.no_orphan_traces` | pass | pass | pass | No trace of ours is rooted at a model call | 0 of 33 traces rooted at a model call |
-| `aux.call_role_set` | pass | pass | pass | Auxiliary calls carry hermes.call_role = auxiliary:&lt;task&gt; | 12 of 12 auxiliary calls carry their call role |
+| `aux.call_role_set` | pass | pass | pass | Auxiliary calls carry hermes.call_role = auxiliary:&lt;task&gt; | 10 of 10 auxiliary calls carry their call role |
 | `tokens.per_scenario_ge_relay` | pass | pass | pass | In every scenario both sides recorded, our provider-call tokens are at least Relay's | tokens &gt;= Relay's in all 28 scenarios (26 equal) |
 | `coverage.approval_compared` | pass | skipped | skipped | Both approval scenarios reached an approval prompt and both sides recorded the turn | 2 approval scenarios compared |
-| `coverage.compaction_compared` | pass | skipped | skipped | The compaction scenario compacted and both sides recorded its compression call | 5 compression calls (Relay 5) |
+| `coverage.compaction_compared` | pass | skipped | skipped | The compaction scenario compacted and both sides recorded its compression call | 3 compression calls (Relay 3) |
 | `coverage.mcp_compared` | skipped | skipped | skipped | An MCP tool call is recorded by both sides | no MCP scenario in parity/scenarios.json yet; no MCP tool span to compare |
 | `subagent.child_session_span` | pass | skipped | skipped | A sub-agent is a child invoke_agent hermes.session (surface subagent) in the parent's trace | 3 child session spans (Relay 3) |
-| `subagent.model_calls_complete` | pass | skipped | skipped | Every sub-agent's model calls are recorded under it | 6 model calls under 3 sub-agents (Relay 0) |
-| `subagent.tokens_ge_relay` | pass | skipped | skipped | Tokens recorded in sub-agent scenarios are at least Relay's | 160801 tokens (Relay 116444) |
+| `subagent.model_calls_complete` | pass | skipped | skipped | Every sub-agent's model calls are recorded under it | 14 model calls under 3 sub-agents (Relay 0) |
+| `subagent.tokens_ge_relay` | pass | skipped | skipped | Tokens recorded in sub-agent scenarios are at least Relay's | 249535 tokens (Relay 54820) |
 | `scope.gateway_two_turns_one_trace[session]` | skipped | pass | skipped | trace_scope: session puts a two-turn gateway session in one trace | needs the trace_scope: session variant (this export: turn) |
 | `scope.turn_default_unchanged` | pass | skipped | pass | With the default trace_scope each gateway turn is its own trace | 2 turns in 2 traces |
 | `logs.chunk_records[opt-in]` | skipped | skipped | pass | logs.events.stream_chunks emits trace-correlated llm.chunk records | needs the logs.events.stream_chunks variant, which was off |
-| `logs.mark_names_match` | pass | skipped | skipped | Relay's log marks (other than llm.chunk) appear as our event names | all 2 Relay marks present |
+| `logs.mark_names_match` | pass | skipped | skipped | Relay's log marks (other than llm.chunk) appear as our event names | all 1 Relay marks present |
 | `logs.events_bool_accepted` | pass | pass | pass | logs.events: true is accepted as \{enabled: true\} | logs.events: true turns events on |
-| `logs.trace_correlated` | pass | pass | pass | Our session-attributed log records and events carry a trace id | 815 of 815 session records have a trace id |
+| `logs.trace_correlated` | pass | pass | pass | Our session-attributed log records and events carry a trace id | 856 of 856 session records have a trace id |
 | `metrics.relay_set_is_subset` | pass | pass | pass | Every metric Relay exports is also one of ours | all 1 Relay metrics present |
 | `metrics.ttfc_labels_match` | pass | pass | pass | Our time-to-first-chunk metric has Relay's label keys | all 6 Relay labels present |
 | `redaction.api_key_absent` | pass | skipped | skipped | The made-up API key in a prompt is redacted everywhere | the test API key appears 0 times in our export (Relay: 6) |
@@ -152,21 +146,21 @@ Each check on the full run and on two configuration variants: `trace_scope: sess
 | `sink.documented_or_built` | pass | pass | pass | A JSONL event file: built (file_sink) or the Collector's file exporter documented | the Collector's file exporter is documented |
 | `harness.baseline_recorded` | pass | pass | pass | A baseline report covering every check is committed | 2026-12-13-baseline-1.35.0.json covers all 57 checks |
 | `harness.fixture_mode` | pass | pass | pass | A committed fixture loads with both sides' spans | fixture 2026-12-13-2.0 loads (208 and 186 spans) |
-| `ui.relay_trace_tokens_nonzero` | pass | pass | pass | Relay trace rows show tokens (&gt; 0) when the trace's model calls report them | 64 of 64 Relay rows |
-| `ui.relay_trace_model_present` | pass | pass | pass | Relay trace rows name the model | 64 of 64 Relay rows |
-| `ui.relay_prompt_preview` | pass | pass | pass | Relay trace rows carry the user's prompt (not Relay's scope input) | 64 of 64 Relay rows |
-| `cli.stats_counts_relay_turns` | pass | pass | pass | otel.py stats counts Relay's turns, sessions and tokens | turns 35 · sessions 34 · tokens 975406 |
-| `ui.relay_span_kinds_classified` | pass | pass | pass | Every Relay span has a kind, none 'other' (both projections) | 616 of 616 Relay spans classified |
-| `ui.relay_io_panes_filled` | pass | pass | pass | Relay model-call and tool spans fill the inspector's input and output panes | 303 of 303 call and tool spans have both panes |
+| `ui.relay_trace_tokens_nonzero` | pass | pass | pass | Relay trace rows show tokens (&gt; 0) when the trace's model calls report them | 57 of 57 Relay rows |
+| `ui.relay_trace_model_present` | pass | pass | pass | Relay trace rows name the model | 57 of 57 Relay rows |
+| `ui.relay_prompt_preview` | pass | pass | pass | Relay trace rows carry the user's prompt (not Relay's scope input) | 57 of 57 Relay rows |
+| `cli.stats_counts_relay_turns` | pass | pass | pass | otel.py stats counts Relay's turns, sessions and tokens | turns 32 · sessions 31 · tokens 1021568 |
+| `ui.relay_span_kinds_classified` | pass | pass | pass | Every Relay span has a kind, none 'other' (both projections) | 643 of 643 Relay spans classified |
+| `ui.relay_io_panes_filled` | pass | pass | pass | Relay model-call and tool spans fill the inspector's input and output panes | 316 of 316 call and tool spans have both panes |
 | `live.tokens_match_chat_spans` | pass | pass | pass | The live summary's tokens per trace equal its main-loop model calls' | 31 of 31 traces match their model calls |
-| `live.turn_cards_match_backend` | fail | pass | pass | A backend's trace row reads the same tokens, model and session as the local store's | 32 of 33 rows match the live summary |
-| `ui.relay_sessions_listed` | pass | pass | pass | The Sessions view lists Relay's traces (the trace stands in for the session) | 34 sessions from 34 rows |
+| `live.turn_cards_match_backend` | pass | pass | pass | A backend's trace row reads the same tokens, model and session as the local store's | 33 of 33 rows match the live summary |
+| `ui.relay_sessions_listed` | pass | pass | pass | The Sessions view lists Relay's traces (the trace stands in for the session) | 31 sessions from 31 rows |
 | `ui.metrics_scoped_to_service` | pass | pass | pass | A source's metrics are its own service's, not every service in the org | the Relay source sums only nemo-relay's points (7, not 1007) |
-| `ui.relay_log_rows_have_text` | pass | pass | pass | Every Relay log row has a message or an event name to show | 5180 of 5180 rows have text |
+| `ui.relay_log_rows_have_text` | pass | pass | pass | Every Relay log row has a message or an event name to show | 5372 of 5372 rows have text |
 | `ui.logs_stream_default` | pass | pass | pass | An OpenObserve entry's logs stream defaults to its stream_name | stream_name: nemorelay reads logs from nemorelay |
-| `tools.otel_py_tree_renders` | pass | pass | pass | otel.py trace renders both sides with kinds, call tokens and a token total | 97 of 97 trees show call tokens and the total |
+| `tools.otel_py_tree_renders` | pass | pass | pass | otel.py trace renders both sides with kinds, call tokens and a token total | 90 of 90 trees show call tokens and the total |
 | `tools.dashboard_verify_pass` | pass | pass | pass | The dashboard-verify harness asserts the 2.0 span names, not 1.x | no 1.x span-name literals in 2 harness files (the live run is separate) |
-| `ui.compat_table_all_pass` | fail | pass | pass | Every row of the UI compatibility table passes on this export | 1 of 13 rows fail |
+| `ui.compat_table_all_pass` | pass | pass | pass | Every row of the UI compatibility table passes on this export | all 13 rows that ran pass |
 
 [//]: # (generated:parity-checks:end)
 
@@ -183,17 +177,17 @@ Per side, over every scored scenario of the full run. The 1.35 columns come from
 
 | Measure | 2.0 hermes-otel | 2.0 Relay | 1.35 hermes-otel | 1.35 Relay |
 |---|---|---|---|---|
-| spans | 350 | 325 | 107 | 125 |
-| traces | 33 | 34 | 16 | 15 |
+| spans | 384 | 338 | 107 | 125 |
+| traces | 33 | 31 | 16 | 15 |
 | max_depth | 6 | 4 | 6 | 4 |
 | span_names | 7 | 5 | 7 | 5 |
 | oi_kinds | AGENT, CHAIN, GENERAL, LLM, TOOL | AGENT, CHAIN, LLM, TOOL | AGENT, GENERAL, LLM, TOOL | AGENT, CHAIN, LLM, TOOL |
-| provider_calls | 108 | 101 | 42 | 35 |
-| tool_spans | 62 | 59 | 21 | 18 |
-| tokens | 1,019,763 | 975,406 | 306,488 | 255,630 |
-| log_records | 1,566 | 5,180 | 1,432 | 6,069 |
+| provider_calls | 119 | 104 | 42 | 35 |
+| tool_spans | 74 | 63 | 21 | 18 |
+| tokens | 1,216,283 | 1,021,568 | 306,488 | 255,630 |
+| log_records | 1,706 | 5,372 | 1,432 | 6,069 |
 | log_kinds | 52 | 3 | 38 | 3 |
-| metric_families | 30 | 1 | 28 | 1 |
+| metric_families | 27 | 1 | 28 | 1 |
 | secrets_found | 0 | 12 | 14 | 8 |
 
 [//]: # (generated:parity-measures:end)
@@ -205,34 +199,34 @@ Per side, over every scored scenario of the full run. The 1.35 columns come from
 
 | Scenario | spans (ours / Relay) | depth | tokens |
 |---|---|---|---|
-| approval-deny | 10 / 9 | 4 / 4 | 17,303 / 17,303 |
-| approval-once | 10 / 9 | 4 / 4 | 17,217 / 17,217 |
+| approval-deny | 10 / 9 | 4 / 4 | 18,008 / 18,008 |
+| approval-once | 10 / 9 | 4 / 4 | 17,969 / 17,969 |
 | bad-model | 6 / 6 | 4 / 4 | 0 / 0 |
-| big-prompt | 7 / 7 | 4 / 4 | 32,261 / 32,261 |
-| compaction | 44 / 41 | 4 / 4 | 242,951 / 242,951 |
-| cron-job | 7 / 7 | 4 / 4 | 16,568 / 16,568 |
-| file-write-edit | 10 / 10 | 4 / 4 | 25,903 / 25,903 |
-| gateway-concurrent | 21 / 21 | 4 / 4 | 43,232 / 43,232 |
-| gateway-single | 9 / 9 | 4 / 4 | 16,912 / 16,912 |
-| gateway-two-turns | 13 / 12 | 4 / 4 | 25,349 / 25,349 |
-| long-output | 7 / 7 | 4 / 4 | 35,416 / 35,416 |
-| oneshot-plain | 4 / 4 | 4 / 4 | 8,208 / 8,208 |
-| oneshot-tool | 7 / 7 | 4 / 4 | 16,542 / 16,542 |
-| parallel-tools | 9 / 9 | 4 / 4 | 17,104 / 17,104 |
-| plain-chat | 4 / 4 | 4 / 4 | 8,269 / 8,269 |
-| reasoning | 4 / 4 | 4 / 4 | 8,269 / 8,269 |
-| resume-three-turns | 15 / 15 | 4 / 4 | 33,087 / 33,087 |
-| secret-in-prompt | 7 / 7 | 4 / 4 | 16,933 / 16,933 |
-| single-tool | 7 / 7 | 4 / 4 | 16,665 / 16,665 |
-| skill-use | 12 / 11 | 4 / 4 | 25,626 / 25,626 |
-| subagent-one | 26 / 21 | 6 / 4 | 105,237 / 89,377 |
-| subagent-two | 24 / 14 | 6 / 4 | 55,564 / 27,067 |
-| todo-tool | 31 / 31 | 4 / 4 | 98,639 / 98,639 |
-| tool-error | 7 / 7 | 4 / 4 | 16,606 / 16,606 |
-| tool-loop | 22 / 22 | 4 / 4 | 60,269 / 60,269 |
-| tool-sequence | 13 / 13 | 4 / 4 | 34,026 / 34,026 |
-| unicode | 4 / 4 | 4 / 4 | 8,804 / 8,804 |
-| web-fetch | 7 / 7 | 4 / 4 | 16,803 / 16,803 |
+| big-prompt | 10 / 10 | 4 / 4 | 38,854 / 38,854 |
+| compaction | 40 / 40 | 4 / 4 | 247,237 / 247,237 |
+| cron-job | 7 / 7 | 4 / 4 | 16,716 / 16,716 |
+| file-write-edit | 13 / 13 | 4 / 4 | 35,525 / 35,525 |
+| gateway-concurrent | 18 / 18 | 4 / 4 | 35,290 / 35,290 |
+| gateway-single | 9 / 9 | 4 / 4 | 17,206 / 17,206 |
+| gateway-two-turns | 13 / 12 | 4 / 4 | 25,474 / 25,474 |
+| long-output | 7 / 7 | 4 / 4 | 17,411 / 17,411 |
+| oneshot-plain | 4 / 4 | 4 / 4 | 8,336 / 8,336 |
+| oneshot-tool | 19 / 19 | 4 / 4 | 85,307 / 85,307 |
+| parallel-tools | 9 / 9 | 4 / 4 | 17,751 / 17,751 |
+| plain-chat | 4 / 4 | 4 / 4 | 8,492 / 8,492 |
+| reasoning | 4 / 4 | 4 / 4 | 8,468 / 8,468 |
+| resume-three-turns | 15 / 15 | 4 / 4 | 33,794 / 33,794 |
+| secret-in-prompt | 7 / 7 | 4 / 4 | 17,000 / 17,000 |
+| single-tool | 7 / 7 | 4 / 4 | 16,905 / 16,905 |
+| skill-use | 29 / 28 | 4 / 4 | 94,775 / 94,775 |
+| subagent-one | 20 / 15 | 6 / 4 | 50,236 / 35,710 |
+| subagent-two | 45 / 11 | 6 / 4 | 199,299 / 19,110 |
+| todo-tool | 22 / 22 | 4 / 4 | 67,113 / 67,113 |
+| tool-error | 7 / 7 | 4 / 4 | 16,905 / 16,905 |
+| tool-loop | 22 / 22 | 4 / 4 | 61,341 / 61,341 |
+| tool-sequence | 13 / 13 | 4 / 4 | 34,413 / 34,413 |
+| unicode | 4 / 4 | 4 / 4 | 9,154 / 9,154 |
+| web-fetch | 7 / 7 | 4 / 4 | 17,304 / 17,304 |
 
 </details>
 
