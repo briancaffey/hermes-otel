@@ -8,7 +8,7 @@ description: "从 hermes-otel 1.x 迁移到 2.0 的检查清单：重命名的 s
 
 hermes-otel 2.0 重命名了 span 并调整了嵌套关系，使其 trace（链路追踪）树与 NVIDIA NeMo Relay 0.11 导出的树一致（[详情](/guides/nemo-relay)）。没有兼容模式。凡是按 1.x 名称匹配 span 的内容都要更新：保存的查询、仪表盘面板、告警、后端过滤器和评估规则。
 
-以下内容不变：指标名称和标签、属性键、日志事件名称、会话 id、默认每个轮次一个 trace，以及 `disable_spans` 的族名称。
+以下内容不变：指标名称和标签（三个[已移除的直方图](#removed-metrics)除外）、属性键、日志事件名称、会话 id、默认每个轮次一个 trace，以及 `disable_spans` 的族名称。
 
 ## 不兼容变更 {#breaking-changes}
 
@@ -133,7 +133,17 @@ span 名称定义在 [`hermes_otel/span_names.py`](https://github.com/briancaffe
 
 新的日志事件（开启 `logs.events` 时）：`skill.load`、`compaction`，以及需要主动开启的 `llm.chunk`。新指标 `gen_ai.client.operation.time_to_first_chunk` 在开启 `emit_genai_metrics` 时记录。
 
-三个毫秒直方图 `hermes.tool.duration`、`hermes.subagent.duration` 和 `hermes.approval.duration` 已弃用，但仍会导出。请改用以秒为单位的直方图（[指标](/reference/metrics)）。
+### 已移除的指标 {#removed-metrics}
+
+三个毫秒直方图已移除。每个都有一个 1.x 已在旁边导出的秒级直方图。
+
+| 已移除（1.x，`ms`） | 改用（`s`） | 标签 |
+|---|---|---|
+| `hermes.tool.duration` | `gen_ai.execute_tool.duration` | `gen_ai.tool.name`（旧的 `tool_name` 标签已去掉），失败时带 `error.type` |
+| `hermes.subagent.duration` | `hermes.subagent.run.duration` | `role` |
+| `hermes.approval.duration` | `hermes.approval.wait.duration` | `choice` |
+
+旧阈值除以 1000。`gen_ai.execute_tool.duration` 现在即使 `emit_genai_metrics: false` 也会记录。`disable_metrics` 中指向已移除直方图的条目会被忽略，并记录一条指明其替代项的警告。见[指标](/reference/metrics)。
 
 ## 后端中已有的数据 {#data-already-in-your-backends}
 
@@ -246,7 +256,7 @@ after:  FROM traces-* | WHERE name == "hermes.turn"
 
 ### Grafana 面板和告警 {#grafana-panels-and-alerts}
 
-- **指标**面板无需修改。
+- **指标**面板无需修改，[已移除的直方图](#removed-metrics)上的面板除外：`hermes_tool_duration_milliseconds_*` 改为 `gen_ai_execute_tool_duration_seconds_*`，子智能体和审批直方图同理。
 - **span** 面板和告警的改法与 Tempo 示例相同。span 指标序列会出现新的 `span_name` 值：`api.<model>` → `chat <model>`，`tool.<name>` → `execute_tool <name>`，`agent` → `hermes.turn`。`invoke_agent hermes.session` 和 `hermes.logical_llm_call` 是新序列。
 - **错误告警**现在还会看到会话 span 和逻辑调用上的 `ERROR`。按 `hermes.turn` 计数，每个失败的轮次只计一次。
 
@@ -260,3 +270,4 @@ after:  FROM traces-* | WHERE name == "hermes.turn"
 6. 如果 Hermes 的环境为其他工具设置了 `OTEL_SERVICE_NAME`，请检查 `service.name` 是否仍是后端过滤所用的值。
 7. 重命名本地存储的配置键和变量（[表格](#the-local-store)）。停止网关，删除旧的 `hermes_otel_live.db` 及其 `-wal` 和 `-shm` 文件。
 8. 在只查询的后端条目上，把 `traces: false`（以及 `metrics: false`、`logs: false`）替换为 `mode: read_only`。
+9. 把面板、告警和 `disable_metrics` 条目从 `hermes.tool.duration`、`hermes.subagent.duration` 和 `hermes.approval.duration` 迁走（[表格](#removed-metrics)）。

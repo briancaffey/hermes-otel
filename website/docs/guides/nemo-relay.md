@@ -26,7 +26,7 @@ The [parity harness](/development/parity) measures this. It runs fixed scenarios
 
 ## The shared tree
 
-The same turn as recorded by both sides, from the fixture `parity/fixtures/2026-12-13-2.0`. `<model>` replaces the model name.
+The same turn as recorded by both sides, from the fixture `parity/fixtures/2026-12-14-2.0`. `<model>` replaces the model name.
 
 A turn with one tool call:
 

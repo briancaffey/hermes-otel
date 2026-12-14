@@ -6,16 +6,16 @@ description: "插件发出的每个指标，按用途分组，以及如何关闭
 
 # 指标参考 {#metrics-reference}
 
-NeMo Relay 导出一个指标族：`gen_ai.client.operation.time_to_first_chunk`。hermes-otel 在 `hermes_otel/instruments.py` 中定义了 41 个仪器：
+NeMo Relay 导出一个指标族：`gen_ai.client.operation.time_to_first_chunk`。hermes-otel 在 `hermes_otel/instruments.py` 中定义了 38 个仪器：
 
 | 分组 | 数量 | 何时记录 |
 |---|---|---|
-| `hermes.*` 仪器 | 32 | 始终记录。其中三个是已弃用但仍会导出的 `ms` 直方图。 |
-| OTel GenAI 仪器（`gen_ai.*`） | 5 | `emit_genai_metrics` 为 `true`（默认）时。 |
+| `hermes.*` 仪器 | 29 | 始终记录。 |
+| OTel GenAI 仪器（`gen_ai.*`） | 5 | 其中四个在 `emit_genai_metrics` 为 `true`（默认）时记录。`gen_ai.execute_tool.duration` 始终记录：它是唯一的工具耗时。 |
 | Claude Code 对应指标（`claude_code.*`） | 4 | 仅在 `metric_name_compat: claude_code` 或 `both` 时。 |
 | 主机和 GPU 指标 | 另外 5 个 | 仅在 `host_metrics: true` 时。 |
 
-在默认配置下记录 37 个仪器。仪器只有在有了数据点之后才会在后端显示：最近一次对等测试运行的导出中有 30 个指标族。本页其余部分按用途列出各仪器。
+在默认配置下记录 34 个仪器。仪器只有在有了数据点之后才会在后端显示：最近一次对等测试运行的导出中有 27 个指标族。本页其余部分按用途列出各仪器。
 
 ## 大多数人需要的指标 {#the-metrics-most-people-need}
 
@@ -35,8 +35,8 @@ NeMo Relay 导出一个指标族：`gen_ai.client.operation.time_to_first_chunk`
 
 | 设置 | 效果 |
 |---|---|
-| `disable_metrics: [ … ]` | 指定的仪器从不创建、记录或导出，对所有目的地（包括本地存储）都是如此。条目可以是钩子键（`tool_duration`）、点分键（`tool.duration`）、OTLP 名称（`hermes.tool.duration`）或去掉 `hermes.` 的名称。`all` 关闭所有仪器。未知名称会记录一条列出有效名称的警告，并被忽略。 |
-| `emit_genai_metrics: false` | 五个 `gen_ai.*` 仪器不记录任何内容。 |
+| `disable_metrics: [ … ]` | 指定的仪器从不创建、记录或导出，对所有目的地（包括本地存储）都是如此。条目可以是钩子键（`model_usage`）、点分键（`model.usage`）、OTLP 名称（`hermes.model.usage`）或去掉 `hermes.` 的名称。`all` 关闭所有仪器。未知名称会记录一条列出有效名称的警告，并被忽略。2.0 中移除的名称会记录一条指明其替代项的警告。 |
+| `emit_genai_metrics: false` | 四个 `gen_ai.*` 仪器不记录任何内容。`gen_ai.execute_tool.duration` 照常记录。 |
 | `metric_name_compat` | `off`（默认）、`claude_code` 或 `both`。见 [Claude Code 兼容](#claude-code-metric-name-compatibility)。 |
 | 后端的 `metrics: false`（或某个指标模式） | 该目的地不接收指标。见[读写模式](/configuration/read-write-modes)。 |
 
@@ -46,9 +46,6 @@ NeMo Relay 导出一个指标族：`gen_ai.client.operation.time_to_first_chunk`
 # ~/.hermes/hermes_otel.yaml：保留 GenAI 指标集，去掉不需要绘图的其余指标
 emit_genai_metrics: true
 disable_metrics:
-  - tool_duration          # 已弃用的 ms 直方图
-  - subagent_duration      # 已弃用的 ms 直方图
-  - approval_duration      # 已弃用的 ms 直方图
   - kanban.dispatch.result
   - hermes.prompt_cache.observations
 ```
@@ -91,8 +88,7 @@ sum(rate(hermes_prompt_cache_tokens_total[5m]))
 
 | 指标 | 类型 | 单位 | 标签 | 记录者 |
 |---|---|---|---|---|
-| `gen_ai.execute_tool.duration` | Histogram | `s` | `gen_ai.tool.name`；工具失败时带 `error.type` | `post_tool_call`（GenAI 仪器） |
-| `hermes.tool.duration` | Histogram | `ms` **（已弃用）** | `tool_name`、`gen_ai.tool.name` | `post_tool_call`。请使用 `gen_ai.execute_tool.duration` |
+| `gen_ai.execute_tool.duration` | Histogram | `s` | `gen_ai.tool.name`；工具失败时带 `error.type` | `post_tool_call`。无论 `emit_genai_metrics` 如何设置都会记录 |
 | `hermes.commit.count` | Counter | `{commit}` | `platform`、`model` | terminal 工具的 `post_tool_call`，当命令以独立单词运行了 `git commit` 且退出码为 0 时。从不记录提交信息或仓库。[`commit` 事件](/reference/log-events#commit)携带提交信息的第一行 |
 
 ## 会话和轮次 {#sessions-and-turns}
@@ -110,7 +106,6 @@ sum(rate(hermes_prompt_cache_tokens_total[5m]))
 |---|---|---|---|---|
 | `hermes.subagent.count` | Counter | `{run}` | `role`、`status` = `ok` · `error`、`child_status` | `subagent_stop` |
 | `hermes.subagent.run.duration` | Histogram | `s` | `role` | `subagent_stop` |
-| `hermes.subagent.duration` | Histogram | `ms` **（已弃用）** | `role` | `subagent_stop`。请使用 `hermes.subagent.run.duration` |
 | `hermes.auxiliary.count` | Counter | `{request}` | `aux_task`（按 Hermes 的命名，例如 `title_generation`、`compression`、`moa_reference`、`vision`；缺失时为 `unknown`）、`status`、`model`、`provider` | `post_auxiliary_call`，每次提供方尝试一次（[钩子](/reference/hooks#pre_auxiliary_call--post_auxiliary_call)） |
 
 ## 人工输入和审批 {#human-input-and-approvals}
@@ -119,7 +114,6 @@ sum(rate(hermes_prompt_cache_tokens_total[5m]))
 |---|---|---|---|---|
 | `hermes.approval.count` | Counter | `{prompt}` | `choice` | `post_approval_response` |
 | `hermes.approval.wait.duration` | Histogram | `s` | `choice` | `post_approval_response`：等待人或 guardian 的时间 |
-| `hermes.approval.duration` | Histogram | `ms` **（已弃用）** | `choice` | `post_approval_response`。请使用 `hermes.approval.wait.duration` |
 | `hermes.human_input.count` | Counter | `{request}` | `kind`（`approval`、`clarify`、密码提示等）、`outcome` | `on_human_input_resolved` |
 
 ## 技能、命令和转录 {#skills-commands-and-transcription}
@@ -155,7 +149,7 @@ sum(rate(hermes_prompt_cache_tokens_total[5m]))
 
 ## GenAI 约定指标 {#otel-genai-semantic-convention-metrics}
 
-在 `emit_genai_metrics` 为 `true` 时记录，因此通用的 GenAI 仪表盘无需修改即可使用。`gen_ai.execute_tool.duration` 列在[工具](#tools)下。
+在 `emit_genai_metrics` 为 `true` 时记录，因此通用的 GenAI 仪表盘无需修改即可使用。`gen_ai.execute_tool.duration` 列在[工具](#tools)下，不受这个开关影响。
 
 | 指标 | 类型 | 单位 | 标签 | 记录者 |
 |---|---|---|---|---|
@@ -208,7 +202,7 @@ Prometheus 风格的存储把点替换为下划线并添加后缀。
 |---|---|---|
 | `hermes.token.usage`（counter） | `hermes_token_usage_total` | `hermes_token_usage` |
 | `gen_ai.client.operation.duration`（histogram，s） | `gen_ai_client_operation_duration_seconds_*` | `gen_ai_client_operation_duration_*` |
-| `hermes.tool.duration`（histogram，ms） | `hermes_tool_duration_milliseconds_*` | `hermes_tool_duration_*` |
+| `gen_ai.execute_tool.duration`（histogram，s） | `gen_ai_execute_tool_duration_seconds_*` | `gen_ai_execute_tool_duration_*` |
 | `hermes.prompt_cache.tokens` | `hermes_prompt_cache_tokens_total` | `hermes_prompt_cache_tokens` |
 
 请通过直方图的 `_sum`、`_count` 或 `_bucket` 序列查询它；不带后缀的名称没有序列。进程退出约五分钟后，Prometheus 即时查询会变为过期（stale），因此请扩大查询范围。

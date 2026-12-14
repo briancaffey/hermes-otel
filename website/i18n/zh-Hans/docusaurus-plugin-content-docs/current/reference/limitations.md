@@ -26,6 +26,10 @@ Basic Auth 请求头需要公钥和私钥。只有其中一个的 `backends:` �
 
 `hermes.turn.number` 按进程计数。会话中途重启的网关会从 1 重新开始。恢复的会话（`hermes -r`）统计 Hermes 传入的用户提示词；压缩之后，该数可能低于实际数。
 
+## 网关停止时会丢失空闲会话的 span {#a-stopped-gateway-loses-an-idle-session-span}
+
+使用 `trace_scope: session` 时，会话 span 在轮次之间保持打开。如果网关在会话空闲时停止，这个 span 永远不会被导出。它的各个轮次仍会导出，位于同一个 trace 中，但其父级永远不会到达。网关的正常停止（SIGTERM、`hermes gateway stop`）只对有轮次正在进行的会话运行 `on_session_finalize`，随后通过 `os._exit` 退出，而这会跳过插件的 `atexit` 关闭流程。只有在会话结束、超过 `session_idle_timeout_ms`，或进程正常退出时，这个 span 才会结束并被导出。默认的 `trace_scope: turn` 不受影响。2026-12-14 的测量（Hermes 检出 0d1146454c1）：在对等测试的 `session` 变体中，gateway-two-turns 的两个轮次在同一个 trace 中，但没有会话 span，因此 `tree.depth_match` 和 `tree.span_count_per_turn` 失败（[NeMo Relay 指南](/guides/nemo-relay#results)）。
+
 ## 未结束的 span 保存在内存中 {#open-spans-live-in-memory}
 
 未结束的 span 保存在内存中。如果 Hermes 崩溃，处于打开状态或已排队但尚未导出的 span 会丢失。在下一个轮次，[孤立 span 清扫](/architecture/orphan-sweep)会以 `hermes.turn.final_status=timed_out` 关闭过期的根 span。

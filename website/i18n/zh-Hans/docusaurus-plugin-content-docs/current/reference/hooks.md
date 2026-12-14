@@ -32,7 +32,7 @@ span 名称及其组成的树见 [span 层级](/architecture/span-hierarchy)。�
 - **属性：** `output.value`、`hermes.tool.outcome`、`hermes.tool.result.chars`。显式的 `blocked`、`timeout` 或 `cancelled` 状态优先于一般错误，因此治理性阻止不计为错误。
 - **技能：** 成功加载技能时，在轮次下打开 `hermes.skill <name>`，并把该技能加入 `hermes.turn.skills`。
 - **提交：** 退出码为 0 的 terminal `git commit` 会设置 `hermes.tool.git_commit: true`，计入 `hermes.commit.count`，并发出带有提交信息第一行的 `commit` 事件。
-- **指标：** `gen_ai.execute_tool.duration`、`hermes.tool.duration`（已弃用）。
+- **指标：** `gen_ai.execute_tool.duration`。
 
 ### `pre_llm_call` {#pre_llm_call}
 
@@ -145,7 +145,7 @@ span 名称及其组成的树见 [span 层级](/architecture/span-hierarchy)。�
 - **span：** 关闭子智能体会话 span，带上子树的用量和费用（`hermes.subagent.usage.*`、`hermes.subagent.cost.*`）。
 - **属性：** `hermes.subagent.status`、`hermes.subagent.duration_ms`、`hermes.subagent.summary`、`output.value`。
 - **状态：** `error`、`failed`、`cancelled` 和 `timeout` 为 `ERROR`；其他为 `OK`。
-- **指标：** `hermes.subagent.count`、`hermes.subagent.run.duration`、`hermes.subagent.duration`（已弃用）。
+- **指标：** `hermes.subagent.count`、`hermes.subagent.run.duration`。
 
 ### `pre_approval_request` {#pre_approval_request}
 
@@ -161,7 +161,7 @@ span 名称及其组成的树见 [span 层级](/architecture/span-hierarchy)。�
 
 - **span：** 关闭 `hermes.approval`。始终为 `OK`：拒绝是一个决定，不是错误。
 - **属性：** `hermes.approval.choice`（`once` · `session` · `always` · `deny` · `timeout`）、`hermes.approval.granted`、`hermes.approval.timed_out`、`hermes.approval.duration_ms`。
-- **指标：** `hermes.approval.count`、`hermes.approval.wait.duration`、`hermes.approval.duration`（已弃用）。
+- **指标：** `hermes.approval.count`、`hermes.approval.wait.duration`。
 
 ### `mcp_request_headers`（等待上游支持） {#mcp_request_headers-pending-upstream}
 

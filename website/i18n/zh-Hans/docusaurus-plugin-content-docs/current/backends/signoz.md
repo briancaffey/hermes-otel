@@ -16,7 +16,7 @@ description: "把 Hermes 的 trace、指标和日志发送到 SigNoz，自托管
 | 最近一次在 2.0 上检查 | 2026-12-14 |
 
 :::tip 实测验证
-2026-12-14，hermes-otel 2.0（未发布分支），使用自带的 Compose 栈。两个模型共四个轮次，其中一个轮次有三次工具调用。**SigNoz v0.154.0，搭配 signoz-otel-collector v0.166.0 和 ClickHouse 25.12.11.4。** 读回结果：trace：2.0 的 span 树（`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`，`execute_tool` 位于轮次之下），状态和 chat span 的 token 与插件的本地记录一致；span kind 得以保留；日志：每个轮次的行数一致。指标总量读数偏低（8 次模型调用只读到 5 次，token 约为三分之二；问题未关闭）。仪表盘适配器：42 项检查中 41 项通过（根 span 上的模型和自由文本、过滤、分页、日志）；唯一失败的是指标总量。
+2026-12-14，hermes-otel 2.0（未发布分支），使用自带的 Compose 栈。两个模型共四个轮次，其中一个轮次有三次工具调用。**SigNoz v0.154.0，搭配 signoz-otel-collector v0.166.0 和 ClickHouse 25.12.11.4。** 读回结果：trace：2.0 的 span 树（`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`，`execute_tool` 位于轮次之下），状态和 chat span 的 token 与插件的本地记录一致；span kind 得以保留；日志：每个轮次的行数一致。指标总量读数偏低（8 次模型调用只读到 5 次，token 约为三分之二）：适配器把 delta 导出当作累计值读取；已于当天修复（见[特殊行为](/backends/quirks)）。仪表盘适配器：42 项检查中 41 项通过（根 span 上的模型和自由文本、过滤、分页、日志）；唯一失败的是指标总量。
 :::
 
 ## 自托管 {#self-hosted}

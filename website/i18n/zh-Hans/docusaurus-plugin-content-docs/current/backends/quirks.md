@@ -363,11 +363,11 @@ Hermes Desktop 和其他读取方通过十四个读取适配器读取十五种 t
 - SigNoz Cloud 默认不接受指数直方图。
 - 查询 API 位于 UI 端口上，即使在 localhost 也需要认证 → `query_port: 3301` 加 `api_key_env`。社区版没有 PAT 端点（`/api/v1/pats` 返回 SPA 页面）；唯一的凭据是来自 `POST /api/v2/sessions/email_password` 的 30 分钟会话 JWT。
 - 在 v0.119 上，trace 详情 `POST /api/v1/traces/{id}` 返回 SPA 页面 → 先用 `GET`，4xx 之后才用 POST。直方图的各部分名称**带点**（`hermes.tool.duration.sum` / `.count`）→ 合并为一个直方图。
-- 适配器读取按 `service.instance.id` 分组的 `timeAggregation=latest`，在步长网格上打开窗口，并自行计算增量（见 H）。
+- 预设为 delta，而目录不说明指标的时间性 → 适配器从条目中取时间性（`metrics_temporality`，否则为 `delta`）。delta Sum 按步长用 `timeAggregation=sum` 读取（v0.154.0，2026-12-14：一个进程导出 2、2、1、3，用 `latest` 读到 3，用 `sum` 读到 8）。设置 `metrics_temporality: cumulative` 时，适配器读取按 `service.instance.id` 分组的 `timeAggregation=latest`，在步长网格上打开窗口，并自行计算增量（见 H）。
 - 列表面板只返回所请求的列，数值属性除非以 `float64` 请求，否则返回为空。
 - 自动补全目录只有一个有界的页面 → 每个指标命名空间搜索一次。
 - 端口已重映射（4318 → 4328，4317 → 4327，8080 → 3301），以便与 LGTM 和 Jaeger 共存。
-- 2.0（2026-12-14，批次 B261214-034923）：42 项中 41 项通过；指标总量只读到 8 次模型调用中的 5 次（未解决，与 Uptrace 2.2.0 的缺口相同）。
+- 2.0（2026-12-14，批次 B261214-034923）：42 项中 41 项通过；指标总量只读到 8 次模型调用中的 5 次：原因是上面的 delta 读取，已于当天修复。
 
 ### Jaeger（`jaeger`，v1 和 v2） {#jaeger-jaeger-v1-and-v2}
 - 不理解 LLM → token 和消息都是普通 tag。
@@ -457,9 +457,11 @@ Hermes Desktop 和其他读取方通过十四个读取适配器读取十五种 t
 - 解析器从不解析 DSN。导出器需要在 `dsn` 旁边设置 `endpoint`。
 - 方言探测时的认证错误不会缓存任何东西，因此修正 token 后无需重启即可生效。
 - Uptrace 把自己的 span（服务 `serve`）和日志写入同一个项目 → trace 和日志查询固定为智能体的服务名；`service_name: off` 取消固定。
+- 在 2.2.0 上，计数器的 `$m` 和直方图的 `sum($m)` 是每个 30 秒区间内新增的量，两种时间性都是如此 → 适配器把各区间的值相加。
+- 累计导出会丢掉第一个点：Uptrace 用与前一个点的差值把累计点转为 delta。2026-12-14 的探测（一个进程，四次 flush 分别增加 2、2、1、3；2.2.0）：delta 导出读到 8，累计导出读到 6。请保留 `delta` 预设。
 - 对于按 span 的日志，`_span_id` 是 "unsupported attr" → 改用 `_parent_id`；结束边界向下取整到秒。
 - 精简为 4 个容器。主机端口 5432、8123、9000 与其他 Postgres / ClickHouse 栈冲突。
-- 2.2.0（2026-12-14）：列表行带的是 `startTime`（2.1 中为 `time`），`where _trace_id in (...)` 会被结构化错误拒绝 → 适配器读取 `startTime`，并把过滤器改为 `_trace_id = ... or ...` 重试。加上根 span 修复后，批次 B261214-031650：41 通过，1 失败。失败项：每次重新评分时，指标总量只读到 9 次模型调用中的 6 次，以及大约三分之二的 token。未解决。
+- 2.2.0（2026-12-14）：列表行带的是 `startTime`（2.1 中为 `time`），`where _trace_id in (...)` 会被结构化错误拒绝 → 适配器读取 `startTime`，并把过滤器改为 `_trace_id = ... or ...` 重试。加上根 span 修复后，批次 B261214-031650：41 通过，1 失败。失败项：每次重新评分时，指标总量只读到 9 次模型调用中的 6 次，以及大约三分之二的 token。原因：适配器把每个区间的值当作累计值折算；已于 2026-12-14 修复（现在改为相加）。
 
 ### OpenObserve（`openobserve`） {#openobserve-openobserve}
 - 属性名以下划线不可逆地展平；`replace("_", ".")` 会造出 `llm.model.name` 这样的名称 → 使用 `_attrs.KNOWN_ATTRIBUTES`，并针对 `span-attributes.md` 做漂移测试。
@@ -566,7 +568,6 @@ Hermes Desktop 和其他读取方通过十四个读取适配器读取十五种 t
 
 - 未在 2.0 上运行：Elastic、Laminar、Langtrace、Latitude、Langfuse v4、otel-tui 以及 SaaS type。LangWatch 3.35.0 已启动，但没有读回任何数据（密钥脚本已损坏）。
 - 根 span 修复尚未在 Tempo、Agenta 和 Gigapipe 上实时复查。
-- Uptrace 2.2.0（9 次模型调用中读到 6 次）和 SigNoz v0.154.0（8 次中读到 5 次）的指标总量偏低；未调查。
 - Langfuse 和 Gigapipe 把每个 span 都返回为 INTERNAL（后端丢弃了 kind）。
 - `root_usage: false` 只在 Opik 上实时检查过；LangWatch 未重新运行。
 - Elastic Cloud 托管 OTLP：仅由贡献者验证。Latitude 按 span 的列从未检查。Uptrace 2.0 方言自 2.0.2 起未重新运行。

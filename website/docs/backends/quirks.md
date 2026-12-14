@@ -367,7 +367,7 @@ Format: **quirk** → treatment. Facts already in a Part 1 matrix are not repeat
 - A list panel returns only the columns asked for, and numeric attributes come back empty unless requested as `float64`.
 - The autocomplete catalogue is one bounded page → one search per metric namespace.
 - Ports remapped (4318 → 4328, 4317 → 4327, 8080 → 3301) to coexist with LGTM and Jaeger.
-- 2.0 (2026-12-14, batch B261214-034923): 41 of 42; metric totals read 5 of 8 model calls (open, the same shortfall as Uptrace 2.2.0).
+- 2.0 (2026-12-14, batch B261214-034923): 41 of 42; metric totals read 5 of 8 model calls: the delta read above, fixed the same day.
 
 ### Jaeger (`jaeger`, v1 and v2)
 - Not LLM-aware → tokens and messages are plain tags.
@@ -568,7 +568,6 @@ Format: **quirk** → treatment. Facts already in a Part 1 matrix are not repeat
 
 - Not run on 2.0: Elastic, Laminar, Langtrace, Latitude, Langfuse v4, otel-tui, and the SaaS types. LangWatch 3.35.0 started but nothing was read back (key script broken).
 - Root fix not re-checked live on Tempo, Agenta and Gigapipe.
-- Metric totals read low on Uptrace 2.2.0 (6 of 9 model calls) and SigNoz v0.154.0 (5 of 8); not investigated.
 - Langfuse and Gigapipe return every span as INTERNAL (the backends drop the kind).
 - `root_usage: false` checked live on Opik only; LangWatch not re-run.
 - Elastic Cloud managed OTLP: contributor-verified only. Latitude per-span columns never inspected. Uptrace 2.0 dialect not re-run since 2.0.2.

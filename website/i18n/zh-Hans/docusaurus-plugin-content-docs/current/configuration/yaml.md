@@ -104,14 +104,14 @@ flush_interval_ms: 60000            # 指标导出的间隔
 两个列表用于关闭单个仪器和整类 span。其他一切照常发送。
 
 ```yaml
-disable_metrics:                    # 环境变量：HERMES_OTEL_DISABLE_METRICS=tool.duration,token_usage
-  - tool.duration
-  - hermes.approval.duration
+disable_metrics:                    # 环境变量：HERMES_OTEL_DISABLE_METRICS=model.usage,token_usage
+  - model.usage
+  - hermes.approval.wait.duration
 disable_spans:                      # 环境变量：HERMES_OTEL_DISABLE_SPANS=approval,skill
   - approval
 ```
 
-**`disable_metrics`。** 被关闭的仪器从不创建、记录或导出，本地存储中也没有。`all` 关闭所有仪器。未知名称会记录一条列出有效名称的警告。每个仪器接受多种写法：
+**`disable_metrics`。** 被关闭的仪器从不创建、记录或导出，本地存储中也没有。`all` 关闭所有仪器。未知名称会记录一条列出有效名称的警告；2.0 中移除的名称（`hermes.tool.duration`、`hermes.subagent.duration`、`hermes.approval.duration`）会记录一条指明其替代项的警告。每个仪器接受多种写法：
 
 [//]: # (generated:disable-metrics:start)
 
@@ -126,13 +126,11 @@ disable_spans:                      # 环境变量：HERMES_OTEL_DISABLE_SPANS=a
 | `hermes.prompt_cache.tokens` | `prompt.cache.tokens`, `prompt_cache.tokens`, `prompt_cache_tokens` |
 | `hermes.prompt_cache.observations` | `prompt.cache.observations`, `prompt_cache.observations`, `prompt_cache_observations` |
 | `hermes.cost.usage` | `cost.usage`, `cost_usage` |
-| `hermes.tool.duration` | `tool.duration`, `tool_duration` |
 | `hermes.message.count` | `message.count`, `message_count` |
 | `hermes.model.usage` | `model.usage`, `model_usage` |
 | `hermes.auxiliary.count` | `auxiliary.count`, `auxiliary_count` |
 | `hermes.skill.inferred` | `skill.inferred`, `skill_inferred` |
 | `hermes.subagent.count` | `subagent.count`, `subagent_count` |
-| `hermes.subagent.duration` | `subagent.duration`, `subagent_duration` |
 | `hermes.api.error.count` | `api.error.count`, `api_error_count` |
 | `hermes.retry.count` | `retry.count`, `retry_count` |
 | `hermes.kanban.task.count` | `kanban.task.count`, `kanban_task_count` |
@@ -146,7 +144,6 @@ disable_spans:                      # 环境变量：HERMES_OTEL_DISABLE_SPANS=a
 | `hermes.kanban.dispatch.result` | `kanban.dispatch.result`, `kanban_dispatch_result` |
 | `hermes.kanban.task.updated` | `kanban.task.updated`, `kanban_task_updated` |
 | `hermes.approval.count` | `approval.count`, `approval_count` |
-| `hermes.approval.duration` | `approval.duration`, `approval_duration` |
 | `gen_ai.execute_tool.duration` | `tool.duration.s`, `tool_duration_s` |
 | `hermes.approval.wait.duration` | `approval.wait.duration`, `approval.wait.s`, `approval_wait_s` |
 | `hermes.subagent.run.duration` | `subagent.run.duration`, `subagent.run.s`, `subagent_run_s` |

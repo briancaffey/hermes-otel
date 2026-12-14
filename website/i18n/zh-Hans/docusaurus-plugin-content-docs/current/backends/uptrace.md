@@ -16,7 +16,7 @@ description: "Uptrace：基于 ClickHouse 和 Postgres 的开源 trace、指标�
 | 最近一次在 2.0 上检查 | 2026-12-14 |
 
 :::tip 实测验证
-2026-12-14，hermes-otel 2.0（未发布分支），使用自带的 Compose 栈。两个模型共四个轮次，其中一个轮次有三次工具调用。**Uptrace 2.2.0。** 读回结果：trace：2.0 的 span 树（`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`，`execute_tool` 位于轮次之下），状态和 chat span 的 token 与插件的本地记录一致（重新运行时四个轮次全部一致；第一次运行因主机负载丢失了一个）；日志：每个轮次的行数一致。仪表盘适配器：在根 span 修复以及针对 2.2.0 的两处适配器修复（列表行上的 `startTime`，不再使用 `_trace_id in`）之后，在负载较低的主机上重新运行：42 项中 41 项通过；指标总量只读到 9 次模型调用中的 6 次（问题未关闭）。
+2026-12-14，hermes-otel 2.0（未发布分支），使用自带的 Compose 栈。两个模型共四个轮次，其中一个轮次有三次工具调用。**Uptrace 2.2.0。** 读回结果：trace：2.0 的 span 树（`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`，`execute_tool` 位于轮次之下），状态和 chat span 的 token 与插件的本地记录一致（重新运行时四个轮次全部一致；第一次运行因主机负载丢失了一个）；日志：每个轮次的行数一致。仪表盘适配器：在根 span 修复以及针对 2.2.0 的两处适配器修复（列表行上的 `startTime`，不再使用 `_trace_id in`）之后，在负载较低的主机上重新运行：42 项中 41 项通过；指标总量只读到 9 次模型调用中的 6 次：适配器把 Uptrace 每个区间的值当作累计值折算；已于当天修复（见[特殊行为](/backends/quirks)）。
 :::
 
 ## 快速开始 {#quickstart}
