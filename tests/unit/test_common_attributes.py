@@ -62,7 +62,8 @@ class TestValidation:
             "  team: ${COMMON_TEAM}\n"
             "  env: prod\n"
             "  hermes.profile: nope\n"
-            "  tags: [a, b]\n"
+            "  tags: [a, b]\n",
+            encoding="utf-8",
         )
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
             cfg = pc.load_config(path=path)
@@ -275,7 +276,9 @@ class TestSettingsReport:
         monkeypatch.delenv(pc.CONFIG_PATH_ENV, raising=False)
         monkeypatch.setattr(pc, "DURABLE_CONFIG_PATH", tmp_path / "hermes_otel.yaml")
         monkeypatch.setattr(pc, "DEFAULT_CONFIG_PATH", tmp_path / "plugins" / "config.yaml")
-        (tmp_path / "hermes_otel.yaml").write_text("common_attributes:\n  team: otel\n  tier: 2\n")
+        (tmp_path / "hermes_otel.yaml").write_text(
+            "common_attributes:\n  team: otel\n  tier: 2\n", encoding="utf-8"
+        )
         by_key = {f["key"]: f for f in build_settings_report()["fields"]}
         field = by_key["common_attributes"]
         assert field["value"] == {"team": "otel", "tier": 2}

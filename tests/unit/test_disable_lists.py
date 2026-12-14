@@ -107,7 +107,10 @@ class TestDisableMetricsParsing:
     def test_yaml_list_then_env_override(self, tmp_path, monkeypatch):
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text("disable_metrics:\n  - message.count\n  - hermes.approval.wait.duration\n")
+        path.write_text(
+            "disable_metrics:\n  - message.count\n  - hermes.approval.wait.duration\n",
+            encoding="utf-8",
+        )
         assert load_config(path=path).disable_metrics == (
             "hermes.message.count",
             "hermes.approval.wait.duration",

@@ -32,7 +32,7 @@ class TestConfig:
 
     def test_yaml(self, tmp_path, monkeypatch):
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text("service_name_from_profile: true\n")
+        path.write_text("service_name_from_profile: true\n", encoding="utf-8")
         monkeypatch.setenv("HERMES_OTEL_CONFIG", str(path))
         assert load_config().service_name_from_profile is True
 
@@ -107,13 +107,13 @@ class TestServiceNameSetting:
 
     def test_yaml_value(self, tmp_path):
         cfg_file = tmp_path / "hermes_otel.yaml"
-        cfg_file.write_text("service_name: hermes-otel-arm\n")
+        cfg_file.write_text("service_name: hermes-otel-arm\n", encoding="utf-8")
         cfg = load_config(cfg_file)
         assert build_resource(cfg, "default").attributes["service.name"] == "hermes-otel-arm"
 
     def test_env_var_wins_over_yaml(self, tmp_path, monkeypatch):
         cfg_file = tmp_path / "hermes_otel.yaml"
-        cfg_file.write_text("service_name: from-yaml\n")
+        cfg_file.write_text("service_name: from-yaml\n", encoding="utf-8")
         monkeypatch.setenv("HERMES_OTEL_SERVICE_NAME", "from-env")
         cfg = load_config(cfg_file)
         assert build_resource(cfg, "default").attributes["service.name"] == "from-env"

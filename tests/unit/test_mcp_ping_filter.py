@@ -139,7 +139,7 @@ class TestConfig:
     def test_yaml_opt_out(self, tmp_path):
         pytest.importorskip("yaml")
         p = tmp_path / "config.yaml"
-        p.write_text("suppress_mcp_ping_spans: false\n")
+        p.write_text("suppress_mcp_ping_spans: false\n", encoding="utf-8")
         assert load_config(path=p).suppress_mcp_ping_spans is False
 
     def test_env_opt_out(self, monkeypatch, tmp_path):

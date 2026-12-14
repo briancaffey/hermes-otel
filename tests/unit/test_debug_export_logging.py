@@ -20,7 +20,7 @@ def debug_log_file(monkeypatch, tmp_path):
 
 
 def _lines(path):
-    return path.read_text().splitlines() if path.exists() else []
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
 
 class TestSdkForwarding:

@@ -129,7 +129,9 @@ def test_two_profiles_in_one_process(fake_hermes):
         for profile, module_name in zip(("alpha", "beta"), names):
             with scope(profile) as home:
                 # per-profile config, as a user would write it
-                (home / "hermes_otel.yaml").write_text(f"project_name: proj-{profile}\n")
+                (home / "hermes_otel.yaml").write_text(
+                    f"project_name: proj-{profile}\n", encoding="utf-8"
+                )
                 mod = _load_copy(module_name)
                 mod.register(FakeCtx())
                 copies[profile] = mod
@@ -249,7 +251,8 @@ def test_one_import_registered_for_two_profiles(fake_hermes, monkeypatch):
         for profile in ("alpha", "beta"):
             with scope(profile) as home:
                 (home / "hermes_otel.yaml").write_text(
-                    f"project_name: proj-{profile}\nservice_name_from_profile: true\n"
+                    f"project_name: proj-{profile}\nservice_name_from_profile: true\n",
+                    encoding="utf-8",
                 )
                 ctxs[profile] = FakeCtx()
                 hermes_otel.register(ctxs[profile])

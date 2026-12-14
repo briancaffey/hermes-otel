@@ -19,7 +19,9 @@ PKG = REPO_ROOT / "hermes_otel" / "hooks"
 
 
 def _manifest_hooks():
-    return yaml.safe_load((REPO_ROOT / "hermes_otel" / "plugin.yaml").read_text())["provides_hooks"]
+    return yaml.safe_load((REPO_ROOT / "hermes_otel" / "plugin.yaml").read_text(encoding="utf-8"))[
+        "provides_hooks"
+    ]
 
 
 class TestHookTable:
@@ -60,14 +62,14 @@ class TestNoDriftGuards:
 
     def test_no_inline_preview_limit_expressions(self):
         pattern = re.compile(r"_preview_max_chars\s+or\s+")
-        hits = [p.name for p in PKG.glob("*.py") if pattern.search(p.read_text())]
+        hits = [p.name for p in PKG.glob("*.py") if pattern.search(p.read_text(encoding="utf-8"))]
         assert hits == [], f"use _preview_for(tracer, kind, value) instead: {hits}"
 
     def test_session_identity_literals_live_in_attributes_only(self):
         hits = [
             p.name
             for p in PKG.glob("*.py")
-            if p.name != "attributes.py" and '"session.id"' in p.read_text()
+            if p.name != "attributes.py" and '"session.id"' in p.read_text(encoding="utf-8")
         ]
         assert hits == [], f"use _session_identity_attributes(): {hits}"
 
@@ -75,7 +77,7 @@ class TestNoDriftGuards:
         hits = [
             p.name
             for p in PKG.glob("*.py")
-            if p.name != "attributes.py" and '"llm.model_name"' in p.read_text()
+            if p.name != "attributes.py" and '"llm.model_name"' in p.read_text(encoding="utf-8")
         ]
         assert hits == [], f"use _model_attributes(): {hits}"
 

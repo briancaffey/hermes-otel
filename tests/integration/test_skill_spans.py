@@ -243,7 +243,7 @@ class TestSkillPathFromEvidence:
         exporter, _ = inmemory_otel_setup
         skill_dir = tmp_path / "plugins" / "hermes_otel" / "skills" / "observability"
         skill_dir.mkdir(parents=True)
-        (skill_dir / "SKILL.md").write_text("---\nname: observability\n---\n")
+        (skill_dir / "SKILL.md").write_text("---\nname: observability\n---\n", encoding="utf-8")
         on_session_start(session_id="s1", model="m", platform="cli")
         _load_skill(
             "s1", "observability", tool="read_file", args={"path": str(skill_dir / "SKILL.md")}

@@ -23,20 +23,20 @@ ARTIFACT = REPO_ROOT / "hermes_otel"
 
 def _pyproject_dependencies() -> list:
     """Parse ``[project] dependencies`` without requiring a TOML lib on 3.9/3.10."""
-    text = (REPO_ROOT / "pyproject.toml").read_text()
+    text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     block = re.search(r"^dependencies = \[(.*?)^\]", text, re.S | re.M)
     assert block, "could not find [project] dependencies in pyproject.toml"
     return re.findall(r'"([^"]+)"', block.group(1))
 
 
 def _requirements() -> list:
-    lines = (ARTIFACT / "requirements.txt").read_text().splitlines()
+    lines = (ARTIFACT / "requirements.txt").read_text(encoding="utf-8").splitlines()
     return [ln.strip() for ln in lines if ln.strip() and not ln.startswith("#")]
 
 
 def _manifest_python_dependencies() -> list:
     """Read ``python_dependencies`` from plugin.yaml without a yaml dependency."""
-    text = (ARTIFACT / "plugin.yaml").read_text()
+    text = (ARTIFACT / "plugin.yaml").read_text(encoding="utf-8")
     block = re.search(r"^python_dependencies:\n((?:  - .*\n)+)", text, re.M)
     assert block, "plugin.yaml declares no python_dependencies"
     return [ln.strip()[2:].strip() for ln in block.group(1).splitlines()]
@@ -124,14 +124,14 @@ class TestDeclaredDependencies:
 
 
 def _pyproject_version() -> str:
-    text = (REPO_ROOT / "pyproject.toml").read_text()
+    text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     match = re.search(r'^version = "([^"]+)"', text, re.M)
     assert match, "pyproject.toml has no [project] version"
     return match.group(1)
 
 
 def _manifest_version() -> str:
-    text = (ARTIFACT / "plugin.yaml").read_text()
+    text = (ARTIFACT / "plugin.yaml").read_text(encoding="utf-8")
     # release-please's yaml updater writes the value unquoted (``version: 1.5.0``);
     # a hand edit may quote it. Accept both.
     match = re.search(r'^version:\s*"?([0-9][^"\s]*)"?\s*$', text, re.M)
@@ -142,7 +142,9 @@ def _manifest_version() -> str:
 def _release_version() -> str:
     import json
 
-    return json.loads((REPO_ROOT / ".release-please-manifest.json").read_text())["."]
+    return json.loads((REPO_ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))[
+        "."
+    ]
 
 
 class TestVersionSingleSource:
@@ -159,7 +161,7 @@ class TestVersionSingleSource:
     def test_release_please_bumps_plugin_manifest(self):
         import json
 
-        cfg = json.loads((REPO_ROOT / "release-please-config.json").read_text())
+        cfg = json.loads((REPO_ROOT / "release-please-config.json").read_text(encoding="utf-8"))
         pkg = cfg["packages"]["."]
         assert pkg["release-type"] == "python"
         paths = [f["path"] for f in pkg.get("extra-files", [])]

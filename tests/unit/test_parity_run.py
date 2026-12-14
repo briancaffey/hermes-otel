@@ -44,17 +44,17 @@ def test_config_overlay_puts_back_what_a_killed_run_left(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     cfg = home / "config.yaml"
-    cfg.write_text("model: x\n")
+    cfg.write_text("model: x\n", encoding="utf-8")
     exp = SimpleNamespace(home=home, stop_gateways=lambda: [])
     overlay = run.ConfigOverlay(exp, "approvals:\n  mode: manual\n")
     overlay.__enter__()  # killed here: __exit__ never runs
-    assert cfg.read_text().endswith("mode: manual\n")
+    assert cfg.read_text(encoding="utf-8").endswith("mode: manual\n")
     with run.ConfigOverlay(exp, "approvals:\n  mode: manual\n"):
-        assert cfg.read_text().count("approvals:") == 1
-    assert cfg.read_text() == "model: x\n"
+        assert cfg.read_text(encoding="utf-8").count("approvals:") == 1
+    assert cfg.read_text(encoding="utf-8") == "model: x\n"
     assert not (home / "config.yaml.parity-orig").exists()
     with run.ConfigOverlay(exp, None):
-        assert cfg.read_text() == "model: x\n"
+        assert cfg.read_text(encoding="utf-8") == "model: x\n"
 
 
 def test_to_yaml_nests_the_overlay():
@@ -92,7 +92,7 @@ def test_summary_reads_every_number_from_the_reports(tmp_path):
         "session": rep(43, 1, 13, 38, 100, variant="session"),
     }.items():
         paths[name] = tmp_path / f"{name}.json"
-        paths[name].write_text(json.dumps(data))
+        paths[name].write_text(json.dumps(data), encoding="utf-8")
     out = tmp_path / "SUMMARY.md"
     summary.main(
         [
@@ -103,7 +103,7 @@ def test_summary_reads_every_number_from_the_reports(tmp_path):
             "--out", str(out),
         ]
     )  # fmt: skip
-    text = out.read_text()
+    text = out.read_text(encoding="utf-8")
     assert "| 1.35 baseline | 12 | 34 | 7 |" in text
     assert "| 2.0 full run | 55 | 1 | 3 |" in text
     assert "| 2.0 variant `session` | 43 | 1 | 13 |" in text

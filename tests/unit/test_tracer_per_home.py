@@ -177,7 +177,7 @@ class TestDebugLogPath:
         plugin = make_plugin()
         plugin.hermes_home = tmp_path / "profiles" / "b"
         tracer_mod.bind_tracer(plugin, lambda: debug_utils.debug_log("from b"))()
-        assert self._log(plugin.hermes_home).read_text() == "from b\n"
+        assert self._log(plugin.hermes_home).read_text(encoding="utf-8") == "from b\n"
         assert not self._log(tmp_path / "root").exists()
 
     def test_an_unscoped_line_goes_to_the_first_home_logged_for(self, tmp_path, monkeypatch):
@@ -188,9 +188,12 @@ class TestDebugLogPath:
         debug_utils.debug_log("in a's scope")
         monkeypatch.setattr(home_mod, "resolve_hermes_home", lambda: tmp_path / "root")
         debug_utils.debug_log("from a background thread")
-        assert self._log(scoped).read_text() == "in a's scope\nfrom a background thread\n"
+        assert (
+            self._log(scoped).read_text(encoding="utf-8")
+            == "in a's scope\nfrom a background thread\n"
+        )
         assert not self._log(tmp_path / "root").exists()
 
     def test_a_single_home_process_logs_to_that_home(self, tmp_path):
         debug_utils.debug_log("one")
-        assert self._log(tmp_path / "root").read_text() == "one\n"
+        assert self._log(tmp_path / "root").read_text(encoding="utf-8") == "one\n"

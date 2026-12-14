@@ -87,7 +87,7 @@ def certificates(tmp_path_factory):
             "-out",
             f"{name}.csr",
         )
-        (root / f"{name}.ext").write_text(extensions)
+        (root / f"{name}.ext").write_text(extensions, encoding="utf-8")
         openssl(
             "x509",
             "-req",

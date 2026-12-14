@@ -91,7 +91,7 @@ class TestYamlCoercion:
     def test_invalid_yaml_value_warns_and_keeps_default(self, tmp_path, caplog):
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text("preview_max_chars: lots\nheaders: not-a-map\n")
+        path.write_text("preview_max_chars: lots\nheaders: not-a-map\n", encoding="utf-8")
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
             cfg = load_config(path=path)
         assert cfg.preview_max_chars == 1200 and cfg.headers is None
@@ -134,7 +134,7 @@ class TestYamlCoercion:
         if name == "disable_spans":
             raw, expected = "approval, Tool", ("approval", "tool")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text(f"{name}: {raw}\n")
+        path.write_text(f"{name}: {raw}\n", encoding="utf-8")
         assert getattr(load_config(path=path), name) == expected
 
 

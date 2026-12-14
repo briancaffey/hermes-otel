@@ -187,7 +187,7 @@ def test_known_broken_scenarios_come_from_scenarios_json():
     assert set(broken) == set(KNOWN_BROKEN_NOW)
     assert all(reason for reason in broken.values())
     assert set(load_fixture(FIXTURE)[0].meta["known_broken"]) == set(BROKEN)
-    data = json.loads((REPO / "parity" / "scenarios.json").read_text())
+    data = json.loads((REPO / "parity" / "scenarios.json").read_text(encoding="utf-8"))
     assert len(data["scenarios"]) == 28
     ids = {s["id"] for s in data["scenarios"]}
     assert set(data["quick"]) <= ids and len(data["quick"]) == 8
@@ -227,7 +227,7 @@ def test_baseline_observed_numbers(baseline):
 
 
 def test_committed_baseline_report_matches(baseline):
-    data = json.loads(BASELINE_REPORT.read_text())
+    data = json.loads(BASELINE_REPORT.read_text(encoding="utf-8"))
     assert {c["id"]: c["status"] for c in data["checks"] if c["id"] not in FROM_THE_TREE} == {
         cid: r.status for cid, r in baseline.items() if cid not in FROM_THE_TREE
     }
@@ -284,7 +284,7 @@ def _write_live(tmp_path: Path) -> Path:
     data.mkdir(parents=True)
     token = "abc123"
     for arm in ("hermesotel", "nemorelay"):
-        rows = json.loads((FIXTURE / f"{arm}.oo_traces.json").read_text())
+        rows = json.loads((FIXTURE / f"{arm}.oo_traces.json").read_text(encoding="utf-8"))
         kept = [dict(r) for r in rows if r["_scenario"] in ("plain-chat", "single-tool")]
         for r in kept:
             r.pop("_scenario")
@@ -293,23 +293,25 @@ def _write_live(tmp_path: Path) -> Path:
         for k in [k for k in lone if "messages" in k]:
             lone.pop(k)
         kept.append(lone)
-        (data / f"oo_traces_{arm}.json").write_text(json.dumps(kept))
-        px = json.loads((FIXTURE / f"{arm}.phoenix.json").read_text())
+        (data / f"oo_traces_{arm}.json").write_text(json.dumps(kept), encoding="utf-8")
+        px = json.loads((FIXTURE / f"{arm}.phoenix.json").read_text(encoding="utf-8"))
         px = [dict(r) for r in px if r["_scenario"] in ("plain-chat", "single-tool")]
         for r in px:
             r.pop("_scenario")
-        (data / f"phoenix_{arm}.json").write_text(json.dumps(px))
-        logs = json.loads((FIXTURE / f"{arm}.logs.sample.json").read_text())
-        (data / f"oo_logs_{arm}.json").write_text(json.dumps(logs))
+        (data / f"phoenix_{arm}.json").write_text(json.dumps(px), encoding="utf-8")
+        logs = json.loads((FIXTURE / f"{arm}.logs.sample.json").read_text(encoding="utf-8"))
+        (data / f"oo_logs_{arm}.json").write_text(json.dumps(logs), encoding="utf-8")
     metrics = {
         "gen_ai_client_operation_time_to_first_chunk_bucket": [
             {"__name__": "x", "value": 1, "gen_ai_request_model": "m", "service_name": "nemo"}
         ]
     }
-    (data / "oo_metrics_nemorelay.json").write_text(json.dumps(metrics))
-    (data / "oo_metrics_hermesotel.json").write_text(json.dumps({}))
+    (data / "oo_metrics_nemorelay.json").write_text(json.dumps(metrics), encoding="utf-8")
+    (data / "oo_metrics_hermesotel.json").write_text(json.dumps({}), encoding="utf-8")
     # The fixture's markers carry the 2026-12-13 token.
-    blob = json.dumps(json.loads((FIXTURE / "nemorelay.oo_traces.json").read_text()))
+    blob = json.dumps(
+        json.loads((FIXTURE / "nemorelay.oo_traces.json").read_text(encoding="utf-8"))
+    )
     run = blob.split("CMP-plain-chat-", 1)[1][:6]
     manifest = {
         "token": token,
@@ -318,9 +320,9 @@ def _write_live(tmp_path: Path) -> Path:
             {"scenario": "single-tool", "marker": f"CMP-single-tool-{run}"},
         ],
     }
-    (exp / "manifest.json").write_text(json.dumps(manifest))
+    (exp / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     meta = {"variants": {"trace_scope": "turn", "service_name": "hermes-otel-parity"}}
-    (exp / "parity_meta.json").write_text(json.dumps(meta))
+    (exp / "parity_meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return exp
 
 
@@ -586,12 +588,14 @@ def repo_ready(monkeypatch, tmp_path):
     )
     guide = tmp_path / "website" / "docs" / "guides" / "nemo-relay.md"
     guide.parent.mkdir(parents=True)
-    guide.write_text("Use the OpenTelemetry Collector's file exporter for a JSONL file.\n")
+    guide.write_text(
+        "Use the OpenTelemetry Collector's file exporter for a JSONL file.\n", encoding="utf-8"
+    )
     monkeypatch.setattr(checks, "REPO", tmp_path)
     reports = tmp_path / "reports"
     reports.mkdir()
     (reports / "x-baseline.json").write_text(
-        json.dumps({"checks": [{"id": cid} for cid in checks.REGISTRY]})
+        json.dumps({"checks": [{"id": cid} for cid in checks.REGISTRY]}), encoding="utf-8"
     )
     monkeypatch.setattr(checks, "REPORTS", reports)
 
@@ -653,12 +657,12 @@ def test_norm_and_role():
 def test_report_writes_json_and_markdown(tmp_path, capsys):
     code = report.main(["--fixture", str(FIXTURE), "--out", str(tmp_path), "--name", "t"])
     assert code == 0
-    data = json.loads((tmp_path / "t.json").read_text())
+    data = json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))
     assert data["summary"] == {"pass": 26, "fail": 21, "skipped": 10}
     assert data["measures"]["hermes-otel"]["spans"] == 107
     assert data["measures"]["per_scenario"]["plain-chat"]["relay"]["tokens"] == 7636
     assert data["scenarios"]["excluded_known_broken"].keys() == set(BROKEN)
-    md = (tmp_path / "t.md").read_text()
+    md = (tmp_path / "t.md").read_text(encoding="utf-8")
     assert "| `kind.client_on_provider_calls` | fail |" in md
     assert "#729 |" in md
     assert "| Check | Result | Observed | Issue |" in capsys.readouterr().out
@@ -674,8 +678,8 @@ def test_report_missing_export(tmp_path):
 
 
 def test_docs_list_every_check():
-    readme = (REPO / "parity" / "README.md").read_text()
-    page = (REPO / "website" / "docs" / "development" / "parity.md").read_text()
+    readme = (REPO / "parity" / "README.md").read_text(encoding="utf-8")
+    page = (REPO / "website" / "docs" / "development" / "parity.md").read_text(encoding="utf-8")
     for cid in checks.REGISTRY:
         assert f"`{cid}`" in readme, cid
         assert f"`{cid}`" in page, cid

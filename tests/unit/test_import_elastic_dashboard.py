@@ -197,11 +197,12 @@ class TestCredentialsNotInArgv:
         shim_dir.mkdir()
         shim = shim_dir / "curl"
         shim.write_text(
-            "#!/bin/bash\n" f'printf "%s\\n" "$@" >> "{argv_log}"\n' f'exec "{real_curl}" "$@"\n'
+            "#!/bin/bash\n" f'printf "%s\\n" "$@" >> "{argv_log}"\n' f'exec "{real_curl}" "$@"\n',
+            encoding="utf-8",
         )
         shim.chmod(0o755)
         result = _run(url, {**env_extra, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"})
-        return result, argv_log.read_text() if argv_log.exists() else ""
+        return result, argv_log.read_text(encoding="utf-8") if argv_log.exists() else ""
 
     @pytest.mark.parametrize(
         "env_extra, secrets",
@@ -309,7 +310,7 @@ class TestArtifact:
         agg works on both. The span `duration` field (plain long) does, so
         the panel runs ES|QL over traces-* instead of the metrics index."""
         path = os.path.join(REPO, "docker-compose", "elastic", "dashboards.ndjson")
-        objs = [json.loads(line) for line in open(path)]
+        objs = [json.loads(line) for line in open(path, encoding="utf-8")]
         dash = next(o for o in objs if o["type"] == "dashboard")
         panel = next(
             pn
@@ -330,7 +331,7 @@ class TestArtifact:
         """Usage panels aggregate with sum, not median (median of a counter answers nothing)."""
         path = os.path.join(REPO, "docker-compose", "elastic", "dashboards.ndjson")
         panels: dict[str, dict] = {}
-        for line in open(path):
+        for line in open(path, encoding="utf-8"):
             obj = json.loads(line)
             if obj.get("type") != "dashboard":
                 continue
@@ -368,7 +369,7 @@ class TestArtifact:
         form-based datatable column; every histogram field the stack maps gets the
         same treatment (1.x's `hermes.tool.duration`, removed in 2.0, was another)."""
         path = os.path.join(REPO, "docker-compose", "elastic", "dashboards.ndjson")
-        objs = [json.loads(line) for line in open(path)]
+        objs = [json.loads(line) for line in open(path, encoding="utf-8")]
         metrics = next(o for o in objs if o["id"] == "hermes-otel-metrics")
         fields = {f["name"]: f for f in json.loads(metrics["attributes"]["fields"])}
         histogram_fields = {n for n, f in fields.items() if f["type"] == "histogram"}

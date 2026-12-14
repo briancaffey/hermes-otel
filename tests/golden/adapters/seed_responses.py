@@ -79,8 +79,10 @@ def iso(ns: int, digits: int = 3, suffix: str = "Z") -> str:
 def write(backend_type: str, config: Dict[str, Any], routes: List[Dict[str, Any]]) -> None:
     d = ROOT / backend_type
     d.mkdir(parents=True, exist_ok=True)
-    (d / "config.json").write_text(json.dumps(config, indent=1, sort_keys=True) + "\n")
-    (d / "routes.json").write_text(json.dumps(routes, indent=1) + "\n")
+    (d / "config.json").write_text(
+        json.dumps(config, indent=1, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (d / "routes.json").write_text(json.dumps(routes, indent=1) + "\n", encoding="utf-8")
     print(f"{backend_type}: {len(routes)} routes")
 
 

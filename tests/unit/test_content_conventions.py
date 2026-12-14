@@ -323,18 +323,18 @@ class TestConfig:
     )
     def test_yaml_spellings(self, tmp_path, raw, expected):
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text(f'content_conventions: "{raw}"\n')
+        path.write_text(f'content_conventions: "{raw}"\n', encoding="utf-8")
         assert load_config(path).content_conventions == expected
 
     def test_env_var_wins_over_yaml(self, tmp_path, monkeypatch):
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text('content_conventions: "genai"\n')
+        path.write_text('content_conventions: "genai"\n', encoding="utf-8")
         monkeypatch.setenv("HERMES_OTEL_CONTENT_CONVENTIONS", "openinference")
         assert load_config(path).content_conventions == "openinference"
 
     def test_an_unknown_value_falls_back_to_both_with_a_warning(self, tmp_path, caplog):
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text('content_conventions: "langfuse"\n')
+        path.write_text('content_conventions: "langfuse"\n', encoding="utf-8")
         with caplog.at_level(logging.WARNING):
             cfg = load_config(path)
         assert cfg.content_conventions == "both"

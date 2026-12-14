@@ -252,7 +252,7 @@ class TestAuxiliaryRace:
         assert tolerated[1] == f"metric names: {SWEPT} only on base, from the race above"
         for name, side in (("base", base), ("branch", branch)):
             (tmp_path / name).mkdir()
-            (tmp_path / name / "side.json").write_text(json.dumps(side))
+            (tmp_path / name / "side.json").write_text(json.dumps(side), encoding="utf-8")
         assert rc.main(["--recompare", str(tmp_path)]) == 0
         out = capsys.readouterr().out
         assert "No differences outside the allowlist." in out
@@ -396,7 +396,8 @@ class TestExactMarker:
                         {"turns": [{"marker": "other-token-x"}]},
                     ]
                 }
-            )
+            ),
+            encoding="utf-8",
         )
         assert rc.batch_marker_ids(manifest, self.TOKEN) == [
             "multi-s1t1",
@@ -493,17 +494,17 @@ class TestPackageInstall:
         assert label.startswith("HEAD @") and (staged / "hermes_otel" / "plugin.yaml").exists()
         plugin_dir = tmp_path / "plugins" / "hermes_otel"
         plugin_dir.mkdir(parents=True)
-        (plugin_dir / "config.yaml").write_text("keep: me\n")
-        (plugin_dir / "stale.py").write_text("gone\n")
+        (plugin_dir / "config.yaml").write_text("keep: me\n", encoding="utf-8")
+        (plugin_dir / "stale.py").write_text("gone\n", encoding="utf-8")
         rc.install_package(staged, plugin_dir)
         assert (plugin_dir / "plugin.yaml").exists() and (plugin_dir / "hooks" / "llm.py").exists()
-        assert (plugin_dir / "config.yaml").read_text() == "keep: me\n"
+        assert (plugin_dir / "config.yaml").read_text(encoding="utf-8") == "keep: me\n"
         assert not (plugin_dir / "stale.py").exists()
         backup = tmp_path / "backup"
         rc.backup_plugin(plugin_dir, backup)
-        (plugin_dir / "plugin.yaml").write_text("broken")
+        (plugin_dir / "plugin.yaml").write_text("broken", encoding="utf-8")
         rc.restore_plugin(backup, plugin_dir)
-        assert (plugin_dir / "plugin.yaml").read_text() != "broken"
+        assert (plugin_dir / "plugin.yaml").read_text(encoding="utf-8") != "broken"
 
     def test_materialise_working_tree_copies_the_package(self, rc, tmp_path):
         label = rc.materialise(None, tmp_path)
@@ -516,9 +517,9 @@ class TestBatchMetricNames:
 
     def test_batch_started_ns_reads_the_manifest(self, rc, tmp_path):
         manifest = tmp_path / "runs.json"
-        manifest.write_text(json.dumps({"started_unix": 1792238308.5}))
+        manifest.write_text(json.dumps({"started_unix": 1792238308.5}), encoding="utf-8")
         assert rc.batch_started_ns(manifest) == 1792238308500000000
-        manifest.write_text("{}")
+        manifest.write_text("{}", encoding="utf-8")
         assert rc.batch_started_ns(manifest) == 0
         assert rc.batch_started_ns(tmp_path / "missing.json") == 0
 
@@ -570,10 +571,10 @@ def test_recompare_scores_saved_sides_with_the_current_allowlist(rc, tmp_path, c
     branch["live"]["traces"]["p"][0][0]["keys"] = ["a", "llm.token_count.prompt_details.cache_read"]
     for name, side in (("base", base), ("branch", branch)):
         (tmp_path / name).mkdir()
-        (tmp_path / name / "side.json").write_text(json.dumps(side))
+        (tmp_path / name / "side.json").write_text(json.dumps(side), encoding="utf-8")
     assert rc.main(["--recompare", str(tmp_path)]) == 0
     assert "No differences outside the allowlist" in capsys.readouterr().out
     assert (tmp_path / "report.md").exists()
     branch["live"]["traces"]["p"][0][0]["keys"] = ["a", "brand.new.key"]
-    (tmp_path / "branch" / "side.json").write_text(json.dumps(branch))
+    (tmp_path / "branch" / "side.json").write_text(json.dumps(branch), encoding="utf-8")
     assert rc.main(["--recompare", str(tmp_path)]) == 1

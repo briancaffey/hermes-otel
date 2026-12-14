@@ -217,14 +217,14 @@ class TestConfig:
     def test_values_are_case_insensitive(self, raw, expected, tmp_path):
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text(f"metric_name_compat: {raw}\n")
+        path.write_text(f"metric_name_compat: {raw}\n", encoding="utf-8")
         assert load_config(path=path).metric_name_compat == expected
 
     @pytest.mark.parametrize("raw", ["false", "none", "no", "''"])
     def test_falsy_spellings_mean_off(self, raw, tmp_path):
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text(f"metric_name_compat: {raw}\n")
+        path.write_text(f"metric_name_compat: {raw}\n", encoding="utf-8")
         assert load_config(path=path).metric_name_compat == "off"
 
     def test_unknown_value_warns_and_falls_back_to_off(self, tmp_path, caplog):
@@ -232,7 +232,7 @@ class TestConfig:
 
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text("metric_name_compat: datadog\n")
+        path.write_text("metric_name_compat: datadog\n", encoding="utf-8")
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
             cfg = load_config(path=path)
         assert cfg.metric_name_compat == "off"

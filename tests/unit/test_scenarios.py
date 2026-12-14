@@ -97,9 +97,9 @@ class TestScenarioFile:
 
     def test_legacy_prompts_key_and_bad_mode(self, tmp_path):
         p = tmp_path / "s.yaml"
-        p.write_text("prompts:\n  - id: a\n    prompt: hi\n")
+        p.write_text("prompts:\n  - id: a\n    prompt: hi\n", encoding="utf-8")
         assert common.load_scenarios(p)["scenarios"][0]["mode"] == "cli"
-        p.write_text("scenarios:\n  - id: a\n    mode: telepathy\n")
+        p.write_text("scenarios:\n  - id: a\n    mode: telepathy\n", encoding="utf-8")
         with pytest.raises(SystemExit):
             common.load_scenarios(p)
 
@@ -117,7 +117,7 @@ class TestScenarioFile:
             "turn_numbers", "same_session", "sessions_distinct", "traces_distinct",
             "distinct_root_attr_min", "no_cross_session_logs", "log_attribution_in",
         }  # fmt: skip
-        src = (SCRIPTS / "check.py").read_text()
+        src = (SCRIPTS / "check.py").read_text(encoding="utf-8")
         for key in known_turn | known_run:
             assert f'"{key}"' in src, key
         data = common.load_scenarios(common.DEFAULT_SCENARIOS)
@@ -180,7 +180,7 @@ class TestOverlay:
         home = tmp_path / "profiles" / "p"
         home.mkdir(parents=True)
         cfg = "# keep me\nmodel: {default: m}\nagent:\n  disabled_toolsets: [delegation, memory]\n"
-        (home / "config.yaml").write_text(cfg)
+        (home / "config.yaml").write_text(cfg, encoding="utf-8")
         scenario = {
             "config": {"model": {"base_url": "http://x"}},
             "enable_toolsets": ["delegation"],
@@ -189,14 +189,14 @@ class TestOverlay:
         import yaml
 
         with common.Overlay("p", scenario):
-            got = yaml.safe_load((home / "config.yaml").read_text())
+            got = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
             assert got["model"] == {"default": "m", "base_url": "http://x"}
             assert got["toolsets"] == ["delegation"]
             assert got["agent"]["disabled_toolsets"] == ["memory"]
-            assert yaml.safe_load((home / "hermes_otel.yaml").read_text()) == {
+            assert yaml.safe_load((home / "hermes_otel.yaml").read_text(encoding="utf-8")) == {
                 "content_capture": "off"
             }
-        assert (home / "config.yaml").read_text() == cfg
+        assert (home / "config.yaml").read_text(encoding="utf-8") == cfg
         assert not (home / "hermes_otel.yaml").exists()
 
     def test_no_overlay_touches_nothing(self, tmp_path, monkeypatch):

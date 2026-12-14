@@ -93,7 +93,9 @@ def _run_turn(tmp_path, monkeypatch, local_store_enabled=True, **overrides):
 
     path = tmp_path / "hermes_otel.yaml"
     overrides["local_store_enabled"] = local_store_enabled
-    path.write_text(YAML + "".join(f"{k}: {json.dumps(v)}\n" for k, v in overrides.items()))
+    path.write_text(
+        YAML + "".join(f"{k}: {json.dumps(v)}\n" for k, v in overrides.items()), encoding="utf-8"
+    )
     cfg = load_config(path=path)
     assert cfg.log_events and len(cfg.backends) == 1
     plugin = tracer_mod.HermesOTelPlugin(config=cfg)

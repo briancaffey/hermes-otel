@@ -203,7 +203,8 @@ class TestResolvePreset:
             "    endpoint: http://x:6006\n"
             "    root_usage: 'false'\n"
             "  - type: otlp\n"
-            "    endpoint: http://x:4318\n"
+            "    endpoint: http://x:4318\n",
+            encoding="utf-8",
         )
         cfg = load_config(path=cfg_file)
         by_type = {b.type: b for b in cfg.backends}

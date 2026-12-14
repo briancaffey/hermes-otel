@@ -339,7 +339,9 @@ class TestDebugLog:
         du.debug_log("one")
         du.debug_log("two")
         du.close_debug_log()
-        assert (tmp_path / "plugins" / "hermes_otel" / "debug.log").read_text().splitlines() == [
+        assert (tmp_path / "plugins" / "hermes_otel" / "debug.log").read_text(
+            encoding="utf-8"
+        ).splitlines() == [
             "one",
             "two",
         ]

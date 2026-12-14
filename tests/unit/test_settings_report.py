@@ -666,7 +666,9 @@ class TestMetricsSettingsMirrorTheLoader:
     applied (#413)."""
 
     def test_unknown_histogram_from_the_file_is_flagged_and_the_default_applies(self, home):
-        (home / "hermes_otel.yaml").write_text(YAML + "metrics_histogram: sideways\n")
+        (home / "hermes_otel.yaml").write_text(
+            YAML + "metrics_histogram: sideways\n", encoding="utf-8"
+        )
         by_key = {f["key"]: f for f in build_settings_report()["fields"]}
         entry = by_key["metrics_histogram"]
         assert entry["file_invalid"] is True and entry["source"] == "default"
@@ -922,7 +924,8 @@ class TestDestinationsAndAbout:
             "backends:\n"
             "  - name: px\n    type: phoenix\n    endpoint: http://localhost:6006/v1/traces\n"
             "    mode: read_only\n"
-            "  - name: hc\n    type: honeycomb\n    api_key: k\n    mode: read_only\n"
+            "  - name: hc\n    type: honeycomb\n    api_key: k\n    mode: read_only\n",
+            encoding="utf-8",
         )
         clear_caches()
         app = FastAPI()
