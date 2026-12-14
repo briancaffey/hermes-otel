@@ -938,20 +938,24 @@ class Verifier:
         if not all(res.values()):
             self.r.add("M2", False, "cannot compare: instrument missing")
             return
-        # Live oracle totals
+        # Live oracle totals. Buckets are epoch-aligned, so one window-wide
+        # bucket can start before the window and pull in an earlier batch the
+        # live store still holds (a fresh backend has none): read the live
+        # store in one-second buckets, which the window bounds exactly.
+        live_bucket = 1 if self.end_s - self.start_s < 4000 else bucket
         _, lt = self.h.get(
             "/live/metrics/query",
             {
                 "name": "hermes.token.usage",
                 "agg": "sum",
                 "group_by": "token_type",
-                "bucket_s": bucket,
+                "bucket_s": live_bucket,
                 **win,
             },
         )
         _, lc = self.h.get(
             "/live/metrics/query",
-            {"name": "hermes.model.usage", "agg": "count", "bucket_s": bucket, **win},
+            {"name": "hermes.model.usage", "agg": "count", "bucket_s": live_bucket, **win},
         )
         live_tokens = series_totals(lt or {})
         live_calls = sum(series_totals(lc or {}).values())
