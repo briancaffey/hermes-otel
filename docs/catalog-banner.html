@@ -36,38 +36,43 @@
   .corner em { font-style: normal; color: var(--blue); }
 
   /* Trace waterfall: one row per span, bars positioned as % of the turn. */
-  .wf { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 205px 1fr; row-gap: 11px; font-size: 17px; }
+  .wf { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 300px 1fr; row-gap: 9px; font-size: 16px; }
   .wf .n { color: var(--muted); white-space: nowrap; }
   .wf .n i { font-style: normal; color: var(--green); }
   .wf .t { position: relative; height: 22px; background: var(--surface); border-radius: 3px; }
   .wf .t div { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
   .wf .t span { position: absolute; right: 0; top: 1px; font-size: 15px; color: var(--muted); }
-  .agent { background: var(--blue); }
-  .llm { background: var(--green); }
-  .api { background: var(--green-dark); }
+  .session { background: var(--blue); }
+  .turn { background: var(--green); }
+  .logical { background: transparent; border: 2px solid var(--green-dark); box-sizing: border-box; }
+  .chat { background: var(--green-dark); }
   .tool { background: var(--blue-dark); }
 </style>
 </head>
 <body>
 <div class="grid"></div>
-<div class="corner">OTLP/HTTP<br>traces · metrics · logs<br><em>any backend</em><br>one trace per turn · 4.21 s</div>
+<div class="corner">OTLP/HTTP · gRPC<br>traces · metrics · logs<br><em>any backend</em><br>the NeMo Relay span tree</div>
 <div class="wrap">
   <div class="tag">$ hermes plugins install <b>hermes-otel</b></div>
   <h1>hermes<span>-otel</span></h1>
   <div class="sub">OpenTelemetry for <b>Hermes Agent</b> — every turn becomes one trace</div>
   <div class="wf">
-    <div class="n">agent</div>
-    <div class="t"><div class="agent" style="left:0;width:100%"></div></div>
-    <div class="n">└ llm.<i>model</i></div>
-    <div class="t"><div class="llm" style="left:3%;width:95%"></div></div>
-    <div class="n">&nbsp;&nbsp;├ api.<i>model</i></div>
-    <div class="t"><div class="api" style="left:3%;width:30%"></div><span>tokens · cost</span></div>
-    <div class="n">&nbsp;&nbsp;│ └ tool.bash</div>
-    <div class="t"><div class="tool" style="left:34%;width:22%"></div><span>completed</span></div>
-    <div class="n">&nbsp;&nbsp;├ approval.<i>rm</i></div>
-    <div class="t"><div class="tool" style="left:57%;width:9%"></div><span>once</span></div>
-    <div class="n">&nbsp;&nbsp;└ api.<i>model</i></div>
-    <div class="t"><div class="api" style="left:67%;width:31%"></div><span>finish: stop</span></div>
+    <div class="n">invoke_agent hermes.session</div>
+    <div class="t"><div class="session" style="left:0;width:80%"></div></div>
+    <div class="n">└ hermes.turn</div>
+    <div class="t"><div class="turn" style="left:1%;width:78%"></div></div>
+    <div class="n">&nbsp;&nbsp;├ hermes.logical_llm_call</div>
+    <div class="t"><div class="logical" style="left:2%;width:25%"></div></div>
+    <div class="n">&nbsp;&nbsp;│ └ chat <i>model</i></div>
+    <div class="t"><div class="chat" style="left:3%;width:23%"></div><span>tokens · cost</span></div>
+    <div class="n">&nbsp;&nbsp;├ hermes.approval <i>rm</i></div>
+    <div class="t"><div class="tool" style="left:28%;width:7%"></div><span>once</span></div>
+    <div class="n">&nbsp;&nbsp;├ execute_tool <i>bash</i></div>
+    <div class="t"><div class="tool" style="left:36%;width:15%"></div><span>completed</span></div>
+    <div class="n">&nbsp;&nbsp;└ hermes.logical_llm_call</div>
+    <div class="t"><div class="logical" style="left:52%;width:26%"></div></div>
+    <div class="n">&nbsp;&nbsp;&nbsp;&nbsp;└ chat <i>model</i></div>
+    <div class="t"><div class="chat" style="left:53%;width:24%"></div><span>finish: stop</span></div>
   </div>
 </div>
 </body>
