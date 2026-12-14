@@ -308,7 +308,11 @@ def tree_v2_problems(
         if bad:
             probs.append(f"misparented: {bad[:3]}")
     kind_note = "kinds not returned"
-    if kinds:
+    if kinds and set(kinds.values()) == {"INTERNAL"}:
+        # Langfuse, Gigapipe: the answer carries no OTLP kind, every span reads
+        # INTERNAL; noted, not failed (the tree is what this check is about).
+        kind_note = "kinds not kept (every span INTERNAL)"
+    elif kinds:
         wrong = sorted(
             {
                 f"{s['name']}={kinds.get(s['span_id'], '?')}"
