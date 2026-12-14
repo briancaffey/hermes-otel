@@ -496,7 +496,7 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
         summary.add_command(command)
         # ``summary.add_skill`` happens in on_post_tool_call, once the load is
         # known to have succeeded, so hermes.turn.skills agrees with the
-        # skill.<name> spans.
+        # ``hermes.skill <name>`` spans.
 
     tracer.start_span(
         name=SN.execute_tool(tool_name),

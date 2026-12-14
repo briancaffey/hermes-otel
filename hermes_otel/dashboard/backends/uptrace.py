@@ -418,7 +418,7 @@ class UptraceAdapter(BackendAdapter):
         server_roots = bool(f.roots_only and root_filter)
         # Rows are spans. Roots on 2.1 are one row per trace, so ``limit + 1``
         # makes has_more exact. Widened (the kind/tool filter) or on 2.0, a
-        # trace contributes several rows (three ``tool.terminal`` spans of one
+        # trace contributes several rows (three ``tool.terminal`` spans, 1.x names, of one
         # turn filled a two-row page and hid the other turn, #298): ask for
         # more, dedupe, and when the fetch came back full say so.
         rows_wanted = widened_fetch(limit, server_roots)

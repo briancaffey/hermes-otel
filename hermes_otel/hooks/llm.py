@@ -136,8 +136,8 @@ def on_pre_llm_call(
 
     # hermes fires on_session_start only on the very first turn, but
     # on_session_end fires per turn. On continuation turns (2+) we arrive
-    # here with no active session span → llm.* would become the trace
-    # root. Synthesize one so every turn is rooted under agent/cron.
+    # here with no open turn → the turn's spans would have no root.
+    # Synthesize the session span and turn so every turn has both.
     if session_id and not tracer.spans.has_span(turn_key(session_id)):
         _start_session_span(session_id, model, platform, kwargs, synthesized=True)
 

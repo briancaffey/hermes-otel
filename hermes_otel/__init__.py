@@ -85,7 +85,7 @@ def register(ctx):
     # Bundle a companion Hermes skill that explains how to turn on and read this
     # plugin's telemetry. Resolvable as `hermes_otel:observability` via
     # skill_view — and because the plugin instruments skill loads, invoking it
-    # emits its own `skill.observability` span (the feature dogfooding itself).
+    # emits its own `hermes.skill observability` span (the feature dogfooding itself).
     # Forward-compatible: older Hermes builds may not expose register_skill.
     skill_registered = False
     try:
