@@ -1,105 +1,87 @@
 ---
 sidebar_position: 1
 title: "Overview"
-description: "How to configure hermes-otel: env vars for backends, config.yaml for shaping, precedence rules."
+description: "How to configure hermes-otel: the config file, env vars, and when a change takes effect."
 ---
 
 # Configuration overview
 
-hermes-otel has two configuration surfaces:
+hermes-otel reads two sources:
 
-1. **Environment variables**: pick a single backend, hold secrets, and override any scalar setting (`HERMES_OTEL_*`).
-2. **`config.yaml`** (the file is `hermes_otel.yaml`): shape the telemetry (content capture, sampling, resource attributes, batch tuning) and list several backends.
+1. **Environment variables.** Pick one backend, hold secrets, and override any scalar setting (`HERMES_OTEL_*`).
+2. **The config file** `hermes_otel.yaml`. Shape the telemetry and list several backends.
 
-Both are optional. With nothing set, the plugin runs with its defaults and keeps telemetry in the local store for the dashboard. One backend variable (for example `OTEL_PHOENIX_ENDPOINT`) is enough to export.
+Both are optional. With nothing set, the plugin writes to the [local store](/configuration/local-store) only. One backend variable, for example `OTEL_PHOENIX_ENDPOINT`, is enough to export.
 
-## Precedence
+An env var wins over the file, and the file wins over the default. See [Environment variables](/configuration/environment-variables) for the details.
 
-Per-field precedence, highest → lowest:
+## Where the config file lives
 
-1. **`HERMES_OTEL_*` env var**
-2. **`config.yaml` value**
-3. **Built-in default**
-
-So a value set in the env var always wins over `config.yaml`, which always wins over the default. An env value that does not parse is ignored with a warning. Maps and the `backends:` list have no env var; see [Environment variables](/configuration/environment-variables).
-
-## Where does `config.yaml` live?
-
-Three locations, checked in this order:
+The plugin checks three locations in this order:
 
 | Order | Location | Notes |
 |---|---|---|
-| 1 | `$HERMES_OTEL_CONFIG` | An explicit path. Used even if the file is missing, so a typo surfaces instead of silently falling back. |
-| 2 | `$HERMES_HOME/hermes_otel.yaml` | **Recommended.** Outside the plugin directory, so it survives an upgrade. `$HERMES_HOME` defaults to `~/.hermes`. |
-| 3 | `$HERMES_HOME/plugins/hermes_otel/config.yaml` | The historical location. Still read, but **replaced on every reinstall** — see [Upgrading](/getting-started/installation#upgrading). |
+| 1 | `$HERMES_OTEL_CONFIG` | An explicit path. Used even if the file is missing, so a typo is reported. |
+| 2 | `$HERMES_HOME/hermes_otel.yaml` | **Recommended.** It survives an upgrade. `$HERMES_HOME` defaults to `~/.hermes`. |
+| 3 | `$HERMES_HOME/plugins/hermes_otel/config.yaml` | Still read, but **replaced on every reinstall**. See [Upgrading](/getting-started/installation#upgrading). |
 
-If both 2 and 3 exist, 2 wins and the plugin logs a warning naming the shadowed copy.
+If both 2 and 3 exist, 2 wins and the plugin logs a warning.
 
-A fully-annotated template ships in the repository as `config.yaml.example`:
+The repository ships an annotated template, `config.yaml.example`:
 
 ```bash
 curl -o ~/.hermes/hermes_otel.yaml \
   https://raw.githubusercontent.com/briancaffey/hermes-otel/main/config.yaml.example
 ```
 
-Already have one in the plugin directory? Move it somewhere durable:
+In string values, `${VAR}` is replaced with the environment variable's value when the file loads. An unset variable stays as literal text and logs one warning.
 
-```bash
-mv ~/.hermes/plugins/hermes_otel/config.yaml ~/.hermes/hermes_otel.yaml
-```
+The file needs `PyYAML`. Hermes installs it with the plugin's other dependencies (`hermes plugins enable hermes_otel`). If PyYAML is missing, or the YAML is malformed, the plugin logs one warning and uses env vars and defaults. It never crashes Hermes.
 
-In string values, `${VAR}` is replaced with the environment variable's value when the file loads. An unset variable stays as the literal text and logs one warning.
+## One backend or several
 
-`config.yaml` is gitignored in the plugin repo (so local endpoints and any inline secrets don't get committed). Only `config.yaml.example` is tracked.
+| How | Set | Behaviour |
+|---|---|---|
+| Env vars | One backend's variables | If several backends are set, the first in `ENV_PRIORITY` (`hermes_otel/backend_specs.py`) wins: LangSmith first, Phoenix last. |
+| File | A `backends:` list | Env-var detection is skipped. An invalid entry is skipped with a warning. If every entry is invalid, the plugin writes to the local store only (unless the local store is off). See [Multi-backend](/backends/multi-backend). |
 
-## Requires `PyYAML`
+Each destination can also read, write or both. See [Read and write modes](/configuration/read-write-modes).
 
-The plugin declares `PyYAML` in its manifest's `python_dependencies`, so Hermes installs it with the OpenTelemetry packages when the plugin is enabled. Hermes itself uses `ruamel.yaml`, so its runtime does not have PyYAML otherwise. If PyYAML is missing (the plugin was copied in by hand, or installed with dependency preparation skipped), the plugin logs one warning naming the file and falls back to env vars + defaults; `hermes plugins enable hermes_otel` prepares the declared dependencies.
-
-Malformed YAML logs a single warning at startup and falls back to defaults — it won't crash Hermes.
-
-## The two modes
-
-**Single-backend (env-var-driven):**
-Set one backend's env vars. If several are set, the first match in a fixed order wins (LangSmith first, Phoenix last; the order is `ENV_PRIORITY` in `hermes_otel/backend_specs.py`). No `config.yaml` needed for the backend; an optional `config.yaml` shapes telemetry.
-
-**Multi-backend (YAML-driven):**
-Set `backends:` in `config.yaml` with one or more entries. Env-var detection is **skipped**. An invalid entry is skipped with a warning; when every entry is invalid the plugin runs local-store-only (the in-process dashboard store, as with no backend configured) unless `local_store.enabled` is off. See [Multi-backend fan-out](/backends/multi-backend).
-
-## Quick config tour
+## Where to find a setting
 
 | I want to… | See |
 |---|---|
 | Pick a backend | [Backends overview](/backends/overview) |
-| Send to several backends at once | [Multi-backend](/backends/multi-backend) |
-| Sample traces (e.g. 10%) | [Sampling](/configuration/sampling) |
-| Suppress message content | [Privacy mode](/configuration/privacy) |
-| Capture full conversation history | [Conversation capture](/configuration/conversation-capture) |
-| Ship Python logs to Loki with trace-id correlation | [OTel logs](/configuration/logs) |
-| Tune batch export for high-throughput | [Batch export tuning](/configuration/batch-export) |
-| See every knob | [Full config schema](/reference/config-schema) |
-| Use env vars instead of YAML | [Env vars reference](/reference/env-vars) |
+| Send to several backends | [Multi-backend](/backends/multi-backend) |
+| Sample traces | [Sampling](/configuration/sampling) |
+| Hide or redact content | [Privacy](/configuration/privacy) |
+| Capture the full conversation | [Conversation capture](/configuration/conversation-capture) |
+| Export logs | [Logs](/configuration/logs) |
+| Tune batch export | [Batch export](/configuration/batch-export) |
+| See every field | [Config schema](/reference/config-schema) |
+| See every env var | [Env var reference](/reference/env-vars) |
 
 ## When a change takes effect
 
-The plugin reads its configuration when Hermes loads it: at the start of every `hermes` process, and again when Hermes reloads its plugins (a profile switch, `hermes update`). A gateway started before an edit keeps its old values until it restarts or reloads.
+The plugin reads its configuration when Hermes loads it: at the start of every `hermes` process, and when Hermes reloads its plugins. A gateway started before an edit keeps its old values until it restarts or reloads.
 
-Inside one process, the plugin decides what a re-initialisation means by **fingerprint**: a SHA-256 over the resolved configuration (file, `HERMES_OTEL_*` overrides and defaults, the `backends:` list included), normalised so that key order and tuple-versus-list spellings do not count, with every secret value replaced by a stable hash of itself. The same fingerprint as the live pipeline makes the re-initialisation a no-op: the exporters keep running and nothing buffered is touched. A different fingerprint (a knob changed, a backend added, a project renamed, a key rotated) flushes the live pipeline, shuts it down and builds a new one from the new configuration; the transition is logged with both short fingerprints (`config changed (0a1b2c3d4e5f → 9f8e7d6c5b4a)`). Spans still open at that moment are ended with `hermes.span.ended_by=sweep` and exported by the old pipeline before it stops.
+On a reload, the plugin compares a **fingerprint** of the resolved configuration: a SHA-256 over the file, the `HERMES_OTEL_*` overrides and the defaults, with key order ignored and secrets hashed.
 
-The **Settings** tab of the dashboard shows the short fingerprint of the configuration it resolves next to the plugin version, so you can tell whether the gateway runs the configuration you are looking at. Credentials named by a `<field>_env` variable are read when the pipeline is built and are not part of the fingerprint; the variable's *name* is.
+- Same fingerprint: nothing changes. Exporters keep running.
+- Different fingerprint: the plugin flushes and shuts down the old pipeline, then builds a new one. It logs both short fingerprints, for example `config changed (0a1b2c3d4e5f → 9f8e7d6c5b4a)`. Spans still open are ended with `hermes.span.ended_by=sweep` and exported by the old pipeline.
 
-## Disabling the plugin without uninstalling
+The About view in Hermes Desktop shows the short fingerprint, so you can check which configuration the gateway runs. A credential read through a `<field>_env` variable is not part of the fingerprint; the variable's name is.
 
-Two options:
+## Turn the plugin off without uninstalling
 
 ```bash
-export HERMES_OTEL_ENABLED=false     # Env-var kill switch
+export HERMES_OTEL_ENABLED=false
 ```
 
-Or in `config.yaml`:
+or, in the config file:
 
 ```yaml
 enabled: false
 ```
 
-Either way, the plugin logs `Disabled via config (enabled=false)` and stops: no pipeline or exporters are built, no hooks are registered, no spans are created. The plugin module still imports the OTel packages. Set it back to `true` and restart Hermes to turn it on.
+The plugin logs `Disabled via config (enabled=false)`. It builds no pipeline and registers no hooks. Restart Hermes after setting it back to `true`.
