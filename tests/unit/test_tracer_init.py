@@ -58,6 +58,21 @@ class TestInitPhoenix:
         assert len(failed) == 1 and failed[0].exc_info is not None
         assert "boom" in (failed[0].exc_text or str(failed[0].exc_info[1]))
 
+    def test_init_during_interpreter_shutdown_is_quiet(self, monkeypatch, caplog):
+        """``hermes chat -q`` failing early runs the first init at exit: the
+        SDK cannot start threads then. That is not a plugin failure: no error
+        line, no traceback, telemetry stays off."""
+        _clear_backend_env(monkeypatch)
+        monkeypatch.setenv("OTEL_PHOENIX_ENDPOINT", "http://localhost:6006/v1/traces")
+
+        plugin = HermesOTelPlugin()
+        err = RuntimeError("cannot schedule new futures after interpreter shutdown")
+        with patch(_BUILD, side_effect=err):
+            with caplog.at_level("DEBUG", logger="hermes_otel"):
+                assert plugin.init() is False
+        assert plugin.is_enabled is False
+        assert not [r for r in caplog.records if r.levelname in ("ERROR", "WARNING")]
+
     def test_init_no_endpoint_returns_false(self, monkeypatch):
         _clear_backend_env(monkeypatch)
 

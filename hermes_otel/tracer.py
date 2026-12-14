@@ -30,6 +30,7 @@ import atexit
 import contextlib
 import functools
 import os
+import sys
 import threading
 import time
 from contextvars import ContextVar
@@ -219,7 +220,13 @@ class HermesOTelPlugin:
                     context_resolver=self.active_span_for_logs,
                 )
             )
-        except Exception:
+        except Exception as e:
+            # A process that is already exiting (``hermes chat -q`` failing
+            # before its first hook) cannot start the SDK's worker threads:
+            # nothing would be recorded anyway, so say so in the debug log only.
+            if sys.is_finalizing() or "interpreter shutdown" in str(e):
+                debug_log(f"init: skipped, the interpreter is shutting down ({e})")
+                return False
             # The plugin fails open: a bug in pipeline init disables telemetry
             # for this process, with its traceback in the log, and Hermes keeps
             # running. Configuration errors are reported (and return False)
