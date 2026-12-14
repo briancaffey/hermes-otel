@@ -140,6 +140,9 @@ def _open_scopes(
         attrs.update(_session_identity_attributes(owner, root=True))
         attrs.update(_gen_ai_attributes(owner, "invoke_agent"))
         attrs.update(_platform_attributes(plat))
+        # With no turn under it, the root is all a backend's trace row reads:
+        # give it the model, as a turn would (#754).
+        attrs.update(_model_attributes(model, provider))
         if links:
             attrs["hermes.span.after_turn"] = True
         parent = tracer.start_span(

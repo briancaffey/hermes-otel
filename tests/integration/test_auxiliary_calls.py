@@ -198,6 +198,8 @@ class TestSpanShape:
         assert _parent_span_id(aux) == logical.context.span_id
         assert session.attributes["hermes.execution_surface"] == "unknown"
         assert session.attributes["hermes.auxiliary.task"] == "kanban_decomposer"
+        # No turn under it: a backend's trace row reads the model off the root (#754).
+        assert session.attributes["gen_ai.request.model"] == "gpt-4o-mini"
         assert {s.status.status_code for s in spans} == {StatusCode.OK}
         assert "gen_ai.conversation.id" not in aux.attributes
         assert "session.id" not in aux.attributes
