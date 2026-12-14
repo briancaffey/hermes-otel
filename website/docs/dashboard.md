@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 3
 title: "Web dashboard tab (deprecated by Hermes)"
 description: "Hermes has deprecated its web dashboard. The plugin's OTel tab still works there; Hermes Desktop is the main UI."
 ---

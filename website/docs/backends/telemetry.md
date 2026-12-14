@@ -1,18 +1,23 @@
 ---
-sidebar_position: 20
+sidebar_position: 34
 title: "telemetry.dev"
-description: "Send Hermes traces, metrics, and logs to telemetry.dev — hosted LLM/agent observability built on the gen_ai.* semantic conventions, using the generic otlp type."
+description: "Send Hermes traces, metrics and logs to telemetry.dev, hosted LLM and agent observability built on the gen_ai.* conventions, with the generic otlp type."
 ---
 
 # telemetry.dev
 
-[telemetry.dev](https://telemetry.dev) is a hosted observability platform purpose-built for LLM and agent telemetry. Its ingest speaks plain **OTLP/HTTP** (protobuf or JSON) and indexes the `gen_ai.*` semantic conventions hermes-otel already emits — so Hermes traces, GenAI metrics, and logs land there with no adapter code, via the [generic `otlp` type](/backends/otlp).
+[telemetry.dev](https://telemetry.dev) is hosted observability for LLM and agent telemetry (free tier and paid plans). Its ingest takes plain OTLP/HTTP (protobuf or JSON) and indexes the `gen_ai.*` conventions the plugin emits, so the [generic `otlp` type](/backends/otlp) is all you need.
 
-**Signals:** traces + metrics + logs. **Deployment:** cloud. **Cost:** free tier + paid plans.
+| `type:` | `otlp` |
+|---|---|
+| Signals accepted | traces, metrics, logs |
+| Read back (`mode: read_only`) | no (no read adapter) |
+| Compose stack | none (cloud) |
+| Checked on 2.0 | not yet |
 
 ## Quick start
 
-Create a project at [telemetry.dev](https://telemetry.dev) and copy an ingest API key (`td_live_...`) from the project settings, then set it in your shell:
+Create a project at [telemetry.dev](https://telemetry.dev), copy an ingest API key (`td_live_...`) from the project settings, and export it:
 
 ```bash
 export TELEMETRY_DEV_API_KEY="td_live_..."
@@ -29,49 +34,37 @@ backends:
       Authorization: Bearer ${TELEMETRY_DEV_API_KEY}
 ```
 
-You should see `✓ telemetry-dev at https://ingest.telemetry.dev/v1/traces` in startup logs. Run a Hermes turn, open your project dashboard at [telemetry.dev](https://telemetry.dev), and the session trace is there — no local UI to run.
+The startup log shows `✓ telemetry-dev at https://ingest.telemetry.dev/v1/traces`. Run a Hermes turn and open the project at [telemetry.dev](https://telemetry.dev).
 
 ## Endpoints and auth
 
 | Signal | Endpoint | Notes |
 |---|---|---|
 | Traces | `https://ingest.telemetry.dev/v1/traces` | The one you configure. |
-| Metrics | `https://ingest.telemetry.dev/v1/metrics` | Derived automatically by replacing `/v1/traces` — matches telemetry.dev's path scheme, nothing to configure. |
-| Logs | `https://ingest.telemetry.dev/v1/logs` | Accepted at ingest; the plugin sends log records only when [`logs: {capture: true}`](/configuration/logs) is set. |
+| Metrics | `https://ingest.telemetry.dev/v1/metrics` | Derived from the traces URL; nothing to configure. |
+| Logs | `https://ingest.telemetry.dev/v1/logs` | Sent only with [`logs: {capture: true}`](/configuration/logs). |
 
-- Auth is a single header: `Authorization: Bearer td_live_...`. Keys are created per project (and per environment), so one Hermes deployment maps cleanly to one project.
-- Both OTLP/HTTP encodings are accepted (`application/x-protobuf` and `application/json`); the plugin's exporters send protobuf.
+- Auth is one header, `Authorization: Bearer td_live_...`. Keys are per project (and per environment), so one Hermes deployment maps to one project.
+- Both OTLP/HTTP encodings are accepted; the plugin sends protobuf.
 
 ## Attribute fit
 
-telemetry.dev normalizes the OpenTelemetry **GenAI semantic conventions**, which is one of the two conventions hermes-otel [emits on every span](/architecture/attributes):
+telemetry.dev reads the OTel GenAI conventions, one of the two the plugin [emits on every span](/architecture/attributes):
 
-- Token usage — `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens`
-- Model + provider — `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.provider.name`
-- Operations — `gen_ai.operation.name` (`invoke_agent` / `chat` / `execute_tool`), `gen_ai.tool.name`
-- Session grouping — `gen_ai.conversation.id` on the root session span
+- Tokens: `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens`
+- Model and provider: `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.provider.name`
+- Operations: `gen_ai.operation.name` (`invoke_agent` / `chat` / `execute_tool`), `gen_ai.tool.name`
+- Session grouping: `gen_ai.conversation.id` on the session span
 
-The OpenInference (`llm.*`, `input.value` / `output.value`) attributes ride along and are ignored — no config needed on either side.
+The OpenInference attributes (`llm.*`, `input.value` / `output.value`) are ignored.
 
 ## Privacy
 
-Two layers compose:
-
-- **At the source:** `content_capture: off` strips every prompt, response and preview before export, as with any backend; see [Privacy](/configuration/privacy).
-- **At ingest:** telemetry.dev projects support server-side redaction patterns applied before storage, useful when you want previews for debugging but specific tokens/PII scrubbed.
+- **At the source:** `content_capture: off` strips every prompt, response and preview before export; see [Privacy](/configuration/privacy).
+- **At ingest:** telemetry.dev projects can apply server-side redaction patterns before storage.
 
 ## Troubleshooting
 
-**`401` in debug logs (`HERMES_OTEL_DEBUG=true`)**
+**`401` in `debug.log` (`HERMES_OTEL_DEBUG=true`)**: the `Authorization` header is missing or malformed; it must be `Bearer td_live_...`. Check that `TELEMETRY_DEV_API_KEY` is set where Hermes runs (gateway service files often do not inherit your shell).
 
-The `Authorization` header is missing or the key is malformed — it must be `Bearer td_live_...`. Check that `TELEMETRY_DEV_API_KEY` is exported in the environment Hermes actually runs in (gateway service files often don't inherit your shell).
-
-**Traces show up; logs don't**
-
-Logs are opt-in on the plugin side: set `logs: {capture: true}`. See [OTel logs](/configuration/logs).
-
-## See also
-
-- [telemetry.dev](https://telemetry.dev)
-- [Generic OTLP](/backends/otlp) — the backend type this page uses
-- [Multi-backend fan-out](/backends/multi-backend)
+**Traces show up; logs don't**: set `logs: {capture: true}`. See [OTel logs](/configuration/logs).

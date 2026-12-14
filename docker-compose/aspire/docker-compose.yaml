@@ -21,7 +21,8 @@
 #     - type: aspire
 #       endpoint: http://localhost:4418
 #       query_port: 18888                 # dashboard read path (the UI port)
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 

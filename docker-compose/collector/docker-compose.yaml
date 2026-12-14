@@ -43,7 +43,8 @@
 #       endpoint: http://localhost:4448/v1/traces
 #       metrics: true
 #       logs: true
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 

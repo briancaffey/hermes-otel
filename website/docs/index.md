@@ -1,6 +1,6 @@
 ---
 slug: /
-sidebar_position: 0
+sidebar_position: 1
 title: "hermes-otel"
 description: "OpenTelemetry plugin for Hermes Agent — automatically export LLM traces, tool calls, token metrics and logs to Phoenix, Langfuse, LangSmith, SigNoz, Jaeger, Zipkin, GreptimeDB, ClickStack, the VictoriaMetrics family, the Aspire Dashboard, Gigapipe, Agenta, Grafana Tempo and LGTM, Uptrace, OpenObserve, Parseable, Honeycomb, W&B Weave, Elastic, OpenLIT, MLflow, Comet Opik, Laminar, LangWatch, Latitude, or any OTLP collector."
 hide_table_of_contents: true

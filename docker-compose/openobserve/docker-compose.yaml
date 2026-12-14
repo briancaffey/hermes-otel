@@ -23,7 +23,8 @@
 #       user: root@example.com          # matches ZO_ROOT_USER_EMAIL
 #       password_env: OPENOBSERVE_PASSWORD
 #       # stream_name: default          # optional; defaults to "default"
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # The plugin encodes ``Basic base64(user:password)`` into an
 # Authorization header and adds ``stream-name`` automatically. Set

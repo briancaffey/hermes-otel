@@ -1,12 +1,12 @@
 ---
 sidebar_position: 2
 title: "Config schema"
-description: "Complete config.yaml schema, field by field."
+description: "Complete hermes_otel.yaml schema, field by field."
 ---
 
 # Config schema
 
-Every key of the plugin's config file. The plugin reads the first file it finds: the path in `HERMES_OTEL_CONFIG`, then `~/.hermes/hermes_otel.yaml`, then the legacy `~/.hermes/plugins/hermes_otel/config.yaml` (a reinstall deletes it). For a guided tour, see [`hermes_otel.yaml`](/configuration/yaml).
+Every key of the plugin's config file. The plugin reads the first file it finds: the path in `HERMES_OTEL_CONFIG`, then `~/.hermes/hermes_otel.yaml`, then the legacy `~/.hermes/plugins/hermes_otel/config.yaml` (a reinstall replaces the plugin directory and deletes it). For a guided tour, see [`hermes_otel.yaml`](/configuration/yaml).
 
 The field table is generated from `HermesOtelConfig` by `scripts/gen_config_docs.py`.
 
@@ -97,7 +97,7 @@ A numeric field's **Bounds** are checked at load. A value outside them logs a wa
 
 [//]: # (generated:config-fields:end)
 
-When `backends:` has at least one usable entry, env-var backend detection is skipped. If every entry is dropped while loading (for example, no `type`), env-var detection runs.
+Entries are checked twice. While the file loads, an entry that is not a mapping, has no `type` or has a value the loader rejects (such as a non-boolean `insecure`) is dropped with a warning; if that drops every entry, the list counts as unset and env-var backend detection runs. An entry that loads but cannot be built at startup (for example, a missing endpoint or credential) is skipped with a warning; if every entry is skipped this way, env-var detection does not run and the plugin writes to the local store only (unless the local store is off).
 
 ## `backends[]` entries
 

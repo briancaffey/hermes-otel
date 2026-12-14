@@ -1,8 +1,7 @@
-# Local backends for hermes-otel — user manual
+# Local backends for hermes-otel
 
-This directory lets you stand up any OTLP backend the plugin can talk to, send a
-real Hermes turn into it, look at the result, and tear it down again. One folder
-per backend, each self-contained:
+Start any OTLP backend the plugin supports, send a real Hermes turn into it,
+look at the result, tear it down. One self-contained folder per backend:
 
 ```
 docker-compose/
@@ -15,7 +14,7 @@ docker-compose/
     └── …                     ← vendored upstream config files, unchanged
 ```
 
-Compose names the project after the folder, so **no `-p` flag is needed**:
+Compose names the project after the folder, so no `-p` flag is needed:
 
 ```bash
 docker compose -f docker-compose/<backend>/docker-compose.yaml up -d
@@ -27,87 +26,88 @@ docker-compose/all.sh status                        # what is running
 
 ## Which backend?
 
-Signals are what the backend **stored** from one real Hermes turn through the
-plugin (hermes-otel 1.19.0, 2026-10-05), not what its docs claim. `type:` is
-the plugin backend type; `otlp` means the backend has no explicit type yet and
-is driven through the generic one with the headers shown in its folder.
+What each backend takes, what the plugin can read back (what `mode: read_only`
+can use), and when it was last checked on 2.0. The per-backend pages and the
+full comparison are on the [docs site overview](https://briancaffey.github.io/hermes-otel/backends/overview).
+Pinned image versions are in each folder's README and compose file. `otlp`
+means the generic type, with the headers shown in the folder README.
 
-| Backend | Containers | UI | Traces | Metrics | Logs | `type:` | Pick it when… |
-|---|---|---|---|---|---|---|---|
-| [Phoenix](phoenix/) | 1 | :6006 | ✅ | ❌ | ❌ | `phoenix` | you want to see an LLM trace in 10 seconds |
-| [OpenObserve](openobserve/) | 1 | :5080 | ✅ | ✅ | ✅ | `openobserve` | all three signals, one container, no port conflicts — the safe default |
-| [Grafana LGTM](lgtm/) | 1 | :3000 | ✅ | ✅ | ✅ | `lgtm` | you want Grafana graphs (Tempo + Mimir + Loki in one image) |
-| [Jaeger v1](jaeger/) | 1 | :16686 | ✅ | ❌ | ❌ | `jaeger` | plain span tree; the dashboard adapter reads it |
-| [Agenta](agenta/) | 11 | :3060 | ✅ | ❌ | ❌ | `agenta` | OSS LLMOps platform; both conventions read server-side; key from `mint-api-key.sh`; ~2 GB |
-| [Gigapipe](gigapipe/) | 2 | :3110 | ✅ | ✅ | ✅ | `gigapipe` | OTLP in, Tempo + Prometheus + Loki APIs out of one port; the LGTM adapter reads it |
-| [Aspire Dashboard](aspire/) | 1 | :18888 | ✅ | ✅ | ✅ | `aspire` | see a turn in seconds; GenAI visualizer; read API for traces + logs; ~75 MB |
-| [VictoriaMetrics family](victoria/) | 3 | :10428 / :9428 / :8428 (vmui) | ✅ | ✅ | ✅ | `victoria` | three single binaries, one entry; Jaeger + Prometheus + LogsQL reads; ~35 MB |
-| [ClickStack](clickstack/) | 1 | :3050 | ✅ | ✅ | ✅ | `clickstack` | ClickHouse's own stack (HyperDX), standard OTel tables; key from `mint-api-key.sh`; adapter reads all three |
-| [GreptimeDB](greptime/) | 1 | :4398 | ✅ | ✅ | ✅ | `greptime` | one open-source database, SQL over everything; the dashboard adapter reads all three signals |
-| [Zipkin](zipkin/) | 1 | :9411 | ✅ | ❌ | ❌ | `zipkin` | the classic UI with OTLP from the `zipkin-otel` image; one JVM, the dashboard adapter reads it |
-| [Jaeger v2](jaeger-v2/) | 1 | :16696 | ✅ | ❌ | ❌ | `jaeger` | reproducing #245 (v2 has only `/api/v3`) |
-| [Tempo](tempo/) | 2 | :3020 | ✅ | ❌ | ❌ | `tempo` | standalone Tempo + Grafana, what `type: tempo` targets |
-| [Langfuse](langfuse/) 3 / 4 | 6 | :3000 | ✅ | ❌ | ❌ | `langfuse` | the polished LLM UI; `LANGFUSE_VERSION=4` for #246 |
-| [SigNoz](signoz/) | 4 (+2 one-shot jobs) | :3301 | ✅ | ✅ | ✅ | `signoz` | full APM with ClickHouse; heavy |
-| [Uptrace](uptrace/) | 4 | :14318 | ✅ | ✅ | ✅ | `uptrace` | all three signals with a DSN-style setup |
-| [Elastic](elastic/) | 3 | :15602 | ✅ | ✅ | ✅ | `elastic` | you already run Elastic: EDOT Collector in front of Elasticsearch + Kibana (verified 2026-10-07, 1.21.0) |
-| [Parseable OSS](parseable/) | 2 | :8010 | ✅ | ✅ | ✅ | `otlp` | SQL over Parquet; shows the collector-in-front pattern |
-| [OpenLIT](openlit/) | 2 | :3010 | ✅ | ✅ | ✅ | `openlit` | OTel-native LLM UI with all three signals, light |
-| [MLflow](mlflow/) | 1 | :5001 | ✅ | ❌ | ❌ | `mlflow` | you already use MLflow; it prices traces itself |
-| [Comet Opik](opik/) | 7 | :5173 | ✅ | ❌ | ❌ | `opik` | the best LLM-trace fit of the new batch (threads, span types, cost) |
-| [Laminar](laminar/) | 5 | :5667 | ✅ | ❌ | ✅ | `laminar` | agent-focused UI; scripted API key |
-| [LangWatch](langwatch/) | 5 | :5560 | ✅ | ✅ | ✅ | `langwatch` | all three signals in an LLM platform; slow first start |
-| [Langtrace](langtrace/) | 3 | :3040 | partial | ❌ | ❌ | `otlp` | evaluating #224 only (AGPL, stale, drops bool/double attrs) |
-| [Sigiro](sigiro/) | 1 | SQL :9999 | ✅ | ✅ | ✅ | `otlp` | scripted SQL checks; closed-source binary |
-| [Maple Local](maple/) | 1 | :4388 | ✅ | ✅ | ✅ | `otlp` | single binary with UI + SQL; FSL licence |
-| [OpenTelemetry Collector](collector/) | 1 | logs / :13133 | ✅ | ✅ | ✅ | `otlp` | the destination needs signed auth (Azure Monitor, AWS, Google Cloud) or you want the raw export printed; `COLLECTOR_TARGET` |
-| [otel-desktop-viewer](otel-desktop-viewer/) | 1 | :3070 | ✅ | ✅ | ✅ | `otlp` | the lightest browser UI (DuckDB, JSON-RPC); otel-tui's `docker run` line is in the same README |
-| [Latitude](latitude/) | 13 | :3000 | ✅ | ❌ | ❌ | `latitude` | you have ~15 GB of disk and a reason (#230) |
+| Backend | Containers | UI | Signals accepted | Read back | `type:` | Checked on 2.0 |
+|---|---|---|---|---|---|---|
+| [Phoenix](phoenix/) | 1 | :6006 | traces | traces | `phoenix` | 2026-12-14 |
+| [OpenObserve](openobserve/) | 1 | :5080 | traces, metrics, logs | traces, metrics, logs | `openobserve` | 2026-12-14 |
+| [Grafana LGTM](lgtm/) | 1 | :3000 | traces, metrics, logs | traces, metrics, logs | `lgtm` | 2026-12-14 |
+| [Jaeger v1](jaeger/) | 1 | :16686 | traces | traces | `jaeger` | 2026-12-14 |
+| [Jaeger v2](jaeger-v2/) | 1 | :16696 | traces | traces | `jaeger` | 2026-12-14 |
+| [Zipkin](zipkin/) | 1 | :9411 | traces | traces | `zipkin` | 2026-12-14 |
+| [Tempo](tempo/) | 2 | :3020 | traces | traces (metrics and logs with `prometheus_url` / `loki_url`) | `tempo` | 2026-12-14 |
+| [Aspire Dashboard](aspire/) | 1 | :18888 | traces, metrics, logs | traces, logs | `aspire` | 2026-12-14 |
+| [VictoriaMetrics family](victoria/) | 3 | :10428 / :9428 / :8428 (vmui) | traces; metrics and logs when their endpoints are set | traces; metrics and logs when the entry names those stores | `victoria` | 2026-12-14 |
+| [GreptimeDB](greptime/) | 1 | :4398 | traces, metrics, logs | traces, metrics, logs | `greptime` | 2026-12-14 |
+| [ClickStack](clickstack/) | 1 | :3050 | traces, metrics, logs | traces, metrics, logs | `clickstack` | 2026-12-14 |
+| [Gigapipe](gigapipe/) | 2 | :3110 | traces, metrics (cumulative only), logs | traces, metrics, logs | `gigapipe` | 2026-12-14 |
+| [Agenta](agenta/) | 11 | :3060 | traces | traces | `agenta` | 2026-12-14 |
+| [Langfuse](langfuse/) 3 / 4 | 6 | :3000 | traces | traces | `langfuse` | 2026-12-14 (v3; v4 not yet) |
+| [SigNoz](signoz/) | 4 (+2 one-shot jobs) | :3301 | traces, metrics, logs | traces, metrics, logs | `signoz` | 2026-12-14 |
+| [Uptrace](uptrace/) | 4 | :14318 | traces, metrics, logs | traces, metrics, logs | `uptrace` | 2026-12-14 |
+| [Elastic](elastic/) | 3 | :15602 | traces, metrics, logs | no | `elastic` | not yet |
+| [Parseable OSS](parseable/) | 2 | :8010 | traces, metrics, logs | no | `otlp` into its Collector (`parseable` is for Cloud) | 2026-12-14 |
+| [OpenLIT](openlit/) | 2 | :3010 | traces, metrics, logs | no | `openlit` | 2026-12-14 |
+| [MLflow](mlflow/) | 1 | :5001 | traces | no | `mlflow` | 2026-12-14 |
+| [Comet Opik](opik/) | 7 | :5173 | traces | no | `opik` | 2026-12-14 |
+| [Laminar](laminar/) | 5 | :5667 | traces, logs | no | `laminar` | not yet |
+| [LangWatch](langwatch/) | 5 | :5560 | traces, metrics, logs | no | `langwatch` | tried 2026-12-14, nothing read back (key script broken on 3.35.0) |
+| [Latitude](latitude/) | 13 | :3000 | traces | no | `latitude` | not yet (~15 GB of images) |
+| [Langtrace](langtrace/) | 3 | :3040 | traces (string and int attributes only) | no | `otlp` | not yet |
+| [Sigiro](sigiro/) | 1 | SQL :9999 | traces, metrics, logs | no | `otlp` | 2026-12-14 |
+| [Maple Local](maple/) | 1 | :4388 | traces, metrics, logs | no | `otlp` | 2026-12-14 |
+| [OpenTelemetry Collector](collector/) | 1 | logs / :13133 | traces, metrics, logs | no | `otlp` | 2026-12-14 |
+| [otel-desktop-viewer](otel-desktop-viewer/) | 1 | :3070 | traces, metrics, logs | no | `otlp` | 2026-12-14 (otel-tui not yet) |
 
-Not here, and why: **AgentOps** builds from source, needs the Supabase CLI and
-a JWT exchange the plugin cannot do (#231); **Monocle** is an SDK, not a
-server (#14); **Helicone / Lunary** have no OTLP ingest (#232); Logfire, New
-Relic, Datadog, Azure Monitor, Honeycomb, W&B Weave, LangSmith and telemetry.dev
-are SaaS.
+Quick picks: Phoenix to see an LLM trace in 10 seconds; OpenObserve for all
+three signals in one container with no port conflicts; LGTM for Grafana;
+the Collector when the destination needs signed auth (Azure Monitor, AWS,
+Google Cloud) or to print the raw export. Sigiro is a closed-source binary,
+Maple is source-available (FSL-1.1), Langtrace is AGPL and unmaintained.
+
+Not here: **AgentOps** builds from source, needs the Supabase CLI and a JWT
+exchange the plugin cannot do; **Monocle** is an SDK, not a server;
+**Helicone / Lunary** have no OTLP ingest. Logfire, New Relic, Datadog, Azure
+Monitor, Honeycomb, W&B Weave, LangSmith and telemetry.dev are SaaS.
 
 ## The loop: start, send a turn, look, tear down
 
 1. **Start** the stack and wait for its health. The folder README says how long
    (10 s for Phoenix, about 1 min for Opik, about 5 min for LangWatch).
-2. **Point the plugin at it.** Copy the `backends:` snippet from the folder
-   README (or the compose header) into `$HERMES_HOME/hermes_otel.yaml` (or the
-   plugin's `config.yaml`). Use a distinct `project_name` per experiment so you
-   can find it in the UI. Several backends can be listed at once; each gets its
-   own export queue.
+2. **Point the plugin at it.** Copy the folder README's `backends:` snippet
+   into `$HERMES_HOME/hermes_otel.yaml`. Use a distinct `project_name` per
+   experiment. Several backends can be listed; each gets its own export queue.
 3. **Run a turn.** `hermes chat -Q --yolo -q "list the files here, then read README.md"`
-   exercises the `invoke_agent hermes.session` root, `hermes.turn`, a
+   produces the `invoke_agent hermes.session` root, `hermes.turn`, a
    `hermes.logical_llm_call` and a `chat` span per model step, and two
-   `execute_tool` spans. Prefer a fast, cheap model in the scratch home. `hermes -z`
-   (one-shot mode) works too, logs included: one-shot mode switches Python
-   logging off, and the plugin lifts that for its own handler.
+   `execute_tool` spans. Use a fast, cheap model. `hermes -z` (one-shot) works
+   too, logs included.
 4. **Read the plugin's debug log first.** With `HERMES_OTEL_DEBUG=true` in the
    home's `.env`, `$HERMES_HOME/plugins/hermes_otel/debug.log` has one line per
-   export: `export <name>: 3 span(s) -> SUCCESS` / `-> FAILURE (…)`. This tells
-   you in seconds whether the backend accepted the batch, before you touch its
-   UI. Metric export failures show up as `[sdk] … Exception while exporting
-   metrics`.
-5. **Query the backend** with the `Verify` command in its README. Mind the
-   lags: Tempo search 20-30 s, Langfuse 10-20 s, Prometheus-style stores go
-   stale 5 min after the process exits.
-6. **Tear down** with `down -v`, and `docker rmi` the images if you are done
-   with that backend for a while (see *Disk and memory*).
+   export: `export <name>: 3 span(s) -> SUCCESS` / `-> FAILURE (…)`. Metric
+   export failures show as `[sdk] … Exception while exporting metrics`.
+5. **Query the backend** with the `Verify` command in its README. Lags: Tempo
+   search 20-30 s, Langfuse 10-20 s; Prometheus-style stores go stale 5 min
+   after the process exits.
+6. **Tear down** with `down -v`, and `docker rmi` the images when you are done
+   with that backend (see *Disk and memory*).
 
-A scratch `HERMES_HOME` keeps this away from your real setup: copy your `.env`,
-symlink `plugins/hermes_otel` to the repo checkout, write a minimal
-`config.yaml` with a fast model, and run `hermes plugins enable hermes_otel`
-once. The first turn in a fresh home builds its own venv (1-2 min).
+Use a scratch `HERMES_HOME`: copy your `.env`, symlink `plugins/hermes_otel` to
+the repo checkout, write a minimal `config.yaml` with a fast model, and run
+`hermes plugins enable hermes_otel` once. The first turn in a fresh home builds
+its own venv (1-2 min).
 
 ## Ports
 
-Every published host port, so a new stack can pick a free one. Rules: OTLP/HTTP
-on `43x8` (gRPC on `43x7` when published), UIs that upstream puts on 3000 move
-to `30x0`, everything else keeps upstream's port unless it collides with another
-folder. The three stacks that keep 4318 or 3000 cannot run together.
+Every published host port. Rules for a new stack: OTLP/HTTP on `43x8` (gRPC
+on `43x7`), UIs that upstream puts on 3000 move to `30x0`, everything else
+keeps upstream's port unless it collides. Stacks that share 4318 or 3000
+cannot run together.
 
 | Port | Folder | What |
 |---|---|---|
@@ -164,63 +164,58 @@ folder. The three stacks that keep 4318 or 3000 cannot run together.
 | 18888 | aspire | UI + read API |
 | 19201 | elastic | Elasticsearch API |
 
-Check with `lsof -nP -iTCP:<port> -sTCP:LISTEN` when a stack refuses to bind;
-dev servers love 3000 and 8000.
+When a stack refuses to bind: `lsof -nP -iTCP:<port> -sTCP:LISTEN`.
 
 ## Disk and memory
 
-- **Images are big.** Agenta's trimmed stack is about 4 GB across seven images, ClickStack's all-in-one is 2.6 GB, Langtrace's app image is 4.5 GB, Langfuse v4 3.6 GB,
-  LangWatch 2.8 GB, Elastic 5.8 GB across its three images, Latitude about
-  3 GB *per service*. Docker Desktop's VM disk
-  fills up silently and the symptom is a Postgres that dies with "No space left
-  on device" or a pull that fails mid-layer. Check with
+- **Images are big.** Agenta about 4 GB across seven images, ClickStack 2.6 GB,
+  Langtrace's app image 4.5 GB, Langfuse v4 3.6 GB, LangWatch 2.8 GB, Elastic
+  5.8 GB across three images, Latitude about 3 GB *per service*. A full Docker
+  Desktop VM disk shows up as a Postgres that dies with "No space left on
+  device" or a pull that fails mid-layer. Check with
   `docker run --rm alpine df -h /` and `docker rmi` what you are done with.
-- **Memory.** Idle footprints measured after one turn: Phoenix / Jaeger /
-  Sigiro < 100 MB; Tempo+Grafana 260 MB; Maple 340 MB; OpenLIT 560 MB; Laminar
+- **Memory.** Idle footprints after one turn: Phoenix / Jaeger / Sigiro
+  < 100 MB; Tempo+Grafana 260 MB; Maple 340 MB; OpenLIT 560 MB; Laminar
   600 MB; Langtrace 780 MB; MLflow 1.2 GB; Elastic 1.6 GB (Elasticsearch
-  900 MB + Kibana 630 MB); LangWatch 1.9 GB; Opik 2.1 GB; Langfuse 3 GB. On a 6 GB Docker Desktop run one of the heavy ones at a time.
+  900 MB + Kibana 630 MB); LangWatch 1.9 GB; Opik 2.1 GB; Langfuse 3 GB. On a
+  6 GB Docker Desktop run one heavy stack at a time.
 - **CPU.** ClickHouse-based stacks (SigNoz, Uptrace, Langfuse, Opik, LangWatch,
-  Laminar, Langtrace, OpenLIT) and Elasticsearch are the ones that make a laptop
-  fan spin; a single Elasticsearch node that is starved goes `red` and indexes
-  nothing while the collector drops batches (see `elastic/README.md`).
+  Laminar, Langtrace, OpenLIT) and Elasticsearch spin the fans. A starved
+  single Elasticsearch node goes `red` and indexes nothing while the collector
+  drops batches (see `elastic/README.md`).
 
 ## Caveats you will hit
 
-The full per-category comparison (ingest paths, auth schemes, routing, signals
-and their failure modes, temporality, token maths, attribute limits, read APIs,
-footprint) is in [`QUIRKS.md`](QUIRKS.md). The ones below are the first you meet.
+[`QUIRKS.md`](QUIRKS.md) has the full per-category comparison (ingest paths,
+auth, routing, signals, temporality, token maths, attribute limits, read APIs,
+footprint). The first ones you meet:
 
 - **Signals a backend silently drops.** Laminar answers 200 on `/v1/metrics`
   and stores nothing; the `laminar` type keeps metrics off. MLflow, Opik and
-  Latitude have no metrics/logs routes at all (404); their explicit types keep
-  both off, but through the generic `otlp` type (which defaults both on) turn
-  them off per entry or the debug log fills with failures.
-- **Trace-level token totals used to double in Opik and LangWatch.** Both sum
-  usage over every span and the plugin's root (1.x `agent`; 2.0 the session
-  span and `hermes.turn`) carries the turn's roll-up. Since 1.24 the `opik` and `langwatch` types send the root without
-  that roll-up (`root_usage: false` preset, #327); set `root_usage: true` on
-  the entry to keep it.
+  Latitude have no metrics or logs routes (404). Their types keep both off;
+  through the generic `otlp` type (both on by default) turn them off per entry.
+- **Trace token totals in Opik and LangWatch.** Both sum usage over every span,
+  and the session span and `hermes.turn` carry the turn's roll-up. The `opik`
+  and `langwatch` types send them without it (`root_usage: false` preset); set
+  `root_usage: true` on the entry to keep it.
 - **Attribute truncation.** Tempo cuts attribute values at 2048 bytes by
   default (`tempo/tempo.yaml` raises it). Langtrace drops bool and double
-  attributes outright.
+  attributes.
 - **API keys.** Laminar, LangWatch, Langtrace and Latitude refuse spans
-  without a project key. Laminar: `laminar/mint-api-key.sh`. Langtrace: curl
-  recipe in its README. LangWatch: UI wizard once, then read the key from
-  Postgres. Latitude: UI.
+  without a project key. Laminar: `laminar/mint-api-key.sh`. Langtrace: the
+  curl recipe in its README. LangWatch and Latitude: the UI.
 - **Read APIs differ from write APIs.** Jaeger v2 serves `/api/v3` only;
   Langfuse v4 removed `/api/public/traces` (use `/api/public/v2/observations`);
   Parseable OSS needs the collector because it refuses protobuf and has no API
-  keys. The plugin's Jaeger and Langfuse dashboard adapters handle the newer
-  APIs: Jaeger's probes for `/api/v3` (#245) and Langfuse's reads the v2
-  observations (#246).
-- **Released images that need help.** OpenLIT 2.1.0 needed the Collector config
-  mounted or nothing listened on 4318 (2.2.0 has its own receiver); Laminar's
-  published frontend skips creating its Quickwit indexes; Langtrace's upstream ClickHouse healthcheck
+  keys. The Jaeger and Langfuse read adapters probe for the newer APIs.
+- **Released images that need help.** Laminar's published frontend skips
+  creating its Quickwit indexes; Langtrace's upstream ClickHouse healthcheck
   never passes (`localhost` → `::1`). Each folder carries the fix.
-- **Anonymous telemetry** is switched off in every file where upstream has a
-  knob (OpenLIT, Opik, Laminar, Langtrace, Tempo, Grafana, Parseable).
-- **Secrets are local defaults** (admin/admin, example keys). Fine on a laptop;
-  change them before anything else can reach the ports.
+- **Anonymous telemetry** is off in every file where upstream has a knob
+  (OpenLIT, Opik, Laminar, Langtrace, Tempo, Grafana, Parseable; ClickStack's
+  Next.js telemetry is off in the image).
+- **Secrets are local defaults** (admin/admin, example keys). Change them
+  before anything else can reach the ports.
 
 ## Adding a backend
 
@@ -228,17 +223,17 @@ footprint) is in [`QUIRKS.md`](QUIRKS.md). The ones below are the first you meet
    with the same sections as the others (why pick it, start/stop, login,
    plugin snippet, verify, caveats), and any upstream config files **vendored
    unchanged**, saying which tag they came from.
-2. Trim upstream's compose to what trace/metric/log ingest and the UI need, and
-   list what you dropped in the header comment. Inline upstream's `.env`
-   values rather than shipping dotfiles.
+2. Trim upstream's compose to what ingest and the UI need, and list what you
+   dropped in the header comment. Inline upstream's `.env` values rather than
+   shipping dotfiles.
 3. Container names `hermes-otel-<name>[-<service>]`, named volumes
-   `<name>_<service>`, pinned image tags where the project publishes them, host
-   ports from the map above, telemetry knobs off.
+   `<name>_<service>`, pinned image tags, host ports from the map above,
+   telemetry knobs off.
 4. Header comment: what it is, upstream source, usage, ports with their
    override env vars, conflicts, the `backends:` snippet, a pointer to the
    README.
 5. Run one real Hermes turn through it, read the debug log, query the store,
-   and write down exactly what landed (spans, logs, metric rows) and what did
-   not. Record resident memory and time-to-healthy.
-6. Add the row to the table above and the ports to the map; mention the folder
-   on the backend's page under `website/docs/backends/`.
+   and write down what landed (spans, logs, metric rows) and what did not.
+   Record resident memory and time to healthy.
+6. Add the row to the table above and the ports to the map, and mention the
+   folder on the backend's page under `website/docs/backends/`.

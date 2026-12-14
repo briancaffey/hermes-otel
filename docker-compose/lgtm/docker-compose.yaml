@@ -27,7 +27,8 @@
 #     - type: lgtm
 #       endpoint: http://localhost:4318/v1/traces
 #
-#   capture_logs: true   # ship Python logs to Loki too
+#   logs:
+#     capture: true      # ship Python logs to Loki too
 #
 # See docker-compose/lgtm/README.md for the full walkthrough and the
 # provisioned Grafana dashboards (grafana-dashboards/).

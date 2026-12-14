@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 3
 title: "Testing"
 description: "Five test tiers: unit, integration, the credential-free e2e tier (the real hermes binary in CI), E2E against real Phoenix/Langfuse, smoke against a full Hermes gateway."
 ---

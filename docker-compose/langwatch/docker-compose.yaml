@@ -33,7 +33,8 @@
 #     - type: langwatch
 #       endpoint: http://localhost:5560
 #       api_key_env: LANGWATCH_API_KEY   # sk-lw-…; mint-api-key.py prints one
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 

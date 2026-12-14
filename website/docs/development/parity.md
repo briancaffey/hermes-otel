@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 6
 title: "Parity harness"
 description: "A repeatable, scored comparison of hermes-otel's export with NeMo Relay's: one Hermes, both instrumentations, named checks with pass, fail or skipped."
 ---

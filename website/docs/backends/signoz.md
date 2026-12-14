@@ -1,14 +1,19 @@
 ---
-sidebar_position: 5
+sidebar_position: 7
 title: "SigNoz"
-description: "Send Hermes traces and metrics to SigNoz — self-hosted or cloud — one of the few LLM-friendly OSS stacks that covers traces + metrics + logs."
+description: "Send Hermes traces, metrics and logs to SigNoz, self-hosted or cloud."
 ---
 
 # SigNoz
 
-[SigNoz](https://signoz.io) is an open-source observability platform that speaks OTLP natively across all three signals. It's one of the few OSS options that unifies traces, metrics, and logs in a single UI.
+[SigNoz](https://signoz.io) is an open-source observability platform with traces, metrics and logs in one UI. Self-host it or use SigNoz Cloud (free tier and paid).
 
-**Signals:** traces + metrics + logs. **Deployment:** local (docker compose) or cloud. **Cost:** OSS (self-host) / free tier + paid (cloud).
+| `type:` | `signoz` |
+|---|---|
+| Signals accepted | traces, metrics, logs |
+| Read back (`mode: read_only`) | traces, metrics, logs |
+| Compose stack | `docker-compose/signoz/`: SigNoz v0.154.0, collector v0.166.0 |
+| Checked on 2.0 | 2026-12-14 |
 
 :::tip Verified live
 2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **SigNoz v0.154.0 with signoz-otel-collector v0.166.0 and ClickHouse 25.12.11.4.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; span kinds kept; logs: line count per turn equal. Metric totals read low (5 of 8 model calls, about two thirds of the tokens): the adapter read the delta export as running totals; fixed the same day (see [quirks](/backends/quirks)). Dashboard adapter: 41 of 42 checks pass (model and free-text on the root, filters, paging, logs); the one failure is the metric totals.
@@ -16,106 +21,58 @@ description: "Send Hermes traces and metrics to SigNoz — self-hosted or cloud 
 
 ## Self-hosted
 
-A ready-to-use compose file ships with the plugin. Upstream SigNoz listens for OTLP/HTTP on the standard port 4318, which collides with any other collector on the host (the LGTM stack, for one). The bundled compose file moves it to **4328**, and the UI from 8080 to **3301**:
+The bundled compose file moves OTLP/HTTP from 4318 to **4328** (so it runs next to other collectors) and the UI from 8080 to **3301**:
 
 ```bash
 cd ~/.hermes/plugins/hermes_otel
 docker compose -f docker-compose/signoz/docker-compose.yaml up -d
-```
-
-Then:
-
-```bash
 export OTEL_SIGNOZ_ENDPOINT="http://localhost:4328/v1/traces"
 ```
 
-UI at http://localhost:3301. Before SigNoz accepts any data you must register the first admin user; see [Troubleshooting](#troubleshooting).
+Open http://localhost:3301 and register the first admin user. SigNoz accepts no data before that (see [Troubleshooting](#troubleshooting)).
 
 ## SigNoz Cloud
 
 ```bash
-export OTEL_SIGNOZ_ENDPOINT="https://ingest.us.signoz.cloud:443/v1/traces"
+export OTEL_SIGNOZ_ENDPOINT="https://ingest.us.signoz.cloud:443/v1/traces"   # eu / in for EU, India
 export OTEL_SIGNOZ_INGESTION_KEY="sz-..."
 ```
 
-When `OTEL_SIGNOZ_INGESTION_KEY` is set, the plugin sends it as the `signoz-ingestion-key` header on the traces, metrics and logs exporters. Metrics go out as delta, the `signoz` type's preset.
+The key goes out as the `signoz-ingestion-key` header on traces, metrics and logs. Metrics are sent as delta (the type's preset).
 
-Regional endpoints:
-
-- US: `https://ingest.us.signoz.cloud:443/v1/traces`
-- EU: `https://ingest.eu.signoz.cloud:443/v1/traces`
-- India: `https://ingest.in.signoz.cloud:443/v1/traces`
-
-## Multi-backend config
+In `hermes_otel.yaml`:
 
 ```yaml
 backends:
   - type: signoz
     endpoint: http://localhost:4328/v1/traces
-    # SigNoz Cloud only — ignored by self-hosted
-    ingestion_key_env: OTEL_SIGNOZ_INGESTION_KEY
+    ingestion_key_env: OTEL_SIGNOZ_INGESTION_KEY   # cloud only
 ```
 
 ## What you'll see
 
-SigNoz treats the plugin's spans as standard OTel traces. The service-map view lights up with the `session → llm → api → tool` edges, and the trace detail panel shows the nested span tree with the full attribute payload.
+Spans appear as standard OTel traces with the full attribute set. SigNoz's LLM views read the `gen_ai.*` attributes; the plugin sends them next to OpenInference's `llm.*`. Metrics include `hermes.token.usage`, `hermes.model.usage`, `gen_ai.execute_tool.duration` and `gen_ai.client.operation.duration`; see the [metrics reference](/reference/metrics).
 
-Metrics flow to the SigNoz metrics UI automatically:
+## Reading it back {#dashboard}
 
-- `hermes.token.usage` (counter, by `token_type`)
-- `hermes.model.usage` (counter: completed messages per model and provider)
-- `gen_ai.execute_tool.duration` (histogram, seconds)
-- `gen_ai.client.operation.duration` (histogram, seconds)
-
-Full list: [Metrics reference](/reference/metrics).
-
-See [Span attributes reference](/reference/span-attributes) for the full list.
-
-## Dashboard
-
-The bundled dashboard's SigNoz adapter (and the `observability` skill with
-`--source signoz`) reads traces, **metrics and logs** back through SigNoz's
-query API. It needs two extra keys on the backend entry, because the query API
-sits on the UI port and requires authentication even when ingestion does not:
+The query API sits on the UI port and needs a key even when ingest does not:
 
 ```yaml
   - type: signoz
     endpoint: http://localhost:4328/v1/traces
-    query_port: 3301                 # the SigNoz UI/API port (443 behind an HTTPS ingress)
-    api_key_env: SIGNOZ_API_KEY      # a PAT or a session JWT; sent as both SIGNOZ-API-KEY and Bearer
+    query_port: 3301                 # 443 behind an HTTPS ingress
+    api_key_env: SIGNOZ_API_KEY      # a PAT or session JWT; sent as SIGNOZ-API-KEY and Bearer
 ```
 
-Metrics are read with the query builder (`/api/v4/query_range`): counters such
-as `hermes.token.usage` are shown as the **increase per bucket** (delta and
-cumulative alike), gauges as the per-bucket reduction; the instrument list comes
-from the metrics autocomplete API, without histogram `.bucket`/`.min`/`.max`
-internals. Logs filter on `trace_id`, `hermes.session_id`, the logger (SigNoz's
-`scope_name`), severity and body text; the logger list is a `count` grouped by
-`scope_name`.
-
-## Attribute convention
-
-SigNoz reads `gen_ai.*` attributes for LLM-specific views, which the plugin emits alongside the OpenInference `llm.*` convention. Both sets land on the same spans — SigNoz uses whichever it recognises.
+- Metrics use the query builder (`/api/v4/query_range`). Counters show the increase per bucket, delta or cumulative; gauges the per-bucket reduction. The instrument list comes from the autocomplete API, without histogram `.bucket` / `.min` / `.max` series.
+- Logs filter on `trace_id`, `hermes.session_id`, logger (`scope_name`), severity and body text.
 
 ## Troubleshooting
 
-**"Connection refused on 4318 right after a fresh self-hosted install"**
+**Connection refused right after a fresh install.** The collector opens its receivers only after it registers with the SigNoz server over OpAMP. That fails until the first admin user exists (`signoz` logs `failed to find or create agent`). Register in the UI or with `POST /api/v1/register`; ingest starts within a minute. Until then every batch is dropped. On a fresh volume the collector also waits for its schema migrations (about three minutes on a loaded host); wait for `Starting health_check extension` in the `signoz-otel-collector` log before sending.
 
-- The SigNoz collector opens its receivers only after it has registered with
-  the SigNoz server over OpAMP, and that registration fails until the first
-  admin user (and with it the organisation) exists — `signoz` logs
-  `failed to find or create agent` on every heartbeat. Register the admin in
-  the UI (or `POST /api/v1/register`), and ingestion starts within a minute.
-  Until then every export is a silently dropped batch.
+**Port 4318 in use.** Another collector holds it. The bundled file uses 4328 (`SIGNOZ_OTLP_HTTP_PORT`).
 
-**"Port 4318 is already in use"**
+**Cloud: 401 or missing key.** The header is `signoz-ingestion-key`, not `Authorization`. Set `OTEL_SIGNOZ_INGESTION_KEY`.
 
-- 4318 is the standard OTLP/HTTP port, so any other collector on the host (the LGTM stack, a Collector) may already hold it. The bundled compose file moves SigNoz to 4328 (`SIGNOZ_OTLP_HTTP_PORT`). If you've customised it, double-check the port.
-
-**"Cloud ingestion: 401 / missing key"**
-
-- The ingestion key is required for SigNoz Cloud. The header is `signoz-ingestion-key`, not `Authorization`. The plugin sets it automatically when `OTEL_SIGNOZ_INGESTION_KEY` is defined.
-
-**"Metrics show up, traces don't"**
-
-- `OTEL_SIGNOZ_ENDPOINT` (or `endpoint:`) is the traces URL and must end in `/v1/traces`; the plugin derives the `/v1/metrics` and `/v1/logs` URLs from it. If you set a custom endpoint in `hermes_otel.yaml`, double-check the path.
+**Metrics arrive, traces do not.** The endpoint is the traces URL and must end in `/v1/traces`; the metrics and logs URLs are derived from it.

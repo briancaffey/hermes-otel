@@ -96,6 +96,13 @@ parity-docs:
 
 parity: parity-run parity-report
 
+# Translated docs pages whose English source was committed after them, and
+# generated tables that differ between a page and its translation
+# (scripts/i18n_status.py; STRICT=1 exits non-zero when anything is behind).
+.PHONY: i18n-status
+i18n-status:
+	python3 scripts/i18n_status.py $(if $(STRICT),--strict)
+
 # ── Credential-free end-to-end tier (#482) ─────────────────────────────
 # tests/e2e_ci: the real `hermes` binary (on PATH, or HERMES_BIN) runs a
 # one-shot turn, a tool-call turn and a resumed turn through this checkout's

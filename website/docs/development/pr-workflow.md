@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 2
 title: "PR workflow"
 description: "The recipe for turning an issue into a green, documented pull request; also a Claude Code skill."
 ---

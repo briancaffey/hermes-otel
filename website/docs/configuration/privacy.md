@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 2
 title: "Privacy mode"
 description: "content_capture: off records no prompts, responses, tool arguments or tool results while keeping structural metadata."
 ---

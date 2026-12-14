@@ -1,5 +1,5 @@
 ---
-sidebar_position: 1
+sidebar_position: 6
 title: "Overview"
 description: "How the plugin is wired up end to end — hook registration, tracer init, span lifecycle, span export."
 ---
@@ -52,9 +52,9 @@ Each backend has its own processor, so one slow backend does not delay the other
 |---|---|
 | `on_session_start` | Start the `invoke_agent hermes.session` root and `hermes.turn` under it |
 | `pre_llm_call` | Set the user message on `hermes.turn` (on a later turn, start the session span and turn first) |
-| `pre_api_request` | For a new `api_request_id`, end the open `hermes.logical_llm_call` and start the next; then start `chat {model}` under it |
+| `pre_api_request` | For a new `api_request_id`, end the open `hermes.logical_llm_call` and start the next; then start `chat <model>` under it |
 | `post_api_request` | Set token counts on `chat` and end it |
-| `pre_tool_call` | End the idle logical call; start `execute_tool {name}` under the turn |
+| `pre_tool_call` | End the idle logical call; start `execute_tool <name>` under the turn |
 | `post_tool_call` | Set result and outcome; end the `execute_tool` span |
 | `post_llm_call` | Set the final answer on `hermes.turn` |
 | `on_session_end` | Set the turn summary and usage; end the logical call, the turn and the session span; flush |
@@ -96,7 +96,7 @@ Paths are relative to `hermes_otel/`.
 | `span_names.py` | The span names |
 | `hooks/` | One module per hook family; `HOOKS` in `__init__.py` |
 | `span_tracker.py` | Open spans, parent stacks, orphan sweep, `end_all` |
-| `session_state.py` | Per-session totals and turn summary |
+| `session_state.py` | State kept between hooks for each session: token and cost totals, first input, last output, the tools and model calls of the turn |
 | `semconv.py` | Every attribute name and event name; source of the reference tables |
 | `redaction.py` | `redact_text`: Hermes' redactor inside Hermes, a built-in set otherwise |
 | `instruments.py` | The metric instrument table, Views, temporality |

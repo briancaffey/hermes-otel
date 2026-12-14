@@ -1,14 +1,19 @@
 ---
-sidebar_position: 15
+sidebar_position: 29
 title: "MLflow"
-description: "MLflow 3.6+ as a Hermes trace backend — OTLP/HTTP traces into an MLflow experiment, with MLflow's GenAI Traces UI, token and cost roll-ups."
+description: "Send Hermes traces to an MLflow 3.6+ experiment: GenAI Traces view, token and cost roll-ups."
 ---
 
 # MLflow
 
-[MLflow](https://mlflow.org) (Apache-2.0) ingests OpenTelemetry traces on its tracking server since 3.6 and shows them in the GenAI **Traces** view of an experiment, with request and response previews, its own token-usage and cost roll-ups, and sessions grouped by the Hermes session id. MLflow's docs already describe tracing Hermes Agent with this plugin; `type: mlflow` makes that a two-line entry.
+[MLflow](https://mlflow.org) (Apache-2.0) ingests OpenTelemetry traces on its tracking server (3.6 and newer). Traces appear in an experiment's GenAI **Traces** view, with request and response previews, MLflow's own token and cost roll-ups, and sessions grouped by the Hermes session id. Run it self-hosted (one container with SQLite is enough), with the Helm chart, or on Databricks-managed MLflow.
 
-**Signals:** traces only. **Deployment:** self-hosted (one container with SQLite is enough), the official Helm chart, or Databricks-managed MLflow. **Cost:** open source, no account.
+| `type:` | `mlflow` |
+|---|---|
+| Signals accepted | traces |
+| Read back (`mode: read_only`) | no (no read adapter) |
+| Compose stack | `docker-compose/mlflow/`: MLflow v3.18.1 |
+| Checked on 2.0 | 2026-12-14 |
 
 :::tip Verified live
 2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **MLflow v3.18.1.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; `chat` spans are CLIENT; each trace's `mlflow.trace.tokenUsage` equals the sum of its chat spans.
@@ -16,13 +21,13 @@ description: "MLflow 3.6+ as a Hermes trace backend — OTLP/HTTP traces into an
 
 ## Quick start
 
-Bring up the bundled stack (host port 5001, since macOS AirPlay Receiver owns 5000):
+Start the bundled stack (host port 5001, because macOS AirPlay Receiver owns 5000):
 
 ```bash
 docker compose -f docker-compose/mlflow/docker-compose.yaml up -d
 ```
 
-Then declare the backend:
+Add the backend:
 
 ```yaml
 backends:
@@ -31,33 +36,24 @@ backends:
     # experiment_id: "0"        # default: the built-in Default experiment
 ```
 
-The startup banner reads `✓ MLflow at http://localhost:5001/v1/traces (traces only)`. Open `http://localhost:5001`, pick the experiment and its **Traces** tab.
+The startup log shows `✓ MLflow at http://localhost:5001/v1/traces (traces only)`. Open `http://localhost:5001`, pick the experiment, then its **Traces** tab.
 
-For a tracking server elsewhere, use its base URL (`http://<host>:5000`). To land traces in a specific experiment, create it in the UI and set `experiment_id` to its id.
-
-## Why a dedicated `type: mlflow`
-
-MLflow rejects any OTLP request without an `x-mlflow-experiment-id` header (400), and it has no metrics or logs routes. The explicit type:
-
-1. Sends `x-mlflow-experiment-id` from `experiment_id` (default `"0"`), or from `experiment_id_env` / `OTEL_MLFLOW_EXPERIMENT_ID` / `MLFLOW_EXPERIMENT_ID`.
-2. Adds `X-MLFLOW-WORKSPACE` when `workspace` is set.
-3. Sends a tracking token as `Authorization: Bearer <token>` when one resolves from `api_key` / `api_key_env` / `OTEL_MLFLOW_API_KEY` / `MLFLOW_TRACKING_TOKEN`; omits the header otherwise.
-4. Normalises `endpoint` to `/v1/traces` and **defaults metrics and logs off**, so nothing is sprayed at routes that answer 404.
-
-Before this, the same setup needed `type: otlp` with a hand-written header and two signal toggles.
+For another tracking server, use its base URL (`http://<host>:5000`). To use a specific experiment, create it in the UI and set `experiment_id`.
 
 ## Configuration reference
 
+MLflow rejects an OTLP request without an `x-mlflow-experiment-id` header (400); the plugin always sends it. The endpoint is normalised to `/v1/traces`.
+
 | Field | Meaning |
 |---|---|
-| `endpoint` | **Required.** Tracking server base URL (`http://localhost:5001` for the bundled stack). Also via `OTEL_MLFLOW_ENDPOINT`. |
-| `experiment_id` / `experiment_id_env` | Experiment that receives the traces, sent as `x-mlflow-experiment-id`. Default `"0"`. |
+| `endpoint` | **Required.** Tracking server base URL (`http://localhost:5001` for the bundled stack). Also `OTEL_MLFLOW_ENDPOINT`. |
+| `experiment_id` / `experiment_id_env` | Experiment that receives the traces, sent as `x-mlflow-experiment-id`. Default `"0"`. Falls back to `OTEL_MLFLOW_EXPERIMENT_ID`, then `MLFLOW_EXPERIMENT_ID`. |
 | `workspace` | Optional, sent as `X-MLFLOW-WORKSPACE`. |
-| `api_key` / `api_key_env` | Optional tracking token → `Authorization: Bearer`. Prefer `api_key_env`. |
-| `metrics` / `logs` | Default **off**. Set `true` only if a collector in front of MLflow takes those signals. |
-| `headers` | Extra headers, merged on top of the generated ones (a user `x-mlflow-experiment-id` wins). |
+| `api_key` / `api_key_env` | Optional tracking token, sent as `Authorization: Bearer`. Falls back to `OTEL_MLFLOW_API_KEY`, then `MLFLOW_TRACKING_TOKEN`. |
+| `metrics` / `logs` | Off by default: those routes answer 404. Set `true` only if a collector in front of MLflow takes them. |
+| `headers` | Extra headers, merged on top (your `x-mlflow-experiment-id` wins). |
 
-Requirements on the MLflow side: version 3.6 or newer, and a **SQL backend store** (SQLite qualifies); the plain file store refuses OTLP.
+MLflow needs version 3.6 or newer and a **SQL backend store** (SQLite qualifies). The plain file store refuses OTLP.
 
 ## Single backend (env vars)
 
@@ -68,33 +64,26 @@ export OTEL_MLFLOW_ENDPOINT=http://localhost:5001
 export OTEL_PROJECT_NAME=hermes-otel-mlflow
 ```
 
-`OTEL_MLFLOW_ENDPOINT` alone opts in; the experiment id and token never do on their own.
+`OTEL_MLFLOW_ENDPOINT` alone turns export on. The experiment id and token never do.
 
-## Verified behavior
-
-Read back with MLflow's search API after one turn:
+## Check the data
 
 ```bash
 curl -s -X POST http://localhost:5001/api/3.0/mlflow/traces/search -H 'content-type: application/json' \
   -d '{"locations":[{"type":"MLFLOW_EXPERIMENT","mlflow_experiment":{"experiment_id":"0"}}],"max_results":5}'
 ```
 
-| | Observed |
-|---|---|
-| Plugin exports | `export MLflow: 4 span(s) -> SUCCESS`, `export MLflow: 1 span(s) -> SUCCESS`; no metrics reader created (`(traces only)` in the banner), logs went to the live store only |
-| Trace | one, `state: OK`, `mlflow.trace.session` = the Hermes session id |
-| Token usage | `mlflow.trace.tokenUsage` = `{"input_tokens": 28673, "output_tokens": 125, …}`, computed by MLflow from the `gen_ai.usage.*` span attributes |
-| Cost | empty for this run: the model (`nvidia/nemotron-3-nano-omni`) is not in MLflow's price table; OpenAI and Anthropic models get `mlflow.trace.cost` |
+Each trace has `mlflow.trace.session` = the Hermes session id and `mlflow.trace.tokenUsage` computed from the `gen_ai.usage.*` attributes. Cost (`mlflow.trace.cost`) is filled only for models in MLflow's price table (OpenAI and Anthropic, for example); it was empty for `nvidia/nemotron-3-nano-omni` on 1.x.
 
 ## Caveats
 
-- **Traces only.** `/v1/metrics` and `/v1/logs` answer 404; keep the defaults. Token, tool and cost **metrics** need a second backend ([multi-backend](/backends/multi-backend)).
-- **The experiment must exist.** An unknown `experiment_id` is rejected by the server; `0` always exists.
+- **Traces only.** For token, tool and cost metrics add a second backend ([multi-backend](/backends/multi-backend)).
+- **The experiment must exist.** The server rejects an unknown `experiment_id`. `0` always exists.
 - **Memory.** The default four uvicorn workers idle at about 1.2 GB; the image is 1.3 GB.
-- The [Hermes dashboard's OTel tab](/dashboard) has no query adapter for `mlflow`; use MLflow's UI or its search API.
+- No read adapter: use MLflow's UI or search API, or the local store.
 
 ## Troubleshooting
 
-- **`400 Bad Request` on every export** — the experiment id is missing or wrong. The plugin always sends the header; check the value exists in the UI.
-- **`404` on `/v1/traces`** — MLflow older than 3.6, or a file-store server; upgrade and use `--backend-store-uri sqlite:///…` (or Postgres).
-- **`mlflow requires endpoint`** — no `endpoint:` and no `OTEL_MLFLOW_ENDPOINT`.
+- **`400 Bad Request` on every export**: the experiment id is wrong. Check it exists in the UI.
+- **`404` on `/v1/traces`**: MLflow older than 3.6, or a file-store server. Upgrade and use `--backend-store-uri sqlite:///…` (or Postgres).
+- **`mlflow requires endpoint`**: no `endpoint:` and no `OTEL_MLFLOW_ENDPOINT`.

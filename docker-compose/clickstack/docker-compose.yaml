@@ -30,7 +30,8 @@
 #     - type: clickstack
 #       endpoint: http://localhost:4408
 #       api_key_env: OTEL_CLICKSTACK_API_KEY
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 

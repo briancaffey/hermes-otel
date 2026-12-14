@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 6
 title: "Hooks reference"
 description: "The Hermes lifecycle hooks this plugin subscribes to, and what each one records."
 ---
@@ -20,7 +20,7 @@ The span names and the tree they form are on [Span hierarchy](/architecture/span
 
 Before Hermes runs a tool.
 
-- **Span:** opens `execute_tool {name}` under `hermes.turn`. First ends the open `hermes.logical_llm_call` when none of its requests is in flight.
+- **Span:** opens `execute_tool <name>` under `hermes.turn`. First ends the open `hermes.logical_llm_call` when none of its requests is in flight.
 - **Attributes:** `tool.name`, `gen_ai.tool.name`, `gen_ai.tool.call.id`, `input.value` and `gen_ai.tool.call.arguments` (the arguments JSON), `hermes.tool.target`, `hermes.tool.command`; `hermes.skill.name` and `hermes.skill.source` when the call loads a skill.
 - **Metrics:** `hermes.skill.inferred`.
 
@@ -53,7 +53,7 @@ Once per turn, after the final response.
 
 Before each HTTP request to the provider. A retry or fallback keeps the step's `api_request_id`.
 
-- **Span:** opens `chat {model}` (kind `CLIENT`) under the step's `hermes.logical_llm_call`. A known `api_request_id` joins the open logical call. A new one ends it and opens the next logical call, with `hermes.call_role=primary`.
+- **Span:** opens `chat <model>` (kind `CLIENT`) under the step's `hermes.logical_llm_call`. A known `api_request_id` joins the open logical call. A new one ends it and opens the next logical call, with `hermes.call_role=primary`.
 - **Attributes:** model and provider, `llm.api_mode`, `hermes.query_source`, `hermes.call_role`, request sizes, each request parameter Hermes passes (`gen_ai.request.temperature`, `gen_ai.request.stream`, …). With `content_capture: full`, the full request.
 - **Fork turns:** Hermes's background memory and skill review runs as a fork. It shares the session id and fires no turn hooks. This hook then opens a session span and a `hermes.turn` tagged `hermes.turn.fork`, so the fork is its own trace and its usage stays off the next user turn.
 
@@ -80,7 +80,7 @@ Only API failures are `ERROR`. Tool timeouts and blocks stay `OK`.
 
 Once per provider attempt of an auxiliary call: calls Hermes makes for the agent, such as titles, compression, Mixture-of-Agents, vision, approval classification, the kanban decomposer and the `/goal` judge. The main-loop request hooks never see these calls.
 
-- **Span:** a `hermes.logical_llm_call` with `hermes.call_role=auxiliary:<task>` under the owning turn, and the attempt's `chat {model}` under it. With no turn open, it gets its own session span. An attempt that starts after its turn ended (title generation can) gets its own session span with `hermes.span.after_turn=true` and a link to the ended trace.
+- **Span:** a `hermes.logical_llm_call` with `hermes.call_role=auxiliary:<task>` under the owning turn, and the attempt's `chat <model>` under it. With no turn open, it gets its own session span. An attempt that starts after its turn ended (title generation can) gets its own session span with `hermes.span.after_turn=true` and a link to the ended trace.
 - **Attributes:** `hermes.query_source=auxiliary`, `hermes.auxiliary.task`, then the same model, token, cost and duration attributes as a main-loop `chat` span. A failure is `ERROR` with `error.type`. A streamed attempt has no usage.
 - **Turn roll-up:** `hermes.turn.auxiliary.*` on the turn, beside the turn totals, never inside them. The main loop's `moa` call already carries the facade's usage, so adding the attempts would count it twice.
 - **Metrics:** `hermes.auxiliary.count`, and token, cost and model usage with `query_source=auxiliary`.
@@ -245,15 +245,15 @@ Hermes hook              OTel operation
 ──────────────────────   ─────────────────────────────────────
 on_session_start         open  invoke_agent hermes.session + hermes.turn
 pre_llm_call             attrs hermes.turn (opens session span + turn on a later turn)
-pre_api_request          open  chat {model} under hermes.logical_llm_call (opens a fork turn first)
-pre_tool_call            open  execute_tool {name} under the turn
+pre_api_request          open  chat <model> under hermes.logical_llm_call (opens a fork turn first)
+pre_tool_call            open  execute_tool <name> under the turn
 subagent_start           open  invoke_agent hermes.session (child, under the parent's turn)
 transform_terminal_output  attrs execute_tool terminal
-post_tool_call           close execute_tool {name}
-post_api_request         close chat {model} (OK)
-api_request_error        close chat {model} (ERROR)
-pre_auxiliary_call       open  hermes.logical_llm_call + chat {model} (auxiliary)
-post_auxiliary_call      close chat {model} + its logical call
+post_tool_call           close execute_tool <name>
+post_api_request         close chat <model> (OK)
+api_request_error        close chat <model> (ERROR)
+pre_auxiliary_call       open  hermes.logical_llm_call + chat <model> (auxiliary)
+post_auxiliary_call      close chat <model> + its logical call
 post_llm_call            attrs hermes.turn (final response)
 transform_llm_output     attr  hermes.turn (response size; closes a fork turn)
 on_stream_delta          event llm.chunk (only with logs.events.stream_chunks)

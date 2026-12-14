@@ -1,5 +1,5 @@
 ---
-sidebar_position: 11
+sidebar_position: 8
 title: "Profiles, multiplexed gateways and A2A"
 description: "Running hermes-otel across Hermes profiles: per-profile install and settings, what a multiplexed gateway does with each profile's telemetry, the hermes.profile attribute and label, and how A2A turns forwarded to another profile get their configuration."
 ---

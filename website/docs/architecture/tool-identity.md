@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 4
 title: "Tool identity & outcome"
 description: "How the plugin infers hermes.tool.target, hermes.tool.command, hermes.tool.outcome, and hermes.skill.name from raw tool args."
 ---

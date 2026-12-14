@@ -105,9 +105,10 @@ def render_events_table() -> str:
     for name, spec in EV.EVENTS.items():
         out.append(f"### `{name}`")
         out.append("")
-        # A hook note that already holds code spans (``hook (only with `x`)``)
-        # is written as is; a bare hook name is set in code.
-        hook = spec["hook"] if "`" in spec["hook"] else f"`{spec['hook']}`"
+        # The hook names are set in code; a trailing note in parentheses
+        # (``hook (only with `x`)``) keeps its own code spans.
+        names, sep, note = spec["hook"].partition(" (")
+        hook = f"`{names}`{sep}{note}"
         out.append(f"Emitted from {hook}. Severity: {spec['severity']}. Body: `{spec['body']}`.")
         if spec.get("relay"):
             out.append("")

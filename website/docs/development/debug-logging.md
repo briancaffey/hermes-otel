@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 8
 title: "Debug logging"
 description: "Turn on HERMES_OTEL_DEBUG=true for hook firings, span start/end, token counts, export results and the SDK's export errors in a dedicated log file."
 ---

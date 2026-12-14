@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 7
 title: "Releasing"
 description: "The release-please flow: commits on main drive version bumps and changelog entries."
 ---

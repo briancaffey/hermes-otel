@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 7
 title: "Limitations"
 description: "Limits you can hit, and where each one is explained."
 ---

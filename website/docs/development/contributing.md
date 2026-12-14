@@ -84,6 +84,8 @@ BREAKING CHANGE: root_span_ttl_ms is now session_ttl_ms.
 
 The [PR workflow](/development/pr-workflow) page has the full recipe.
 
+The site also has a Simplified Chinese locale: translations live in `website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/` with the same paths as `website/docs/`, and a page with no translation falls back to English. When you change an English page that has a translation, update the translation in the same PR or say in the PR that it is behind. `make i18n-status` lists translated pages whose English source was committed after them, and generated tables (`[//]: # (generated:…)` blocks) that differ between a page and its translation; copy those blocks over unchanged. `make i18n-status STRICT=1` exits non-zero when anything is behind. Every translated heading keeps the English anchor (`## 标题 {#english-id}`), so links work in both locales.
+
 ## Adding a new backend
 
 The full checklist is in [CONTRIBUTING.md](https://github.com/briancaffey/hermes-otel/blob/main/CONTRIBUTING.md#adding-a-new-backend). In short:

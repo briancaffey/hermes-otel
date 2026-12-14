@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 5
 title: Hermes on Azure
 description: "Run Hermes Agent on Azure Container Apps and send its traces and logs to Azure Monitor / Application Insights with hermes-otel: a deployable demo with Bicep, a container image and a GitHub Actions pipeline."
 ---

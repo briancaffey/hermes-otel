@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 1
 title: "Span hierarchy"
 description: "What each span type represents, how they nest, and the attributes each one carries."
 ---
@@ -13,23 +13,23 @@ Every Hermes turn produces one tree of spans. This page lists each span, its par
 ```text
 invoke_agent hermes.session                   [AGENT]  one per turn: the trace root
 └── hermes.turn                               [CHAIN]  the turn
-    ├── hermes.skill {name}                   [SKILL]  from the load to the turn end; may overlap
+    ├── hermes.skill <name>                   [SKILL]  from the load to the turn end; may overlap
     ├── hermes.logical_llm_call               [CHAIN]  one model step, hermes.call_role=primary
-    │   └── chat {model}                      [LLM]    one HTTP round-trip (OTel kind CLIENT); retries are siblings
-    ├── execute_tool {name}                   [TOOL]
-    ├── execute_tool skill_view               [TOOL]   the call that loads hermes.skill {name}
-    ├── execute_tool {name}                   [TOOL]   parallel tool calls are siblings
+    │   └── chat <model>                      [LLM]    one HTTP round-trip (OTel kind CLIENT); retries are siblings
+    ├── execute_tool <name>                   [TOOL]
+    ├── execute_tool skill_view               [TOOL]   the call that loads hermes.skill <name>
+    ├── execute_tool <name>                   [TOOL]   parallel tool calls are siblings
     ├── hermes.approval {pattern_key}         [APPROVAL] human wait; gen_ai.tool.call.id → the gated tool
     ├── execute_tool delegate_task            [TOOL]   the tool call that delegates
     ├── invoke_agent hermes.session           [AGENT]  the sub-agent (hermes.execution_surface=subagent)
     │   └── hermes.turn                       [CHAIN]  the child's turn, in the same trace
-    │       └── hermes.logical_llm_call → chat {model}, execute_tool {name} ...
+    │       └── hermes.logical_llm_call → chat <model>, execute_tool <name> ...
     └── hermes.logical_llm_call               [CHAIN]  the next step, after the tool results
-        └── chat {model}                      [LLM]
+        └── chat <model>                      [LLM]
 ```
 
 - A trace is one turn. Its root is the `invoke_agent hermes.session` span.
-- `chat {model}` ends when the response arrives, before Hermes runs the tools that response asked for.
+- `chat <model>` ends when the response arrives, before Hermes runs the tools that response asked for.
 - `execute_tool` spans are children of the turn, not of the model step. Hermes runs tools between steps: the step that asked for them has already ended.
 - Every span ends `OK` or `ERROR`, never unset.
 
@@ -82,7 +82,7 @@ Set at the end: the [turn summary](/architecture/turn-summary) (`hermes.turn.too
 
 One per model step, child of the turn. Span kind `CHAIN`. Hermes keeps a step's `api_request_id` across retries and fallbacks, so every attempt is a `chat` span under the same logical call. A new id, a tool call or the end of the turn ends it. It carries `hermes.call_role` (`primary`, or `auxiliary:<task>`), the model and provider of its first request, and ends `ERROR` only when Hermes gave up.
 
-## `chat {model}`
+## `chat <model>`
 
 One per HTTP round-trip to the provider, child of its logical call. Span kind `LLM`, OTel span kind `CLIENT`. Read per-call token counts here, not on the logical call.
 
@@ -102,7 +102,7 @@ The full list is in the [span attribute reference](/reference/span-attributes).
 
 ### Auxiliary calls {#auxiliary}
 
-Hermes also calls models on the agent's behalf: session titles, context compression, Mixture-of-Agents reference and aggregator models, vision, approval classification, the kanban decomposer, the `/goal` judge. Each such call is a `hermes.logical_llm_call` with `hermes.call_role=auxiliary:<task>` around a `chat {model}` span. Both carry `hermes.query_source=auxiliary` and `hermes.auxiliary.task=<task>`.
+Hermes also calls models on the agent's behalf: session titles, context compression, Mixture-of-Agents reference and aggregator models, vision, approval classification, the kanban decomposer, the `/goal` judge. Each such call is a `hermes.logical_llm_call` with `hermes.call_role=auxiliary:<task>` around a `chat <model>` span. Both carry `hermes.query_source=auxiliary` and `hermes.auxiliary.task=<task>`.
 
 - With a turn open, they are children of that turn.
 - With no turn open (the kanban dispatcher), they get an `invoke_agent hermes.session` span of their own.
@@ -122,7 +122,7 @@ hermes.turn
 
 The turn counts auxiliary usage as `hermes.turn.auxiliary.*`, beside its `gen_ai.usage.*` totals and not inside them. The main-loop `chat` span already carries what the MoA facade returned. Main-loop spans have `hermes.query_source=main`, or `subagent` inside a sub-agent.
 
-## `execute_tool {name}`
+## `execute_tool <name>`
 
 One per tool call (`execute_tool terminal`, `execute_tool read_file`), child of the turn. Span kind `TOOL`.
 
@@ -138,7 +138,7 @@ One per tool call (`execute_tool terminal`, `execute_tool read_file`), child of 
 
 Only `error` sets the span status to `ERROR`. A successful `git commit` adds `hermes.tool.git_commit` (the commit's first line), a `hermes.commit.count` point and a `commit` event.
 
-## `hermes.skill {name}` {#skill}
+## `hermes.skill <name>` {#skill}
 
 One per skill loaded in a turn. A skill loads once (a `skill_view` call, or a read of a `/skills/<name>/` file) and then guides the rest of the turn. So the span opens at the load and ends at the turn's end, as a child of `hermes.turn`. Two skills loaded in one turn are two overlapping siblings. Loading the same skill again in the turn opens no second span. `skill_spans: false` turns these spans off; the `hermes.skill.name` attribute and the `hermes.skill.inferred` counter remain.
 

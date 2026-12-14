@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 4
 title: Claude Code dashboards
 description: "Show Hermes on a Grafana dashboard built for Claude Code's telemetry: the metric_name_compat switch, the dashboard the LGTM stack ships, Claude Code and Hermes side by side on one Grafana, and what each panel can and cannot show for Hermes."
 ---

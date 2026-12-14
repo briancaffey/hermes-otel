@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 3
 title: "Turn summary"
 description: "Rolled-up turn-level attributes on the hermes.turn span so dashboards don't need to JOIN across children."
 ---
