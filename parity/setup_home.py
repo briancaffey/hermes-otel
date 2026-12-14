@@ -81,6 +81,9 @@ plugins:
   enabled:
     - hermes_otel
   disabled: []
+  # Hermes gives each plugin 10 s to load; on a loaded host the gateway
+  # dropped hermes_otel for 13 scenarios of a full run (2026-12-14).
+  load_timeout_seconds: 60
 telemetry:
   shared_metrics:
     enabled: false
