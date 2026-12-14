@@ -230,8 +230,8 @@ disable_metrics:
 # Span families never recorded. A disabled span is replaced by a non-recording
 # stand-in that carries its parent's context, so whatever would have nested
 # under it parents to the nearest recording ancestor: with `llm` disabled the
-# api.* spans sit directly under the turn root; with `api` disabled the tool.*
-# spans sit under llm.*. The hooks still run, so the metrics of a disabled
+# chat spans sit directly under hermes.turn. The family names are the 1.x span
+# prefixes (see the table below). The hooks still run, so the metrics of a disabled
 # family (hermes.tool.duration for `tool`, hermes.approval.count for
 # `approval`) are still recorded: use disable_metrics for those. `all` is
 # refused (the turn root always records; a backend's `traces: false` is the
@@ -292,7 +292,21 @@ Valid `disable_metrics` entries, one row per instrument (the first column is wha
 
 [//]: # (generated:disable-metrics:end)
 
-Valid `disable_spans` families, by the first segment of the span name. `auxiliary` is the auxiliary `api.*` span (titling, compression, MoA; see [Auxiliary calls](/architecture/span-hierarchy#auxiliary)), which `api` leaves alone:
+Valid `disable_spans` families. They keep the 1.x span prefixes, so a 1.x config still means the same spans:
+
+| Family | 2.0 spans it switches off |
+|---|---|
+| `api` | `chat <model>` (one provider request) |
+| `llm` | `hermes.logical_llm_call` (one model step) |
+| `tool` | `execute_tool <tool>` |
+| `approval` | `hermes.approval <pattern>` |
+| `skill` | `hermes.skill <name>` |
+| `subagent` | a sub-agent's `invoke_agent hermes.session` span |
+| `auxiliary` | an auxiliary call's logical call and `chat` span (titling, compression, MoA; see [Auxiliary calls](/architecture/span-hierarchy#auxiliary)), which `api` and `llm` leave alone |
+| `kanban` | `kanban.*` |
+| `human_input` | `human_input.<kind>` |
+
+The session span and `hermes.turn` cannot be switched off.
 
 [//]: # (generated:disable-spans:start)
 
@@ -303,7 +317,7 @@ Valid `disable_spans` families, by the first segment of the span name. `auxiliar
 ## Skills
 
 ```yaml
-# Open a skill.<name> span when the agent loads a skill (via skill_view or a
+# Open a `hermes.skill <name>` span when the agent loads a skill (via skill_view or a
 # /skills/<name>/ read), spanning from load to the turn boundary. Skills
 # overlap freely. The hermes.skill.name attribute and skill_inferred counter
 # are emitted regardless of this flag.
@@ -311,7 +325,7 @@ Valid `disable_spans` families, by the first segment of the span name. `auxiliar
 skill_spans: true
 ```
 
-See [Span hierarchy → skill.*](/architecture/span-hierarchy#skill) for the span shape and attributes.
+See [Span hierarchy → `hermes.skill`](/architecture/span-hierarchy#skill) for the span shape and attributes.
 
 ## MCP keepalive pings
 

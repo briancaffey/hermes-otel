@@ -1,4 +1,4 @@
-"""Approval hooks: one ``approval.<pattern>`` span per human / guardian decision wait."""
+"""Approval hooks: one ``hermes.approval <pattern>`` span per human / guardian decision wait."""
 
 from __future__ import annotations
 

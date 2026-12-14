@@ -10,7 +10,7 @@ What the observers see, and what they cannot see:
 
 * ``transform_terminal_output`` fires inside the terminal tool with the **raw**
   output, before Hermes applies its own output limit. The raw size, return
-  code and environment type go on the open ``tool.terminal`` span;
+  code and environment type go on the open ``execute_tool terminal`` span;
   ``on_post_tool_call`` later compares the raw size with the output that
   actually entered the result, so Hermes' truncation becomes visible as
   ``hermes.terminal.output.truncated`` / ``dropped_chars``.

@@ -1103,7 +1103,7 @@ ROWS: Tuple[Row, ...] = (
         "hermes.approval",
         "approval",
         "string",
-        "Hermes' approval pattern key, when reported (the span is then `approval.<key>`, else `approval`)",
+        "Hermes' approval pattern key, when reported (the span is then `hermes.approval <key>`, else `hermes.approval`)",
     ),
     Row(
         ("hermes.approval.surface",),

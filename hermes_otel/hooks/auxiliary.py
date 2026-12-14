@@ -217,7 +217,7 @@ def on_pre_auxiliary_call(
     streaming: Any = False,
     **kwargs,
 ):
-    """Open an ``api.{model}`` span for one auxiliary provider attempt."""
+    """Open the logical call and ``chat {model}`` span for one auxiliary provider attempt."""
     task = auxiliary_task_name(aux_task)
     debug_log(f"pre_auxiliary_call fired: task={task}, model={model}, session={session_id}")
     tracer = get_tracer()
@@ -291,7 +291,7 @@ def on_post_auxiliary_call(
     assistant_tool_call_count: Any = 0,
     **kwargs,
 ):
-    """End the auxiliary ``api.{model}`` span with usage, cost and outcome."""
+    """End the auxiliary ``chat {model}`` span (and its logical call) with usage, cost and outcome."""
     task = auxiliary_task_name(aux_task)
     debug_log(f"post_auxiliary_call fired: task={task}, model={model}, error={error_type}")
     tracer = get_tracer()

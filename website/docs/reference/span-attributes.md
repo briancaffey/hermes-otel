@@ -298,7 +298,7 @@ One per human-in-the-loop (or smart-guardian) approval prompt, named `hermes.app
 
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
-| `hermes.approval.pattern_key`, `hermes.approval.pattern_keys` | hermes | string | Hermes' approval pattern key, when reported (the span is then `approval.<key>`, else `approval`) |
+| `hermes.approval.pattern_key`, `hermes.approval.pattern_keys` | hermes | string | Hermes' approval pattern key, when reported (the span is then `hermes.approval <key>`, else `hermes.approval`) |
 | `hermes.approval.surface` | hermes | string | `cli` · `telegram` · … (optional) |
 | `hermes.approval.command`, `hermes.approval.description` | hermes | string | Gated command and Hermes' description (previews; optional) |
 | `gen_ai.tool.call.id` | gen_ai | string | Correlates to the gated `execute_tool <tool>` span (optional) |

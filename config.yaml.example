@@ -101,9 +101,9 @@
 
 # What of the conversation content is recorded on spans:
 #   full     the complete prompt (system prompt + every message) and the
-#            complete response on every api.* span, unclipped; previews on the
+#            complete response on every chat span, unclipped; previews on the
 #            other spans. The default: this is a debugging tool and the data
-#            goes only to the backends you configure. Large: every api.* span
+#            goes only to the backends you configure. Large: every chat span
 #            in a turn carries the whole prefix.
 #   preview  clipped previews only (preview_max_chars and the caps above).
 #   off      no prompt, tool or response content at all; metadata only.
@@ -111,7 +111,7 @@
 # Also settable via HERMES_OTEL_CONTENT_CAPTURE.
 # content_capture: "full"
 
-# Which convention carries the complete prompt and response on api.* spans
+# Which convention carries the complete prompt and response on chat spans
 # in `full` mode. By default each is written twice, so every backend reads it:
 #   both           (default) gen_ai.input.messages / gen_ai.output.messages
 #                  AND input.value / output.value
@@ -119,8 +119,8 @@
 #                  generic OTLP backends)
 #   openinference  the input.value / output.value copy only (Phoenix and
 #                  other OpenInference readers)
-# One copy is about half the content stored per api.* span. A copy is dropped
-# only where the other holds the same content; llm.*, tool.* and root spans
+# One copy is about half the content stored per chat span. A copy is dropped
+# only where the other holds the same content; turn, tool and session spans
 # carry previews and are unchanged. Env: HERMES_OTEL_CONTENT_CONVENTIONS
 # content_conventions: "both"
 
@@ -167,12 +167,12 @@
 # capture_tool_target: true
 # capture_error_message: true
 
-# Put the entire conversation_history the model is about to see on the
-# llm.* span's input.value. The api.* spans don't carry message-level
-# detail, so flipping this on is the easiest way to see what the model saw.
+# Put the entire conversation_history the model is about to see on
+# hermes.turn's input.value (the turn's own input is otherwise the latest user
+# message).
 # Output is JSON (input.mime_type=application/json) — Phoenix pretty-prints it.
 # Mostly redundant with content_capture: full, which already puts the complete
-# request on every api.* span. Nothing is attached when content_capture is off.
+# request on every chat span. Nothing is attached when content_capture is off.
 # capture_conversation_history: false
 
 # Max serialized size for the conversation history (JSON, UTF-8 bytes ~ chars).
@@ -283,10 +283,13 @@
 #   - hermes.approval.duration
 #
 # Span families never recorded. A disabled span's children parent to the
-# nearest recording ancestor (with llm disabled api.* sits under the turn
-# root, with api disabled tool.* sits under llm.*). The hooks still run, so a
+# nearest recording ancestor (with llm disabled, each chat span sits under
+# hermes.turn). The families keep the 1.x prefixes: api = chat, llm =
+# hermes.logical_llm_call, tool = execute_tool, approval = hermes.approval,
+# skill = hermes.skill, subagent = a sub-agent's session span, auxiliary = an
+# auxiliary call's logical call and chat span. The hooks still run, so a
 # disabled family's metrics are still recorded; use disable_metrics for those.
-# `all` is refused: the turn root always records, a backend's `traces: false`
+# `all` is refused: the session span and turn always record, a backend's `traces: false`
 # switches whole traces off. Also settable via HERMES_OTEL_DISABLE_SPANS.
 # disable_spans:
 #   - approval
@@ -344,9 +347,9 @@
 # ── Skill execution-window spans ──────────────────────────────────────────────
 #
 # When the agent successfully loads a skill — via the skill_view tool or a read
-# of a file under /skills/ — the plugin opens a skill.<name> span that runs from
+# of a file under /skills/ — the plugin opens a `hermes.skill <name>` span that runs from
 # the end of the loading tool call until the turn boundary, nested under the
-# turn's agent span. <name> is always the bare skill name Hermes uses
+# turn's hermes.turn span. <name> is always the bare skill name Hermes uses
 # (``skills/<category>/<name>/SKILL.md`` → ``<name>``). Failed loads get no
 # skill span and are not listed in hermes.turn.skills. Skills overlap freely
 # (two loaded in one turn → two concurrent spans). Attributes:
@@ -415,7 +418,7 @@
 #   hw.gpu.utilization        Gauge 1   per hw.id        (needs pynvml / amdsmi)
 #   hw.gpu.memory.usage       UpDownCounter By per hw.id
 #   hw.power                  Gauge W   per hw.id, hw.type=gpu
-# Each tool.* span also gets hermes.tool.cpu.utilization.avg/.peak (and
+# Each execute_tool span also gets hermes.tool.cpu.utilization.avg/.peak (and
 # .gpu. when a GPU is probed) for its execution window. One daemon thread per
 # process, nothing on disk. psutil ships with hermes-agent.
 # Also settable via HERMES_OTEL_HOST_METRICS / _HOST_METRICS_GPU /
@@ -442,7 +445,7 @@
 # so long-abandoned sessions don't stay open forever in the backend UI.
 # root_span_ttl_ms: 600000   # 10 minutes
 
-# Delegation-span TTL. A `subagent.*` span stays open across the parent's turns
+# Delegation-span TTL. A sub-agent's session span stays open across the parent's turns
 # (Hermes runs delegations in the background); if its subagent_stop never
 # arrives, it is closed after this with `hermes.subagent.swept=true`.
 # subagent_span_ttl_ms: 86400000   # 24 hours
@@ -552,11 +555,12 @@
 # (for example Tempo query URL) while trace export still goes through an OTel
 # Collector entry. `trace: false` is accepted as a friendly alias.
 #
-# `root_usage: false` sends this backend the `agent` / `cron` root without
-# its token roll-up (`gen_ai.usage.*` / `llm.token_count.*`); the api.* spans
+# `root_usage: false` sends this backend the session span and hermes.turn
+# without the turn's token roll-up (`gen_ai.usage.*` / `llm.token_count.*`);
+# the chat spans
 # and `hermes.cost.*` are untouched and every other backend still gets the
 # roll-up. Preset off for `opik` and `langwatch`, which sum usage over every
-# span and would show twice the turn's tokens (#327); `true` overrides.
+# span and would show the turn's tokens more than once (#327); `true` overrides.
 #
 # `ui_url:` links the entry's card in the dashboard's Settings tab to the
 # backend's web UI (needed where the UI is not on the OTLP origin, e.g.

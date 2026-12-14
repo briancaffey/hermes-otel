@@ -570,7 +570,7 @@ def on_api_request_error(
 ):
     """Fires when a provider API request fails (rate limit, timeout, 5xx, ...).
 
-    Without this hook the ``api.{model}`` span opened by ``on_pre_api_request``
+    Without this hook the ``chat {model}`` span opened by ``on_pre_api_request``
     is never closed on failure — it ends ``OK`` via the orphan sweep, hiding the
     error. Here we close it as ``ERROR`` with a recorded exception and retry
     metadata, and record error/retry metrics. Fails open.

@@ -387,7 +387,7 @@ class HermesOtelConfig:
     # child timeout by default, hence a day.
     subagent_span_ttl_ms: int = _field(
         86_400_000,
-        "Delegation-span TTL: a `subagent.*` span whose `subagent_stop` never arrives is closed once its child session has been silent this long (it outlives the parent's turn by design)",
+        "Delegation-span TTL: a sub-agent's session span whose `subagent_stop` never arrives is closed once its child session has been silent this long (it outlives the parent's turn by design)",
         "Export and batching",
         bounds=(1, None),
     )
@@ -501,7 +501,7 @@ class HermesOtelConfig:
         bounds=(0, None),
     )
     capture_conversation_history: bool = _field(
-        False, "Attach the full message JSON to `llm.*` spans", "Content capture"
+        False, "Attach the full message JSON to the `hermes.turn` span", "Content capture"
     )
     conversation_history_max_chars: int = _field(
         20_000, "JSON cap when conversation capture is on", "Content capture", bounds=(1, None)
@@ -513,7 +513,7 @@ class HermesOtelConfig:
     # ``content_mode()`` / ``captures_full_prompts()`` etc. below.
     content_capture: str = _field(
         "full",
-        "`full` (default): complete prompt and response on every `api.*` span · `preview`: clipped previews only · `off`: no content, metadata only; see [Conversation capture](/configuration/conversation-capture)",
+        "`full` (default): complete prompt and response on every `chat` span · `preview`: clipped previews only · `off`: no content, metadata only; see [Conversation capture](/configuration/conversation-capture)",
         "Content capture",
         choices=CONTENT_CAPTURE_MODES,
         normalize=_lower,
@@ -521,7 +521,7 @@ class HermesOtelConfig:
     )
     content_conventions: str = _field(
         "both",
-        "`both` (default) · `genai` · `openinference` — which convention carries the complete prompt and response on `api.*` spans in `full` mode: `gen_ai.input.messages` / `gen_ai.output.messages`, `input.value` / `output.value`, or one copy of each; see [Conversation capture](/configuration/conversation-capture#one-convention)",
+        "`both` (default) · `genai` · `openinference` — which convention carries the complete prompt and response on `chat` spans in `full` mode: `gen_ai.input.messages` / `gen_ai.output.messages`, `input.value` / `output.value`, or one copy of each; see [Conversation capture](/configuration/conversation-capture#one-convention)",
         "Content capture",
         choices=CONTENT_CONVENTIONS,
         normalize=_lower,
@@ -714,7 +714,7 @@ class HermesOtelConfig:
     )
     skill_spans: bool = _field(
         True,
-        "Open a `skill.<name>` span on each successful skill load, closed at turn end",
+        "Open a `hermes.skill <name>` span on each successful skill load, closed at turn end",
         "Spans and metrics",
     )
     remote_parent: bool = _field(
