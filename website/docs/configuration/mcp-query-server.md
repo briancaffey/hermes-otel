@@ -123,6 +123,10 @@ Claude Desktop's `claude_desktop_config.json`:
 
 ## The tools, on a Hermes workload
 
+:::note Measured with hermes-otel 1.x
+The results in this section, the next one and the caveats were measured on 2026-10-11 with hermes-otel 1.26, whose spans had the 1.x names: `agent` for the turn root, `llm.<model>` for the turn's model span, `api.<model>` for a provider call and `tool.<name>` for a tool call. They have not been measured again on 2.0. With 2.0 the same spans are `invoke_agent hermes.session` (the root) and `hermes.turn`, `hermes.logical_llm_call`, `chat <model>` and `execute_tool <name>` (see [Migrating to 2.0](/guides/migrating-to-2)); ask `search_spans_tool` for `operation_name: "execute_tool terminal"`, not `"tool.terminal"`. The figures below are kept as recorded.
+:::
+
 The workload: six one-shot turns through a scratch `HERMES_HOME` (a shell command, a
 no-tool reply, a file write and read, a skill load, a failing `ls`, and a warm-up), exported
 to Jaeger and Tempo at once. The plugin's live store, which is the reference, held
@@ -171,7 +175,7 @@ linked to the turn; that is the gap described in [MCP trace propagation](/config
 
 ## Caveats in v0.2.2 {#caveats}
 
-1. **Every `api.*` span is dropped, on both backends.** The plugin sets
+1. **Every `api.*` span (2.0: `chat`) is dropped, on both backends.** The plugin sets
    `gen_ai.response.finish_reasons` as an array, which is what the GenAI conventions
    specify. The server's `SpanAttributes` model stringifies the value (`'["tool_calls"]'`
    from Jaeger, `"{'values': [{'stringValue': 'stop'}]}"` from Tempo), then rejects it
@@ -180,7 +184,7 @@ linked to the turn; that is the gap described in [MCP trace propagation](/config
    per model round-trip; `request_count` counts the `agent` and `llm.*` spans, which carry
    `gen_ai.system`, so it reports **2 per turn** instead of the real number of API calls
    (12 instead of 11 here); latency and token percentiles describe turns. Token **totals
-   are right** because the `agent` root carries the turn roll-up
+   are right** because the `agent` root (2.0: the session span and `hermes.turn`) carries the turn roll-up
    ([`root_usage`](/backends/quirks), on for Jaeger and Tempo).
 2. **Jaeger v2 returns 404.** The server calls the classic `/api/traces`, `/api/services`
    routes; v2 serves only `/api/v3/...`. Use `docker-compose/jaeger`, not `jaeger-v2`.

@@ -6,7 +6,7 @@ description: "content_capture: off records no prompts, responses, tool arguments
 
 # Privacy mode
 
-Some of the plugin's most useful telemetry is also the most sensitive: the user's message, the tool arguments, the tool result, the model's response. By default (`content_capture: full`) all of it is recorded, including the complete prompt and response on every `api.*` span. In shared deployments (company production, multi-tenant hosting, anywhere the agent handles data that must not leave the process), you need to stop that at the source.
+Some of the plugin's most useful telemetry is also the most sensitive: the user's message, the tool arguments, the tool result, the model's response. By default (`content_capture: full`) all of it is recorded, including the complete prompt and response on every `chat` span (one per provider call). In shared deployments (company production, multi-tenant hosting, anywhere the agent handles data that must not leave the process), you need to stop that at the source.
 
 Privacy mode is one setting that does it.
 
@@ -29,13 +29,13 @@ export HERMES_OTEL_CONTENT_CAPTURE=off
 
 When `content_capture: off`:
 
-- The complete request and response on `api.*` spans (`gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, `input.value`, `output.value`)
-- `input.value` on `llm.*` spans (user message)
-- `output.value` on `llm.*` spans (assistant response)
-- `input.value` on `tool.*` spans (tool args)
-- `output.value` on `tool.*` spans (tool result)
-- `hermes.approval.command` / `hermes.approval.description` on `approval.*` spans (the command awaiting human approval)
-- The goal and summary previews on `subagent.*` spans
+- The complete request and response on `chat` spans (`gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, `input.value`, `output.value`)
+- `input.value` on `hermes.turn` and the session span (user message)
+- `output.value` on `hermes.turn` and the session span (assistant response)
+- `input.value` on `execute_tool` spans (tool args)
+- `output.value` on `execute_tool` spans (tool result)
+- `hermes.approval.command` / `hermes.approval.description` on `hermes.approval` spans (the command awaiting human approval)
+- The goal and summary previews on sub-agent session spans
 - The conversation-history JSON when [conversation capture](/configuration/conversation-capture) is also enabled
 
 These attributes are **never set** on the span — not "set and then redacted". A reader can't pull them back out.
@@ -81,8 +81,8 @@ capture_error_message: false   # HERMES_OTEL_CAPTURE_ERROR_MESSAGE
 
 | Setting (default `true`) | `false` leaves out |
 |---|---|
-| `capture_tool_command` | `hermes.tool.command` on tool spans, `hermes.turn.tool_commands` on the turn root |
-| `capture_tool_target` | `hermes.tool.target` on tool spans, `hermes.turn.tool_targets` on the turn root |
+| `capture_tool_command` | `hermes.tool.command` on tool spans, `hermes.turn.tool_commands` on `hermes.turn` |
+| `capture_tool_target` | `hermes.tool.target` on tool spans, `hermes.turn.tool_targets` on `hermes.turn` |
 | `capture_error_message` | `error.message`, `exception.message` and `exception.stacktrace` (span attributes and the `exception` span event), the span status description, and the error text in the `hermes.api.error` event body |
 
 What stays: tool names, `hermes.tool.outcome`, `error.type`, `exception.type`, the HTTP status code, the `ERROR` span status itself, tokens, cost, timings, model and session identity.
@@ -96,7 +96,7 @@ With all three `false` and `content_capture: "off"`, no command line, path, URL,
 [hermes-otel] ⚠ not recorded: tool commands, tool targets, error messages
 ```
 
-`disable_spans: [tool]` is not a substitute: it drops the tool spans but the turn root keeps the roll-ups.
+`disable_spans: [tool]` is not a substitute: it drops the tool spans but `hermes.turn` keeps the roll-ups.
 
 ## Secrets in span content
 
@@ -110,7 +110,7 @@ Whatever `content_capture` lets through is redacted before it leaves the process
 
 **What is not.** Redaction is pattern-based: personal data, internal hostnames and secrets with no recognisable shape still flow. `content_capture: off` is the only guarantee that prompt and tool text never leaves the machine, and the [three settings above](#tool-commands-targets-and-error-text) the only guarantee for commands, targets and error text.
 
-**Cost.** The pass runs once per finished span, shared by the live store and every backend: on the thread that ends the span when the live store is on (the default), otherwise on the export thread. Measured with Hermes' redactor on an `api.*` span carrying both conventions: about 6 ms at 30 KB of content, 23 ms at 120 KB and 180 ms at 0.9 MB (a long `capture_conversation_history`). A span with no content attributes costs nothing.
+**Cost.** The pass runs once per finished span, shared by the live store and every backend: on the thread that ends the span when the live store is on (the default), otherwise on the export thread. Measured with Hermes' redactor on a provider-call span (1.x `api.*`, now `chat`) carrying both conventions: about 6 ms at 30 KB of content, 23 ms at 120 KB and 180 ms at 0.9 MB (a long `capture_conversation_history`). A span with no content attributes costs nothing.
 
 ## Provider keys {#provider-keys}
 

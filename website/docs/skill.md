@@ -42,40 +42,50 @@ You can run the same script yourself; on a default install it is at `~/.hermes/p
 | `sql "<select …>"` | read-only SQL against the live store |
 | `mcp-config` | the [opentelemetry-mcp](/configuration/mcp-query-server) server config for a configured Jaeger or Tempo entry: the `mcp_servers:` block, the `hermes mcp add` command, Claude Code and Cursor snippets, which entries cannot be read and why; `--source` picks the entry, `--name` the server name, `--apply` runs `hermes mcp add` (refuses to overwrite without `--force`), `--json` for machines |
 
-Common options: `--json` on every command; `--since 30m|2h|3d|1w|<ISO time>` and `--until` for the window; `--limit`; `--source <backend name or type>` to query a backend instead of the live store; `--db <file>` to point at a live store other than `$HERMES_HOME/hermes_otel_live.db`. `traces` filters with `--session`, `--status error`, `--model`, `--tool`, `--name`, `--text` and `--min-duration` (milliseconds); `stats` takes `--session`. While a turn is running, `trace last` is that turn (its root span arrives when it ends); `last-2` is the previous one. `trace` adds `--attrs` (every attribute under each span), `--io` (captured input and output under `llm`, `api` and `tool` spans, clipped to `--io-chars`), `--width` and `--no-bars`.
+Common options: `--json` on every command; `--since 30m|2h|3d|1w|<ISO time>` and `--until` for the window; `--limit`; `--source <backend name or type>` to query a backend instead of the live store; `--db <file>` to point at a live store other than `$HERMES_HOME/hermes_otel_live.db`. `traces` filters with `--session`, `--status error`, `--model`, `--tool`, `--name`, `--text` and `--min-duration` (milliseconds); `stats` takes `--session`. While a turn is running, `trace last` is that turn (its root span arrives when it ends); `last-2` is the previous one. `trace` adds `--attrs` (every attribute under each span), `--io` (captured input and output under the turn, `chat` and `execute_tool` spans, clipped to `--io-chars`), `--width` and `--no-bars`.
 
 ## What a tree looks like
 
-This is a real turn: `hermes -z` was asked to load the skill and run the tool three times, and the tool then drew that turn.
+This is a real turn from the [parity harness](/development/parity)'s run of 2026-12-13 (the `skill-use` scenario: load a skill, then run two commands), drawn from that run's live store:
 
 ```text
-$ python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py trace last
-trace 856433c66e23d0b8a0ef10d9ba2c1c53 · source live · 2026-09-21 23:53:22 UTC · session 20260921_195321_b18e68 · model openai/gpt-4o-mini
+$ python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py trace d5ba5e2ade5a
+trace d5ba5e2ade5a1593732337450ea61f82 · source live · 2026-12-14 01:35:26 UTC · session local-cb214ab0b219ebe03bc4c3845047db0efddaea08af17033ff5cbc35ac102d86d · model nvidia/nemotron-3.5-lightning-30b-a3b
 
-agent                             13.22 s  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇  turn 1 · 2 tools · 3 api calls · 39,919 tok · completed · cli
-├── llm.openai/gpt-4o-mini        13.19 s  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇   openrouter
-│   ├── api.openai/gpt-4o-mini     2.01 s  ▇▇                10,695 → 20 tok · tool_calls · 1 tool calls
-│   ├── tool.skill_view             37 ms    ▇               completed
-│   ├── api.openai/gpt-4o-mini     2.67 s    ▇▇▇             13,810 → 254 tok · 10,624 cached · tool_calls · 3 tool calls
-│   ├── tool.terminal              3.81 s        ▇▇▇▇        completed · python3 /private/tmp/claude-501/-Users-brian-gi…
-│   ├── tool.terminal              869 ms            ▇       completed · python3 /private/tmp/claude-501/-Users-brian-gi…
-│   ├── tool.terminal              315 ms             ▇      completed · python3 /private/tmp/claude-501/-Users-brian-gi…
-│   └── api.openai/gpt-4o-mini     3.09 s              ▇▇▇   14,832 → 308 tok · 13,952 cached · stop
-└── skill.observability           10.97 s    ▇▇▇▇▇▇▇▇▇▇▇▇▇   skill_view · completed
-── 10 spans · 13.22 s · 39,919 tokens
+invoke_agent hermes.session                              4.33 s  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇
+    ↳ turn 1 · 25,626 tok · cli
+└── hermes.turn                                          4.33 s  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇
+        ↳ turn 1 · 2 tools · 3 api calls · completed · cli
+    ├── hermes.logical_llm_call                          868 ms  ▇▇▇               nvidia
+    │   └── chat nvidia/nemotron-3.5-lightning-30b-…     824 ms  ▇▇▇
+                ↳ 8,115 → 90 tok · 61 reasoning · 6,336 cached · tool_calls · 1 tool calls
+    ├── execute_tool skill_view                          105 ms     ▇              completed
+    ├── hermes.skill cmp-inventory-report                3.30 s     ▇▇▇▇▇▇▇▇▇▇▇▇
+            ↳ skill_view · completed
+    ├── hermes.logical_llm_call                          1.38 s     ▇▇▇▇▇          nvidia
+    │   └── chat nvidia/nemotron-3.5-lightning-30b-…     1.34 s     ▇▇▇▇▇
+                ↳ 8,488 → 171 tok · 69 reasoning · 6,336 cached · tool_calls · 2 tool calls
+    ├── execute_tool terminal                            1.18 s           ▇▇▇▇
+            ↳ completed · wc -l < orders.csv
+    ├── execute_tool terminal                             89 ms               ▇
+            ↳ completed · head -1 orders.csv
+    └── hermes.logical_llm_call                          561 ms               ▇▇   nvidia
+        └── chat nvidia/nemotron-3.5-lightning-30b-…     529 ms               ▇▇
+                ↳ 8,719 → 43 tok · 33 reasoning · 8,448 cached · stop
+── 12 spans · 4.33 s · 25,626 tokens
 ```
 
 The summary column depends on the span kind:
 
 | Span | Summary |
 |---|---|
-| `agent` / `cron` | turn number, tool and API-call counts, the turn's tokens and cost (counted once), final status, platform |
-| `llm.*` | provider, message count |
-| `api.*` | input → output tokens, reasoning and cached tokens, cost, finish reason, tool calls, retries |
-| `tool.*` | outcome, the command or target, what blocked it |
-| `approval.*` | the choice and who decided, timeouts |
-| `subagent.*` | role, status, the goal |
-| `skill.*` | how it was loaded |
+| `invoke_agent hermes.session`, `hermes.turn` | turn number, tool and API-call counts, the turn's tokens and cost (counted once, on the root), final status, platform |
+| `hermes.logical_llm_call` | provider, message count |
+| `chat <model>` | input → output tokens, reasoning and cached tokens, cost, finish reason, tool calls, retries |
+| `execute_tool <tool>` | outcome, the command or target, what blocked it |
+| `hermes.approval <pattern>` | the choice and who decided, timeouts |
+| a sub-agent's `invoke_agent hermes.session` | role, status, the goal |
+| `hermes.skill <name>` | how it was loaded |
 
 A span in `ERROR` status ends its line with `ERROR: <message>`. When the summary does not fit the width it continues on the next line under the span.
 
@@ -91,12 +101,12 @@ The live store is one table, `events`. `kind` is `span`, `metric` or `log`; `dat
 
 ```bash
 otel.py sql "select name, json_extract(data, '\$.attributes.\"hermes.tool.outcome\"') as outcome, count(*) \
-             from events where kind='span' and name like 'tool.%' group by 1, 2"
+             from events where kind='span' and name like 'execute_tool %' group by 1, 2"
 ```
 
 ## How the skill guides the agent
 
-Besides the commands, the skill text carries the method: run `status` first to learn the window; state the retention window, the number of turns and the exact filter with every count; inspect one trace before aggregating; treat a `skill.<name>` span as proof of a load, not of a decision; never dump full prompts across many spans (`--io` and `span` are for one turn at a time); expect backends to lag and Prometheus-style metrics to go stale after the process exits; remember that `logs` is empty unless `logs.capture` or `logs.events.enabled` is on.
+Besides the commands, the skill text carries the method: run `status` first to learn the window; state the retention window, the number of turns and the exact filter with every count; inspect one trace before aggregating; treat a `hermes.skill <name>` span as proof of a load, not of a decision; never dump full prompts across many spans (`--io` and `span` are for one turn at a time); expect backends to lag and Prometheus-style metrics to go stale after the process exits; remember that `logs` is empty unless `logs.capture` or `logs.events.enabled` is on.
 
 ## Limits
 

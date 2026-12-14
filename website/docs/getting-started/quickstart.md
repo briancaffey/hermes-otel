@@ -65,7 +65,7 @@ The plugin prints a connection banner on startup:
 
 ```text
 [hermes-otel] ✓ Phoenix at http://localhost:6006/v1/traces (traces only)
-[hermes-otel] ✓ content_capture=full — complete prompts and responses on every api.* span (set content_capture: preview or off to reduce)
+[hermes-otel] ✓ content_capture=full — complete prompts and responses on every chat span (set content_capture: preview or off to reduce)
 [hermes-otel] ✓ Live dashboard store active
 [hermes-otel] ✓ Phoenix reachable at localhost:6006 (<n> ms)
 [hermes-otel] Registered 35 hooks
@@ -78,21 +78,25 @@ If the third-from-last line says `⚠ Phoenix unreachable`, the container is not
 Open http://localhost:6006 in a browser. Pick the `hermes-agent` project and you'll see a full span tree:
 
 ```text
-agent
-└── llm.claude-sonnet-4-6
-    ├── api.claude-sonnet-4-6    prompt_tokens=312  completion_tokens=84
-    │   └── tool.bash            args.command="ls -la ~"   outcome=completed
-    └── api.claude-sonnet-4-6    prompt_tokens=518  completion_tokens=42
+invoke_agent hermes.session
+└── hermes.turn
+    ├── hermes.logical_llm_call
+    │   └── chat claude-sonnet-4-6      the model asks to run a command
+    ├── execute_tool terminal           the command runs
+    └── hermes.logical_llm_call
+        └── chat claude-sonnet-4-6      the model reads the result and answers
 ```
+
+The root span is the session; `hermes.turn` is the turn, and each model step is a `hermes.logical_llm_call` around its HTTP request, `chat <model>`. The [Concepts](/getting-started/concepts) page explains the tree.
 
 Each span carries:
 
-- User message on `llm.*` as `input.value`
-- Assistant response on `llm.*` as `output.value`
-- The complete request and response on each `api.*` span (the default `content_capture: full`; see [Conversation capture](/configuration/conversation-capture))
-- Tool arguments + result previews on `tool.*`
-- Token counts on `api.*`
-- Per-turn summary (tool count, tool names, final status) on the `agent` root
+- User message on `hermes.turn` as `input.value`
+- Assistant response on `hermes.turn` as `output.value`
+- The complete request and response on each `chat` span (the default `content_capture: full`; see [Conversation capture](/configuration/conversation-capture))
+- Tool arguments + result previews on `execute_tool`
+- Token counts on `chat`, summed for the turn on `hermes.turn` and the session span
+- Per-turn summary (tool count, tool names, final status) on `hermes.turn`
 
 ## What's next?
 

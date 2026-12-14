@@ -25,6 +25,8 @@ figure is quoted it carries the date and version it was measured against.
 
 Companion pages: the [overview](/backends/overview) says which backend to pick, each backend's own page has the setup, and in the repo [`docker-compose/README.md`](https://github.com/briancaffey/hermes-otel/blob/main/docker-compose/README.md) is the local-stack manual. This page is also [`docker-compose/QUIRKS.md`](https://github.com/briancaffey/hermes-otel/blob/main/docker-compose/QUIRKS.md) there.
 
+**Span names in the measurements.** The "Verified" lines and measured figures below were recorded with hermes-otel 1.x, whose spans were named `agent` / `cron` (the turn root), `llm.<model>`, `api.<model>` (one provider call) and `tool.<name>`. They are kept as recorded. In 2.0 the same spans are `invoke_agent hermes.session` and `hermes.turn`, `hermes.logical_llm_call`, `chat <model>` and `execute_tool <name>`; `hermes.turn` takes the place of the 1.x `llm.<model>` span, so a 2.0 trace has one span more per model step (the logical call). The [migration guide](/guides/migrating-to-2) maps each name.
+
 ## Part 1: the matrices
 
 Legend: **std** means the standard OTLP/HTTP paths `/v1/traces`,
@@ -272,7 +274,7 @@ running gateways are unaffected either way.
 | OpenLIT | `gen_ai.request.model`, `gen_ai.usage.*`, `gen_ai.tool.*` | n/a | no | `hermes.session_id` on logs |
 | MLflow | translators for GenAI semconv, OpenInference and OpenLLMetry | **computes itself** (`mlflow.trace.tokenUsage`), reads the root | yes (`mlflow.trace.cost`, priced models only) | `mlflow.trace.session` = Hermes session id |
 | Comet Opik | GenAI semconv and OpenInference; `gen_ai.request.model`, `gen_ai.provider.name` | **sums every span** → root roll-up dropped (`root_usage: false`, 1.24.0) | yes (`total_estimated_cost`, null for unknown models; before 1.24.0 the doubling also doubled the cost) | `thread_id` = Hermes session |
-| Laminar | `gen_ai.usage.*`; span types LLM (`api.*`, `llm.*`) and TOOL | reads the root | yes (0 for unknown models) | — |
+| Laminar | `gen_ai.usage.*`; span types LLM (`chat`; 1.x `api.*`, `llm.*`) and TOOL | reads the root | yes (0 for unknown models) | — |
 | LangWatch | `gen_ai.*` | **sums every span** → root roll-up dropped (`root_usage: false`, 1.24.0) | — | `thread_id` = Hermes session |
 | Latitude | GenAI semconv, explicitly | per span columns (`cost_*`) | yes | session column |
 | telemetry.dev | `gen_ai.*` only; OpenInference attributes ignored | — | — | `gen_ai.conversation.id` on the root |
@@ -284,10 +286,12 @@ Three things the plugin does here:
 1. It emits **both** conventions on every span: OTel GenAI `gen_ai.*` and
    OpenInference `llm.*`, so Phoenix and Langfuse and OpenLIT each find the
    spelling they index on without a mapping adapter.
-2. It puts the turn's token total on the `agent` / `cron` root **and** on each
-   `api.*` span. Backends that total a trace by summing every span (Opik,
-   LangWatch) would then show twice the tokens, so for those two types the
-   exporter bound to that entry rebuilds the root without
+2. It puts the turn's token total on the root `invoke_agent hermes.session`
+   span and on `hermes.turn` **and** on each `chat <model>` span (1.x: the
+   `agent` / `cron` root and each `api.*` span). Backends that total a trace by
+   summing every span (Opik, LangWatch) would then show the tokens more than
+   once, so for those two types the exporter bound to that entry rebuilds the
+   session and turn spans without
    `gen_ai.usage.*` / `llm.token_count.*` (`root_usage: false`, the
    `root_usage` field of their `BackendSpec`, #327, since 1.24.0; on 1.23 and
    earlier the totals double). Phoenix, Langfuse, MLflow and
@@ -419,10 +423,10 @@ Format: **quirk** → treatment (issue).
 ### Phoenix (`phoenix`)
 - Ingest and UI on one port, no redirect from the root → the endpoint must end in `/v1/traces`; the resolver uses it as given.
 - 405 on `/v1/metrics` and `/v1/logs` → a traces-only spec; no metrics or logs exporter is created; banner says "(traces only)" (#160). A collector in front can still take them: `metrics: true` on the entry overrides.
-- Reads OpenInference, not GenAI → the plugin emits both; tokens are on the `api.*` spans and Phoenix totals them itself.
+- Reads OpenInference, not GenAI → the plugin emits both; tokens are on the `chat` spans (1.x: `api.*`) and Phoenix totals them itself.
 - No default endpoint, despite what early docs promised (#93) → `requires endpoint`.
 - `status=error` on Phoenix means the **root** span's status, while the Live source means any span errored (#293); documented as a semantic difference.
-- GraphQL is the only read API; Phoenix 20 dropped the `rootSpansOnly` argument (every search became a 502 on 20.20.0, #293) → the adapter introspects the `Project` type once per URL and switches to `parent_id is None`. Legacy builds default `orphanSpanAsRootSpan` on, which leaks `api.*` spans whose parent was paged out → forced off.
+- GraphQL is the only read API; Phoenix 20 dropped the `rootSpansOnly` argument (every search became a 502 on 20.20.0, #293) → the adapter introspects the `Project` type once per URL and switches to `parent_id is None`. Legacy builds default `orphanSpanAsRootSpan` on, which leaks provider-call spans (`chat`, 1.x `api.*`) whose parent was paged out → forced off.
 - A project is the service → the `service` filter is `none`; a missing `project_name` is an error that lists the projects, never a silent fallback (#159).
 - `attributes` comes back as one nested JSON string → flattened to dotted keys by the adapter.
 
