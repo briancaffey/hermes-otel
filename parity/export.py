@@ -9,7 +9,7 @@ the hermes-otel plugin, ``nemorelay`` = NeMo Relay), named in ``DIR/parity_meta.
 - Phoenix: the arm's project's spans that started inside the run's window
 - hermes-otel's live store (the plugin's own record) and Relay's ATOF file
 
-The window is the run manifest's first turn minus two minutes to now. Exporters
+The window is the run manifest's first turn minus 15 seconds to now. Exporters
 batch and OpenObserve ingests with a lag: on the first quick run Relay's last
 spans and its metric points were not queryable until about a minute after the
 last turn, so the export waits until ``--settle`` seconds (default 90) have
@@ -46,6 +46,7 @@ OO = "http://localhost:5080"
 PHOENIX = "http://localhost:6006"
 DEFAULT_PROJECTS = {"hermesotel": "parity-hermes-otel", "nemorelay": "parity-nemo-relay"}
 DEFAULT_STREAMS = {"hermesotel": "parity_hermesotel", "nemorelay": "parity_nemorelay"}
+WINDOW_MARGIN_S = 15
 
 
 def _env(path: Path) -> dict:
@@ -155,7 +156,10 @@ def main() -> int:
     if wait > 0:
         print(f"waiting {wait:.0f} s for the exporters and ingest to settle", file=sys.stderr)
         time.sleep(wait)
-    start_us = int((min(r["start_unix"] for r in records) - 120) * 1e6)
+    # Every turn's start is taken before its process starts, so a small margin
+    # is enough; two minutes let an earlier run's last log records (another
+    # directory, the same streams) into this export.
+    start_us = int((min(r["start_unix"] for r in records) - WINDOW_MARGIN_S) * 1e6)
     end_us = int((time.time() + 60) * 1e6)
     summary = {"window": [start_us, end_us], "token": manifest.get("token")}
 
