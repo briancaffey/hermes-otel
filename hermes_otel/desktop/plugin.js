@@ -2306,6 +2306,32 @@ function commands() {
 
 // src/desktop/page.tsx
 import * as React43 from "react";
+
+// src/desktop/surfaces/pane-presence.ts
+var register = null;
+var dispose = null;
+var pages = 0;
+function managePane(reg) {
+  register = reg;
+  dispose = pages > 0 ? null : reg() || null;
+}
+function pageShown() {
+  pages += 1;
+  dispose?.();
+  dispose = null;
+  return () => {
+    pages = Math.max(0, pages - 1);
+    if (pages === 0 && register && !dispose) dispose = register() || null;
+  };
+}
+function resetPane() {
+  dispose?.();
+  register = null;
+  dispose = null;
+  pages = 0;
+}
+
+// src/desktop/page.tsx
 import { Codicon as Codicon5, cn as cn17, pluginSettingsHref as pluginSettingsHref2, useValue as useValue16 } from "@hermes/plugin-sdk";
 import { host as host5 } from "@hermes/plugin-sdk";
 
@@ -2777,7 +2803,7 @@ function setupProblems(r) {
         });
       }
     }
-    if (!exportedSignals(b).length) {
+    if (!exportedSignals(b).length && !SIGNALS2.some((s) => b.signals[s]?.readable)) {
       out.push({
         id: `silent-${b.name}`,
         level: "warn",
@@ -3699,6 +3725,11 @@ function shares(values) {
   const max = Math.max(0, ...values);
   return values.map((v) => max > 0 && v > 0 ? v / max : 0);
 }
+function distinctLabels(labels) {
+  const tails = labels.map((l) => l.includes("/") ? l.slice(l.lastIndexOf("/") + 1) : l);
+  if (tails.some((t) => !t) || new Set(tails).size !== new Set(labels).size) return labels;
+  return tails;
+}
 
 // src/desktop/inspector/tree.ts
 var isErrorSpan = (s) => statusCode(s.status) === "error";
@@ -4449,6 +4480,8 @@ var PANEL_QUERIES = [
   { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
   { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
   { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
+  { key: "callduration", otlp: "gen_ai.client.operation.duration", group: "gen_ai.request.model", agg: { live: "avg", backend: "avg" } },
+  { key: "ttfc", otlp: "hermes.api.time_to_first_chunk", group: "model", agg: { live: "avg", backend: "avg" } },
   { key: "cpu", otlp: "process.cpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
   { key: "gpu", otlp: "hw.gpu.utilization", group: "", agg: { live: "avg", backend: "avg" } }
 ];
@@ -4483,7 +4516,8 @@ var OVERVIEW_PANELS = [
     sub: (_l, b, s) => b && b.points ? `USD \xB7 ${per(s)}` : "no pricing data for the models used",
     unit: "USD",
     fmt: fmtCost,
-    rows: () => "total"
+    rows: () => "total",
+    hideWhenEmpty: true
   },
   { id: "tokens-type", query: "tokens", chart: "bars", title: () => "Tokens by type", unit: "tokens", rows: () => "total", color: 1 },
   { id: "calls-model", query: "calls", chart: "bars", title: () => "Calls by model", unit: "calls", rows: () => "total", color: 4 },
@@ -4498,7 +4532,53 @@ var OVERVIEW_PANELS = [
     rows: (live) => live ? "mean" : "total",
     color: 3
   },
-  { id: "approvals", query: "approvals", chart: "bars", title: () => "Approvals by choice", unit: "approvals", rows: () => "total", color: 5 },
+  {
+    id: "approvals",
+    query: "approvals",
+    chart: "bars",
+    title: () => "Approvals by choice",
+    unit: "approvals",
+    rows: () => "total",
+    color: 5,
+    hideWhenEmpty: true
+  },
+  {
+    id: "tool-calls",
+    query: "toolcalls",
+    chart: "bars",
+    title: () => "Tool calls by tool",
+    unit: "calls",
+    rows: () => "total",
+    color: 2,
+    onlyWithData: true,
+    hideWhenEmpty: true
+  },
+  {
+    id: "call-duration",
+    query: "callduration",
+    chart: "bars",
+    title: () => "Avg model call duration",
+    sub: () => "by model",
+    unit: "s",
+    fmt: (n) => fmtDurationMs(n * 1e3),
+    rows: () => "mean",
+    color: 4,
+    onlyWithData: true,
+    hideWhenEmpty: true
+  },
+  {
+    id: "ttfc",
+    query: "ttfc",
+    chart: "bars",
+    title: () => "Avg time to first chunk",
+    sub: () => "by model",
+    unit: "s",
+    fmt: (n) => fmtDurationMs(n * 1e3),
+    rows: () => "mean",
+    color: 6,
+    onlyWithData: true,
+    hideWhenEmpty: true
+  },
   {
     id: "cpu",
     query: "cpu",
@@ -4525,6 +4605,14 @@ function panelFigure(panel, b, isLocal) {
   if (panel.rows(isLocal) === "total") return seriesTotal(b);
   const vals = Object.values(b.series).flatMap((s) => s.filter((v) => v != null));
   return vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null;
+}
+function visiblePanels(data, errors, isLocal) {
+  return OVERVIEW_PANELS.filter((p) => {
+    const b = data[p.query] ?? null;
+    if (errors[p.query]) return true;
+    if (p.onlyWithData && !b) return false;
+    return !(p.hideWhenEmpty && panelFigure(p, b, isLocal) == null);
+  });
 }
 function panelFormat(panel, isLocal) {
   if (panel.fmt) return panel.fmt;
@@ -4681,7 +4769,8 @@ function BarList({
   const show = fmt || ((n) => fmtInt(Math.round(n)));
   const top = rows.slice(0, limit);
   const share = shares(top.map((r) => r.value));
-  return /* @__PURE__ */ React24.createElement("div", { className: "ho-barlist" }, /* @__PURE__ */ React24.createElement("ul", { "aria-label": label }, top.map((r, i) => /* @__PURE__ */ React24.createElement("li", { key: r.label, className: "ho-barlist-row" }, /* @__PURE__ */ React24.createElement("span", { className: "ho-barlist-label ho-mono" }, r.label), /* @__PURE__ */ React24.createElement("span", { className: "ho-barlist-track", "aria-hidden": "true" }, /* @__PURE__ */ React24.createElement("span", { className: "ho-barlist-bar", style: { width: `${share[i] * 100}%`, background: color || seriesColor(0) } })), /* @__PURE__ */ React24.createElement("span", { className: "ho-barlist-value ho-num" }, show(r.value))))), rows.length > top.length ? /* @__PURE__ */ React24.createElement("div", { className: "ho-chart-note" }, "+", rows.length - top.length, " more series") : null);
+  const names = distinctLabels(top.map((r) => r.label));
+  return /* @__PURE__ */ React24.createElement("div", { className: "ho-barlist" }, /* @__PURE__ */ React24.createElement("ul", { "aria-label": label }, top.map((r, i) => /* @__PURE__ */ React24.createElement("li", { key: r.label, className: "ho-barlist-row" }, /* @__PURE__ */ React24.createElement("span", { className: "ho-barlist-label ho-mono", title: r.label }, names[i]), /* @__PURE__ */ React24.createElement("span", { className: "ho-barlist-track", "aria-hidden": "true" }, /* @__PURE__ */ React24.createElement("span", { className: "ho-barlist-bar", style: { width: `${share[i] * 100}%`, background: color || seriesColor(0) } })), /* @__PURE__ */ React24.createElement("span", { className: "ho-barlist-value ho-num" }, show(r.value))))), rows.length > top.length ? /* @__PURE__ */ React24.createElement("div", { className: "ho-chart-note" }, "+", rows.length - top.length, " more series") : null);
 }
 
 // src/desktop/metrics/overview.tsx
@@ -4691,10 +4780,9 @@ function Headlines({ overview, isLocal }) {
   return /* @__PURE__ */ React25.createElement("div", { className: "ho-stats ho-metric-headlines" }, figures.map((h) => /* @__PURE__ */ React25.createElement(Stat, { key: h.label, label: h.label, value: overview ? h.value : null, sub: h.value != null ? h.sub : overview ? h.unknown : void 0 })));
 }
 function PanelGrid({ overview, loading, isLocal, bucketS }) {
-  return /* @__PURE__ */ React25.createElement("div", { className: "ho-metric-grid" }, OVERVIEW_PANELS.map((panel) => {
+  return /* @__PURE__ */ React25.createElement("div", { className: "ho-metric-grid" }, (overview ? visiblePanels(overview.data, overview.errors, isLocal) : OVERVIEW_PANELS.filter((p) => !p.onlyWithData)).map((panel) => {
     const b = overview?.data[panel.query] ?? null;
     const error = overview?.errors[panel.query];
-    if (panel.onlyWithData && !b && !error) return null;
     return /* @__PURE__ */ React25.createElement(MetricPanel, { key: panel.id, panel, b, error, loading: loading && !overview, isLocal, bucketS });
   }));
 }
@@ -5807,6 +5895,7 @@ function StoreNote() {
   return /* @__PURE__ */ React43.createElement("span", { className: "ho-header-note" }, /* @__PURE__ */ React43.createElement(StateDot, { state: paused ? "idle" : "running" }), " ", fmtInt(status2.data.spans), " spans buffered", paused ? ", paused" : "");
 }
 function Page() {
+  React43.useEffect(pageShown, []);
   const stored = useValue16($view);
   const paused = useValue16($paused);
   const [started] = React43.useState(() => {
@@ -7943,10 +8032,15 @@ var plugin_default = {
     ctx2.registerMany([
       { id: "page", area: ROUTES_AREA, title: "OpenTelemetry", data: { path: ROUTE }, render: () => /* @__PURE__ */ React49.createElement(Page, null) },
       { id: "nav", area: SIDEBAR_NAV_AREA, order: 60, data: { path: ROUTE, label: "OpenTelemetry", codicon: "broadcast" } },
-      { id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => /* @__PURE__ */ React49.createElement(SessionPane, null) },
       { id: "status", area: STATUSBAR_AREAS.right, order: 85, render: () => /* @__PURE__ */ React49.createElement(StatusItem, null) },
       ...commands()
     ]);
+    if (typeof ctx2.register === "function") {
+      managePane(() => ctx2.register({ id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => /* @__PURE__ */ React49.createElement(SessionPane, null) }));
+      ctx2.onDispose?.(resetPane);
+    } else {
+      ctx2.registerMany([{ id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => /* @__PURE__ */ React49.createElement(SessionPane, null) }]);
+    }
     registerSettings(ctx2);
   }
 };

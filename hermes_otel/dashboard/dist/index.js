@@ -4310,6 +4310,8 @@
     { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
     { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
     { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
+    { key: "callduration", otlp: "gen_ai.client.operation.duration", group: "gen_ai.request.model", agg: { live: "avg", backend: "avg" } },
+    { key: "ttfc", otlp: "hermes.api.time_to_first_chunk", group: "model", agg: { live: "avg", backend: "avg" } },
     { key: "cpu", otlp: "process.cpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
     { key: "gpu", otlp: "hw.gpu.utilization", group: "", agg: { live: "avg", backend: "avg" } }
   ];
@@ -4344,7 +4346,8 @@
       sub: (_l, b, s) => b && b.points ? `USD \xB7 ${per(s)}` : "no pricing data for the models used",
       unit: "USD",
       fmt: fmtCost,
-      rows: () => "total"
+      rows: () => "total",
+      hideWhenEmpty: true
     },
     { id: "tokens-type", query: "tokens", chart: "bars", title: () => "Tokens by type", unit: "tokens", rows: () => "total", color: 1 },
     { id: "calls-model", query: "calls", chart: "bars", title: () => "Calls by model", unit: "calls", rows: () => "total", color: 4 },
@@ -4359,7 +4362,53 @@
       rows: (live) => live ? "mean" : "total",
       color: 3
     },
-    { id: "approvals", query: "approvals", chart: "bars", title: () => "Approvals by choice", unit: "approvals", rows: () => "total", color: 5 },
+    {
+      id: "approvals",
+      query: "approvals",
+      chart: "bars",
+      title: () => "Approvals by choice",
+      unit: "approvals",
+      rows: () => "total",
+      color: 5,
+      hideWhenEmpty: true
+    },
+    {
+      id: "tool-calls",
+      query: "toolcalls",
+      chart: "bars",
+      title: () => "Tool calls by tool",
+      unit: "calls",
+      rows: () => "total",
+      color: 2,
+      onlyWithData: true,
+      hideWhenEmpty: true
+    },
+    {
+      id: "call-duration",
+      query: "callduration",
+      chart: "bars",
+      title: () => "Avg model call duration",
+      sub: () => "by model",
+      unit: "s",
+      fmt: (n) => fmtDurationMs(n * 1e3),
+      rows: () => "mean",
+      color: 4,
+      onlyWithData: true,
+      hideWhenEmpty: true
+    },
+    {
+      id: "ttfc",
+      query: "ttfc",
+      chart: "bars",
+      title: () => "Avg time to first chunk",
+      sub: () => "by model",
+      unit: "s",
+      fmt: (n) => fmtDurationMs(n * 1e3),
+      rows: () => "mean",
+      color: 6,
+      onlyWithData: true,
+      hideWhenEmpty: true
+    },
     {
       id: "cpu",
       query: "cpu",
