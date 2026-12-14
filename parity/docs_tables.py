@@ -50,6 +50,24 @@ def final_report(reports: Path = REPORTS) -> Path:
     return max(found, key=lambda p: (json.loads(p.read_text()).get("generated_at") or "", p.name))
 
 
+def newest_variants(final: Path) -> Dict[str, Tuple[Path, Dict]]:
+    """Each config variant's report: the full run's own, else the newest one
+    recorded for any earlier commit (a full run without variant runs keeps
+    the last variant results on the page; the file name names its commit)."""
+    out: Dict[str, Tuple[Path, Dict]] = {}
+    for v in VARIANTS:
+        own = final.with_name(f"{final.stem}-{v}.json")
+        if own.exists():
+            out[v] = (own, _load(own))
+            continue
+        pat = re.compile(rf"^\d{{4}}-\d{{2}}-\d{{2}}-[0-9a-f]{{7}}-{re.escape(v)}\.json$")
+        found = [p for p in final.parent.glob(f"*-{v}.json") if pat.match(p.name)]
+        if found:
+            best = max(found, key=lambda p: (_load(p).get("generated_at") or "", p.name))
+            out[v] = (best, _load(best))
+    return out
+
+
 def _load(path: Path) -> Dict[str, Any]:
     return json.loads(path.read_text())
 
@@ -224,11 +242,7 @@ def block_tree(scenario: str) -> str:
 def blocks() -> Dict[str, str]:
     final = final_report()
     rep = _load(final)
-    variants: Dict[str, Tuple[Path, Dict]] = {}
-    for v in VARIANTS:
-        p = final.with_name(f"{final.stem}-{v}.json")
-        if p.exists():
-            variants[v] = (p, _load(p))
+    variants = newest_variants(final)
     out = {
         "parity-source": block_source(final, rep, variants),
         "parity-headline": block_headline(rep, variants),

@@ -13,7 +13,7 @@ Hermes Agent ships with [NVIDIA NeMo Relay](https://hermesagent.com/docs/integra
 [//]: # (generated:parity-source:start)
 
 - Run: one live run of every scenario (28 scored), recorded 2026-12-14T01:31:18+00:00, model `nvidia/nemotron-3.5-lightning-30b-a3b` on provider `nvidia`, hermes-otel from the 2.0 branch (its version field still read 1.35.0; the release sets 2.0.0) with NeMo Relay 0.11 in the same Hermes process.
-- Report: `parity/reports/2026-12-13-3771e2b.json`, scored at commit `3771e2b`.
+- Report: `parity/reports/2026-12-13-9d8e212.json`, scored at commit `9d8e212`.
 - Config variants: `2026-12-13-3771e2b-session.json`, `2026-12-13-3771e2b-chunks.json`, each a run of the four variant scenarios.
 - Before: `parity/reports/2026-12-13-baseline-1.35.0.json` (hermes-otel 1.35 on the `parity/fixtures/2026-12-13` recording).
 

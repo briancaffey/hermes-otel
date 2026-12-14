@@ -29,3 +29,19 @@ def test_every_check_of_the_report_is_listed():
 def test_missing_markers_fail_loudly():
     with pytest.raises(SystemExit):
         docs_tables.splice("no markers here", "parity-headline", "x")
+
+
+def test_variants_fall_back_to_the_newest_earlier_run(tmp_path):
+    import json
+
+    def write(name, when):
+        (tmp_path / name).write_text(json.dumps({"generated_at": when}), encoding="utf-8")
+
+    write("2026-01-02-bbbbbbb.json", "2026-01-02")
+    write("2026-01-01-aaaaaaa-session.json", "2026-01-01")
+    write("2026-01-01-ccccccc-session.json", "2026-01-01T12")
+    write("2026-01-02-bbbbbbb-chunks.json", "2026-01-02")
+    write("baseline-session.json", "2099")  # not a dated report: ignored
+    got = docs_tables.newest_variants(tmp_path / "2026-01-02-bbbbbbb.json")
+    assert got["session"][0].name == "2026-01-01-ccccccc-session.json"
+    assert got["chunks"][0].name == "2026-01-02-bbbbbbb-chunks.json"
