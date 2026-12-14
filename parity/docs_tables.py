@@ -55,7 +55,10 @@ def _load(path: Path) -> Dict[str, Any]:
 
 
 def _cell(text: Any) -> str:
-    return str(text).replace("|", "\\|").replace("\n", " ")
+    """Text for a Markdown table cell on an MDX page: pipes, braces and angle
+    brackets escaped (MDX reads ``{...}`` as an expression, ``<x>`` as JSX)."""
+    out = str(text).replace("\n", " ").replace("|", "\\|")
+    return out.replace("{", "\\{").replace("}", "\\}").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _int(n: Any) -> str:
