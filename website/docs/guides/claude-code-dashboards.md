@@ -26,7 +26,7 @@ backends:
 | `claude_code` | `claude_code.session.count`, `claude_code.token.usage`, `claude_code.cost.usage`, `claude_code.active_time.total` **instead**: no duplicate series, and the Claude Code dashboards work |
 | `both` | both families: two series per point for these four, when you also keep a `hermes.*` dashboard |
 
-Everything else (`hermes.message.count`, `hermes.prompt_cache.*`, `gen_ai.*`, the kanban and approval counters, …) is untouched in every mode, and the plugin's own dashboard keeps reading the `hermes.*` names from its live store, so nothing in it changes. The environment variable is `HERMES_OTEL_METRIC_NAME_COMPAT`. The full name-by-name table, with the two semantic translations (Claude Code's `input` is the uncached prompt; the `reasoning` subset is not a `type`), is in the [metrics reference](/reference/metrics#claude-code-metric-name-compatibility).
+Everything else (`hermes.message.count`, `hermes.prompt_cache.*`, `gen_ai.*`, the kanban and approval counters, …) is untouched in every mode, and the plugin's own dashboard keeps reading the `hermes.*` names from its local store, so nothing in it changes. The environment variable is `HERMES_OTEL_METRIC_NAME_COMPAT`. The full name-by-name table, with the two semantic translations (Claude Code's `input` is the uncached prompt; the `reasoning` subset is not a `type`), is in the [metrics reference](/reference/metrics#claude-code-metric-name-compatibility).
 
 ## 2. The dashboard
 

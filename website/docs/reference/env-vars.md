@@ -128,6 +128,8 @@ Every scalar or list field of the config file can be overridden by `HERMES_OTEL_
 | Env var | Maps to | Type | Default |
 |---|---|---|---|
 | `HERMES_OTEL_ENABLED` | `enabled` | bool | `true` |
+| `HERMES_OTEL_MODE` | `mode` | string | `"read_write"` |
+| `HERMES_OTEL_RELAY_CONFIG` | `relay_config` | string | `""` |
 | `HERMES_OTEL_SAMPLE_RATE` | `sample_rate` | float | `null` |
 | `HERMES_OTEL_ROOT_SPAN_TTL_MS` | `root_span_ttl_ms` | int | `600000` |
 | `HERMES_OTEL_TRACE_SCOPE` | `trace_scope` | string | `"turn"` |
@@ -170,7 +172,6 @@ Every scalar or list field of the config file can be overridden by `HERMES_OTEL_
 | `HERMES_OTEL_LOG_BATCH_MAX_QUEUE_SIZE` | `log_batch_max_queue_size` | int | `2048` |
 | `HERMES_OTEL_LOG_BATCH_MAX_EXPORT_BATCH_SIZE` | `log_batch_max_export_batch_size` | int | `512` |
 | `HERMES_OTEL_LOG_BATCH_EXPORT_TIMEOUT_MS` | `log_batch_export_timeout_ms` | int | `30000` |
-| `HERMES_OTEL_LOG_LIVE_MIN_LEVEL` | `log_live_min_level` | string | `"INFO"` |
 | `HERMES_OTEL_LOG_EVENTS` | `log_events` | bool | `false` |
 | `HERMES_OTEL_LOG_EVENTS_STREAM_CHUNKS` | `log_events_stream_chunks` | bool | `false` |
 | `HERMES_OTEL_LOG_EVENTS_CONTENT` | `log_events_content` | string | `"inherit"` |
@@ -186,9 +187,12 @@ Every scalar or list field of the config file can be overridden by `HERMES_OTEL_
 | `HERMES_OTEL_REMOTE_PARENT` | `remote_parent` | bool | `true` |
 | `HERMES_OTEL_PROBE_BACKENDS` | `probe_backends` | bool | `true` |
 | `HERMES_OTEL_DISCOVERY_PROMPT` | `discovery_prompt` | bool | `false` |
-| `HERMES_OTEL_DASHBOARD_LIVE` | `dashboard_live` | bool | `true` |
-| `HERMES_OTEL_DASHBOARD_LIVE_MAX_SPANS` | `dashboard_live_max_spans` | int | `1000` |
-| `HERMES_OTEL_DASHBOARD_LIVE_RETENTION_HOURS` | `dashboard_live_retention_hours` | float | `168.0` |
+| `HERMES_OTEL_LOCAL_STORE_ENABLED` | `local_store_enabled` | bool | `true` |
+| `HERMES_OTEL_LOCAL_STORE_PATH` | `local_store_path` | string | `""` |
+| `HERMES_OTEL_LOCAL_STORE_MAX_ROWS` | `local_store_max_rows` | int | `1000` |
+| `HERMES_OTEL_LOCAL_STORE_RETENTION_HOURS` | `local_store_retention_hours` | float | `168.0` |
+| `HERMES_OTEL_LOCAL_STORE_MODE` | `local_store_mode` | string | *(unset)* |
+| `HERMES_OTEL_LOCAL_STORE_LOG_MIN_LEVEL` | `local_store_log_min_level` | string | `"INFO"` |
 | `HERMES_OTEL_HOST_METRICS` | `host_metrics` | bool | `false` |
 | `HERMES_OTEL_HOST_METRICS_GPU` | `host_metrics_gpu` | string | `"auto"` |
 | `HERMES_OTEL_HOST_METRICS_INTERVAL_MS` | `host_metrics_interval_ms` | int | `1000` |
@@ -208,8 +212,20 @@ Every scalar or list field of the config file can be overridden by `HERMES_OTEL_
 | Var | Effect |
 |---|---|
 | `HERMES_OTEL_CONFIG` | Explicit path to the config file; highest precedence — see [Where does the config live?](/configuration/overview) |
-| `HERMES_HOME` | Hermes' home (default `~/.hermes`); the plugin resolves `hermes_otel.yaml`, the live store and the debug log under it. Inside a multiplexed gateway each profile's plugin uses that profile's home instead, via Hermes's own resolver ([profiles](/configuration/profiles)) |
-| `HERMES_OTEL_LIVE_DB` | Path of the live dashboard's SQLite store (default `$HERMES_HOME/hermes_otel_live.db`) |
+| `HERMES_HOME` | Hermes' home (default `~/.hermes`); the plugin resolves `hermes_otel.yaml`, the local store and the debug log under it. Inside a multiplexed gateway each profile's plugin uses that profile's home instead, via Hermes's own resolver ([profiles](/configuration/profiles)) |
+| `HERMES_OTEL_LOCAL_STORE_PATH` | Path of the [local store](/configuration/local-store) file (default `$HERMES_HOME/hermes_otel_local.db`); the same as `local_store.path` |
+
+## Renamed in 2.0
+
+Each of these is ignored, with one warning at startup naming its replacement.
+
+| Old variable | Use instead |
+|---|---|
+| `HERMES_OTEL_DASHBOARD_LIVE` | `HERMES_OTEL_LOCAL_STORE_ENABLED` |
+| `HERMES_OTEL_DASHBOARD_LIVE_MAX_SPANS` | `HERMES_OTEL_LOCAL_STORE_MAX_ROWS` |
+| `HERMES_OTEL_DASHBOARD_LIVE_RETENTION_HOURS` | `HERMES_OTEL_LOCAL_STORE_RETENTION_HOURS` |
+| `HERMES_OTEL_LOG_LIVE_MIN_LEVEL` | `HERMES_OTEL_LOCAL_STORE_LOG_MIN_LEVEL` |
+| `HERMES_OTEL_LIVE_DB` | `HERMES_OTEL_LOCAL_STORE_PATH` |
 
 ## OpenTelemetry SDK
 

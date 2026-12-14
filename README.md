@@ -125,15 +125,17 @@ The plugin also shows what it recorded, with no backend needed, from a local sto
 - **Dashboard tab.** An **OTel** tab in the Hermes web dashboard (`hermes dashboard`): [docs](https://briancaffey.github.io/hermes-otel/dashboard).
 - **Hermes Desktop.** An **OpenTelemetry** page in the Desktop app, with a telemetry pane beside each chat and a status-bar item. Switch it on under Settings → Plugins: [docs](https://briancaffey.github.io/hermes-otel/desktop).
 
-Both show live turns, trace search with a span waterfall, sessions, metrics, logs and the settings in force, and both can read back from a configured backend that has an adapter.
+Both show live turns, trace search with a span waterfall, sessions, metrics, logs, the settings in force and an About view (versions, the active mode, every destination), and both can read back from a configured backend that has an adapter.
+
+Each destination has a mode: `read_write` (default), `write_only` or `read_only`, so a backend that another exporter fills (NeMo Relay, for one) can be read without exporting to it, and `relay_config: true` reads Relay's own backend list. See [the local store](https://briancaffey.github.io/hermes-otel/configuration/local-store) and [read and write modes](https://briancaffey.github.io/hermes-otel/configuration/read-write-modes).
 
 ## Ask the agent
 
-The plugin ships a Hermes skill, `hermes_otel:observability`, with a terminal query tool the agent runs from the chat. Ask "why was my last turn slow?", "what did this session cost?" or "how often was the deployer skill loaded this week?" and it lists turns, draws one as the span tree above, totals tokens and cost per model, tool or session, and reads metrics and logs, from the local live store (no backend needed) or from any configured backend with a dashboard adapter.
+The plugin ships a Hermes skill, `hermes_otel:observability`, with a terminal query tool the agent runs from the chat. Ask "why was my last turn slow?", "what did this session cost?" or "how often was the deployer skill loaded this week?" and it lists turns, draws one as the span tree above, totals tokens and cost per model, tool or session, and reads metrics and logs, from the local store (no backend needed) or from any configured backend with a dashboard adapter.
 
 ```text
 $ python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py trace d5ba5e2ade5a
-trace d5ba5e2ade5a1593732337450ea61f82 · source live · 2026-12-14 01:35:26 UTC · session local-cb214ab0b219ebe03bc4c3845047db0efddaea08af17033ff5cbc35ac102d86d · model nvidia/nemotron-3.5-lightning-30b-a3b
+trace d5ba5e2ade5a1593732337450ea61f82 · source local · 2026-12-14 01:35:26 UTC · session local-cb214ab0b219ebe03bc4c3845047db0efddaea08af17033ff5cbc35ac102d86d · model nvidia/nemotron-3.5-lightning-30b-a3b
 
 invoke_agent hermes.session                              4.33 s  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇
     ↳ turn 1 · 25,626 tok · cli

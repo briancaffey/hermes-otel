@@ -48,7 +48,7 @@ For each backend:
 Attach to single TracerProvider (all processors)
 ```
 
-Each backend gets its own processor — that's the non-blocking-per-backend isolation that makes multi-backend safe. The live store (for the dashboard) is one more processor beside them. After building the pipeline, `init()` starts the reachability probe (`probe_backends`, on by default): one TCP connect per backend endpoint on a background thread, logged as reachable or unreachable. It never delays an export.
+Each backend gets its own processor — that's the non-blocking-per-backend isolation that makes multi-backend safe. The local store (for the dashboard) is one more processor beside them. After building the pipeline, `init()` starts the reachability probe (`probe_backends`, on by default): one TCP connect per backend endpoint on a background thread, logged as reachable or unreachable. It never delays an export.
 
 ## 3. Hooks → spans
 
@@ -104,7 +104,7 @@ Each line is the module's own docstring in one sentence.
 | `plugin.yaml` | Hermes manifest — declares provided hooks |
 | `requirements.txt`, `after-install.md` | The runtime dependencies Hermes installs, and the note it shows after `hermes plugins install` |
 | `tracer.py` | `HermesOTelPlugin`, the tracer manager, one per Hermes home in the process (`tracer_for_home()`): `init()` reads the config, resolves the backends and holds the one `Pipeline`; `record_metric`; `get_tracer()` returns the tracer the running hook was registered for (`bind_tracer`) |
-| `pipeline.py` | The export pipeline: `build_pipeline()` wires the Resource, one `BatchSpanProcessor` per backend behind the common-attributes, live-store and MCP-ping-filter processors, one metric reader per metrics backend and the logs pipeline into one `Pipeline` with `force_flush()` and `shutdown()` |
+| `pipeline.py` | The export pipeline: `build_pipeline()` wires the Resource, one `BatchSpanProcessor` per backend behind the common-attributes, local-store and MCP-ping-filter processors, one metric reader per metrics backend and the logs pipeline into one `Pipeline` with `force_flush()` and `shutdown()` |
 | `pipeline_env.py` | Leaf module: the OTLP endpoint and header environment the exporters see, the host platform the Resource describes, and the token-usage attribute filter the root roll-up applies |
 | `otlp_transport.py` | Builds each backend's OTLP exporters: HTTP/protobuf or gRPC, and the TLS / mTLS files (`certificate_file`, `client_certificate_file`, `client_key_file`, `insecure`) with their `OTEL_EXPORTER_OTLP_*` fallbacks |
 | `flush.py` | `Flusher`: the coalesced background turn-end flush |
@@ -137,7 +137,7 @@ Each line is the module's own docstring in one sentence.
 | File | Role |
 |---|---|
 | `instruments.py` | The metric instruments: one `InstrumentSpec` table drives creation and `record_metric`, plus the Views, temporality and aggregation helpers |
-| `host_bridge.py` | `HostMetrics`: the host sampler's lifecycle, its mirror into the live store and the observable instruments on the meter |
+| `host_bridge.py` | `HostMetrics`: the host sampler's lifecycle, its mirror into the local store and the observable instruments on the meter |
 | `host_metrics.py` | In-process host sampler: process-tree and whole-host CPU plus GPU readings, one reading per `interval_ms` into a bounded ring |
 | `gpu_probe.py` | GPU readings (AMD via amdsmi, NVIDIA via pynvml); both SDKs imported lazily |
 
@@ -149,16 +149,16 @@ Each line is the module's own docstring in one sentence.
 | `log_events.py` | The structured events the hooks emit as OTel log records with `event_name`, on the plugin's own scope |
 | `severity.py` | The one log-severity vocabulary: Python levels, OTel severity numbers and level names translated in one place; the dashboard adapters import it too |
 
-**Live store and query CLI**
+**Local store and query CLI**
 
 | File | Role |
 |---|---|
-| `live_store.py` | `LiveStore`: the bounded SQLite (WAL) file the gateway writes and the dashboard reads; one `events` table with indexed columns extracted at insert time |
-| `live_store_registry.py` | Which `LiveStore` a process uses: `get_live_store` (the gateway's one writer) and `get_live_store_for_home` (one reader per profile in the dashboard) |
-| `live_summary.py` | Pure trace arithmetic over stored span dicts: `summarize_trace` with its root, totals and delegation roll-ups, shared by the live store, the dashboard API and the query CLI |
-| `buckets.py` | Time-bucket aggregation shared by the live store and `dashboard/backends/metrics_math`; a leaf module |
+| `local_store.py` | `LocalStore`: the bounded SQLite (WAL) file the gateway writes and the dashboard reads; one `events` table with indexed columns extracted at insert time |
+| `local_store_registry.py` | Which `LocalStore` a process uses: `get_local_store` (the gateway's one writer) and `get_local_store_for_home` (one reader per profile in the dashboard) |
+| `local_summary.py` | Pure trace arithmetic over stored span dicts: `summarize_trace` with its root, totals and delegation roll-ups, shared by the local store, the dashboard API and the query CLI |
+| `buckets.py` | Time-bucket aggregation shared by the local store and `dashboard/backends/metrics_math`; a leaf module |
 | `query_cli.py` | The terminal query tool behind the `observability` skill: recent turns, one turn as a span tree, sessions, totals, metrics, logs, read-only SQL |
-| `query_sources.py` | Where the CLI reads from: `LiveSource` (the SQLite live store) and `BackendSource` (a dashboard adapter) behind the same six methods |
+| `query_sources.py` | Where the CLI reads from: `LocalSource` (the SQLite local store) and `BackendSource` (a dashboard adapter) behind the same six methods |
 | `query_render.py` | Terminal rendering for the CLI: formatters, tables, the span tree and `span_summary`, driven by a per-kind field table |
 | `skills/observability/` | The `observability` skill: `SKILL.md` and `scripts/otel.py`, a launcher for `query_cli.main` |
 
@@ -166,7 +166,7 @@ Each line is the module's own docstring in one sentence.
 
 | File | Role |
 |---|---|
-| `dashboard/` | The tab's Python side: `plugin_api.py` (FastAPI routes at `/api/plugins/hermes_otel/*`), `live_api.py` (the `/live/*` routes over the live store), `route_helpers.py` (plugin-module import, query windows, the bucket-count guard); `dist/` holds the built front-end bundle |
+| `dashboard/` | The tab's Python side: `plugin_api.py` (FastAPI routes at `/api/plugins/hermes_otel/*`), `local_api.py` (the `/local/*` routes over the local store), `route_helpers.py` (plugin-module import, query windows, the bucket-count guard); `dist/` holds the built front-end bundle |
 | `dashboard/backends/` | The adapter registry (`__init__.py`), `base.py` (`BackendAdapter`, the search template, the HTTP core), one adapter module per backend type, and the shared pieces: `shapes` (card rows, OTLP spans, the decoders, `coerce_tag`), `paging`, `metrics_math`, `timeconv`, the `_prometheus` / `_loki` mixins and `_attrs` |
 
 **Utilities**
@@ -174,7 +174,7 @@ Each line is the module's own docstring in one sentence.
 | File | Role |
 |---|---|
 | `helpers.py` | Text helpers, no OTel import: clipping, serialising, the plugin version, the fleet profile name and W3C `traceparent` parsing |
-| `coerce.py` | Scalar coercion (`to_int`, `to_optional_int`, `optional_number`, `coerce_bool`) shared by the hooks, the live store and the query CLI; a leaf module |
+| `coerce.py` | Scalar coercion (`to_int`, `to_optional_int`, `optional_number`, `coerce_bool`) shared by the hooks, the local store and the query CLI; a leaf module |
 | `hermes_home.py` | Which Hermes home and profile this plugin instance belongs to, through the context-local override a multiplexed gateway sets, not `HERMES_HOME` |
 | `debug_utils.py` | Optional debug log to `$HERMES_HOME/plugins/hermes_otel/debug.log`, with the SDK's warnings forwarded into it |
 | `testing.py` | The supported test seam: `reset_state`, `install_singleton`, `attach_pipeline`, `attach_logs`, `build_inmemory_plugin` |

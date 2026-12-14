@@ -23,9 +23,9 @@ hermes -p <name> plugins enable hermes_otel
 
 The plugin reads its configuration from the home of the profile it runs in, in the usual order: `HERMES_OTEL_CONFIG`, then `<home>/hermes_otel.yaml`, then the legacy copy in the plugin directory. Environment variables (`OTEL_*`, `HERMES_OTEL_*`) come from that profile's `.env`. So:
 
-- Put a `hermes_otel.yaml` (or the `OTEL_*` variables in `.env`) in each profile's home. A profile without either exports nothing and keeps only its live store.
+- Put a `hermes_otel.yaml` (or the `OTEL_*` variables in `.env`) in each profile's home. A profile without either exports nothing and keeps only its local store.
 - Give each profile its own `project_name` when they share a backend, so Phoenix or Langfuse show one project per agent. The `hermes.profile` attribute (below) separates them even when they share one.
-- The [live store](/dashboard#the-live-store), the debug log and the plugin's `config.yaml` all live under that profile's home: `<home>/hermes_otel_live.db`, `<home>/plugins/hermes_otel/debug.log`.
+- The [local store](/dashboard#the-local-store), the debug log and the plugin's `config.yaml` all live under that profile's home: `<home>/hermes_otel_local.db`, `<home>/plugins/hermes_otel/debug.log`.
 
 The [skill's terminal tool](/skill) reads the same home. `otel.py status` prints the home and profile it resolved, and `--db` points it at another profile's store.
 
@@ -33,13 +33,13 @@ The [skill's terminal tool](/skill) reads the same home. `otel.py status` prints
 
 With `gateway.multiplex_profiles` on, one gateway process serves the default profile and every named profile. Hermes registers the plugin once **per profile** in that process, inside that profile's home, and dispatches a turn's hooks to the registration that belongs to the profile the message was routed to. A plugin installed into a profile's `plugins/` directory is also imported once per profile; one installed as a Python package (the `entrypoint` source in `hermes plugins list`) is imported once for the process and registered once per profile. Both give every profile its own tracer. Since 1.14 the plugin resolves its home through Hermes's scope-aware resolver rather than the process's `HERMES_HOME`, so in a multiplexed gateway:
 
-- each profile's tracer reads its own `hermes_otel.yaml`, writes its own live store and debug log, and exports to its own backends, with its own `service.name` when [`service_name_from_profile`](#one-service-per-profile) is on;
+- each profile's tracer reads its own `hermes_otel.yaml`, writes its own local store and debug log, and exports to its own backends, with its own `service.name` when [`service_name_from_profile`](#one-service-per-profile) is on;
 - every session span and `hermes.turn`, the turn summary and every metric carry the profile's name;
 - the profiles never share a tracer, a queue or a store, and one profile's failure to export never touches another's.
 
-Before 1.14 every copy resolved the default profile's home: they shared one config file and one live store, and nothing said which agent a trace came from.
+Before 1.14 every copy resolved the default profile's home: they shared one config file and one local store, and nothing said which agent a trace came from.
 
-Earlier versions kept one tracer per imported module. With the package install that is one tracer for the whole gateway, so the profile that loaded first supplied the config, the backends, the live store and the `service.name` / `hermes.profile` labels for every profile ([#720](https://github.com/briancaffey/hermes-otel/issues/720)). If you run such a version, enable the directory copy instead: `hermes -p <name> plugins disable hermes_otel`, then `hermes -p <name> plugins enable hermes-otel/hermes_otel`.
+Earlier versions kept one tracer per imported module. With the package install that is one tracer for the whole gateway, so the profile that loaded first supplied the config, the backends, the local store and the `service.name` / `hermes.profile` labels for every profile ([#720](https://github.com/briancaffey/hermes-otel/issues/720)). If you run such a version, enable the directory copy instead: `hermes -p <name> plugins disable hermes_otel`, then `hermes -p <name> plugins enable hermes-otel/hermes_otel`.
 
 One gateway per profile (`multiplex_profiles: false`, or `hermes -p <name> gateway run`) is a separate process per profile with `HERMES_HOME` set, which was already isolated.
 
@@ -53,7 +53,7 @@ One gateway per profile (`multiplex_profiles: false`, or `hermes -p <name> gatew
 
 The name is the one `hermes profile list` shows, derived the way Hermes derives it (`hermes_cli.profiles.get_active_profile_name`). It is a bounded label: one value per plugin instance, so it does not add cardinality.
 
-Filter by it wherever the backend allows: `hermes.profile = "coder"` on spans in Phoenix; `profile="coder"` on any metric in Prometheus-style backends; the [dashboard tab](/dashboard) lists it in each trace's attributes. The terminal tool's `traces --text coder` matches it in the live store, and `stats` per profile is one store per profile anyway.
+Filter by it wherever the backend allows: `hermes.profile = "coder"` on spans in Phoenix; `profile="coder"` on any metric in Prometheus-style backends; the [dashboard tab](/dashboard) lists it in each trace's attributes. The terminal tool's `traces --text coder` matches it in the local store, and `stats` per profile is one store per profile anyway.
 
 ## One service per profile {#one-service-per-profile}
 

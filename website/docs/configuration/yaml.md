@@ -246,7 +246,7 @@ disable_spans:
   - approval
 ```
 
-A disabled instrument does not exist for the process: it is not created on the meter, `record_metric` records nothing for it (the dashboard's live store included), and a `DropAggregation` View on its name keeps anything else recorded under that name out of the export. The Settings tab shows both lists, and the plugin logs them at init.
+A disabled instrument does not exist for the process: it is not created on the meter, `record_metric` records nothing for it (the dashboard's local store included), and a `DropAggregation` View on its name keeps anything else recorded under that name out of the export. The Settings tab shows both lists, and the plugin logs them at init.
 
 Valid `disable_metrics` entries, one row per instrument (the first column is what the config stores and the Settings tab shows):
 
@@ -367,15 +367,19 @@ probe_backends: true
 discovery_prompt: false
 ```
 
-## Live store and host metrics
+## Local store and host metrics
 
 ```yaml
-# Keep recent spans, metrics and logs in $HERMES_HOME/hermes_otel_live.db
-# (override the path with HERMES_OTEL_LIVE_DB) for the dashboard's Live mode.
-# Env: HERMES_OTEL_DASHBOARD_LIVE. Default: true.
-dashboard_live: true
-dashboard_live_max_spans: 1000        # rows kept per kind (spans, metrics, logs)
-dashboard_live_retention_hours: 168   # older rows are dropped; 0 = row cap only
+# Keep recent spans, metrics and logs in a SQLite file on this machine for
+# the Dashboard, the Desktop page and otel.py. See /configuration/local-store.
+# `local_store: false` turns it off. Env: HERMES_OTEL_LOCAL_STORE_<KEY>.
+local_store:
+  enabled: true
+  path: ""                 # default $HERMES_HOME/hermes_otel_local.db
+  max_rows: 1000           # rows kept per signal (spans, metrics, logs)
+  retention_hours: 168     # older rows are dropped; 0 = row cap only
+  mode: read_write         # default: the top-level mode
+  log_min_level: INFO      # floor for log records kept in the store
 
 # CPU / GPU sampling. See /configuration/host-metrics.
 host_metrics: false

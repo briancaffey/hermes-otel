@@ -11,7 +11,7 @@ hermes-otel has two configuration surfaces:
 1. **Environment variables**: pick a single backend, hold secrets, and override any scalar setting (`HERMES_OTEL_*`).
 2. **`config.yaml`** (the file is `hermes_otel.yaml`): shape the telemetry (content capture, sampling, resource attributes, batch tuning) and list several backends.
 
-Both are optional. With nothing set, the plugin runs with its defaults and keeps telemetry in the local live store for the dashboard. One backend variable (for example `OTEL_PHOENIX_ENDPOINT`) is enough to export.
+Both are optional. With nothing set, the plugin runs with its defaults and keeps telemetry in the local store for the dashboard. One backend variable (for example `OTEL_PHOENIX_ENDPOINT`) is enough to export.
 
 ## Precedence
 
@@ -64,7 +64,7 @@ Malformed YAML logs a single warning at startup and falls back to defaults — i
 Set one backend's env vars. If several are set, the first match in a fixed order wins (LangSmith first, Phoenix last; the order is `ENV_PRIORITY` in `hermes_otel/backend_specs.py`). No `config.yaml` needed for the backend; an optional `config.yaml` shapes telemetry.
 
 **Multi-backend (YAML-driven):**
-Set `backends:` in `config.yaml` with one or more entries. Env-var detection is **skipped**. An invalid entry is skipped with a warning; when every entry is invalid the plugin runs live-only (the in-process dashboard store, as with no backend configured) unless `dashboard_live` is off. See [Multi-backend fan-out](/backends/multi-backend).
+Set `backends:` in `config.yaml` with one or more entries. Env-var detection is **skipped**. An invalid entry is skipped with a warning; when every entry is invalid the plugin runs local-store-only (the in-process dashboard store, as with no backend configured) unless `local_store.enabled` is off. See [Multi-backend fan-out](/backends/multi-backend).
 
 ## Quick config tour
 

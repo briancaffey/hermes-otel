@@ -12,7 +12,7 @@ tree, the whole host, and any AMD / NVIDIA GPU on a fixed interval and exports
 the readings **through the same OTel pipeline as everything else**: as
 metrics on every backend that receives metrics, and as average / peak
 utilization attributes on each `execute_tool` span. Nothing is written to disk
-except the copy in the dashboard's live store.
+except the copy in the dashboard's local store.
 
 **Off by default.** It costs one daemon thread per Hermes process (not per
 session) and, at the default one-second interval, well under a percent of a
@@ -71,7 +71,7 @@ core busy), as the conventions specify — a single fully-busy core on an
 **plus every child it spawned** (tool subprocesses, MCP servers it launched);
 an external inference server is not a child and is excluded by construction.
 
-The readings are also copied into the [live store](/dashboard#the-live-store) behind the dashboard.
+The readings are also copied into the [local store](/dashboard#the-local-store) behind the dashboard.
 
 ### Span attributes
 

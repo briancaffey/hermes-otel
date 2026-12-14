@@ -121,6 +121,8 @@ hermes-otel exports plain **OTLP** (OpenTelemetry's wire protocol) over HTTP, or
 
 ## Signal support
 
+Each entry's `mode` (2.0) decides whether the plugin exports to it, reads from it, or both: `read_write` (default), `write_only`, `read_only`, per entry or per signal. The table below is what a `read_write` entry exports by default. See [read and write modes](/configuration/read-write-modes).
+
 Backends differ in which OTel signals they accept. Each backend type turns off, by default, the signals its backend can't take, so you don't need to configure anything. An explicit `traces` / `metrics` / `logs` on the entry still wins.
 
 | Backend | Traces | Metrics | Logs |

@@ -70,6 +70,8 @@ const sidebars: SidebarsConfig = {
       items: [
         'configuration/overview',
         'configuration/yaml',
+        'configuration/read-write-modes',
+        'configuration/local-store',
         'configuration/environment-variables',
         'configuration/short-lived-credentials',
         'configuration/sampling',

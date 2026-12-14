@@ -73,7 +73,7 @@ review misses the one `import`-time side effect. While reading, extract:
   new processes or threads, new network calls.
 - **Integration style:** does it call the plugin's own seams
   (`tracer.start_span` / `end_span` / `record_metric`, `plugin_config`,
-  `log_handler`, `live_store`) — or does it wrap / monkeypatch / re-implement
+  `log_handler`, `local_store`) — or does it wrap / monkeypatch / re-implement
   them? Anything that runs at import time or patches a class attribute is a
   red flag to test, not an automatic reject.
 - **Hook contract:** which hooks it touches, whether handlers still accept
@@ -103,7 +103,7 @@ sentence. Run every new piece of data the PR produces through this table:
 | Privacy? | Respects `capture_previews`, the `*_preview_max_chars` clips, `capture_full_*`, `capture_sender_id`. Anything that writes prompts / tool args / tool output somewhere new must go through the same gates. |
 | Backend-agnostic? | No feature that only works with files on the local disk, one UI, or one vendor. If a backend can't render it, that's the backend's limitation to document, not a reason to add a sidecar renderer. |
 | Fail-open? | A telemetry failure can never raise into the agent loop, block a hook, or change tool behaviour. |
-| Already exists? | Is the thing the PR builds already provided by the OTel Collector (`hostmetrics` receiver, DCGM / AMD SMI exporters, file exporter), by an existing plugin module (`live_store` for local capture, `session_state` for per-turn aggregates), or by an existing attribute? Prefer composing over re-implementing. |
+| Already exists? | Is the thing the PR builds already provided by the OTel Collector (`hostmetrics` receiver, DCGM / AMD SMI exporters, file exporter), by an existing plugin module (`local_store` for local capture, `session_state` for per-turn aggregates), or by an existing attribute? Prefer composing over re-implementing. |
 
 **Hermes runtime realities the PR must survive** (contributors usually test in
 one-shot CLI mode and miss these):
@@ -167,7 +167,7 @@ Never edit the real `~/.hermes`. Build a scratch home from it:
 ```bash
 H=$SCRATCH/hermes-home; mkdir -p $H/plugins
 cp ~/.hermes/{config.yaml,.env,auth.json,hermes_otel.yaml} $H/
-rsync -a --exclude='live.db*' --exclude='__pycache__' $SCRATCH/pr<N>-wt/hermes_otel/ $H/plugins/hermes_otel/
+rsync -a --exclude='*.db*' --exclude='__pycache__' $SCRATCH/pr<N>-wt/hermes_otel/ $H/plugins/hermes_otel/
 sed -i '' 's/^project_name: .*/project_name: pr<N>-review/' $H/hermes_otel.yaml   # isolate in the backend UI
 mkdir -p $SCRATCH/run1 && cd $SCRATCH/run1        # a clean, throwaway CWD — watch what appears in it
 HERMES_HOME=$H <PR's env flags> hermes chat -q "<prompt that exercises the feature>" --oneshot -Q --yolo
@@ -178,9 +178,9 @@ and poll. Enable every opt-in flag the PR adds so the new path actually runs.)
 
 Then look at three places:
 
-1. **The plugin's own record:** `sqlite3 $H/hermes_otel_live.db
+1. **The plugin's own record:** `sqlite3 $H/hermes_otel_local.db
    "select json_extract(data,'$.name'), json_extract(data,'$.attributes.\"<new.attr>\"') from events where kind='span'"`
-   (the live store lives in `$HERMES_HOME`, not the plugin dir, since #100;
+   (the local store lives in `$HERMES_HOME`, not the plugin dir, since #100;
    `sqlite3` on a wrong path silently creates an empty file and reports
    "no such table: events")
    and `$H/plugins/hermes_otel/debug.log` if `HERMES_OTEL_DEBUG=true`.

@@ -3,7 +3,7 @@ name: hermes-otel-dashboard-verify
 description: >-
   Prove that the hermes-otel dashboard reads one backend correctly for every
   signal it exports: run a fixed, marked workload through Hermes, use the
-  plugin's live store as the oracle, check the backend adapter through the
+  plugin's local store as the oracle, check the backend adapter through the
   plugin API, then drive the real dashboard tab in a browser (Playwright) and
   compare what the page shows with what the API answered. One command per
   backend, a pass/fail report with screenshots, and a fix loop. Use it after
@@ -22,10 +22,10 @@ the browser. This skill tests neither with a fake: a real Hermes run, a real
 backend, the real plugin API and a real browser, and one script that scores all
 of it.
 
-**The oracle is the live store.** Every turn the workload runs is recorded by
-the plugin's own SQLite live store (`$HERMES_HOME/hermes_otel_live.db`) in the
+**The oracle is the local store.** Every turn the workload runs is recorded by
+the plugin's own SQLite local store (`$HERMES_HOME/hermes_otel_local.db`) in the
 same process that exported it. Whatever a backend answers for a turn must agree
-with the live store for that turn: same spans, same status, same tokens, same
+with the local store for that turn: same spans, same status, same tokens, same
 log lines, same metric totals. "Standard and reliable" means: *the backend
 shows exactly what the plugin emitted, through the same page, with the same
 numbers.*
@@ -78,7 +78,7 @@ backend in that window shows up as a mismatch.
 ### The checks
 
 Every check has an id; the report lists them in this order. "Live" means the
-live store of the same profile, read through `/live/*`.
+local store of the same profile, read through `/local/*`.
 
 **S — status and contract**
 - `S1` the source is in `/status.available` with `supported: true`; its
@@ -106,7 +106,7 @@ live store of the same profile, read through `/live/*`.
 
 **T — traces, filters and paging (over the batch window)**
 - `T5` `status=ok` / `status=error` against the batch: every backend filters
-  the root span (all batch roots are ok), the live store means "any span"
+  the root span (all batch roots are ok), the local store means "any span"
   (so `missing-file`, whose tool span errored, is not ok there); each
   SKIPped when the adapter declares `none`.
 - `T6` `tool=terminal` returns the shell turns and not `no-tools`;
@@ -159,7 +159,7 @@ live store of the same profile, read through `/live/*`.
 ### What is deliberately not here
 
 No load or soak testing, no cross-profile tests, no sub-agent / cron / gateway
-workloads, no theme or layout checks, no backend UI driving. The live store's
+workloads, no theme or layout checks, no backend UI driving. The local store's
 own correctness is covered by unit tests; here it is trusted as the oracle.
 
 ## 3. The verification profile

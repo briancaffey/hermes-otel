@@ -55,7 +55,7 @@ The checks are named in the issues of the 2.0 milestones, each issue listing the
 | Query tools | `tools.otel_py_tree_renders`, `tools.dashboard_verify_pass` | #748 |
 | Compatibility table | `ui.compat_table_all_pass` | #749 |
 
-The checks from #742 on score the plugin's readers (the dashboard's backend adapters, the live store, `otel.py`) by running the same checks on hermes-otel's data and on Relay's through the adapter API.
+The checks from #742 on score the plugin's readers (the dashboard's backend adapters, the local store, `otel.py`) by running the same checks on hermes-otel's data and on Relay's through the adapter API.
 
 "Superset" is the rule throughout: hermes-otel may have spans, attributes and metrics Relay does not, but everything Relay exports must have a counterpart. A check that cannot be evaluated from the export it was given reports skipped with the reason; checks marked `[session]` or `[opt-in]` are skipped unless the run used that configuration.
 

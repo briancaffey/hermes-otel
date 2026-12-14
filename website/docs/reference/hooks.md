@@ -281,7 +281,7 @@ Fires in the **worker** from inside the `kanban_complete` tool (or in a CLI proc
 
 - **Span op:** `kanban.complete`, in the worker's own trace under its turn; a root of its own when no turn is in flight
 - **Attributes:** the card identity, `hermes.kanban.outcome=completed`, `hermes.kanban.summary` (preview-clipped; suppressed when `capture_previews=false`)
-- **Also:** the worker's `hermes.turn` is stamped with `hermes.kanban.task_id`, `board`, `run_id` and `outcome`, so span-only readers (the bundled dashboard's live store) can find the card's turn
+- **Also:** the worker's `hermes.turn` is stamped with `hermes.kanban.task_id`, `board`, `run_id` and `outcome`, so span-only readers (the bundled dashboard's local store) can find the card's turn
 
 ### `kanban_task_blocked`
 

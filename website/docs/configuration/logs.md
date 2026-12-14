@@ -8,7 +8,7 @@ description: "The third signal: Python log records and structured hermes.* / Gen
 
 The logs signal has two switches. **`logs.capture`** forwards Python `logging` records (Hermes' own loggers and every library it imports) to the log-capable backends and the dashboard's Logs tab. **`logs.events.enabled`** emits the plugin's own structured events from the hooks: one record per tool call, approval, API error, turn, sub-agent run and model call, with the GenAI semantic-convention inference record among them. Both are **off by default**; either works without the other.
 
-Whatever the source, one processor runs ahead of every sink and makes each record the same everywhere: it stamps the trace and span ids of the turn the line belongs to (never by guessing, see [Where the ids come from](#where-the-ids-come-from)), adds the session attributes, drops the host-internal attributes Hermes puts on every record, and redacts secrets with Hermes' own redactor. That is what makes "jump from this log line to the span that emitted it" work in Grafana, SigNoz, OpenObserve and Uptrace, and what keeps a backend from seeing anything `agent.log` would not. The live store behind the dashboard sits on the same provider, so the dashboard and the backend show the same record.
+Whatever the source, one processor runs ahead of every sink and makes each record the same everywhere: it stamps the trace and span ids of the turn the line belongs to (never by guessing, see [Where the ids come from](#where-the-ids-come-from)), adds the session attributes, drops the host-internal attributes Hermes puts on every record, and redacts secrets with Hermes' own redactor. That is what makes "jump from this log line to the span that emitted it" work in Grafana, SigNoz, OpenObserve and Uptrace, and what keeps a backend from seeing anything `agent.log` would not. The local store behind the dashboard sits on the same provider, so the dashboard and the backend show the same record.
 
 ## Configuration
 
@@ -25,7 +25,6 @@ logs:
   logger_levels: {gateway.config: WARNING}   # per-logger floors
   only_in_turn: false            # drop lines the plugin cannot attribute to a session
   max_attribute_length: 4096     # longest exported string attribute
-  live_min_level: INFO           # floor for the dashboard's live Logs tab
   batch:                         # BatchLogRecordProcessor knobs
     schedule_delay_ms: 1000
     max_queue_size: 2048
@@ -37,7 +36,7 @@ logs:
     stream_chunks: false         # one llm.chunk event per streamed delta (high volume)
 ```
 
-Every key is also a flat field (`capture_logs`, `log_level`, `log_attach_logger`, `log_exclude_loggers`, `log_logger_levels`, `log_only_in_turn`, `log_max_attribute_length`, `log_batch_*`, `log_live_min_level`, `log_events`, `log_events_content`, `log_events_stream_chunks`), so an older `capture_logs: true` keeps working. The loader prints one line saying the block is preferred, and when both spellings disagree the block wins with a warning. Each flat field except the `log_logger_levels` mapping also has a `HERMES_OTEL_<FIELD>` environment variable (`HERMES_OTEL_CAPTURE_LOGS=true`; lists are comma-separated). The [config schema](/reference/config-schema) lists each field with its block path.
+Every key is also a flat field (`capture_logs`, `log_level`, `log_attach_logger`, `log_exclude_loggers`, `log_logger_levels`, `log_only_in_turn`, `log_max_attribute_length`, `log_batch_*`, `log_events`, `log_events_content`, `log_events_stream_chunks`), so an older `capture_logs: true` keeps working. The loader prints one line saying the block is preferred, and when both spellings disagree the block wins with a warning. Each flat field except the `log_logger_levels` mapping also has a `HERMES_OTEL_<FIELD>` environment variable (`HERMES_OTEL_CAPTURE_LOGS=true`; lists are comma-separated). The [config schema](/reference/config-schema) lists each field with its block path.
 
 ### Per backend
 
@@ -63,7 +62,7 @@ The default `exclude_loggers` list is the loop guard (the OTel SDK and the HTTP 
 
 ### Severity spelling
 
-The live store and every backend use the OTel display spellings (`WARN`, `FATAL`, severity numbers 1 to 24). The dashboard, the skill CLI and the backend adapters read both spellings; `live_min_level`, `level` and `logger_levels` accept either (`WARN` or `WARNING`).
+The local store and every backend use the OTel display spellings (`WARN`, `FATAL`, severity numbers 1 to 24). The dashboard, the skill CLI and the backend adapters read both spellings; `local_store.log_min_level`, `level` and `logger_levels` accept either (`WARN` or `WARNING`).
 
 ### The SDK handler
 
@@ -71,7 +70,7 @@ The plugin bridges stdlib `logging` with the OTel SDK's `LoggingHandler`, which 
 
 ## Events
 
-Besides forwarding Python log records, the plugin can emit **structured events** from the hooks; the full catalogue, generated from the code, is the [log events reference](/reference/log-events). An event is one OTel log record per occurrence with an `event_name`, emitted through `Logger.emit` on the plugin's own scope (`hermes_otel`, version = the plugin version). Events never go through the stdlib bridge, so they work with `logs.capture: false` as long as a log-capable backend or the live store exists. They carry the turn's trace context (attribution `context`), the session attributes, the same attribute names as the span they mirror, and they are redacted like every other record. The metrics stay the aggregate; an event is the per-occurrence record, the way Claude Code and Gemini CLI split the two.
+Besides forwarding Python log records, the plugin can emit **structured events** from the hooks; the full catalogue, generated from the code, is the [log events reference](/reference/log-events). An event is one OTel log record per occurrence with an `event_name`, emitted through `Logger.emit` on the plugin's own scope (`hermes_otel`, version = the plugin version). Events never go through the stdlib bridge, so they work with `logs.capture: false` as long as a log-capable backend or the local store exists. They carry the turn's trace context (attribution `context`), the session attributes, the same attribute names as the span they mirror, and they are redacted like every other record. The metrics stay the aggregate; an event is the per-occurrence record, the way Claude Code and Gemini CLI split the two.
 
 **Off by default.** Turn them on with:
 
@@ -175,7 +174,7 @@ Per backend, `supports_logs` is derived from the type and overridden with `logs:
 | [Agenta](/backends/agenta), [MLflow](/backends/mlflow), [Comet Opik](/backends/opik), [Latitude](/backends/latitude) | ❌ | traces only |
 | [W&B Weave](/backends/weave) | ❌ | trace ingest only |
 
-With `logs.capture` or `logs.events.enabled` on and **no** configured backend accepting logs, the records still reach the live store (the dashboard's Logs tab) and the startup banner says `Logs → live store only`; with the live store off as well, a single warning is printed and Python logging is left alone.
+With `logs.capture` or `logs.events.enabled` on and **no** configured backend accepting logs, the records still reach the local store (the dashboard's Logs tab) and the startup banner says `Logs → local store only`; with the local store off as well, a single warning is printed and Python logging is left alone.
 
 ## The loop guard (`exclude_loggers`)
 
@@ -186,9 +185,9 @@ The OTel HTTP exporter POSTs log batches with `urllib3` / `requests`. With the r
 When the pipeline is on, the plugin prints one line so it is never silent:
 
 ```text
-[hermes-otel] ✓ Logs → 2 backend(s), live store (attached to root, level=INFO, events on)
-[hermes-otel] ✓ Log events → 2 backend(s), live store (stdlib logs not captured)
-[hermes-otel] Logs → live store only (no configured backend accepts OTLP logs: phoenix)
+[hermes-otel] ✓ Logs → 2 backend(s), local store (attached to root, level=INFO, events on)
+[hermes-otel] ✓ Log events → 2 backend(s), local store (stdlib logs not captured)
+[hermes-otel] Logs → local store only (no configured backend accepts OTLP logs: phoenix)
 ```
 
 The first form is `logs.capture` (with `events on` when both switches are set), the second is events without the stdlib bridge, the third is either switch with no log-capable backend. If the banner says "attached to `hermes_otel`" you are in scoped mode and Hermes' own loggers do not flow. If no banner appears after turning a switch on, check that `opentelemetry-sdk` is at least 1.35 (the declared floor; the plugin warns when the logs module is missing) and that the config file is the one being read (the dashboard's Settings tab shows the file and every effective value).
@@ -209,10 +208,10 @@ The first form is `logs.capture` (with `events on` when both switches are set), 
 
 Each of these is something the test suite or a script runs, not a promise:
 
-1. **Local, no backend.** Turn on `logs.capture` (or `logs.events.enabled`), run a turn, then read the live store from the agent's own skill, `python3 ${HERMES_SKILL_DIR}/scripts/otel.py logs --since 1h` (events carry an `event_name` field), or directly:
+1. **Local, no backend.** Turn on `logs.capture` (or `logs.events.enabled`), run a turn, then read the local store from the agent's own skill, `python3 ${HERMES_SKILL_DIR}/scripts/otel.py logs --since 1h` (events carry an `event_name` field), or directly:
 
    ```bash
-   sqlite3 "$HERMES_HOME/hermes_otel_live.db" "select level, json_extract(data,'$.event_name'), trace_id, json_extract(data,'$.attributes.\"hermes.log.attribution\"'), substr(json_extract(data,'$.body'),1,60) from events where kind='log' order by ts desc limit 10"
+   sqlite3 "$HERMES_HOME/hermes_otel_local.db" "select level, json_extract(data,'$.event_name'), trace_id, json_extract(data,'$.attributes.\"hermes.log.attribution\"'), substr(json_extract(data,'$.body'),1,60) from events where kind='log' order by ts desc limit 10"
    ```
 
    A line logged during a turn has a 32-hex `trace_id` and an attribution value; one logged between turns has neither.

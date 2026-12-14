@@ -106,6 +106,8 @@ New settings, all optional (see the [configuration reference](/reference/config-
 | `tool_definitions` | `names` | `names`, `full` or `off`: the shape of `gen_ai.tool.definitions` |
 | `logs.events: true` | | Short for `logs.events: {enabled: true}` |
 | `logs.events.stream_chunks` | `false` | One `llm.chunk` log event per streamed text delta |
+| `mode` | `read_write` | `read_write`, `write_only` or `read_only` for every destination; per backend `mode:` and per signal `traces:` / `metrics:` / `logs:` (now also `off` and the modes) override it. See [read and write modes](/configuration/read-write-modes) |
+| `relay_config` | off | `true` or a path: read NeMo Relay's `plugins.toml` and add its exporters as `read_only` backends for the readers (see [the Relay guide](/guides/nemo-relay#relay_config-reuse-relays-file)) |
 
 New log events (with `logs.events` on), named as NeMo Relay names its marks: `skill.load`, `compaction` (a compaction that happened) and, opt-in, `llm.chunk`. The 1.x event names are unchanged. A new metric, `gen_ai.client.operation.time_to_first_chunk`, records next to `hermes.api.time_to_first_chunk` with `emit_genai_metrics`.
 
@@ -115,11 +117,32 @@ New log events (with `logs.events` on), named as NeMo Relay names its marks: `sk
 - **`disable_spans` family names**: `tool`, `api`, `llm`, `approval`, `skill`, `subagent`, `kanban`, `auxiliary`, `human_input`. `api` switches off the `chat` spans, `llm` the logical calls, `tool` the `execute_tool` spans and `subagent` a sub-agent's session span. A config file needs no change.
 - **Session ids**, `session.id` / `gen_ai.conversation.id` on every span, and the trace-per-turn default.
 - **Log records and event names** from 1.x.
-- **Backend configuration**: `hermes_otel.yaml` from 1.x loads unchanged.
+- **Backend configuration**: the `backends:` list from 1.x loads unchanged. `traces: false` on an entry still means "query only": in 2.0 terms the entry's traces are `read_only`. The local store's keys did change: see the next section.
+
+## The local store
+
+The 1.x "live store" behind the Dashboard's *Live* source is the **local store** in 2.0, with its own top-level block. The old keys and variables are ignored; each one in use prints one warning naming its replacement.
+
+| 1.x | 2.0 |
+|---|---|
+| `dashboard_live` (or `dashboard: {live: …}`) | `local_store.enabled` (`local_store: false` is short for it) |
+| `dashboard_live_max_spans` | `local_store.max_rows` |
+| `dashboard_live_retention_hours` | `local_store.retention_hours` |
+| `logs.live_min_level` (`log_live_min_level`) | `local_store.log_min_level` |
+| `HERMES_OTEL_LIVE_DB` | `local_store.path` / `HERMES_OTEL_LOCAL_STORE_PATH` |
+| `HERMES_OTEL_DASHBOARD_LIVE`, `_MAX_SPANS`, `_RETENTION_HOURS` | `HERMES_OTEL_LOCAL_STORE_ENABLED`, `_MAX_ROWS`, `_RETENTION_HOURS` |
+| `HERMES_OTEL_LOG_LIVE_MIN_LEVEL` | `HERMES_OTEL_LOCAL_STORE_LOG_MIN_LEVEL` |
+| file `$HERMES_HOME/hermes_otel_live.db` | file `$HERMES_HOME/hermes_otel_local.db` |
+| source `Live` in the Dashboard and Desktop pickers, `--source live` in `otel.py` | `Local store`, `--source local` (`--source live` says it was renamed; a remembered or linked `live` source in the browser opens the local store) |
+| `/live/*` plugin API routes | `/local/*` |
+
+The 1.x file is **not migrated**: 2.0 starts a new, empty `hermes_otel_local.db`, and the old `hermes_otel_live.db` (with its `-wal` and `-shm` files) is never read again. It holds recent activity only; delete it with the gateway stopped. The *Live* tab and view keep their name: they are the auto-refreshing activity feed, not the store.
+
+New: `local_store.mode` (`read_only` opens an existing file for the readers and writes nothing), and the local store is listed with the backends as a destination in `GET /settings` and the new About view. See [the local store](/configuration/local-store).
 
 ## Data already in your backends
 
-Traces exported by 1.x keep their 1.x names; nothing rewrites them. The Dashboard tab, the Desktop page and `otel.py` read the 2.0 names. A 1.x span they read falls back to its `openinference.span.kind` (an `api.*` or `llm.*` span shows as a model call, a `tool.*` span as a tool, an `agent` root as a session), and anything that relied on the 1.x names, such as the turn's card or the agent breakdown, is not filled for old traces. The live store (`$HERMES_HOME/hermes_otel_live.db`) holds recent activity only and ages 1.x rows out by its retention (`dashboard_live_retention_hours`); delete the file with the gateway stopped to start clean.
+Traces exported by 1.x keep their 1.x names; nothing rewrites them. The Dashboard tab, the Desktop page and `otel.py` read the 2.0 names. A 1.x span they read falls back to its `openinference.span.kind` (an `api.*` or `llm.*` span shows as a model call, a `tool.*` span as a tool, an `agent` root as a session), and anything that relied on the 1.x names, such as the turn's card or the agent breakdown, is not filled for old traces. The local store (`$HERMES_HOME/hermes_otel_local.db`) holds recent activity only and ages rows out by its retention (`local_store.retention_hours`). 2.0 writes a new file and leaves the 1.x `hermes_otel_live.db` alone ([details](#the-local-store)).
 
 A query that should cover both periods can match both names, as in the examples below.
 
@@ -256,3 +279,4 @@ after:  FROM traces-* | WHERE name == "hermes.turn"
 4. Read delegation attributes (`hermes.subagent.*`) from the child's `invoke_agent hermes.session`.
 5. If you counted "agent" spans by OpenInference kind, count `hermes.turn` instead.
 6. If you set `OTEL_SERVICE_NAME` in Hermes's environment for another tool, check that `service.name` is still what your backend filters on.
+7. Rename the local store keys and variables ([table above](#the-local-store)); delete the old `hermes_otel_live.db`.

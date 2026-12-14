@@ -87,16 +87,21 @@ backends:
     metrics: true
     logs: true
 
-  # Dashboard/query-only Tempo entry: visible to the OTel Traces tab, but it
-  # does not receive duplicate span exports because traces are disabled here.
+  # Read-only Tempo entry: the Dashboard, the Desktop page and otel.py read
+  # it, nothing is exported to it (2.0; `traces: false, metrics: false,
+  # logs: false` still means the same).
   - type: tempo
     name: tempo-query
     endpoint: http://tempo:3200
     query_port: 3200
-    traces: false
-    metrics: false
-    logs: false
+    mode: read_only
 ```
+
+Since 2.0 each entry also has a `mode` (`read_write`, the default, `write_only`
+or `read_only`), and each signal key takes a mode or `off` as well as a
+boolean (`traces: read_only`, `logs: off`, or `signals: {metrics: write_only}`).
+`false` stops the export and keeps reading. The top-level `mode` sets the
+default for every entry. See [read and write modes](/configuration/read-write-modes).
 
 `trace: false` is accepted as a friendly alias for `traces: false`; use the
 plural spelling in new configs to match `metrics` and `logs`.

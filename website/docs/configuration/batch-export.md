@@ -87,7 +87,7 @@ logs:
   max_attribute_length: 4096       # longest exported string attribute
 ```
 
-The same model applies. Each backend's log filter runs before its batch processor, so a record that backend does not accept never takes a place in its queue. The live store is not batched by the SDK; it buffers rows itself and commits every 250 ms or every 64 rows. The logger provider is flushed from the same turn-end and `atexit` paths as spans. In `debug.log` each log export writes `export <backend> logs: N record(s) -> SUCCESS|FAILURE`.
+The same model applies. Each backend's log filter runs before its batch processor, so a record that backend does not accept never takes a place in its queue. The local store is not batched by the SDK; it buffers rows itself and commits every 250 ms or every 64 rows. The logger provider is flushed from the same turn-end and `atexit` paths as spans. In `debug.log` each log export writes `export <backend> logs: N record(s) -> SUCCESS|FAILURE`.
 
 ## Multi-backend implications
 

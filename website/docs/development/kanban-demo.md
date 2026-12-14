@@ -1,7 +1,7 @@
 ---
 sidebar_position: 7
 title: "Kanban demo"
-description: "One command that works four cards on a scratch kanban board and reads every kanban span, metric point and event back from the live store and Jaeger."
+description: "One command that works four cards on a scratch kanban board and reads every kanban span, metric point and event back from the local store and Jaeger."
 ---
 
 # Kanban demo
@@ -18,8 +18,8 @@ uv run --extra dev python scripts/kanban_demo/run_demo.py --profile minimal \
 
 1. Every `hermes kanban` call is pointed at a **scratch board** (`HERMES_KANBAN_DB` under `scripts/kanban_demo/out/<token>/board/`). The real `~/.hermes/kanban.db` is never opened, and the gateway's embedded dispatcher, which ticks the real board, never sees these cards.
 2. Four cards are created for the profile: **complete** (the worker calls `kanban_complete`), **block** (`kanban_block` with a reason), **crash** (the worker runs `kill -9 $PPID`, so the next dispatch pass finds it dead and `on_kanban_worker_exited` fires) and **runaway** (`sleep 900` under a `--max-runtime` cap, so the dispatcher kills the worker and the breaker auto-blocks the card; Hermes fires no hook for that, which the demo checks).
-3. `hermes -p <profile> kanban dispatch --json` runs every few seconds until every card is `done` or `blocked`, which is what the gateway's dispatcher does every 60 s. The dispatcher-side hooks fire in those `dispatch` processes; the worker-side hooks fire in each spawned worker. All run under one profile, so one live store and one backend receive everything.
-4. The profile's live store is read for the `kanban.*` spans, each worker trace whose root carries a demo card, the `hermes.kanban.task.count` points and the `hermes.kanban.transition` events. With `--jaeger-url`, every trace tagged with a card id is resolved and linked.
+3. `hermes -p <profile> kanban dispatch --json` runs every few seconds until every card is `done` or `blocked`, which is what the gateway's dispatcher does every 60 s. The dispatcher-side hooks fire in those `dispatch` processes; the worker-side hooks fire in each spawned worker. All run under one profile, so one local store and one backend receive everything.
+4. The profile's local store is read for the `kanban.*` spans, each worker trace whose root carries a demo card, the `hermes.kanban.task.count` points and the `hermes.kanban.transition` events. With `--jaeger-url`, every trace tagged with a card id is resolved and linked.
 5. A fixed set of checks is scored and `report.md` written next to the board.
 
 | check | what it proves |

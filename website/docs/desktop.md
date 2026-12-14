@@ -19,11 +19,11 @@ The Desktop UI is installed with the plugin (`hermes_otel/desktop/plugin.js`); t
 
 An **OpenTelemetry** entry appears in the app's navigation. The shortcut <kbd>Cmd/Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> opens it from anywhere, and you can rebind it in the app's keyboard settings.
 
-Nothing else needs configuring. With no backend configured the page reads the plugin's [live store](/dashboard#the-live-store), the local SQLite file the gateway writes as turns happen.
+Nothing else needs configuring. With no backend configured the page reads the plugin's [local store](/dashboard#the-local-store), the local SQLite file the gateway writes as turns happen.
 
 ## The page
 
-The page has six views. The header carries the source picker (the live store, or any configured backend whose type has a [dashboard adapter](/dashboard#which-backends-can-the-tab-query)), a pause button that stops every view from refreshing, a refresh button, and a link to the plugin's settings.
+The page has seven views. The header carries the source picker (the local store, or any configured backend whose type has a [dashboard adapter](/dashboard#which-backends-can-the-tab-query) and whose [mode](/configuration/read-write-modes) lets the views read it; one that is not `read_write` has a mode badge), a pause button that stops every view from refreshing, a refresh button, and a link to the plugin's settings.
 
 | View | What it shows |
 |---|---|
@@ -33,6 +33,7 @@ The page has six views. The header carries the source picker (the live store, or
 | **Metrics** | A dashboard of the plugin's instruments (tokens, cost, model calls, tool durations, approvals and more) over a range from 15 minutes to 30 days, and an explorer for any single instrument with grouping by attribute. |
 | **Logs** | Log lines and events with filters for level, logger, session, trace and text, a follow mode, and a context window around any line. A line opens to its full record, with links to its trace and session. |
 | **Setup** | Every setting in force and where it came from (file, environment variable or default), each backend with the signals it receives and what the views can read back from it, the config file, and the plugin's environment variables. Read-only. |
+| **About** | The plugin, Hermes, OpenTelemetry SDK and semantic-conventions versions read from the running process, the active mode, every destination (the local store and each backend) with its mode and the signals written to it and read from it, the config file in use, and links to the docs, the repository, the NeMo Relay guide, the 2.0 migration guide and the changelog. The dashboard tab has the same **About** tab. |
 
 ![The Live view in Hermes Desktop](/img/desktop/desktop-live.png)
 
@@ -86,7 +87,7 @@ The selected span gets most of the room. The waterfall is only as tall as its sp
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Refresh every | 3 s | How often the views ask the live store for new data. Metrics refresh every 30 seconds whatever this is set to. |
+| Refresh every | 3 s | How often the views ask the local store for new data. Metrics refresh every 30 seconds whatever this is set to. |
 | Open on | the last view | Which view the page opens on. |
 | MCP keep-alive pings | hidden | Whether the keep-alive pings of MCP servers are listed as turns. |
 | Status-bar item | on | Show the item described above. |

@@ -204,7 +204,7 @@ tier `conftest.py` files.
 | Module | What it gives |
 |---|---|
 | `helpers/dashboard.py` | `isolated_backends` (autouse for every `test_dashboard_*` / `test_openobserve_*` module: no developer config, caches and probe results cleared), `FakeHttp` / `fake_http(monkeypatch, routes)` (a route table replacing the adapters' HTTP functions, calls recorded), `adapter(type, **cfg)`, the contract app's `client` fixture, `down`, `row`, `http_error` |
-| `helpers/live.py` | `span(...)` / `metric(...)` / `log(...)` rows in the live store's shape, the `store` fixture, the shared `NOW` |
+| `helpers/local_store.py` | `span(...)` / `metric(...)` / `log(...)` rows in the local store's shape, the `store` fixture, the shared `NOW` |
 | `helpers/turns.py` | `run_turn(session_id, ...)`, `api_call(...)`, `tool_call(...)` and the payload builders: one fake Hermes turn, every documented field, overridable |
 | `helpers/tracer.py` | `mock_tracer` / `disabled_tracer` for single-hook unit tests |
 | `tests/_helpers.py` | span/metric lookups and `clear_backend_env` (older, kept) |
@@ -271,7 +271,7 @@ fixtures exist, and a change in an answer or a request fails with a diff.
 
 Tests never reach into the package's private names. `hermes_otel.testing`
 ships with the plugin and is the supported surface: `reset_state()` forgets
-the singleton, the parent-stack ContextVar, the live-store singleton and the
+the singleton, the parent-stack ContextVar, the local-store singleton and the
 redaction cache (the root `conftest.py` calls it around every test);
 `install_singleton(plugin)` makes the hooks use a plugin and returns the
 previous one; `build_inmemory_plugin(exporters=, metrics=, logs=)` wires a
@@ -285,7 +285,7 @@ kept for one release. `hooks/__init__.py` exports only the `on_*` callbacks,
 
 Every attribute name the plugin emits, the fallback chains readers use
 (`SESSION_KEYS`, `MODEL_KEYS`, `TOTAL_TOKEN_KEYS`, ...), the span-kind table
-and the event names live in `hermes_otel/semconv.py` (#404). The live store,
+and the event names live in `hermes_otel/semconv.py` (#404). The local store,
 the query CLI, the OpenObserve column table and `dashboard-ui/src/core/lib.ts`
 read it; `scripts/gen_semconv.py` writes `dashboard-ui/src/core/semconv.generated.ts`
 and the tables of `website/docs/reference/span-attributes.md` (from the
@@ -302,7 +302,7 @@ Golden fixtures prove the Python output is unchanged; `make refactor-check`
 proves a real Hermes turn still lands in a real backend. It installs the
 base ref's `hermes_otel/` into the profile's plugin directory, runs the
 scenario harness's cli turns, scores every source with `scripts/scenarios/check.py`, dumps the
-live store, then does the same with the working tree and diffs the *shape*
+local store, then does the same with the working tree and diffs the *shape*
 of the telemetry (span names, parentage, status, attribute keys, the
 run-stable values) plus the check matrices. Model output, durations, tokens
 and cost are never compared; `scripts/refactor_check/allowlist.yaml` lists
@@ -317,7 +317,7 @@ under `scripts/refactor_check/out/<branch>-vs-<base>-<stamp>/report.md`; the
 profile's plugin directory is restored afterwards.
 
 Required for any PR in the refactor milestone (#414) that touches `hooks/`,
-`tracer.py`, `live_store.py`, `log_handler.py`, `dashboard/backends/` or
+`tracer.py`, `local_store.py`, `log_handler.py`, `dashboard/backends/` or
 `backends.py`; attach the report to the PR. `BASE=origin/main` and
 `PROFILE=<name>` override the defaults; `--base-run <side.json>` reuses an
 earlier base run.

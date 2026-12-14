@@ -154,7 +154,7 @@ Each check, as scored on the full run and on the two configuration variants (a r
 | `ui.relay_span_kinds_classified` | pass | pass | pass | Every Relay span has a kind, none 'other' (both projections) | 616 of 616 Relay spans classified |
 | `ui.relay_io_panes_filled` | pass | pass | pass | Relay model-call and tool spans fill the inspector's input and output panes | 303 of 303 call and tool spans have both panes |
 | `live.tokens_match_chat_spans` | pass | pass | pass | The live summary's tokens per trace equal its main-loop model calls' | 31 of 31 traces match their model calls |
-| `live.turn_cards_match_backend` | fail | pass | pass | A backend's trace row reads the same tokens, model and session as the live store's | 32 of 33 rows match the live summary |
+| `live.turn_cards_match_backend` | fail | pass | pass | A backend's trace row reads the same tokens, model and session as the local store's | 32 of 33 rows match the live summary |
 | `ui.relay_sessions_listed` | pass | pass | pass | The Sessions view lists Relay's traces (the trace stands in for the session) | 34 sessions from 34 rows |
 | `ui.metrics_scoped_to_service` | pass | pass | pass | A source's metrics are its own service's, not every service in the org | the Relay source sums only nemo-relay's points (7, not 1007) |
 | `ui.relay_log_rows_have_text` | pass | pass | pass | Every Relay log row has a message or an event name to show | 5180 of 5180 rows have text |
@@ -168,7 +168,7 @@ Each check, as scored on the full run and on the two configuration variants (a r
 How to read the failures:
 
 - `sink.documented_or_built` failed on every run until this page documented the Collector's file exporter ([An event file](#an-event-file) below). The report above is the final run's export rescored with this page in place; every other check has the result it had when the run was first scored (`2026-12-13-c7cc726.json`), and the measures are unchanged.
-- `live.turn_cards_match_backend` compares the OpenObserve adapter's trace rows with the Dashboard's live store for the same traces. One row named no model where the live store named one: a session span opened by an auxiliary call with no turn open (a compression pass Hermes cancelled), which carried no model on its root. Commit `f100fa8` gives such session spans the call's model; the run was recorded shortly before it, and no live run has been made since. `ui.compat_table_all_pass` fails because it includes that row.
+- `live.turn_cards_match_backend` compares the OpenObserve adapter's trace rows with the Dashboard's local store for the same traces. One row named no model where the local store named one: a session span opened by an auxiliary call with no turn open (a compression pass Hermes cancelled), which carried no model on its root. Commit `f100fa8` gives such session spans the call's model; the run was recorded shortly before it, and no live run has been made since. `ui.compat_table_all_pass` fails because it includes that row.
 - `skipped` means the check could not be evaluated from that run, with the reason in the Observed column: no MCP scenario exists yet, and the `[session]` and `[opt-in]` checks need their variant.
 
 ### Measured
@@ -266,7 +266,7 @@ Everything below is in hermes-otel's export and not in Relay's. The measured cou
 - **Metrics.** Relay sends one metric family, `gen_ai.client.operation.time_to_first_chunk`. hermes-otel sends that one with the same labels, plus token usage, operation and tool durations, cost, sessions, turns, sub-agents, skills, approvals, retries and prompt-cache instruments. See the [metrics reference](/reference/metrics).
 - **Logs.** Hermes's own Python log lines, by logger, each with the trace id of the turn it belongs to, and structured events (`logs.events: true`) for turns, tool calls, sessions, sub-agents, compaction and skill loads. Relay's log records are its marks and one `llm.chunk` record per streamed chunk. See [Logs and events](/configuration/logs).
 - **A sub-agent's model calls.** Relay records the child agent's session and turn spans but not its model calls or tools, so its token totals for a run with sub-agents are short by the child's work. hermes-otel records the child's whole subtree under the parent's turn, and sums it on the child's session span (`hermes.subagent.usage.*`).
-- **Redaction by default.** Span attributes, log bodies and the live store go through Hermes's own redactor plus a pass for `password=`-style pairs before export. Relay exported the test prompt's key and password as given; it has a `pii_redaction` component, which the harness did not configure, so this compares the defaults. See [Privacy](/configuration/privacy).
+- **Redaction by default.** Span attributes, log bodies and the local store go through Hermes's own redactor plus a pass for `password=`-style pairs before export. Relay exported the test prompt's key and password as given; it has a `pii_redaction` component, which the harness did not configure, so this compares the defaults. See [Privacy](/configuration/privacy).
 - **Approval and skill spans.** `hermes.approval <pattern>` covers the time a dangerous command waits for a human, and `hermes.skill <name>` the time a loaded skill is in use. Relay records the approval as attributes and the skill load as a mark.
 - **A status on every span.** Session, turn and logical-call spans end `OK` or `ERROR`; Relay leaves them `UNSET` and sets a status only on model calls and tools. A failed tool call is `ERROR` on hermes-otel's side.
 - **Roll-ups.** The turn and session spans carry the turn's token and cost totals, so a backend can show a turn's tokens without summing its children.
@@ -379,7 +379,7 @@ backends:
     stream_name: nemorelay      # the stream Relay's traces go to; logs are read from it too
 ```
 
-The `ui.*`, `cli.*` and `tools.*` rows of the results table score this: they run the OpenObserve and Phoenix adapters, the live store and `otel.py` over Relay's data and over hermes-otel's. With Relay's data the trace list shows each trace's model, prompt preview and token total (Relay puts no totals on its root, so the reader sums its model calls); the waterfall classifies every Relay span and fills the input and output panes; the Sessions view lists each Relay trace as a session of its own, because Relay's spans carry no session id; the metrics view charts only the configured service; and every Relay log row has text to show.
+The `ui.*`, `cli.*` and `tools.*` rows of the results table score this: they run the OpenObserve and Phoenix adapters, the local store and `otel.py` over Relay's data and over hermes-otel's. With Relay's data the trace list shows each trace's model, prompt preview and token total (Relay puts no totals on its root, so the reader sums its model calls); the waterfall classifies every Relay span and fills the input and output panes; the Sessions view lists each Relay trace as a session of its own, because Relay's spans carry no session id; the metrics view charts only the configured service; and every Relay log row has text to show.
 
 A NeMo Relay trace list read from OpenObserve:
 
@@ -460,6 +460,75 @@ session_idle_timeout_ms: 1800000   # end an idle session span after 30 minutes (
 ```
 
 The `session` variant run scores `scope.gateway_two_turns_one_trace[session]` with this setting. The session span ends when Hermes ends the session, at process exit or after the idle timeout, and a backend shows the root and its totals only then. See [Trace scope](/architecture/span-hierarchy#trace-scope).
+
+## Configuring backends: Relay and hermes-otel side by side
+
+Relay and hermes-otel each have their own exporter configuration: Relay reads its `plugins.toml`, hermes-otel reads `hermes_otel.yaml`. Relay's file names where it **sends**; hermes-otel's file also says where it **reads** (the Dashboard, the Desktop page, `otel.py`). With [read and write modes](/configuration/read-write-modes) one hermes-otel entry can read what Relay writes and export nothing (`mode: read_only`), or the two can write side by side.
+
+Every Relay key below is one the experiment's working file (`experiments/nemo-relay/relay-plugins.example.toml`) or the parity harness's file uses. Phoenix and OpenObserve were run that way in every parity run; the Jaeger and Langfuse rows use the same keys with another endpoint and **were not run**.
+
+| Backend | Relay `plugins.toml` endpoint | hermes-otel entry | Tested |
+|---|---|---|---|
+| Phoenix | `type = "openinference"`, `endpoint = "http://localhost:6006/v1/traces"`, project in `resource_attributes` | `type: phoenix`, `project_name:` Relay's project | yes |
+| OpenObserve | `type = "gen_ai"`, `endpoint = "http://localhost:5080/api/default/v1/traces"`, `header_env` Authorization, `headers` stream-name | `type: openobserve`, `stream_name:` Relay's stream | yes |
+| Jaeger | `type = "gen_ai"`, `endpoint = "http://localhost:4318/v1/traces"` | `type: jaeger`, `query_port: 16686` | no |
+| Langfuse | `type = "gen_ai"`, `endpoint = "http://localhost:3000/api/public/otel/v1/traces"`, `header_env` Authorization | `type: langfuse`, `public_key` / `secret_key` | no |
+
+Relay's side, for the two that were run (the header value is an environment variable holding `Basic <base64 user:password>`, because Relay does not expand `${VAR}` in the file):
+
+```toml
+[[components.config.opentelemetry.endpoints]]
+type = "openinference"
+endpoint = "http://localhost:6006/v1/traces"
+transport = "http_binary"
+service_name = "nemo-relay-arm"
+[components.config.opentelemetry.endpoints.resource_attributes]
+"openinference.project.name" = "parity-nemo-relay"
+
+[[components.config.opentelemetry.endpoints]]
+type = "gen_ai"
+endpoint = "http://localhost:5080/api/default/v1/traces"
+transport = "http_binary"
+service_name = "nemo-relay-arm"
+[components.config.opentelemetry.endpoints.header_env]
+"Authorization" = "OO_BASIC"
+[components.config.opentelemetry.endpoints.headers]
+"stream-name" = "parity_nemorelay"
+```
+
+hermes-otel reading those, writing nothing to them:
+
+```yaml
+backends:
+  - type: phoenix
+    name: relay-phoenix
+    endpoint: http://localhost:6006/v1/traces
+    project_name: parity-nemo-relay
+    service_name: nemo-relay-arm
+    mode: read_only
+  - type: openobserve
+    name: relay-openobserve
+    endpoint: http://localhost:5080/api/default/v1/traces
+    stream_name: parity_nemorelay
+    service_name: nemo-relay-arm
+    user: root@example.com
+    password_env: OPENOBSERVE_PASSWORD
+    mode: read_only
+```
+
+For Jaeger, Relay sends to the OTLP port and hermes-otel reads the query API on another port, so the entry names it: `query_port: 16686`.
+
+### `relay_config`: reuse Relay's file
+
+`relay_config: true` (or a path) makes the readers add one `read_only` entry per trace endpoint in Relay's file, named `relay-<type>-<n>`, so the two endpoints above need no `backends:` entries at all. The file is found as Hermes points Relay at it: `HERMES_NEMO_RELAY_PLUGINS_TOML` (which `hermes migrate relay` writes to the profile's `.env`), then `~/.config/nemo-relay/plugins.toml` (or under `$XDG_CONFIG_HOME`), then `/etc/nemo-relay/plugins.toml`.
+
+- The backend type is inferred from the endpoint only where the query API shares the OTLP host and port: Phoenix (`:6006`), OpenObserve (`/api/<org>/…` or `:5080`), Langfuse (`/api/public/otel`) and Uptrace (`:14318`). Any other endpoint, a Collector or Jaeger on `:4318` for one, is listed in the Settings and About views as **type not inferred**, with a note to add a `read_only` entry by hand.
+- `header_env` is resolved from the environment of the process that reads (the dashboard, the CLI). An OpenObserve `Basic` header becomes the adapter's user and password; a `stream-name` header becomes `stream_name`; a Phoenix `openinference.project.name` becomes `project_name`; Relay's `service_name` becomes the entry's. A variable that is not set is named in the view. No credential is shown.
+- Nothing is exported to these entries: they never reach the export pipeline.
+- Only one file is read. Relay itself merges `/etc/nemo-relay/plugins.toml` over the user file; `relay_config` reads the first it finds. If `OTEL_EXPORTER_OTLP_HEADERS` is set, Relay ignores the endpoints in its file, and these entries then point where Relay is not sending.
+- Plugins run in the Hermes process with no sandbox (`plugins.isolation: in_process` by default), so reading the file needs no extra permission. It needs Python 3.11 (`tomllib`), which every Hermes release requires.
+
+Read with `relay_config` against the parity run's Relay data in the local Phoenix and OpenObserve (2026-12-14), the Traces view listed Relay's traces from both, each card with the model and a token total summed from the model calls (`hermes.card.usage_source = model_calls`; the same 68 099 input tokens from both backends for one three-call trace); the detail showed every span (`hermes.session`, `openai.chat_completions`, `terminal` in Phoenix; `invoke_agent hermes.session`, `chat …`, `execute_tool terminal` in OpenObserve) with tokens on each model call. What is missing: no cost (Relay records none), no session id on any span (the Sessions view shows each trace as a session of its own), and Phoenix serves no metrics or logs to the readers. On the OpenObserve entry the log search returned rows carrying the Relay trace ids, and the metric list answered from the same organisation.
 
 ## Reproducing the numbers
 

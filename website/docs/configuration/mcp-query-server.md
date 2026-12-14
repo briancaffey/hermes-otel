@@ -22,11 +22,11 @@ a request count.
 
 ## Where it fits
 
-The bundled [observability skill](/skill) and its `otel.py` read the **live store** and
+The bundled [observability skill](/skill) and its `otel.py` read the **local store** and
 every configured backend, for **traces, metrics and logs**. The MCP server is
 **traces only**, over Jaeger and Tempo, but it is a standard MCP surface: Claude Code,
 Cursor, Hermes itself or any other client can use it without knowing anything about the
-plugin. Use the skill for metrics, logs, SQL and the live store; use the MCP server when
+plugin. Use the skill for metrics, logs, SQL and the local store; use the MCP server when
 an outside client should read the traces.
 
 ## Backends that qualify
@@ -129,7 +129,7 @@ The results in this section, the next one and the caveats were measured on 2026-
 
 The workload: six one-shot turns through a scratch `HERMES_HOME` (a shell command, a
 no-tool reply, a file write and read, a skill load, a failing `ls`, and a warm-up), exported
-to Jaeger and Tempo at once. The plugin's live store, which is the reference, held
+to Jaeger and Tempo at once. The plugin's local store, which is the reference, held
 **6 traces, 29 spans, 11 model calls, 89,743 tokens, 1 error** (a `tool.terminal` span).
 The server exposes eleven tools; the README lists ten and adds `list_llm_tools_tool` in code.
 
@@ -140,7 +140,7 @@ The server exposes eleven tools; the README lists ten and adds `list_llm_tools_t
 | `get_trace` | the span tree with attributes; `llm_summary` with `llm_span_count`, `total_tokens`, `models_used`. **Short by the `api.*` spans** (see caveat 1): 3 of 5 spans for the shell turn, 4 of 7 for the file turn |
 | `search_spans_tool` (`operation_name: "tool.terminal"`) | the two terminal spans, one `OK` and one `ERROR`, with `parent_span_id`. The `filters` list wants `{"field", "operator": "equals", "value", "value_type": "string"}`; `exists` must omit `value` |
 | `find_errors` | the failing turn, with `error_spans: [{operation_name: "tool.terminal", status: "ERROR", error_message: "Unknown error"}]` (the server reads exception events, which the plugin does not record for tool failures) |
-| `get_llm_usage` | `total_prompt_tokens 88423`, `total_completion_tokens 1320`, `total_tokens 89743`, by model and by service. Tokens match the live store; **`total_requests: 12`** does not (11 real calls, caveat 1) |
+| `get_llm_usage` | `total_prompt_tokens 88423`, `total_completion_tokens 1320`, `total_tokens 89743`, by model and by service. Tokens match the local store; **`total_requests: 12`** does not (11 real calls, caveat 1) |
 | `list_llm_models` | `nvidia/nemotron-3-super-120b-a12b`, `provider: nvidia`, `request_count: 12`, first and last seen |
 | `get_llm_model_stats` | request/success/error counts, `duration_ms` and token percentiles (p50, p95, p99); these describe **turns**, not API calls (caveat 1) |
 | `get_llm_expensive_traces` / `get_llm_slow_traces` | the top turns by `tokens.total` / `duration_ms`, each with `models` and `status` |
@@ -154,7 +154,7 @@ With the server registered, one turn:
 
 answered correctly ("The services are hermes-agent and jaeger-all-in-one. The total_tokens
 for hermes-agent since 2026-10-11T00:00:00Z is 89743.") and its own trace, in Jaeger and
-in the live store, shows the MCP calls as ordinary tool spans under the API call that
+in the local store, shows the MCP calls as ordinary tool spans under the API call that
 issued them:
 
 ```
@@ -170,7 +170,7 @@ agent
 
 Hermes's MCP client also emits **one single-span trace per MCP request** (`MCP send
 initialize`, `MCP send tools/list`, `MCP send tools/call <tool>`, attribute
-`mcp.method.name`). They reach the backends and the live store as separate traces, not
+`mcp.method.name`). They reach the backends and the local store as separate traces, not
 linked to the turn; that is the gap described in [MCP trace propagation](/configuration/mcp-trace-propagation).
 
 ## Caveats in v0.2.2 {#caveats}
@@ -214,6 +214,6 @@ no authentication, so anyone who can reach the query port can run these tools.
 
 ## See also
 
-- [The observability skill](/skill): the plugin's own query path, with metrics, logs and the live store.
+- [The observability skill](/skill): the plugin's own query path, with metrics, logs and the local store.
 - [MCP trace propagation](/configuration/mcp-trace-propagation): why the MCP client's spans are separate traces.
 - [Jaeger](/backends/jaeger) and [Grafana Tempo](/backends/tempo): the two verified backends.

@@ -4,7 +4,7 @@ description: >-
   Exercise Hermes' kanban board end to end on a scratch board (a card that
   completes, one that blocks, one whose worker crashes, one that runs away
   and is killed by its runtime cap) and read the telemetry back from the
-  plugin's live store and
+  plugin's local store and
   from Jaeger: the dispatcher-side kanban.claim / spawn / worker_exit spans,
   the worker-side kanban.complete / block spans inside each worker's trace,
   the hermes.kanban.task.count points and the hermes.kanban.transition events.
@@ -68,7 +68,7 @@ cap (`--runaway-seconds`, default 45) and the dispatcher pass that notices.
 3. Runs `hermes -p <profile> kanban dispatch --json` every `--tick-seconds`
    until all three cards are terminal (`done` / `blocked`), exactly what the
    gateway's embedded dispatcher does every 60 s.
-4. Reads the profile's live store for everything since the start: the
+4. Reads the profile's local store for everything since the start: the
    `kanban.*` spans (with parent, status, pid, exit kind), each worker trace
    whose root carries a demo card, the `hermes.kanban.task.count` points by
    outcome and board, and the `hermes.kanban.transition` events. With
@@ -83,11 +83,11 @@ cap (`--runaway-seconds`, default 45) and the dispatcher pass that notices.
 | every card ends terminal | the board itself worked (dispatcher spawned, workers ran) |
 | `kanban.claim` and `kanban.spawn` roots per card, spawn carries a pid | the dispatcher-side hooks fire in the `dispatch` process and never nest under a session |
 | `kanban.complete` has a session and a parent | the worker-side hook landed inside the worker's own trace |
-| the `complete` worker's root is stamped `completed` | span-only readers (the dashboard's live store) can find the card's turn |
+| the `complete` worker's root is stamped `completed` | span-only readers (the dashboard's local store) can find the card's turn |
 | `kanban.block` is status OK with the reason | a blocked card is a human hand-off, not an error |
 | `kanban.worker_exit` fired for the crash card | a dead worker is noticed on the next dispatch pass; a CLI pass reports `exit_kind=unknown` (it cannot reap a process it did not spawn), the gateway's dispatcher knows the kind and the span is then ERROR |
 | no `kanban.*` span for the runaway card | a runtime-cap kill and the breaker's auto-block fire no Hermes hook; the board's own event log carries them |
-| `hermes.kanban.task.count` has claimed / completed / blocked points | the counter reaches the live store from both processes |
+| `hermes.kanban.task.count` has claimed / completed / blocked points | the counter reaches the local store from both processes |
 | `hermes.kanban.transition` events recorded | the events pipeline carries the transitions (needs `capture_logs` on) |
 
 ## 4. Reading the report against a backend

@@ -19,6 +19,8 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `enabled` | bool | `true` | Master switch; `false` registers no hooks and exports nothing |
+| `mode` | string | `"read_write"` | `read_write` · `write_only` · `read_only`: the default mode of every destination (the local store and each backend). `read_only` everywhere exports nothing and registers no hooks; the readers still read. See [Read and write modes](/configuration/read-write-modes) |
+| `relay_config` | string | `""` | Add NeMo Relay's own OTLP exporters as `read_only` backends: `true` finds Relay's plugins file (`HERMES_NEMO_RELAY_PLUGINS_TOML`, then the user file), or give its path. See [Relay and hermes-otel side by side](/guides/nemo-relay#configuring-backends-relay-and-hermes-otel-side-by-side) |
 | `sample_rate` | float \| null | `null` | Parent-based trace-ID ratio 0.0–1.0; `null` = AlwaysOn (no sampling). Bounds: 0.0–1.0 |
 | `root_span_ttl_ms` | int | `600000` | Orphan-sweep TTL: a turn root with no end hook and no span started or ended for this long is closed. Bounds: ≥ 1 |
 | `trace_scope` | string | `"turn"` | `turn` (default): each turn is its own trace under its own `invoke_agent hermes.session` span. `session`: the session span stays open across the session's turns, so every turn of a session is one trace; it ends on finalize or reset, at process exit, or after `session_idle_timeout_ms` without a turn; see [Span hierarchy](/architecture/span-hierarchy#trace-scope) |
@@ -66,7 +68,6 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | `log_batch_max_queue_size` | int | `2048` | Log batch processor: queued records before drops; `logs.batch.max_queue_size`. Bounds: ≥ 1 |
 | `log_batch_max_export_batch_size` | int | `512` | Log batch processor: records per export request; `logs.batch.max_export_batch_size`. Bounds: ≥ 1 |
 | `log_batch_export_timeout_ms` | int | `30000` | Log batch processor: per-export timeout; `logs.batch.export_timeout_ms`. Bounds: ≥ 1 |
-| `log_live_min_level` | string | `"INFO"` | Floor for the dashboard's live Logs tab (`INFO` default; the OTLP path keeps `log_level`); `logs.live_min_level` |
 | `log_events` | bool | `false` | Emit structured `hermes.*` / GenAI events (log records with an event name) from the hooks; `logs.events.enabled`, or `logs.events: true` |
 | `log_events_stream_chunks` | bool | `false` | Also emit one `llm.chunk` event per streamed chunk Hermes reports (`on_stream_delta`); high volume, off by default; needs `logs.events`; `logs.events.stream_chunks` |
 | `log_events_content` | string | `"inherit"` | Content on events: `inherit` (follow `content_capture`) / `full` / `preview` / `off`; `logs.events.content` |
@@ -82,9 +83,12 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | `remote_parent` | bool | `true` | Parent the turn root under the span named by `HERMES_OTEL_TRACEPARENT` (+ `HERMES_OTEL_TRACESTATE`) when an outer process exported them; `false` ignores the variables. The kanban worker hand-off (`TRACEPARENT`) is separate |
 | `probe_backends` | bool | `true` | At init, open one TCP connection to each backend endpoint on a background thread and log reachable / unreachable per backend; once, never periodic, no bytes sent, exports never wait for it |
 | `discovery_prompt` | bool | `false` | Register a system-prompt section advertising `hermes_otel:observability` (changes what the model sees every turn; opt-in) |
-| `dashboard_live` | bool | `true` | Keep recent spans/metrics/logs in `$HERMES_HOME/hermes_otel_live.db` for the dashboard's Live mode |
-| `dashboard_live_max_spans` | int | `1000` | Rows kept per kind (spans, metrics, logs) in the live store. Bounds: ≥ 1 |
-| `dashboard_live_retention_hours` | float | `168.0` | Rows older than this are dropped from the live store (`0` = only the row cap applies). Bounds: ≥ 0.0 |
+| `local_store_enabled` | bool | `true` | Keep recent spans, metrics and logs in a SQLite file on this machine for the Dashboard, the Desktop page and `otel.py`; `false` opens and writes no file. `local_store.enabled`, or `local_store: false`; see [Local store](/configuration/local-store) |
+| `local_store_path` | string | `""` | The local store file; empty = `$HERMES_HOME/hermes_otel_local.db`; `local_store.path` |
+| `local_store_max_rows` | int | `1000` | Rows kept per signal (spans, metrics, logs) in the local store; `local_store.max_rows`. Bounds: ≥ 1 |
+| `local_store_retention_hours` | float | `168.0` | Rows older than this are dropped from the local store (`0` = only the row cap applies); `local_store.retention_hours`. Bounds: ≥ 0.0 |
+| `local_store_mode` | string \| null | *(unset)* | `read_write` · `write_only` · `read_only`: whether the plugin writes the file and whether the readers open it; unset = the top-level `mode`; `local_store.mode`. See [Read and write modes](/configuration/read-write-modes) |
+| `local_store_log_min_level` | string | `"INFO"` | Floor for log records kept in the local store (`INFO` default; the OTLP path keeps `logs.level`); `local_store.log_min_level` |
 | `host_metrics` | bool | `false` | Sample CPU/GPU and emit `process.*` / `system.*` / `hw.*` metrics; see [Host & GPU metrics](/configuration/host-metrics) |
 | `host_metrics_gpu` | string | `"auto"` | `auto` · `amd` · `nvidia` · `off` — which GPU SDK to probe |
 | `host_metrics_interval_ms` | int | `1000` | Host sampling cadence (floor 50 ms). Bounds: ≥ 1 |

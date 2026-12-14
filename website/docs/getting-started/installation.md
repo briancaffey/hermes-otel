@@ -77,7 +77,7 @@ hermes plugins enable hermes_otel     # --force reinstall leaves it disabled
 :::warning A reinstall replaces the plugin directory
 Both paths swap the whole directory, so **anything you keep inside it is deleted**. Since 1.6.1 the
 plugin keeps nothing there by itself: the durable config is `~/.hermes/hermes_otel.yaml` and the live
-dashboard store is `~/.hermes/hermes_otel_live.db` (override with `HERMES_OTEL_LIVE_DB`). If you
+dashboard store is `~/.hermes/hermes_otel_local.db` (override with `HERMES_OTEL_LOCAL_STORE_PATH`). If you
 still have a legacy `config.yaml` inside the plugin directory, move it out:
 
 ```bash
@@ -143,7 +143,7 @@ Differences from a directory install:
   Traces, metrics and logs are unaffected.
 - **A directory install wins.** If `plugins/hermes_otel/` also exists in the Hermes home, Hermes
   loads that copy and ignores the entry point.
-- **Nothing is written next to the code.** The config file, the live store and the debug log all
+- **Nothing is written next to the code.** The config file, the local store and the debug log all
   live under the Hermes home (`$HERMES_HOME`), so site-packages can stay read-only.
 - **Upgrades are a rebuild.** Change the release in the archive URL and rebuild the image.
 
@@ -159,7 +159,7 @@ PyYAML, which reads [`hermes_otel.yaml`](/configuration/yaml), is a declared dep
 
 - **Python ≥ 3.9** for the plugin itself (CI tests 3.9, 3.11 and 3.13); Hermes' own venv is 3.11+.
 - **Hermes Agent ≥ 0.21**, declared as `requires_hermes` in the manifest. Older builds still load the plugin (newer hooks register defensively) but are untested and need the manual dependency install.
-- **One OTLP-compatible backend**, local via Docker Compose or a cloud endpoint. See [Backends overview](/backends/overview). Without one the plugin runs in live-only mode (in-process dashboard store).
+- **One OTLP-compatible backend**, local via Docker Compose or a cloud endpoint. See [Backends overview](/backends/overview). Without one the plugin runs in local-store-only mode (in-process dashboard store).
 
 ## Verifying the install
 

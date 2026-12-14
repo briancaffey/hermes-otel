@@ -58,4 +58,4 @@ Sampling only affects **spans**. Metrics (token counts, tool counts, API duratio
 
 ## Verifying
 
-The dashboard's **Settings** tab shows the `sample_rate` in force and where it was set (file, env var or default). The plugin logs no sampler line at startup and no per-span decision. To check the effect, compare the number of turns you ran with the number of traces in the backend; the live store (the dashboard's Live mode) only holds sampled traces too.
+The dashboard's **Settings** tab shows the `sample_rate` in force and where it was set (file, env var or default). The plugin logs no sampler line at startup and no per-span decision. To check the effect, compare the number of turns you ran with the number of traces in the backend; the local store (the dashboard's Local store source) only holds sampled traces too.

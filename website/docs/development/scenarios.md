@@ -1,7 +1,7 @@
 ---
 sidebar_position: 6
 title: "Scenario harness"
-description: "Real Hermes runs (one-shot, resumed, through the gateway, cron and kanban) with telemetry expectations checked against the live store and every configured backend."
+description: "Real Hermes runs (one-shot, resumed, through the gateway, cron and kanban) with telemetry expectations checked against the local store and every configured backend."
 ---
 
 # Scenario harness
@@ -16,7 +16,7 @@ It is development tooling: nothing in `scripts/` is installed with the plugin.
 make scenarios                  # quick suite: the cli and resume scenarios, a few minutes
 make scenarios-full             # every mode: gateway, approvals, cron, kanban, sub-agents
 make scenarios ONLY=shell-echo,resume-three-turns
-make scenarios BACKENDS_FROM=   # live store only
+make scenarios BACKENDS_FROM=   # local store only
 ```
 
 Each target does three things:
@@ -105,7 +105,7 @@ Other keys a scenario can carry:
 - `cron: {model, provider}`: pins the cron job's model.
 - `kanban: {profiles: [a, b]}`: one card per profile.
 
-Then run it with `make scenarios ONLY=<id>`. A scenario is ready once it passes on the live store and one backend.
+Then run it with `make scenarios ONLY=<id>`. A scenario is ready once it passes on the local store and one backend.
 
 ### Expectations per turn (`expect:`)
 
