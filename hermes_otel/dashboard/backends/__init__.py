@@ -132,9 +132,10 @@ def _profile_service_name(top: Dict[str, Any]) -> str:
 
 def default_service_name(cfg: Dict[str, Any]) -> str:
     """The service an adapter scopes its queries to when the filter names none:
-    the entry's ``service_name``, else the plugin's own
-    ``resource_attributes.service.name``, else the service the plugin's
-    resource reports for the requested profile: ``hermes-agent``, or the
+    the entry's ``service_name``, else the ``service.name`` the plugin exports
+    under, in the pipeline's order: ``resource_attributes.service.name``,
+    ``OTEL_SERVICE_NAME``, the top-level ``service_name`` setting
+    (``HERMES_OTEL_SERVICE_NAME`` first), then ``hermes-agent``, or the
     profile's name with ``service_name_from_profile`` (#395). Jaeger needs one
     for every search; Uptrace pins its log queries to it (#295, #298)."""
     explicit = cfg.get("service_name")
@@ -146,6 +147,13 @@ def default_service_name(cfg: Dict[str, Any]) -> str:
         name = resource.get("service.name") if isinstance(resource, dict) else None
         if isinstance(name, str) and name.strip():
             return name.strip()
+        for value in (
+            os.environ.get("OTEL_SERVICE_NAME"),
+            os.environ.get("HERMES_OTEL_SERVICE_NAME"),
+            top.get("service_name"),
+        ):
+            if isinstance(value, str) and value.strip():
+                return value.strip()
         profile = _profile_service_name(top)
         if profile:
             return profile

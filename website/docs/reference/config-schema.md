@@ -124,7 +124,7 @@ TLS paths support `~` and `${VAR_NAME}`. Explicit paths override signal-specific
 
 ### Type-specific fields
 
-Keys marked "Dashboard read path" are read only by the dashboard tab and the query tool, never by the exporter. Where a `service_name` defaults to the plugin's `resource_attributes.service.name`, else `hermes-agent`, the named profile comes in between when `service_name_from_profile: true`.
+Keys marked "Dashboard read path" are read only by the dashboard tab and the query tool, never by the exporter. Where a `service_name` defaults to the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`, the named profile comes in between when `service_name_from_profile: true`.
 
 #### `phoenix`
 
@@ -165,7 +165,7 @@ When an ingestion key is set, the plugin adds the `signoz-ingestion-key` header.
 | `endpoint` | string | **Required.** e.g. `http://localhost:4318/v1/traces`. Traces only (metrics/logs off) |
 | `query_port` | int | Dashboard read path: the Jaeger UI/query port. Default: the `endpoint`'s own port, else `16686`, so with an OTLP endpoint on `4318` set this to `16686` |
 | `query_api` | string | Dashboard read path: `v1` (classic `/api/traces`), `v3` (Jaeger v2's `/api/v3`), or `auto` (default: probed once per query URL) |
-| `service_name` | string | Dashboard read path: the service every search names (default: the plugin's `resource_attributes.service.name`, else `hermes-agent`) |
+| `service_name` | string | Dashboard read path: the service every search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
 
 #### `zipkin`
 
@@ -173,7 +173,7 @@ When an ingestion key is set, the plugin adds the `signoz-ingestion-key` header.
 |---|---|---|
 | `endpoint` | string | **Required.** The Zipkin origin, e.g. `http://localhost:9411` (a `/v1/traces` suffix is added; `/v1/metrics` or `/v1/logs` is rewritten). Also via `OTEL_ZIPKIN_ENDPOINT`. Traces only (metrics/logs off). Needs the `zipkin-otel` image: stock Zipkin has no OTLP endpoint |
 | `query_port` | int | Dashboard read path: the port serving API v2 and the UI (default: the endpoint's port, else `9411`) |
-| `service_name` | string | Dashboard read path: the service every search names (default: the plugin's `resource_attributes.service.name`, else `hermes-agent`) |
+| `service_name` | string | Dashboard read path: the service every search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
 | `api_key` / `api_key_env` | string | Dashboard read path: a bearer token for an authenticating proxy in front of Zipkin; none upstream |
 
 See [Zipkin](/backends/zipkin).
@@ -191,7 +191,7 @@ See [Zipkin](/backends/zipkin).
 | `search_fetch` | int | Dashboard read path: traces asked for per search before the page is cut here (default `500`; GreptimeDB's `limit` keeps arbitrary traces, not the newest) |
 | `logs_table` | string | Dashboard read path: the OTLP logs table (default `opentelemetry_logs`) |
 | `metrics_match` | string | Dashboard read path: a PromQL series selector narrowing the metric list (default: the plugin's namespaces) |
-| `service_name` | string | Dashboard read path: the service every trace search names (default: the plugin's `resource_attributes.service.name`, else `hermes-agent`) |
+| `service_name` | string | Dashboard read path: the service every trace search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
 
 See [GreptimeDB](/backends/greptime).
 
@@ -208,7 +208,7 @@ See [GreptimeDB](/backends/greptime).
 | `traces_table`, `logs_table` | string | Dashboard read path: table names (defaults `otel_traces`, `otel_logs`) |
 | `metrics_match` | string | Dashboard read path: a regular expression on metric names (default: the plugin's namespaces) |
 | `ui_url` | string | Dashboard read path: the HyperDX UI origin for the "open in" search link |
-| `service_name` | string | Dashboard read path: the service every trace search names (default: the plugin's `resource_attributes.service.name`, else `hermes-agent`) |
+| `service_name` | string | Dashboard read path: the service every trace search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
 
 See [ClickStack](/backends/clickstack).
 
@@ -238,7 +238,7 @@ See [VictoriaMetrics family](/backends/victoria).
 | `query_port` | int | Dashboard read path: the UI port serving `/api/telemetry/*` (default `18888`) |
 | `ui_url` | string | Dashboard read path: the UI origin for the `/traces/detail/{traceId}` link (default: the query URL) |
 | `search_fetch`, `logs_fetch` | int | Dashboard read path: traces and log records fetched per query before the window and filters are applied client-side (defaults `500`, `5000`) |
-| `service_name` | string | Dashboard read path: the service whose Aspire resources (one per Hermes process, resolved through `/api/telemetry/resources`) the API is asked for (default: the plugin's `resource_attributes.service.name`, else `hermes-agent`) |
+| `service_name` | string | Dashboard read path: the service whose Aspire resources (one per Hermes process, resolved through `/api/telemetry/resources`) the API is asked for (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
 
 See [Aspire Dashboard](/backends/aspire).
 

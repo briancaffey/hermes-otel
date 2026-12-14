@@ -193,6 +193,8 @@ class TestDashboardDefaultService:
     @pytest.fixture(autouse=True)
     def _no_env(self, monkeypatch):
         monkeypatch.delenv("HERMES_OTEL_SERVICE_NAME_FROM_PROFILE", raising=False)
+        monkeypatch.delenv("OTEL_SERVICE_NAME", raising=False)
+        monkeypatch.delenv("HERMES_OTEL_SERVICE_NAME", raising=False)
         monkeypatch.setattr(backends, "resolve_profile_name", lambda: "coder")
 
     def _top(self, monkeypatch, data):
@@ -237,3 +239,21 @@ class TestDashboardDefaultService:
 
         monkeypatch.setattr(backends, "resolve_profile_name", boom)
         assert backends.default_service_name({}) == "hermes-agent"
+
+    def test_service_name_setting_is_searched(self, monkeypatch):
+        # The exporter sends service.name from the top-level setting (#739), so
+        # a search without an entry-level name must look for the same service.
+        self._top(monkeypatch, {"service_name": "parity", "service_name_from_profile": True})
+        assert backends.default_service_name({}) == "parity"
+
+    def test_env_order_matches_the_pipeline(self, monkeypatch):
+        self._top(monkeypatch, {"service_name": "from-file"})
+        monkeypatch.setenv("HERMES_OTEL_SERVICE_NAME", "from-hermes-env")
+        assert backends.default_service_name({}) == "from-hermes-env"
+        monkeypatch.setenv("OTEL_SERVICE_NAME", "from-otel-env")
+        assert backends.default_service_name({}) == "from-otel-env"
+        self._top(
+            monkeypatch,
+            {"service_name": "from-file", "resource_attributes": {"service.name": "bot"}},
+        )
+        assert backends.default_service_name({}) == "bot"

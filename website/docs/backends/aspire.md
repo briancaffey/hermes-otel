@@ -54,7 +54,7 @@ Export also works through the [generic OTLP](/backends/otlp) type. Declaring `ty
 | `query_port` | Dashboard read path: the UI port (default `18888`). |
 | `ui_url` | Dashboard read path: the UI origin for the "open in" link (default: the query URL). |
 | `search_fetch`, `logs_fetch` | Dashboard read path: traces and log records fetched per query before the window and filters are applied (defaults 500 and 5000). |
-| `service_name` | Dashboard read path: the service whose resources (one per Hermes process) the API is asked for (default: the plugin's `resource_attributes.service.name`, else `hermes-agent`). |
+| `service_name` | Dashboard read path: the service whose resources (one per Hermes process) the API is asked for (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`). |
 
 The adapter's own `api_key` goes in `x-api-key` when `DASHBOARD__API__AUTHMODE=ApiKey`; the same field serves both because the two keys are usually the same deployment-level secret.
 

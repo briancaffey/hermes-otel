@@ -63,7 +63,7 @@ Export works through the [generic OTLP](/backends/otlp) type with a hand-written
 | `traces_table`, `logs_table` | Dashboard read path: table names (defaults `otel_traces`, `otel_logs`). |
 | `metrics_match` | Dashboard read path: a regular expression on metric names (default: the plugin's namespaces, which keeps the Collector's own `otelcol_*` gauges out). |
 | `ui_url` | Dashboard read path: the HyperDX UI origin, for an "open in" link to its search page. |
-| `service_name` | Dashboard read path: the service every trace search names (default: the plugin's `resource_attributes.service.name`, else `hermes-agent`). |
+| `service_name` | Dashboard read path: the service every trace search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`). |
 
 No metric-temporality preset.
 

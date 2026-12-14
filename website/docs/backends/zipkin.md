@@ -49,7 +49,7 @@ Export also works through the [generic OTLP](/backends/otlp) type with `metrics:
 |---|---|
 | `endpoint` | **Required.** The Zipkin origin, e.g. `http://localhost:9411`. Also via `OTEL_ZIPKIN_ENDPOINT`. |
 | `query_port` | Dashboard read path: the port serving API v2 and the UI (default: the endpoint's port, else `9411`). |
-| `service_name` | Dashboard read path: the service every search names (default: the plugin's `resource_attributes.service.name`, else `hermes-agent`). |
+| `service_name` | Dashboard read path: the service every search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`). |
 | `api_key` / `api_key_env` | Dashboard read path: a bearer token for an authenticating proxy; Zipkin itself has no auth. |
 | `metrics` / `logs` / `traces` | Per-signal toggles. Metrics and logs default **off**; `metrics: true` only makes sense with a collector in front. |
 | `headers` | Extra headers on the OTLP requests, for a proxy. |

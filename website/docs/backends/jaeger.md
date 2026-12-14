@@ -82,7 +82,7 @@ If you want the plugin's token / tool / cost metrics alongside Jaeger traces, ro
 
 **"Spans are arriving but the service-map is empty"**
 
-- Jaeger builds the service map from `service.name` on the resource. The plugin sets it to `hermes-agent` (or the profile name with `service_name_from_profile`, or your `resource_attributes.service.name`), so every Hermes span lands on one service node. The map needs spans from more than one service to draw edges; a single Hermes process shows one node. `OTEL_PROJECT_NAME` sets `openinference.project.name`, not the service name.
+- Jaeger builds the service map from `service.name` on the resource. The plugin sets it to `hermes-agent` (or the profile name with `service_name_from_profile`, the `service_name` setting, `OTEL_SERVICE_NAME`, or your `resource_attributes.service.name`), so every Hermes span lands on one service node. The map needs spans from more than one service to draw edges; a single Hermes process shows one node. `OTEL_PROJECT_NAME` sets `openinference.project.name`, not the service name.
 
 **"OTLP export 404s"**
 
