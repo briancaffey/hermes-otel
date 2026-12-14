@@ -496,7 +496,7 @@ make parity-report              # score the export; writes parity/reports/<date>
 make parity-run VARIANT=session && make parity-report VARIANT=session   # trace_scope: session
 make parity-run VARIANT=chunks  && make parity-report VARIANT=chunks    # logs.events.stream_chunks
 make parity-docs                # regenerate this page's tables from the newest report
-make parity-report FIXTURE=parity/fixtures/2026-12-13-2.0   # score the committed 2.0 recording, no model
+make parity-report FIXTURE=parity/fixtures/2026-12-14-2.0   # score the committed 2.0 recording, no model
 ```
 
 A run takes about fifteen minutes of model calls. Each scenario runs once, so numbers change between runs. Compare the two sides within a run, where both saw the same calls. `parity/reports/SUMMARY.md` compares the 1.35 baseline with the 2.0 run.

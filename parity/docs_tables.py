@@ -29,7 +29,7 @@ from parity.model import Span, load_fixture
 
 REPO = Path(__file__).resolve().parent.parent
 PAGE = REPO / "website" / "docs" / "guides" / "nemo-relay.md"
-FIXTURE = REPO / "parity" / "fixtures" / "2026-12-13-2.0"
+FIXTURE = REPO / "parity" / "fixtures" / "2026-12-14-2.0"
 BASELINE = REPORTS / "2026-12-13-baseline-1.35.0.json"
 MEASURED_BEFORE = REPORTS / "2026-12-13-fixture-1.35.0-measures.json"
 VARIANTS = ("session", "chunks")
