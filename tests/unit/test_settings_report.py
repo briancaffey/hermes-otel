@@ -148,6 +148,7 @@ class TestSecrets:
         assert backends["phx"]["credentials"] == []
         assert backends["phx"]["signals"]["metrics"] == {
             "supported": False,
+            "override": False,
             "configured": "off",
             "exported": False,
             "mode": "read_only",
@@ -343,6 +344,7 @@ class TestBackendCards:
         phx = cards["phoenix"]["signals"]
         assert phx["traces"] == {
             "supported": True,
+            "override": None,
             "configured": "auto",
             "exported": True,
             "mode": "read_write",
@@ -350,6 +352,7 @@ class TestBackendCards:
         }
         assert phx["metrics"] == {
             "supported": False,
+            "override": None,
             "configured": "auto",
             "exported": False,
             "mode": "read_only",
@@ -357,6 +360,7 @@ class TestBackendCards:
         }
         assert phx["logs"] == {
             "supported": False,
+            "override": None,
             "configured": "auto",
             "exported": False,
             "mode": "read_only",
@@ -369,6 +373,7 @@ class TestBackendCards:
         forced = cards["jaeger-proxied"]["signals"]["metrics"]
         assert forced == {
             "supported": False,
+            "override": True,
             "configured": "on",
             "exported": True,
             "mode": "read_write",
@@ -378,6 +383,7 @@ class TestBackendCards:
         off = cards["lgtm"]["signals"]["logs"]
         assert off == {
             "supported": True,
+            "override": False,
             "configured": "off",
             "exported": False,
             "mode": "read_only",
@@ -902,3 +908,68 @@ class TestDestinationsAndAbout:
         app.include_router(router)
         body = TestClient(app).get("/about").json()
         assert body["mode"] == "read_write" and body["destinations"]
+
+
+class TestAboutFallbacks:
+    def test_versions_and_links_degrade_to_none(self, monkeypatch):
+        import sys
+        import types
+
+        from hermes_otel import settings_report as sr
+
+        monkeypatch.setattr(sr, "_dist_version", lambda name: None)
+        assert sr._dist_version("x") is None
+        fake = types.ModuleType("hermes_cli")
+        fake.__version__ = "1.2.3"
+        monkeypatch.setitem(sys.modules, "hermes_cli", fake)
+        assert sr._hermes_version() == "1.2.3"
+        fake.__version__ = ""
+        assert sr._hermes_version() is None
+
+    def test_missing_package_versions_are_none(self):
+        from hermes_otel import settings_report as sr
+
+        assert sr._dist_version("no-such-distribution-hermes-otel-test") is None
+
+    def test_per_signal_mode_round_trips_into_effective_yaml(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+        monkeypatch.setenv("HERMES_OTEL_CONFIG", str(tmp_path / "hermes_otel.yaml"))
+        (tmp_path / "hermes_otel.yaml").write_text(
+            "backends:\n  - {type: openobserve, name: oo, endpoint: 'http://localhost:5080/api/default/v1/traces',"
+            " user: u, password: p, mode: read_only, logs: 'off', metrics: false}\n",
+            encoding="utf-8",
+        )
+        text = build_settings_report()["effective_yaml"]
+        assert "mode: read_only" in text and "logs: 'off'" in text and "metrics: false" in text
+        assert "logs_mode" not in text
+
+    def test_small_helpers_cover_their_edges(self, monkeypatch):
+        from hermes_otel import settings_report as sr
+
+        assert sr._mask(None) is None and sr._mask("") == ""
+        assert sr._origin(None) is None and sr._origin("no-scheme") is None
+        assert sr._origin(" http://h:1/x ") == "http://h:1"
+        assert sr._deprecated_keys("not a mapping") == []
+        assert [d["key"] for d in sr._deprecated_keys({"capture_logs": True, 1: 2})] == [
+            "capture_logs"
+        ]
+        assert sr.config_path_source(None) == "none"
+
+    def test_renamed_env_var_is_listed_as_ignored(self, monkeypatch):
+        old, new = next(iter(pc.RENAMED_ENV.items()))
+        monkeypatch.setenv(old, "1")
+        row = next(r for r in env_inventory() if r["name"] == old)
+        assert new in row["description"] and row["set"] is True
+
+    def test_destinations_without_reports_reads_the_config(self):
+        cfg = HermesOtelConfig(
+            backends=[BackendConfig(type="jaeger", endpoint="http://localhost:4318/v1/traces")]
+        )
+        out = settings_report.destinations(cfg)
+        assert [d["type"] for d in out] == ["local_store", "jaeger"]
+
+    def test_unset_override_is_left_out_of_the_yaml(self):
+        from hermes_otel import settings_report as sr
+
+        b = {"type": "jaeger", "signals": {"traces": {"override": None}, "logs": "off"}}
+        assert sr._backend_as_yaml(b) == {"type": "jaeger", "logs": False}

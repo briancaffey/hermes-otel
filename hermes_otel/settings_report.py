@@ -96,6 +96,11 @@ _STRUCTURED_BACKEND_FIELDS = frozenset(
     {
         "type",
         "name",
+        # 2.0 modes: reported under "mode" and "signals"
+        "mode",
+        "traces_mode",
+        "metrics_mode",
+        "logs_mode",
         "ui_url",
         "headers",
         "traces",
@@ -250,6 +255,8 @@ def _signal_report(
             override = "auto" if flag is None else ("on" if flag else "off")
         out[signal] = {
             "supported": support[signal],
+            # what the entry says, as yaml takes it back: a bool or a mode
+            "override": getattr(bc, f"{signal}_mode", None) or getattr(bc, signal),
             "configured": override,
             "mode": modes[signal],
             "exported": exported[signal],
@@ -829,11 +836,13 @@ def _backend_as_yaml(b: Dict[str, Any]) -> Dict[str, Any]:
     if b.get("mode_source") == "entry":
         out["mode"] = b["mode"]
     for signal, state in (b.get("signals") or {}).items():
+        if isinstance(state, dict) and "override" in state:
+            if state["override"] is not None:
+                out[signal] = state["override"]
+            continue
         configured = state.get("configured") if isinstance(state, dict) else state
         if configured in ("on", "off"):
             out[signal] = configured == "on"
-        elif configured not in (None, "auto"):
-            out[signal] = configured
     if b.get("log_overrides"):
         out["logs"] = b["log_overrides"]  # the mapping form implies the signal is on
     if b.get("metrics_temporality", {}).get("source") == "entry":

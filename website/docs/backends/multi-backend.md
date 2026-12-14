@@ -99,7 +99,7 @@ backends:
 
 Since 2.0 each entry also has a `mode` (`read_write`, the default, `write_only`
 or `read_only`), and each signal key takes a mode or `off` as well as a
-boolean (`traces: read_only`, `logs: off`, or `signals: {metrics: write_only}`).
+boolean (`traces: read_only`, `logs: "off"`, or `signals: {metrics: write_only}`).
 `false` stops the export and keeps reading. The top-level `mode` sets the
 default for every entry. See [read and write modes](/configuration/read-write-modes).
 

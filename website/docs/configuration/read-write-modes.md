@@ -33,7 +33,7 @@ backends:
     endpoint: http://localhost:5080/api/default/v1/traces
     traces: read_only         # per signal: read_write, write_only, read_only or off
     metrics: write_only
-    logs: off
+    logs: "off"               # quoted: bare off is YAML for false
 ```
 
 Precedence, highest first: an entry's per-signal value, the entry's `mode`, the top-level `mode`. `signals: {traces: read_only, metrics: write_only}` is the same per-signal switch written as one mapping.

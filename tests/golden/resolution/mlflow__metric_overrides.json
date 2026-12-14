@@ -87,6 +87,7 @@
     "configured": "auto",
     "exported": false,
     "mode": "read_only",
+    "override": null,
     "readable": true,
     "supported": false
    },
@@ -94,6 +95,7 @@
     "configured": "auto",
     "exported": false,
     "mode": "read_only",
+    "override": null,
     "readable": true,
     "supported": false
    },
@@ -101,6 +103,7 @@
     "configured": "auto",
     "exported": true,
     "mode": "read_write",
+    "override": null,
     "readable": true,
     "supported": true
    }

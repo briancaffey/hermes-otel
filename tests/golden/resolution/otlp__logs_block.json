@@ -90,6 +90,7 @@
     "configured": "on",
     "exported": true,
     "mode": "read_write",
+    "override": true,
     "readable": true,
     "supported": true
    },
@@ -97,6 +98,7 @@
     "configured": "auto",
     "exported": true,
     "mode": "read_write",
+    "override": null,
     "readable": true,
     "supported": true
    },
@@ -104,6 +106,7 @@
     "configured": "auto",
     "exported": true,
     "mode": "read_write",
+    "override": null,
     "readable": true,
     "supported": true
    }
