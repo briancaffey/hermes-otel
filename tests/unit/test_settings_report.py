@@ -861,7 +861,10 @@ class TestDestinationsAndAbout:
     def test_renamed_keys_are_listed_with_their_replacement(self, home):
         (home / "hermes_otel.yaml").write_text("dashboard_live: false\n", encoding="utf-8")
         deprecated = build_settings_report()["config"]["deprecated_keys"]
-        assert {"key": "dashboard_live", "note": "renamed in 2.0 and ignored; use local_store.enabled"} in deprecated
+        assert {
+            "key": "dashboard_live",
+            "note": "renamed in 2.0 and ignored; use local_store.enabled",
+        } in deprecated
 
     def test_effective_yaml_renders_the_local_store_block(self, home):
         (home / "hermes_otel.yaml").write_text("local_store:\n  max_rows: 42\n", encoding="utf-8")
@@ -877,7 +880,9 @@ class TestDestinationsAndAbout:
         assert r["versions"]["opentelemetry_sdk"]
         assert r["versions"]["semconv_schema_url"].startswith("https://opentelemetry.io/schemas/")
         assert r["destinations"][0]["kind"] == "local_store"
-        assert r["config"]["path"] == str(home / "hermes_otel.yaml") and r["config"]["exists"] is False
+        assert (
+            r["config"]["path"] == str(home / "hermes_otel.yaml") and r["config"]["exists"] is False
+        )
         labels = [link["label"] for link in r["links"]]
         assert labels == [
             "Documentation",
