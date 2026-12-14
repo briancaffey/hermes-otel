@@ -54,7 +54,7 @@ function Backends({ report }: { report: SettingsReport }) {
         <BackendList backends={backends} infos={info.backends} source={source} onUse={info.setSource} />
       ) : (
         <Blank title="No backends configured">
-          Telemetry stays in the live store on this machine. Add a backends: entry to the config file to export it; single-backend environment variables, if
+          Telemetry stays in the local store on this machine. Add a backends: entry to the config file to export it; single-backend environment variables, if
           any, are listed under Environment.
         </Blank>
       )}

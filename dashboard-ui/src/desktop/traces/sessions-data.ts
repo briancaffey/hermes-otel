@@ -1,4 +1,4 @@
-// The Sessions view's data: the session list from the live store, and one
+// The Sessions view's data: the session list from the local store, and one
 // session's turns from either source. A backend has no session route, so its
 // sessions are grouped from trace search results (core/lib.ts groupBySession).
 import { useQuery } from "@hermes/plugin-sdk";
@@ -17,7 +17,7 @@ export const REVEAL_LOOKBACK = 168;
 
 type LiveSessions = { sessions: SessionRow[]; has_more?: boolean; live?: boolean };
 
-/** `/live/sessions`: one aggregate row per session id, newest activity first. */
+/** `/local/sessions`: one aggregate row per session id, newest activity first. */
 export function useLiveSessions(lookback: number, limit: number, enabled: boolean) {
   const scope = useScope();
   return useQuery<LiveSessions>({
@@ -51,16 +51,16 @@ export type SessionTurns = {
 };
 
 /**
- * One session's turns, oldest first. The live store filters by session; a
+ * One session's turns, oldest first. The local store filters by session; a
  * backend is searched with the session filter, and the answer is narrowed to
  * that session again in case the adapter ignored the field.
  */
-export function useSessionTurns(source: string, isLive: boolean, session: string | null, lookback: number) {
+export function useSessionTurns(source: string, isLocal: boolean, session: string | null, lookback: number) {
   const scope = useScope();
   const q = useQuery<SessionTurns>({
     queryKey: [...scope, "session-turns", source, session, lookback],
     queryFn: async () => {
-      if (isLive) {
+      if (isLocal) {
         const traces = await client.liveSessionTurns({ ...DEFAULT_FILTERS, lookback }, session!, TURN_LIMIT);
         return { rows: traces.map(rowFromLive).sort(byStart), grouped: null, ignored: [] };
       }

@@ -84,7 +84,7 @@ describe("headerFacts", () => {
 
 describe("nav", () => {
   it("round-trips the state through the query string", () => {
-    expect(readNav("?tab=traces&source=live&trace=abc&junk=1")).toEqual({ tab: "traces", source: "live", trace: "abc" });
+    expect(readNav("?tab=traces&source=local&trace=abc&junk=1")).toEqual({ tab: "traces", source: "local", trace: "abc" });
     expect(navSearch({ tab: "logs", trace: "" }, "?tab=traces&trace=abc&view=turns")).toBe("?tab=logs&view=turns");
     expect(navSearch({}, "")).toBe("");
   });
@@ -94,6 +94,6 @@ describe("logParams", () => {
   it("maps the filters onto the search route with the backend", () => {
     const p = Object.fromEntries(logParams({ ...DEFAULT_LOG_FILTERS, minLevel: "30", logger: "agent", traceId: "t", text: "x", lookback: 6 }, "oo", 200));
     expect(p).toEqual({ lookback_hours: "6", limit: "200", min_level: "30", logger: "agent", trace_id: "t", text: "x", backend: "oo" });
-    expect(Object.fromEntries(logParams(DEFAULT_LOG_FILTERS, "live", 50))).toEqual({ lookback_hours: "1", limit: "50" });
+    expect(Object.fromEntries(logParams(DEFAULT_LOG_FILTERS, "local", 50))).toEqual({ lookback_hours: "1", limit: "50" });
   });
 });

@@ -3,7 +3,7 @@ import React from "react";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { DEFAULT_LOG_FILTERS, LIVE } from "../../src/core/params";
+import { DEFAULT_LOG_FILTERS, LOCAL } from "../../src/core/params";
 import { LogLines } from "../../src/desktop/logs/lines";
 import { $logFilters, $openSession, $openTrace, $paused, $source, $view, showLogsFor } from "../../src/desktop/state";
 import { LogsView } from "../../src/desktop/views/logs";
@@ -16,7 +16,7 @@ afterEach(() => {
   page?.unmount();
   page = null;
   $logFilters.set(DEFAULT_LOG_FILTERS);
-  $source.set(LIVE);
+  $source.set(LOCAL);
   $view.set("live");
   $openTrace.set(null);
   $openSession.set(null);
@@ -50,9 +50,9 @@ const PAGE = { logs: [ERROR_LINE, EVENT_LINE, WARN_LINE], has_more: true, next_b
 function routes(over: Record<string, unknown> = {}) {
   return {
     "/status": STATUS,
-    "/live/status": LIVE_STATUS,
-    "/live/logs/search": PAGE,
-    "/live/loggers": { loggers: [{ logger: "agent", count: 4 }] },
+    "/local/status": LIVE_STATUS,
+    "/local/logs/search": PAGE,
+    "/local/loggers": { loggers: [{ logger: "agent", count: 4 }] },
     ...over,
   };
 }
@@ -112,7 +112,7 @@ describe("Logs view", () => {
     const warn = [...page.el.querySelectorAll("[role=radio]")].find((r) => r.textContent === "WARN") as HTMLElement;
     await press(page, warn);
     expect(lastSearch(calls).min_level).toBe("30");
-    expect(calls.some((c) => c.startsWith("/live/loggers?lookback_hours=6"))).toBe(true);
+    expect(calls.some((c) => c.startsWith("/local/loggers?lookback_hours=6"))).toBe(true);
   });
 
   it("applies the message search once typing pauses", async () => {
@@ -211,20 +211,20 @@ describe("Logs view", () => {
   });
 
   it("collapses repeated records", async () => {
-    serve(routes({ "/live/logs/search": { logs: [ERROR_LINE, ERROR_LINE, WARN_LINE] } }));
+    serve(routes({ "/local/logs/search": { logs: [ERROR_LINE, ERROR_LINE, WARN_LINE] } }));
     page = await mount(<LogsView />);
     expect(page.el.querySelectorAll(".ho-log-main")).toHaveLength(2);
   });
 
   it("says when nothing is logged yet", async () => {
-    serve(routes({ "/live/logs/search": { logs: [] } }));
+    serve(routes({ "/local/logs/search": { logs: [] } }));
     page = await mount(<LogsView />);
     expect(page.text()).toContain("No log lines");
     expect(page.text()).toContain("logs.capture: true");
   });
 
   it("reads a failed search as an error with a retry", async () => {
-    serve(routes({ "/live/logs/search": new Error('503: {"detail":"store busy","kind":"backend"}') }));
+    serve(routes({ "/local/logs/search": new Error('503: {"detail":"store busy","kind":"backend"}') }));
     page = await mount(<LogsView />);
     expect(page.el.querySelector("[role=alert]")?.textContent).toContain("store busy");
     expect(button(page, "Retry")).toBeTruthy();
@@ -252,10 +252,10 @@ describe("Logs view", () => {
     expect(page.text()).toContain("slow response");
   });
 
-  it("says so when the live store is off", async () => {
-    serve(routes({ "/live/status": { live: false } }));
+  it("says so when the local store is off", async () => {
+    serve(routes({ "/local/status": { live: false } }));
     page = await mount(<LogsView />);
-    expect(page.text()).toContain("The live store is off");
+    expect(page.text()).toContain("The local store is off");
   });
 });
 

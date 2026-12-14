@@ -1,4 +1,4 @@
-// The Desktop Sessions view: sessions from the live store and grouped from a
+// The Desktop Sessions view: sessions from the local store and grouped from a
 // backend's results, and one session's detail, rendered against fixture routes.
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -48,13 +48,13 @@ const TURNS = {
 };
 
 const ROUTES = {
-  "/live/status": LIVE_STATUS,
+  "/local/status": LIVE_STATUS,
   "/status": STATUS,
-  "/live/sessions": (path: string) =>
+  "/local/sessions": (path: string) =>
     path.includes("lookback_hours=168")
       ? { sessions: [session({ session: "sess-old", turns: 7, platform: "telegram" })] }
       : { sessions: [session()], has_more: true },
-  "/live/traces": TURNS,
+  "/local/traces": TURNS,
 };
 
 function lastCall(calls: string[], route: string): Record<string, string> {
@@ -63,16 +63,16 @@ function lastCall(calls: string[], route: string): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(hit.split("?")[1]));
 }
 
-describe("Sessions view, live store", () => {
+describe("Sessions view, local store", () => {
   it("lists sessions with the store's figures and asks for more", async () => {
     const { calls } = serve(ROUTES);
     view = await mount(<SessionsView />);
     const text = view.text();
     for (const s of ["sess-1", "cli", "gpt-4o-mini", "2 turns", "5 spans", "3 tool calls", "+300 sub-agents", "$0.0042", "1 error", "more available"])
       expect(text).toContain(s);
-    expect(lastCall(calls, "/live/sessions")).toMatchObject({ lookback_hours: "24", limit: "50" });
+    expect(lastCall(calls, "/local/sessions")).toMatchObject({ lookback_hours: "24", limit: "50" });
     await click(view, "Show more sessions");
-    expect(lastCall(calls, "/live/sessions").limit).toBe("100");
+    expect(lastCall(calls, "/local/sessions").limit).toBe("100");
   });
 
   it("opens a session beside the list with its totals and its turns, oldest first", async () => {
@@ -84,7 +84,7 @@ describe("Sessions view, live store", () => {
     expect(text).toContain("Turns, oldest first");
     expect(text.indexOf("first turn")).toBeLessThan(text.indexOf("second turn"));
     expect(text).toContain("Tool calls");
-    expect(lastCall(calls, "/live/traces").session).toBe("sess-1");
+    expect(lastCall(calls, "/local/traces").session).toBe("sess-1");
   });
 
   it("sends the session to Traces and to Logs", async () => {
@@ -119,11 +119,11 @@ describe("Sessions view, live store", () => {
     expect($view.get()).toBe("sessions");
     expect(view.text()).toContain("sess-old");
     expect(view.text()).toContain("telegram");
-    expect(lastCall(calls, "/live/traces")).toMatchObject({ session: "sess-old", lookback_hours: "168" });
+    expect(lastCall(calls, "/local/traces")).toMatchObject({ session: "sess-old", lookback_hours: "168" });
   });
 
   it("says when there are no sessions", async () => {
-    serve({ ...ROUTES, "/live/sessions": { sessions: [] } });
+    serve({ ...ROUTES, "/local/sessions": { sessions: [] } });
     view = await mount(<SessionsView />);
     expect(view.text()).toContain("No sessions in the last 24h");
   });

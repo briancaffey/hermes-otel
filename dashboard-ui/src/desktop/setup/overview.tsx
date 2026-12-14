@@ -5,7 +5,7 @@ import * as React from "react";
 import { Button } from "@hermes/plugin-sdk";
 
 import { fmtAbsTime, fmtInt, fmtTimeAgo } from "../../core/lib";
-import { LIVE } from "../../core/params";
+import { LOCAL } from "../../core/params";
 import { editablePath, pathSourceLabel, setupProblems, setupSummary, type SettingsReport, type SetupProblem } from "../../core/settings-lib";
 
 import { Facts, Section, StateDot, Stat } from "../ui";
@@ -25,10 +25,10 @@ function Health({ report }: { report: SettingsReport }) {
   } else if (s.exporting.length) {
     text = `Exporting to ${s.exporting.map((b) => b.name).join(", ")}`;
   } else if (s.liveStore) {
-    text = "No backend: telemetry stays in the live store on this machine";
+    text = "No backend: telemetry stays in the local store on this machine";
   } else {
     state = "idle";
-    text = "No backend and the live store is off: telemetry goes nowhere";
+    text = "No backend and the local store is off: telemetry goes nowhere";
   }
   return (
     <div className="ho-setup-health">
@@ -95,8 +95,8 @@ export function Overview({
             { label: "Plugin", value: report.process.plugin_version ? `hermes-otel ${report.process.plugin_version}` : null },
             { label: "Enabled", value: onOff(s.enabled) },
             { label: "Backends", value: s.backends.length ? s.backends.map((b) => b.name).join(", ") : "none" },
-            { label: "Views read from", value: source === LIVE ? "Live store" : source },
-            { label: "Live store", value: onOff(s.liveStore) },
+            { label: "Views read from", value: source === LOCAL ? "Local store" : source },
+            { label: "Local store", value: onOff(s.liveStore) },
             { label: "Content", value: s.capture ? `${s.capture.mode}: ${s.capture.detail}` : null },
             { label: "Sample rate", value: s.sampleRate != null ? String(s.sampleRate) : null },
             { label: "Config fingerprint", value: c.fingerprint ? <span className="ho-mono">{c.fingerprint}</span> : null },

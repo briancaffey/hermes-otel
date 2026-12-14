@@ -1,5 +1,5 @@
 // Unit tests for the pure helpers in src/lib.ts (#189). The fixture is a real
-// turn captured from the live store on 2026-09-20: three API calls
+// turn captured from the local store on 2026-09-20: three API calls
 // (13989 + 14268 + 14381 = 42,638 tokens), two tool calls, one llm span and
 // the agent root that carries the turn total.
 import { describe, expect, it } from "vitest";

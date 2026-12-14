@@ -22,8 +22,8 @@ import {
 
 import type { ApiError } from "../core/errors";
 import { KIND_COLOR, type Kind } from "../core/lib";
-import { LIVE } from "../core/params";
-import { unusableReason, type Need } from "../core/sources";
+import { LOCAL } from "../core/params";
+import { readableSources, sourceLabel, unusableReason, type Need } from "../core/sources";
 
 import { useSourceInfo } from "./data";
 import { $fullScreen, $layout, setLayout } from "./state";
@@ -367,18 +367,18 @@ export function Facts({ items }: { items: { label: string; value: React.ReactNod
 // ── source picker ──────────────────────────────────────────────────────────
 
 /**
- * Where the data comes from: the live store inside the Hermes process, or one
- * of the configured backends. A backend that cannot serve `need` is listed but
- * cannot be picked, with the reason beside it.
+ * Where the data comes from: the local store on this machine, or one of the
+ * configured backends. Only readable destinations are listed (2.0 modes), a
+ * badge marks one that is not read_write; a backend that cannot serve `need`
+ * is listed but cannot be picked, with the reason beside it.
  */
 export function SourcePicker({ need }: { need: Need }) {
-  const { source, setSource, backends } = useSourceInfo();
+  const { source, setSource, status } = useSourceInfo();
+  const { local, usable, unusable } = readableSources(status, need);
   const options = [
-    { value: LIVE, label: "Live store" },
-    ...backends.map((b) => {
-      const reason = unusableReason(b, need);
-      return { value: b.name, label: reason ? `${b.name} (${reason})` : b.name, disabled: !!reason };
-    }),
+    ...(local || source === LOCAL ? [{ value: LOCAL, label: local ? "Local store" : "Local store (not readable)", disabled: !local }] : []),
+    ...usable.map((b) => ({ value: b.name, label: sourceLabel(b), disabled: false })),
+    ...unusable.map((b) => ({ value: b.name, label: `${b.name} (${unusableReason(b, need)})`, disabled: true })),
   ];
   return <Pick value={source} onChange={setSource} options={options} label="Data source" width={168} />;
 }

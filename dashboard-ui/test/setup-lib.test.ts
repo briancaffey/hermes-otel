@@ -62,7 +62,7 @@ describe("report readers", () => {
 });
 
 describe("setupSummary", () => {
-  it("reads the switch, the exporting backends and the live store", () => {
+  it("reads the switch, the exporting backends and the local store", () => {
     const s = setupSummary(report());
     expect(s.enabled).toBe(true);
     expect(s.exporting.map((b) => b.name)).toEqual(["jaeger-local"]);

@@ -426,7 +426,7 @@ export function SettingsPage() {
             <Stat label="Settings" value={report.fields.length} sub={`${report.counts.changed} changed from default`} />
             <Stat label="From file" value={report.counts.file} sub={report.config.exists ? "in the config file" : "no file"} />
             <Stat label="From env" value={report.counts.env} sub="HERMES_OTEL_* variables" />
-            <Stat label="Backends" value={backends.length} sub={backends.map((b) => b.name).join(", ") || "live store only"} />
+            <Stat label="Backends" value={backends.length} sub={backends.map((b) => b.name).join(", ") || "local store only"} />
             <Stat label="Content" value={cap ? cap.mode : "?"} sub={cap ? cap.detail : ""} accent={cap?.mode === "full" ? "cost" : undefined} />
           </div>
 
@@ -481,7 +481,7 @@ export function SettingsPage() {
                         </div>
                       ) : (
                         <div className="text-xs text-muted-foreground">
-                          No <span className="font-mono">backends:</span> entry. Telemetry stays in the live store on this machine; single-backend environment
+                          No <span className="font-mono">backends:</span> entry. Telemetry stays in the local store on this machine; single-backend environment
                           variables, if any, are listed under Environment.
                         </div>
                       )}

@@ -16,7 +16,7 @@ const F = {
 };
 
 describe("liveParams", () => {
-  it("maps every field onto /live/traces", () => {
+  it("maps every field onto /local/traces", () => {
     const p = liveParams(F);
     expect(Object.fromEntries(p)).toEqual({
       lookback_hours: "6",
@@ -51,7 +51,7 @@ describe("backendParams", () => {
     expect(p.min_duration_ms).toBe("250");
   });
   it("keeps roots only and no backend for the default source", () => {
-    const p = Object.fromEntries(backendParams(DEFAULT_FILTERS, "live"));
+    const p = Object.fromEntries(backendParams(DEFAULT_FILTERS, "local"));
     expect(p.backend).toBeUndefined();
     expect(p.roots_only).toBe("true");
     expect(p.name_regex).toBeUndefined();

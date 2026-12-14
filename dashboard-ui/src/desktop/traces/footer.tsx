@@ -14,18 +14,18 @@ function plural(n: number, word: string): string {
   return `${fmtInt(n)} ${word}${n === 1 ? "" : "s"}`;
 }
 
-/** "12 of 40 traces matching in the last 1h": the live store counts the whole match, a backend only its page. */
-function countText(shown: TraceRow[], total: number | null, filters: TraceFilters, isLive: boolean): string {
-  if (!isLive) return `${plural(shown.length, "trace")} on this page`;
+/** "12 of 40 traces matching in the last 1h": the local store counts the whole match, a backend only its page. */
+function countText(shown: TraceRow[], total: number | null, filters: TraceFilters, isLocal: boolean): string {
+  if (!isLocal) return `${plural(shown.length, "trace")} on this page`;
   const matching = isDefaultFilters({ ...filters, lookback: DEFAULT_FILTERS.lookback }) ? "" : " matching";
   const of = total != null ? `${fmtInt(shown.length)} of ${plural(total, "trace")}` : plural(shown.length, "trace");
   return `${of}${matching} in the last ${lookbackLabel(filters.lookback)}`;
 }
 
-function followText(search: TraceSearch, isLive: boolean): string {
-  if (search.before) return isLive ? "older page, not following" : "older page";
+function followText(search: TraceSearch, isLocal: boolean): string {
+  if (search.before) return isLocal ? "older page, not following" : "older page";
   if (!search.following) return "paused";
-  return isLive ? "following" : "refreshing";
+  return isLocal ? "following" : "refreshing";
 }
 
 export function SearchFooter({
@@ -33,14 +33,14 @@ export function SearchFooter({
   shown,
   hiddenPings,
   filters,
-  isLive,
+  isLocal,
   backendName,
 }: {
   search: TraceSearch;
   shown: TraceRow[];
   hiddenPings: number;
   filters: TraceFilters;
-  isLive: boolean;
+  isLocal: boolean;
   backendName: string | null;
 }) {
   const { showPings } = useValue($prefs);
@@ -50,9 +50,9 @@ export function SearchFooter({
   return (
     <div className="ho-footer ho-pager">
       <span className="ho-pager-count">
-        {page ? countText(shown, page.total, filters, isLive) : null}
+        {page ? countText(shown, page.total, filters, isLocal) : null}
         {page?.hasMore ? " · more available" : ""}
-        {page ? ` · ${followText(search, isLive)}` : ""}
+        {page ? ` · ${followText(search, isLocal)}` : ""}
       </span>
       {page?.ignored.length ? (
         <span className="ho-pager-ignored">

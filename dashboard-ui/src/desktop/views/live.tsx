@@ -7,7 +7,7 @@ import { Switch, useValue } from "@hermes/plugin-sdk";
 
 import { fmtCost, fmtInt, isMcpKeepalivePing, type Kind } from "../../core/lib";
 import { BUCKETS, BUCKET_S, activityBuckets, deriveStats } from "../../core/live-stats";
-import { LIVE } from "../../core/params";
+import { LOCAL } from "../../core/params";
 
 import { RECENT_HOURS, RECENT_TURNS, fault, useLiveStatus, useRecentTurns } from "../data";
 import { TraceInspector } from "../inspector";
@@ -24,8 +24,8 @@ export function LiveView() {
 
   if (storeOff) {
     return (
-      <Blank title="The live store is off">
-        {status.data?.reason || "Set dashboard_live: true in hermes_otel.yaml (it is on by default), then run a turn."}
+      <Blank title="The local store is off">
+        {status.data?.reason || "Set local_store.enabled: true in hermes_otel.yaml (it is on by default), then run a turn."}
         {status.data?.path ? <div className="ho-mono">{status.data.path}</div> : null}
       </Blank>
     );
@@ -64,7 +64,7 @@ export function LiveView() {
       )}
       {error ? <Fault error={error} onRetry={() => void turns.refetch()} /> : null}
       {status.data?.write_error ? (
-        <Fault error={{ status: null, kind: "config", text: "The live store could not be written", detail: String(status.data.write_error), hint: null }} />
+        <Fault error={{ status: null, kind: "config", text: "The local store could not be written", detail: String(status.data.write_error), hint: null }} />
       ) : null}
       <div className="ho-list-caption">
         <span>
@@ -85,12 +85,14 @@ export function LiveView() {
       ) : (
         <div className="ho-rows">
           {rows.map((row) => (
-            <TurnRow key={row.traceId} row={row} compact={!!open} selected={open?.traceId === row.traceId} onOpen={(r) => openTrace(r.traceId, r, LIVE)} />
+            <TurnRow key={row.traceId} row={row} compact={!!open} selected={open?.traceId === row.traceId} onOpen={(r) => openTrace(r.traceId, r, LOCAL)} />
           ))}
         </div>
       )}
     </>
   );
 
-  return <Split open={!!open} list={list} detail={open ? <TraceInspector traceId={open.traceId} row={open.row} source={LIVE} onClose={closeTrace} /> : null} />;
+  return (
+    <Split open={!!open} list={list} detail={open ? <TraceInspector traceId={open.traceId} row={open.row} source={LOCAL} onClose={closeTrace} /> : null} />
+  );
 }

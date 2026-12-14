@@ -102,7 +102,7 @@ function BackendsPage() {
     <div className="ho-settings">
       {loading ? <Busy /> : null}
       {error ? <Fault error={error} onRetry={() => void refetch()} compact /> : null}
-      {report && !backends.length ? <Blank title="No backends configured">Telemetry stays in the live store on this machine.</Blank> : null}
+      {report && !backends.length ? <Blank title="No backends configured">Telemetry stays in the local store on this machine.</Blank> : null}
       {backends.length ? <BackendList backends={backends} infos={info.backends} source={info.source} onUse={info.setSource} compact /> : null}
       <div className="ho-settings-actions">
         <Button variant="outline" size="sm" onClick={() => goTo("setup")}>
@@ -119,7 +119,7 @@ function AboutPage() {
     <div className="ho-settings">
       <p className="ho-setup-para">
         hermes-otel is an OpenTelemetry plugin for Hermes Agent: it exports traces, metrics and logs of every turn to the backends you configure. This part of
-        it shows that telemetry inside Hermes Desktop, from the plugin&apos;s live store or a backend it can query.
+        it shows that telemetry inside Hermes Desktop, from the plugin&apos;s local store or a backend it can query.
       </p>
       {error ? <Fault error={error} compact /> : null}
       {report ? (

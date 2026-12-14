@@ -49,7 +49,7 @@ function rawQueryLabel(status: any): string {
 /** The rare fields, and opening a trace by its id. */
 function MoreFilters({ filters, set, info }: { filters: TraceFilters; set: (k: keyof TraceFilters, v: any) => void; info: SourceInfo }) {
   const sup = (k: keyof TraceFilters) => fieldSupport(info.filters, k);
-  const backend = !info.isLive;
+  const backend = !info.isLocal;
   const [traceId, setTraceId] = React.useState("");
   const open = () => {
     const id = traceId.trim();
@@ -137,7 +137,7 @@ export function FilterBar({ filters, onChange, info }: { filters: TraceFilters; 
   const support: FilterSupport | null = info.filters;
   const sup = (k: keyof TraceFilters) => fieldSupport(support, k);
   const set = (k: keyof TraceFilters, v: any) => onChange({ ...filters, [k]: v });
-  const active = activeTraceFilters(filters, !info.isLive);
+  const active = activeTraceFilters(filters, !info.isLocal);
   const inPopover = active.filter((a) => POPOVER_FIELDS.includes(a.key)).length;
   const text = useDraft(filters.text, (v) => set("text", v));
   const textOff = sup("text") === "none";
@@ -153,7 +153,7 @@ export function FilterBar({ filters, onChange, info }: { filters: TraceFilters; 
               if (e.key === "Enter") text.flush();
             }}
             onClear={() => set("text", "")}
-            placeholder={textOff ? "Text search: this source ignores it" : info.isLive ? "Search attributes" : "Search the prompt"}
+            placeholder={textOff ? "Text search: this source ignores it" : info.isLocal ? "Search attributes" : "Search the prompt"}
             aria-label="Search text"
           />
         </span>

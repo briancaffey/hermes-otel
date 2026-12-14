@@ -26,6 +26,7 @@ import {
   SubagentTotals,
 } from "./core/lib";
 import { kindIcon, IconChevronRight } from "./icons";
+import { LOCAL } from "./core/params";
 import { TraceHeader, TraceTabs, SpanSummary, AttrGroups } from "./detail";
 import { Clickable } from "./atoms";
 import { axisTicks } from "./core/charts";
@@ -312,7 +313,7 @@ export function LiveTraceDetail({
   trace,
   roots,
   onBack,
-  source = "live",
+  source = LOCAL,
   loading,
 }: {
   trace: LiveTrace;

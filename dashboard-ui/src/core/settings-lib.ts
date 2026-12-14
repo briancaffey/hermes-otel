@@ -82,7 +82,7 @@ export function queryCapabilityLine(q: QueryCapability | undefined, typeName: st
   if (!q.supported) {
     return {
       text: "not queryable from this dashboard",
-      title: `no query adapter for ${typeName}; the Traces, Metrics and Logs tabs use the Live source or another backend`,
+      title: `no query adapter for ${typeName}; the Traces, Metrics and Logs tabs use the Local store source or another backend`,
     };
   }
   const what = ["traces", ...(q.metrics ? ["metrics"] : []), ...(q.logs ? ["logs"] : [])];
@@ -330,7 +330,7 @@ export type SetupSummary = {
   backends: BackendSummary[];
   /** Backends that receive at least one signal. */
   exporting: BackendSummary[];
-  /** Whether the in-process live store is written; null when the report does not say. */
+  /** Whether the in-process local store is written; null when the report does not say. */
   liveStore: boolean | null;
   sampleRate: number | null;
   capture: SettingsReport["capture_summary"] | null;
@@ -347,7 +347,7 @@ export function setupSummary(r: SettingsReport): SetupSummary {
     enabled: bool("enabled"),
     backends,
     exporting: backends.filter((b) => exportedSignals(b).length > 0),
-    liveStore: bool("dashboard_live"),
+    liveStore: bool("local_store_enabled"),
     sampleRate: typeof rate === "number" ? rate : null,
     capture: r.capture_summary || null,
   };

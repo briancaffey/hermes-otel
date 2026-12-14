@@ -386,3 +386,30 @@
   gap: 8px 16px;
   margin-top: 12px;
 }
+
+/* ── About ──────────────────────────────────────────────────────────────── */
+
+.ho-about {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.ho-about-table {
+  width: 100%;
+}
+
+.ho-about-table td {
+  vertical-align: top;
+}
+
+.ho-about-path {
+  overflow-wrap: anywhere;
+}
+
+.ho-about-links {
+  margin: 0;
+  padding-left: 16px;
+  line-height: 1.8;
+}

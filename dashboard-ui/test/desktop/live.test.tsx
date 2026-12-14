@@ -19,10 +19,10 @@ afterEach(() => {
 });
 
 const ROUTES = {
-  "/live/status": LIVE_STATUS,
+  "/local/status": LIVE_STATUS,
   "/status": STATUS,
-  "/live/traces": { traces: [liveTrace(), liveTrace({ traceId: "t2", rootName: "MCP send ping", rootKind: "other", tokens: null, cost: null })] },
-  "/live/traces/t1": { trace: liveTrace(), spans: [liveSpan()] },
+  "/local/traces": { traces: [liveTrace(), liveTrace({ traceId: "t2", rootName: "MCP send ping", rootKind: "other", tokens: null, cost: null })] },
+  "/local/traces/t1": { trace: liveTrace(), spans: [liveSpan()] },
 };
 
 describe("Desktop page", () => {
@@ -32,7 +32,7 @@ describe("Desktop page", () => {
     expect(page.text()).toContain("OpenTelemetry");
     expect(page.text()).toContain("3 spans buffered");
     const tabs = [...page.el.querySelectorAll("[role=tab]")].map((t) => t.textContent);
-    expect(tabs).toEqual(["Live", "Traces", "Sessions", "Metrics", "Logs", "Setup"]);
+    expect(tabs).toEqual(["Live", "Traces", "Sessions", "Metrics", "Logs", "Setup", "About"]);
   });
 
   it("pauses live updates from the header", async () => {
@@ -54,7 +54,7 @@ describe("Desktop page full screen", () => {
     await act(async () => void $fullScreen.set(true));
     expect(root().hasAttribute("data-full")).toBe(false);
     await act(async () => void $fullScreen.set(false));
-    await act(async () => void openTrace("t1", null, "live"));
+    await act(async () => void openTrace("t1", null, "local"));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
     await click(page, "Full screen");
     expect(root().hasAttribute("data-full")).toBe(true);
@@ -81,15 +81,15 @@ describe("Live view", () => {
     expect($openTrace.get()?.traceId).toBe("t1");
   });
 
-  it("says so when the live store is off", async () => {
-    serve({ ...ROUTES, "/live/status": { live: false, reason: "dashboard_live is false" } });
+  it("says so when the local store is off", async () => {
+    serve({ ...ROUTES, "/local/status": { live: false, reason: "local_store_enabled is false" } });
     page = await mount(<Page />);
-    expect(page.text()).toContain("The live store is off");
-    expect(page.text()).toContain("dashboard_live is false");
+    expect(page.text()).toContain("The local store is off");
+    expect(page.text()).toContain("local_store_enabled is false");
   });
 
   it("reads a failed request as an error with a retry", async () => {
-    serve({ ...ROUTES, "/live/traces": new Error('503: {"detail":"store busy","kind":"backend"}') });
+    serve({ ...ROUTES, "/local/traces": new Error('503: {"detail":"store busy","kind":"backend"}') });
     page = await mount(<Page />);
     expect(page.el.querySelector("[role=alert]")?.textContent).toContain("store busy");
   });

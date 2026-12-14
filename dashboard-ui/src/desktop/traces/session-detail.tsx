@@ -42,17 +42,17 @@ function SessionFigures({ row }: { row: SessionRow }) {
 
 /**
  * `listRow` is the session's row in the list when the list holds it. A
- * session opened from elsewhere is looked up: the live store's own aggregate
+ * session opened from elsewhere is looked up: the local store's own aggregate
  * from a wider window, or a backend's grouping of the turns found for it.
  */
 export function SessionDetail({ session, listRow, partial, info }: { session: string; listRow: SessionRow | null; partial: boolean; info: SourceInfo }) {
   const open = useValue($openTrace);
   const lookback = listRow ? sessionLookback(listRow.startNs) : REVEAL_LOOKBACK;
-  const turns = useSessionTurns(info.source, info.isLive, session, lookback);
-  const looked = useLiveSessionLookup(session, info.isLive && !listRow);
+  const turns = useSessionTurns(info.source, info.isLocal, session, lookback);
+  const looked = useLiveSessionLookup(session, info.isLocal && !listRow);
   // A backend's grouping of the session's own search covers more than one page of results.
-  const row = (!info.isLive && turns.data?.grouped) || listRow || looked;
-  const pageOnly = !info.isLive && !turns.data?.grouped && partial;
+  const row = (!info.isLocal && turns.data?.grouped) || listRow || looked;
+  const pageOnly = !info.isLocal && !turns.data?.grouped && partial;
   const rows = turns.data?.rows || [];
   const openTurn = open && rows.some((r) => r.traceId === open.traceId) ? open : null;
 

@@ -11,6 +11,7 @@ import { refreshAll, useLiveStatus } from "./data";
 import { PLUGIN_ID } from "./host";
 import { $fullScreen, $openTrace, $paused, $prefs, showView, $view, VIEWS, type ViewId } from "./state";
 import { IconButton, SourcePicker, StateDot } from "./ui";
+import { AboutView } from "./views/about";
 import { LiveView } from "./views/live";
 import { LogsView } from "./views/logs";
 import { MetricsView } from "./views/metrics";
@@ -25,6 +26,7 @@ const VIEW: Record<ViewId, () => React.ReactNode> = {
   metrics: () => <MetricsView />,
   logs: () => <LogsView />,
   setup: () => <SetupView />,
+  about: () => <AboutView />,
 };
 
 /** Which signal the source picker must be able to serve on each view (none: the view has no source). */
@@ -45,7 +47,7 @@ function StoreNote() {
   if (status.data.live === false) {
     return (
       <span className="ho-header-note">
-        <StateDot state="idle" /> live store off
+        <StateDot state="idle" /> local store off
       </span>
     );
   }

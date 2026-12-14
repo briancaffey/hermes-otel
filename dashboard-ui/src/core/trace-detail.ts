@@ -1,4 +1,4 @@
-// One trace, ready to draw, whichever source answered it. The live store
+// One trace, ready to draw, whichever source answered it. The local store
 // answers `{trace, spans}` with flat spans; a backend adapter answers OTLP
 // batches. Both become the same model: the header's inputs, the span tree and
 // the window its log lines are searched in. Pure, shared by both UIs.
@@ -45,7 +45,7 @@ export type TraceDetail = {
   raw: any;
 };
 
-/** A live trace from `/live/traces/<id>` (`spans` null while it loads). */
+/** A live trace from `/local/traces/<id>` (`spans` null while it loads). */
 export function detailFromLive(trace: LiveTrace, spans: LiveSpan[] | null): TraceDetail {
   const list = spans || [];
   const { roots, all } = liveTreeFromSpans(list);

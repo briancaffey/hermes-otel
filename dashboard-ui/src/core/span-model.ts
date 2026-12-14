@@ -183,7 +183,7 @@ const call =
 
 /** A JSON object where a prompt or an answer is expected: NeMo Relay's scope
  *  input / output (`{"cwd": ...}`, `{"outcome": "success"}`) on its session
- *  and turn spans (#743). Mirrors live_summary.looks_like_scope_value. */
+ *  and turn spans (#743). Mirrors local_summary.looks_like_scope_value. */
 export function looksLikeScopeValue(v: any): boolean {
   return (v != null && typeof v === "object" && !Array.isArray(v)) || (typeof v === "string" && v.trim().startsWith("{"));
 }

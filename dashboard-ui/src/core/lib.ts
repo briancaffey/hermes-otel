@@ -349,7 +349,7 @@ export function statusCode(status: any): "ok" | "error" | null {
   return null;
 }
 
-// ── live-store span helpers (compact dict shape) ─────────────────────────
+// ── local-store span helpers (compact dict shape) ─────────────────────────
 export type LiveSpan = {
   trace_id: string;
   span_id: string;
@@ -393,11 +393,11 @@ export function findRoot<T extends { span_id?: string; spanId?: string; parent_s
   return spans.find((s) => !(s.parent_span_id ?? s.parentSpanId) || !ids.has((s.parent_span_id ?? s.parentSpanId) as string)) || null;
 }
 
-// ── assemble TRACES from flat live spans (so the live store powers a real ──
+// ── assemble TRACES from flat live spans (so the local store powers a real ──
 // trace browser + waterfall, no external backend needed) ──────────────────
 // One trace-list row. Built in the browser from buffered spans
-// (groupLiveTraces, which fills root/spans) or returned by the live store's
-// /live/traces query (#184), where the spans come later from /live/traces/{id}.
+// (groupLiveTraces, which fills root/spans) or returned by the local store's
+// /local/traces query (#184), where the spans come later from /local/traces/{id}.
 export type LiveTrace = {
   traceId: string;
   root?: LiveSpan;
@@ -591,7 +591,7 @@ export function groupBySession(traces: any[]): SessionRow[] {
 // figure, else the turn's; when neither has one (NeMo Relay writes 0 on its
 // session span and sums nothing, #742; a trace in flight) sum the model calls.
 // The same rule serves the header (#283): `sumApiSpans` is the one fallback.
-// Mirrors trace_totals in hermes_otel/live_summary.py.
+// Mirrors trace_totals in hermes_otel/local_summary.py.
 export type NamedAttrs = { name: string; attributes: Record<string, any> };
 export function sumApiSpans(spans: NamedAttrs[], ...keys: string[]): number | null {
   let sum = 0;
@@ -843,7 +843,7 @@ export function headerFacts(root: Record<string, any>, spans: NamedAttrs[] = [])
 // carries its child's WHOLE subtree (hermes.subagent.usage.* / cost.*). The
 // run is the root plus the top-level delegations, never the root plus every
 // span (#178). A delegation is nested when its parent session is another
-// delegation's child session. Mirrors live_summary.top_level_subagents.
+// delegation's child session. Mirrors local_summary.top_level_subagents.
 export function topLevelSubagents(spans: NamedAttrs[]): NamedAttrs[] {
   const subs = spans.filter((s) => kindOf(s.name || "", s.attributes) === "subagent");
   const children = new Set(

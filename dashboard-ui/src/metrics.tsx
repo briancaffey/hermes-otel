@@ -99,7 +99,7 @@ function Chart({ b, fmt, error }: { b: Buckets | null; fmt?: (n: number) => stri
 }
 
 export function MetricsPage() {
-  const { source, setSource, status, isLive } = useSource();
+  const { source, setSource, status, isLocal } = useSource();
   const active = useActive();
   const [ex, setEx] = useState<ExplorerState>(() => explorerFromNav(readNav()));
   const range = ex.range;
@@ -114,7 +114,7 @@ export function MetricsPage() {
   const [exploreError, setExploreError] = useState<unknown>(null);
   const [exploring, setExploring] = useState(false);
 
-  const canQuery = metricsQueryable(status, source, isLive);
+  const canQuery = metricsQueryable(status, source, isLocal);
 
   useEffect(() => {
     if (active) writeNav(navFromExplorer(ex));
@@ -137,7 +137,7 @@ export function MetricsPage() {
       const errs: Record<string, unknown> = {};
       await Promise.all(
         PANEL_QUERIES.map(async (def) => {
-          const req = panelRequest(list, def, isLive);
+          const req = panelRequest(list, def, isLocal);
           if (!req) {
             out[def.key] = null;
             return;
@@ -157,7 +157,7 @@ export function MetricsPage() {
     } finally {
       setLoaded(true);
     }
-  }, [canQuery, isLive, query, range.hours, source]);
+  }, [canQuery, isLocal, query, range.hours, source]);
 
   useEffect(() => {
     setLoaded(false);
@@ -187,7 +187,7 @@ export function MetricsPage() {
     }
   }, [ex.instrument, names.length, runExplore, ranOnce]);
 
-  const headlines = overviewHeadlines(panels, isLive);
+  const headlines = overviewHeadlines(panels, isLocal);
   const availableSources = metricSources(status);
 
   const header = (
@@ -209,7 +209,7 @@ export function MetricsPage() {
       </div>
       <span className="text-xs text-muted-foreground">
         {names.length} instrument{names.length === 1 ? "" : "s"}
-        {isLive ? " in the store" : " in this range"}
+        {isLocal ? " in the store" : " in this range"}
       </span>
     </div>
   );
@@ -219,8 +219,8 @@ export function MetricsPage() {
       <div className="space-y-3">
         {header}
         <Empty title="This source does not serve metrics">
-          Pick the Live source{availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves metrics"}
-          .
+          Pick the Local store source
+          {availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves metrics"}.
         </Empty>
       </div>
     );
@@ -244,11 +244,11 @@ export function MetricsPage() {
               const b = panels[p.query] || null;
               if (p.onlyWithData && !b) return null;
               return (
-                <Panel key={p.id} title={p.title(isLive)} sub={p.sub?.(isLive, b, range.bucket)}>
+                <Panel key={p.id} title={p.title(isLocal)} sub={p.sub?.(isLocal, b, range.bucket)}>
                   {p.chart === "line" ? (
                     <Chart b={b} fmt={p.fmt} error={panelErrors[p.query]} />
                   ) : (
-                    <BarList rows={breakdown(b, p.rows(isLive))} fmt={p.fmt} color={`var(--otel-chart-${p.color || 2})`} />
+                    <BarList rows={breakdown(b, p.rows(isLocal))} fmt={p.fmt} color={`var(--otel-chart-${p.color || 2})`} />
                   )}
                 </Panel>
               );

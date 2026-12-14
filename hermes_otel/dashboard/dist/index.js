@@ -854,9 +854,13 @@
   }
 
   // src/core/params.ts
-  var LIVE = "live";
+  var LOCAL = "local";
+  var LEGACY_LOCAL = "live";
+  function normalizeSource(source) {
+    return !source || source === LEGACY_LOCAL ? LOCAL : source;
+  }
   function withBackend(params, source) {
-    if (source && source !== LIVE) params.set("backend", source);
+    if (source && source !== LOCAL) params.set("backend", source);
     return params;
   }
   var DEFAULT_FILTERS = {
@@ -1126,7 +1130,7 @@
     return q ? `?${q}` : "";
   }
   var EMPTY_PAGE = { rows: [], total: null, hasMore: false, nextBefore: null, ignored: [] };
-  var base = (source) => source === LIVE ? "/live" : "";
+  var base = (source) => source === LOCAL ? "/local" : "";
   var cursor = (v) => v != null ? String(v) : null;
   function traceLogParams(source, traceId, windowNs, limit = 500) {
     const p = withBackend(new URLSearchParams({ trace_id: traceId, limit: String(limit) }), source);
@@ -1145,17 +1149,18 @@
       status: (source) => api2("/status", withBackend(new URLSearchParams(), source)),
       /** The effective configuration report (credentials masked unless `reveal`). */
       settings: (reveal = false) => api2("/settings", { reveal: reveal ? "true" : "false" }),
-      // ── live store ────────────────────────────────────────────────────────
+      about: () => api2("/about"),
+      // ── local store ────────────────────────────────────────────────────────
       /** Whether the in-process store is on, and how much it holds. */
-      liveStatus: () => api2("/live/status"),
+      liveStatus: () => api2("/local/status"),
       /** The newest turns of the last `lookbackHours`, unfiltered (the Live view). */
       async liveRecent(lookbackHours, limit) {
-        const r = await api2("/live/traces", { lookback_hours: lookbackHours, limit });
+        const r = await api2("/local/traces", { lookback_hours: lookbackHours, limit });
         return (r.traces || []).map(rowFromLive);
       },
-      /** One page of the live store's traces for a search. */
+      /** One page of the local store's traces for a search. */
       async liveTraces(filters, limit, before) {
-        const r = await api2("/live/traces", liveParams(filters, limit, before));
+        const r = await api2("/local/traces", liveParams(filters, limit, before));
         const rows = (r.traces || []).map(rowFromLive);
         return {
           rows,
@@ -1167,13 +1172,13 @@
       },
       /** The raw live rows of one session, oldest window first as the store answers them. */
       async liveSessionTurns(filters, session, limit = 200) {
-        const r = await api2("/live/traces", liveParams({ ...filters, session }, limit));
+        const r = await api2("/local/traces", liveParams({ ...filters, session }, limit));
         return r.traces || [];
       },
       /** One live trace: `{trace, spans}`. */
-      liveTrace: (traceId) => api2(`/live/traces/${encodeURIComponent(traceId)}`),
-      /** Session aggregates from the live store: `{sessions, has_more}`. */
-      liveSessions: (lookbackHours, limit) => api2("/live/sessions", { lookback_hours: lookbackHours, limit }),
+      liveTrace: (traceId) => api2(`/local/traces/${encodeURIComponent(traceId)}`),
+      /** Session aggregates from the local store: `{sessions, has_more}`. */
+      liveSessions: (lookbackHours, limit) => api2("/local/sessions", { lookback_hours: lookbackHours, limit }),
       // ── backend adapters ──────────────────────────────────────────────────
       /** One page of a backend's traces for a search. */
       async searchTraces(filters, source, limit, before) {
@@ -1316,7 +1321,7 @@
     } else if (status2 === 0 || NETWORK_RE.test(msg)) {
       kind = "network";
     }
-    const hint = kind === "auth" ? "Check the credential on the backend entry in the Settings tab." : kind === "config" ? "Check the backend entry in the Settings tab." : kind === "backend" ? "The Live source needs no backend and always works." : kind === "network" ? "Is the Hermes dashboard still running?" : null;
+    const hint = kind === "auth" ? "Check the credential on the backend entry in the Settings tab." : kind === "config" ? "Check the backend entry in the Settings tab." : kind === "backend" ? "The Local store source needs no backend and always works." : kind === "network" ? "Is the Hermes dashboard still running?" : null;
     return { status: status2, kind, detail, text: KIND_TEXT[kind], hint };
   }
 
@@ -1512,6 +1517,7 @@
     p.className,
     /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("path", { d: "M15 12h-5" }), /* @__PURE__ */ React.createElement("path", { d: "M15 8h-5" }), /* @__PURE__ */ React.createElement("path", { d: "M19 17V5a2 2 0 0 0-2-2H4" }), /* @__PURE__ */ React.createElement("path", { d: "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" }))
   );
+  var IconInfo = (p) => svg(p.size, p.className, [/* @__PURE__ */ React.createElement("circle", { key: "a", cx: 12, cy: 12, r: 10 }), /* @__PURE__ */ React.createElement("path", { key: "b", d: "M12 16v-4" }), /* @__PURE__ */ React.createElement("path", { key: "c", d: "M12 8h.01" })]);
 
   // src/atoms.tsx
   function MiniLabel(props) {
@@ -2680,7 +2686,8 @@
     traces: ["view", "status", "kind", "tool", "model", "mindur", "text", "q", "service", "roots", "lookback", "before"],
     logs: ["level", "logger", "text", "lookback", "events", "event", "center", "win", "size", "before"],
     metrics: ["range", "inst", "group", "agg"],
-    settings: []
+    settings: [],
+    about: []
   };
   var NAV_KEYS = Array.from(/* @__PURE__ */ new Set([...SHARED_KEYS, ...Object.values(TAB_KEYS).flat()]));
   var NAV_EVENT = "hermes_otel:navigate";
@@ -2751,23 +2758,52 @@
     if (!b.supported) return false;
     if (need === "metrics") return b.metrics;
     if (need === "logs") return b.logs;
-    return true;
+    return b.traces !== false;
   }
   function unusableReason(b, need) {
+    var _a;
     if (!b.supported) return `no dashboard adapter for type ${b.type}`;
+    const mode = (_a = b.modes) == null ? void 0 : _a[need];
+    if (mode === "write_only" || mode === "off") return `${need} are ${mode.replace("_", " ")} here`;
+    if (need === "traces" && b.traces === false) return "traces are not read from it";
     if (need === "metrics" && !b.metrics) return "does not serve metrics to the tab";
     if (need === "logs" && !b.logs) return "does not serve logs to the tab";
     return null;
   }
-  function servesLogs(status2, source, isLive) {
-    if (isLive) return true;
+  function localReadable(status2) {
+    var _a;
+    return ((_a = status2 == null ? void 0 : status2.local_store) == null ? void 0 : _a.readable) !== false;
+  }
+  function readableSources(status2, need) {
+    const all = (status2 == null ? void 0 : status2.available) || [];
+    const readableAtAll = (b) => !b.modes || Object.values(b.modes).some((m) => m === "read_write" || m === "read_only");
+    const listed = all.filter(readableAtAll);
+    return {
+      local: localReadable(status2),
+      usable: listed.filter((b) => backendUsable(b, need)),
+      unusable: listed.filter((b) => !backendUsable(b, need))
+    };
+  }
+  function modeBadge(mode) {
+    if (!mode || mode === "read_write") return null;
+    if (mode === "read_only") return "read only";
+    if (mode === "write_only") return "write only";
+    return mode;
+  }
+  function sourceLabel(b) {
+    const base2 = b.type !== b.name ? `${b.name} (${b.type})` : b.name;
+    const badge2 = modeBadge(b.mode);
+    return badge2 ? `${base2} \xB7 ${badge2}` : base2;
+  }
+  function servesLogs(status2, source, isLocal) {
+    if (isLocal) return true;
     const entry = ((status2 == null ? void 0 : status2.available) || []).find((b) => b.name === source) || null;
     return !!((entry == null ? void 0 : entry.logs) || (status2 == null ? void 0 : status2.active) === source && (status2 == null ? void 0 : status2.logs));
   }
   function logSources(status2) {
     return ((status2 == null ? void 0 : status2.available) || []).filter((b) => b.logs).map((b) => b.name);
   }
-  var LIVE_FILTERS = {
+  var LOCAL_FILTERS = {
     service: "none",
     name: "server",
     model: "server",
@@ -2787,11 +2823,11 @@
   var KEY = "hermes_otel.source";
   function readSource(search) {
     const fromUrl = readNav(search).source;
-    if (fromUrl) return fromUrl;
+    if (fromUrl) return normalizeSource(fromUrl);
     try {
-      return localStorage.getItem(KEY) || LIVE;
+      return normalizeSource(localStorage.getItem(KEY));
     } catch {
-      return LIVE;
+      return LOCAL;
     }
   }
   function writeSource(v) {
@@ -2799,7 +2835,7 @@
       localStorage.setItem(KEY, v);
     } catch {
     }
-    writeNav({ source: v === LIVE ? "" : v });
+    writeNav({ source: v === LOCAL ? "" : v });
   }
   var SourceContext = createContext ? createContext(null) : null;
   function useSourceState(enabled = true) {
@@ -2809,15 +2845,21 @@
     const refresh = useCallback(() => {
       client.status(source).then((st) => {
         setStatus(st);
-        if (source !== LIVE && !(st.available || []).some((b) => b.name === source)) {
-          setSourceState(LIVE);
-          writeSource(LIVE);
+        if (source !== LOCAL && !(st.available || []).some((b) => b.name === source)) {
+          setSourceState(LOCAL);
+          writeSource(LOCAL);
+        } else if (source === LOCAL && !localReadable(st)) {
+          const first2 = (st.available || []).find((b) => backendUsable(b, "traces"));
+          if (first2) {
+            setSourceState(first2.name);
+            writeSource(first2.name);
+          }
         }
       }).catch(() => {
         setStatus({ configured: false, active: null, available: [], reason: "status unavailable" });
-        if (source !== LIVE) {
-          setSourceState(LIVE);
-          writeSource(LIVE);
+        if (source !== LOCAL) {
+          setSourceState(LOCAL);
+          writeSource(LOCAL);
         }
       });
     }, [source]);
@@ -2828,10 +2870,10 @@
       writeSource(s);
       setSourceState(s);
     }, []);
-    const isLive = source === LIVE;
+    const isLocal = source === LOCAL;
     const entry = ((_a = status2 == null ? void 0 : status2.available) == null ? void 0 : _a.find((b) => b.name === source)) || null;
-    const filters = isLive ? LIVE_FILTERS : (entry == null ? void 0 : entry.filters) || (status2 == null ? void 0 : status2.filters) || null;
-    return { source, setSource, status: status2, refresh, isLive, filters };
+    const filters = isLocal ? LOCAL_FILTERS : (entry == null ? void 0 : entry.filters) || (status2 == null ? void 0 : status2.filters) || null;
+    return { source, setSource, status: status2, refresh, isLocal, filters };
   }
   function SourceProvider({ children }) {
     const value2 = useSourceState();
@@ -2852,11 +2894,9 @@
     need,
     className
   }) {
-    const backends = (status2 == null ? void 0 : status2.available) || [];
-    const usable = backends.filter((b) => backendUsable(b, need));
-    const unusable = backends.filter((b) => !backendUsable(b, need));
-    const isLive = source === LIVE;
-    return /* @__PURE__ */ React.createElement("div", { className: cn("inline-flex flex-wrap items-center gap-2", className) }, /* @__PURE__ */ React.createElement("label", { className: "inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground", htmlFor: "otel-source" }, isLive ? /* @__PURE__ */ React.createElement(IconZap, { size: 12, className: "otel-c-agent" }) : /* @__PURE__ */ React.createElement(IconDatabase, { size: 12 }), "source"), /* @__PURE__ */ React.createElement(Select, { id: "otel-source", value: source, onValueChange: onChange, className: "otel-w-56 h-8", "aria-label": "source" }, /* @__PURE__ */ React.createElement(SelectOption, { value: LIVE }, "Live (in-process)"), usable.map((b) => /* @__PURE__ */ React.createElement(SelectOption, { key: b.name, value: b.name }, b.type !== b.name ? `${b.name} (${b.type})` : b.name))), unusable.length ? /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground", title: unusable.map((b) => `${b.name}: ${unusableReason(b, need)}`).join("\n") }, unusable.length, " backend", unusable.length === 1 ? "" : "s", " cannot serve this tab") : null);
+    const { local, usable, unusable } = readableSources(status2, need);
+    const isLocal = source === LOCAL;
+    return /* @__PURE__ */ React.createElement("div", { className: cn("inline-flex flex-wrap items-center gap-2", className) }, /* @__PURE__ */ React.createElement("label", { className: "inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground", htmlFor: "otel-source" }, isLocal ? /* @__PURE__ */ React.createElement(IconZap, { size: 12, className: "otel-c-agent" }) : /* @__PURE__ */ React.createElement(IconDatabase, { size: 12 }), "source"), /* @__PURE__ */ React.createElement(Select, { id: "otel-source", value: source, onValueChange: onChange, className: "otel-w-56 h-8", "aria-label": "source" }, local || isLocal ? /* @__PURE__ */ React.createElement(SelectOption, { value: LOCAL }, local ? "Local store" : "Local store (not readable)") : null, usable.map((b) => /* @__PURE__ */ React.createElement(SelectOption, { key: b.name, value: b.name }, sourceLabel(b)))), unusable.length ? /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground", title: unusable.map((b) => `${b.name}: ${unusableReason(b, need)}`).join("\n") }, unusable.length, " backend", unusable.length === 1 ? "" : "s", " cannot serve this tab") : null);
   }
 
   // src/logs.tsx
@@ -2976,7 +3016,7 @@
     })) : null);
   }
   function LogsPage() {
-    const { source, setSource, status: status2, isLive } = useSource();
+    const { source, setSource, status: status2, isLocal } = useSource();
     const active = useActive();
     const initialNav = readNav();
     const [filters, setFilters] = useState(() => logFiltersFromNav(initialNav));
@@ -3001,7 +3041,7 @@
     const inflight = useRef(false);
     const before = cursors.length ? cursors[cursors.length - 1] : null;
     const onNewestPage = cursors.length === 0;
-    const canQuery = servesLogs(status2, source, isLive);
+    const canQuery = servesLogs(status2, source, isLocal);
     useEffect(() => {
       if (active) writeNav({ ...navFromLogFilters(applied), size: pageSize !== 200 ? String(pageSize) : "", before: navFromCursors(cursors) });
     }, [applied, pageSize, cursors, active]);
@@ -3022,7 +3062,7 @@
       if (!canQuery || inflight.current) return;
       inflight.current = true;
       try {
-        if (isLive) {
+        if (isLocal) {
           const st = await client.liveStatus();
           setLive(st && st.live !== false);
           if (!st || st.live === false) return;
@@ -3038,7 +3078,7 @@
         inflight.current = false;
         setLoaded(true);
       }
-    }, [applied, before, canQuery, isLive, pageSize, source]);
+    }, [applied, before, canQuery, isLocal, pageSize, source]);
     useEffect(() => {
       load();
     }, [load]);
@@ -3127,7 +3167,7 @@
     )));
     const availableSources = logSources(status2);
     if (!canQuery)
-      return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, /* @__PURE__ */ React.createElement(Empty, { title: "This source does not serve logs" }, "Pick the Live source", availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves logs", "."));
+      return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, /* @__PURE__ */ React.createElement(Empty, { title: "This source does not serve logs" }, "Pick the Local store source", availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves logs", "."));
     const pager = /* @__PURE__ */ React.createElement(
       Pager,
       {
@@ -3194,7 +3234,7 @@
         },
         "Clear"
       ))
-    ), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Logs" }) : null, isLive && live === false ? /* @__PURE__ */ React.createElement(Empty, { title: "Live store unavailable" }, "Set ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "dashboard_live: true"), " and ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs.capture: true"), " (or", " ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs.events.enabled: true"), "), then run a turn.") : logs.length === 0 && loaded && !error ? /* @__PURE__ */ React.createElement(Empty, { title: onNewestPage ? "No log lines" : "No older lines" }, !onNewestPage ? /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: newer }, "\u2190 Back to the newer page") : isLive ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Set ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs.capture: true"), " or ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs.events.enabled: true"), " in the plugin config and run a turn \u2014 the agent's log lines and events stream here. Lines written while a turn is in flight carry its trace and session id; click a line for its attributes.") : "Nothing matched in this window.") : logs.length === 0 && error ? null : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement(SeveritySummary, { rows: logs, buckets }), applied.centerNs ? /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, "\xB1", applied.windowS, " s around ", fmtAbsTime(Number(applied.centerNs)), " ", /* @__PURE__ */ React.createElement(
+    ), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Logs" }) : null, isLocal && live === false ? /* @__PURE__ */ React.createElement(Empty, { title: "Local store unavailable" }, "Set ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "local_store.enabled: true"), " and ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs.capture: true"), " (or", " ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs.events.enabled: true"), "), then run a turn.") : logs.length === 0 && loaded && !error ? /* @__PURE__ */ React.createElement(Empty, { title: onNewestPage ? "No log lines" : "No older lines" }, !onNewestPage ? /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: newer }, "\u2190 Back to the newer page") : isLocal ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Set ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs.capture: true"), " or ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "logs.events.enabled: true"), " in the plugin config and run a turn \u2014 the agent's log lines and events stream here. Lines written while a turn is in flight carry its trace and session id; click a line for its attributes.") : "Nothing matched in this window.") : logs.length === 0 && error ? null : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement(SeveritySummary, { rows: logs, buckets }), applied.centerNs ? /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, "\xB1", applied.windowS, " s around ", fmtAbsTime(Number(applied.centerNs)), " ", /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -3479,7 +3519,7 @@
     trace,
     roots,
     onBack,
-    source = "live",
+    source = LOCAL,
     loading
   }) {
     const spans = trace.spans || [];
@@ -3613,14 +3653,14 @@
     const buckets = activityBuckets(shown);
     const lastSession = shown.length ? shown[0].session : null;
     if (status2 && status2.live === false) {
-      return /* @__PURE__ */ React.createElement(Empty, { title: "Live store unavailable" }, status2.reason || "Set dashboard_live: true in the plugin config (it's on by default), then run a turn.", status2.path ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 font-mono text-xs" }, status2.path) : null);
+      return /* @__PURE__ */ React.createElement(Empty, { title: "Local store unavailable" }, status2.reason || "Set local_store.enabled: true in the plugin config (it's on by default), then run a turn.", status2.path ? /* @__PURE__ */ React.createElement("div", { className: "mt-1 font-mono text-xs" }, status2.path) : null);
     }
     if (selected) {
       const spans = detailSpans || [];
       const { roots } = liveTreeFromSpans(spans);
       return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement(LiveTraceDetail, { trace: { ...selected, spans }, roots, loading: detailSpans === null, onBack: () => setSelected(null) }));
     }
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement(Pulse, { active: !paused && ((status2 == null ? void 0 : status2.spans) || 0) > 0 }), /* @__PURE__ */ React.createElement("span", { className: "text-base font-semibold tracking-tight" }, "Live agent activity"), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, fmtInt(status2 == null ? void 0 : status2.spans), " spans buffered", lastSession ? /* @__PURE__ */ React.createElement(React.Fragment, null, " ", "\xB7 session ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, String(lastSession).slice(0, 12))) : null)), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: () => setPaused((p) => !p), title: paused ? "resume following" : "stop following" }, paused ? /* @__PURE__ */ React.createElement(IconPlay, { size: 12 }) : /* @__PURE__ */ React.createElement(IconPause, { size: 12 }), /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, paused ? "Resume" : "Pause"))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error }) : null, (status2 == null ? void 0 : status2.write_error) ? /* @__PURE__ */ React.createElement(ErrorBanner, { error: `0: ${status2.write_error}`, prefix: "Live store write failed" }) : null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "last ", WINDOW_H, "h \xB7 up to ", PAGE, " newest turns")), /* @__PURE__ */ React.createElement("div", { className: "otel-kpi-grid" }, /* @__PURE__ */ React.createElement(Stat, { label: "Cost", value: stats.cost != null ? fmtCost(stats.cost) : null, accent: "cost", unknownText: "no pricing data" }), /* @__PURE__ */ React.createElement(Stat, { label: "Tokens", value: stats.tokens != null ? fmtInt(stats.tokens) : null, unknownText: "not recorded" }), /* @__PURE__ */ React.createElement(Stat, { label: "Turns", value: fmtInt(stats.turns) }), /* @__PURE__ */ React.createElement(Stat, { label: "Spans", value: stats.spans != null ? fmtInt(stats.spans) : null, unknownText: "unknown" }), /* @__PURE__ */ React.createElement(Stat, { label: "Errors", value: fmtInt(stats.errors), accent: stats.errors ? "error" : void 0 })), /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg flex items-center gap-4 border border-border px-3 py-2" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "activity \xB7 spans per ", BUCKET_S, " s \xB7 last ", BUCKETS * BUCKET_S, " s"), /* @__PURE__ */ React.createElement("div", { className: "otel-w-44" }, /* @__PURE__ */ React.createElement(Sparkline, { values: buckets, label: `spans finished per ${BUCKET_S} seconds over the last ${BUCKETS * BUCKET_S} seconds` })), /* @__PURE__ */ React.createElement("div", { className: "ml-auto flex flex-wrap gap-3" }, Object.keys(stats.byKind).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7).map((k) => /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement(Pulse, { active: !paused && ((status2 == null ? void 0 : status2.spans) || 0) > 0 }), /* @__PURE__ */ React.createElement("span", { className: "text-base font-semibold tracking-tight" }, "Live agent activity"), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, fmtInt(status2 == null ? void 0 : status2.spans), " spans buffered", lastSession ? /* @__PURE__ */ React.createElement(React.Fragment, null, " ", "\xB7 session ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, String(lastSession).slice(0, 12))) : null)), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: () => setPaused((p) => !p), title: paused ? "resume following" : "stop following" }, paused ? /* @__PURE__ */ React.createElement(IconPlay, { size: 12 }) : /* @__PURE__ */ React.createElement(IconPause, { size: 12 }), /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, paused ? "Resume" : "Pause"))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error }) : null, (status2 == null ? void 0 : status2.write_error) ? /* @__PURE__ */ React.createElement(ErrorBanner, { error: `0: ${status2.write_error}`, prefix: "Local store write failed" }) : null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "last ", WINDOW_H, "h \xB7 up to ", PAGE, " newest turns")), /* @__PURE__ */ React.createElement("div", { className: "otel-kpi-grid" }, /* @__PURE__ */ React.createElement(Stat, { label: "Cost", value: stats.cost != null ? fmtCost(stats.cost) : null, accent: "cost", unknownText: "no pricing data" }), /* @__PURE__ */ React.createElement(Stat, { label: "Tokens", value: stats.tokens != null ? fmtInt(stats.tokens) : null, unknownText: "not recorded" }), /* @__PURE__ */ React.createElement(Stat, { label: "Turns", value: fmtInt(stats.turns) }), /* @__PURE__ */ React.createElement(Stat, { label: "Spans", value: stats.spans != null ? fmtInt(stats.spans) : null, unknownText: "unknown" }), /* @__PURE__ */ React.createElement(Stat, { label: "Errors", value: fmtInt(stats.errors), accent: stats.errors ? "error" : void 0 })), /* @__PURE__ */ React.createElement("div", { className: "otel-card-bg flex items-center gap-4 border border-border px-3 py-2" }, /* @__PURE__ */ React.createElement(MiniLabel, null, "activity \xB7 spans per ", BUCKET_S, " s \xB7 last ", BUCKETS * BUCKET_S, " s"), /* @__PURE__ */ React.createElement("div", { className: "otel-w-44" }, /* @__PURE__ */ React.createElement(Sparkline, { values: buckets, label: `spans finished per ${BUCKET_S} seconds over the last ${BUCKETS * BUCKET_S} seconds` })), /* @__PURE__ */ React.createElement("div", { className: "ml-auto flex flex-wrap gap-3" }, Object.keys(stats.byKind).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7).map((k) => /* @__PURE__ */ React.createElement(
       "span",
       {
         key: k,
@@ -4142,7 +4182,7 @@
     ) : /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, shown.map((t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: setSelected }))) : page && shown.length === 0 && !error ? /* @__PURE__ */ React.createElement(Empty, { title: before ? "No older traces" : "No traces matched" }, pingCount ? `Only MCP keepalive pings matched (${pingCount} hidden): show them with the switch above.` : before ? /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: paging.newer }, "\u2190 Back to the newer page") : "Widen the lookback or run a turn.") : null, page && (shown.length || before) ? /* @__PURE__ */ React.createElement(Pager, { page: paging.page, hasMore: page.hasMore, onNewest: paging.newest, onNewer: paging.newer, onOlder: () => paging.older(page.nextBefore) }) : null);
   }
   function TracesPage() {
-    const { source, setSource, status: status2, refresh, isLive, filters } = useSource();
+    const { source, setSource, status: status2, refresh, isLocal, filters } = useSource();
     const active = useActive();
     const [nav, setNav] = useState(() => readNav());
     const [view, setViewState] = useState(nav.view || readView());
@@ -4166,7 +4206,7 @@
       return () => window.removeEventListener(NAV_EVENT, onNav);
     }, [setSource]);
     useEffect(() => {
-      if (active) writeNav({ tab: "traces", source: source === "live" ? "" : source, view });
+      if (active) writeNav({ tab: "traces", source: source === LOCAL ? "" : source, view });
     }, [source, view, active]);
     const key = `${source}:${nav.trace || ""}:${nav.session || ""}`;
     return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(SourceSelect, { source, onChange: setSource, status: status2, need: "traces" }), /* @__PURE__ */ React.createElement(
@@ -4180,7 +4220,7 @@
           { id: "sessions", label: "Sessions" }
         ]
       }
-    )), isLive ? /* @__PURE__ */ React.createElement(MiniLabel, null, "queried from the in-process store") : null), isLive ? /* @__PURE__ */ React.createElement(LiveTraces, { key, view, wanted: nav, active }) : /* @__PURE__ */ React.createElement(BackendTraces, { key, status: status2, onRefresh: refresh, source, view, wanted: nav, support: filters, active }));
+    )), isLocal ? /* @__PURE__ */ React.createElement(MiniLabel, null, "queried from the in-process store") : null), isLocal ? /* @__PURE__ */ React.createElement(LiveTraces, { key, view, wanted: nav, active }) : /* @__PURE__ */ React.createElement(BackendTraces, { key, status: status2, onRefresh: refresh, source, view, wanted: nav, support: filters, active }));
   }
 
   // src/core/metrics-lib.ts
@@ -4252,8 +4292,8 @@
   function unitOf(name) {
     return UNITS[name] || UNITS[metricOtlpName(name)] || "";
   }
-  function metricsQueryable(status2, source, isLive) {
-    if (isLive) return true;
+  function metricsQueryable(status2, source, isLocal) {
+    if (isLocal) return true;
     const entry = ((status2 == null ? void 0 : status2.available) || []).find((b) => b.name === source) || null;
     return !!((entry == null ? void 0 : entry.metrics) || (status2 == null ? void 0 : status2.active) === source && (status2 == null ? void 0 : status2.metrics));
   }
@@ -4273,10 +4313,10 @@
     { key: "cpu", otlp: "process.cpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
     { key: "gpu", otlp: "hw.gpu.utilization", group: "", agg: { live: "avg", backend: "avg" } }
   ];
-  function panelRequest(names, def, isLive) {
-    const native = resolveInstrument(names, def.otlp, isLive ? void 0 : def.prefer);
+  function panelRequest(names, def, isLocal) {
+    const native = resolveInstrument(names, def.otlp, isLocal ? void 0 : def.prefer);
     if (!native) return null;
-    const agg = isLive ? def.agg.live : def.prefer === "_count" && !/[_.]count$/.test(native) ? "count" : def.agg.backend;
+    const agg = isLocal ? def.agg.live : def.prefer === "_count" && !/[_.]count$/.test(native) ? "count" : def.agg.backend;
     return { name: native, agg, groupBy: def.group };
   }
   function breakdown(b, mode) {
@@ -4341,14 +4381,14 @@
       onlyWithData: true
     }
   ];
-  function overviewHeadlines(panels, isLive) {
+  function overviewHeadlines(panels, isLocal) {
     var _a, _b, _c, _d, _e, _f;
     const tokens = panels.tokens || null;
     const cost = panels.cost || null;
     const calls = panels.calls || null;
     const tools = panels.tools || null;
     const toolCallsB = panels.toolcalls || null;
-    const toolCalls = isLive ? tools ? fmtInt(tools.points) : null : toolCallsB ? fmtInt(Math.round(seriesTotal(toolCallsB))) : null;
+    const toolCalls = isLocal ? tools ? fmtInt(tools.points) : null : toolCallsB ? fmtInt(Math.round(seriesTotal(toolCallsB))) : null;
     const totalCost = cost && cost.points ? seriesTotal(cost) : null;
     const tokenRows = totalsByLabel(tokens);
     const cacheRows = totalsByLabel(panels.cache || null);
@@ -4362,7 +4402,7 @@
         label: "Tool calls",
         value: toolCalls,
         unknown: "not recorded",
-        sub: isLive ? "duration points, one per call" : "from the duration histogram's count"
+        sub: isLocal ? "duration points, one per call" : "from the duration histogram's count"
       },
       {
         label: "Cache read",
@@ -4418,7 +4458,7 @@
     return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(LineChart, { series, labels: bucketAxisLabels(b), fmt, bucketLabels: bucketTimes(b) }), total > series.length ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-muted-foreground" }, "showing ", series.length, " of ", total, " series") : null);
   }
   function MetricsPage() {
-    const { source, setSource, status: status2, isLive } = useSource();
+    const { source, setSource, status: status2, isLocal } = useSource();
     const active = useActive();
     const [ex, setEx] = useState(() => explorerFromNav(readNav()));
     const range = ex.range;
@@ -4431,7 +4471,7 @@
     const [explore, setExplore] = useState(null);
     const [exploreError, setExploreError] = useState(null);
     const [exploring, setExploring] = useState(false);
-    const canQuery = metricsQueryable(status2, source, isLive);
+    const canQuery = metricsQueryable(status2, source, isLocal);
     useEffect(() => {
       if (active) writeNav(navFromExplorer(ex));
     }, [ex, active]);
@@ -4451,7 +4491,7 @@
         const errs = {};
         await Promise.all(
           PANEL_QUERIES.map(async (def) => {
-            const req = panelRequest(list, def, isLive);
+            const req = panelRequest(list, def, isLocal);
             if (!req) {
               out[def.key] = null;
               return;
@@ -4471,7 +4511,7 @@
       } finally {
         setLoaded(true);
       }
-    }, [canQuery, isLive, query, range.hours, source]);
+    }, [canQuery, isLocal, query, range.hours, source]);
     useEffect(() => {
       setLoaded(false);
       load();
@@ -4497,7 +4537,7 @@
         runExplore();
       }
     }, [ex.instrument, names.length, runExplore, ranOnce]);
-    const headlines = overviewHeadlines(panels, isLive);
+    const headlines = overviewHeadlines(panels, isLocal);
     const availableSources = metricSources(status2);
     const header = /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(SourceSelect, { source, onChange: setSource, status: status2, need: "metrics" }), /* @__PURE__ */ React.createElement(
       Select,
@@ -4508,14 +4548,14 @@
         "aria-label": "range"
       },
       RANGES.map((r) => /* @__PURE__ */ React.createElement(SelectOption, { key: r.label, value: String(r.hours) }, rangeLabel(r)))
-    )), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, names.length, " instrument", names.length === 1 ? "" : "s", isLive ? " in the store" : " in this range"));
+    )), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, names.length, " instrument", names.length === 1 ? "" : "s", isLocal ? " in the store" : " in this range"));
     if (!canQuery)
-      return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, /* @__PURE__ */ React.createElement(Empty, { title: "This source does not serve metrics" }, "Pick the Live source", availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves metrics", "."));
+      return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, /* @__PURE__ */ React.createElement(Empty, { title: "This source does not serve metrics" }, "Pick the Local store source", availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves metrics", "."));
     return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, header, error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Metrics" }) : null, loaded && names.length === 0 && !error ? /* @__PURE__ */ React.createElement(Empty, { title: "No metrics in this range" }, "Run a Hermes turn, or widen the range. Token usage, cost, tool durations and approvals appear here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "otel-kpi-grid" }, headlines.map((h) => /* @__PURE__ */ React.createElement(Stat, { key: h.label, label: h.label, value: h.value, unknownText: h.unknown, sub: h.sub, accent: h.accent }))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 lg:grid-cols-2" }, OVERVIEW_PANELS.map((p) => {
       var _a;
       const b = panels[p.query] || null;
       if (p.onlyWithData && !b) return null;
-      return /* @__PURE__ */ React.createElement(Panel, { key: p.id, title: p.title(isLive), sub: (_a = p.sub) == null ? void 0 : _a.call(p, isLive, b, range.bucket) }, p.chart === "line" ? /* @__PURE__ */ React.createElement(Chart, { b, fmt: p.fmt, error: panelErrors[p.query] }) : /* @__PURE__ */ React.createElement(BarList, { rows: breakdown(b, p.rows(isLive)), fmt: p.fmt, color: `var(--otel-chart-${p.color || 2})` }));
+      return /* @__PURE__ */ React.createElement(Panel, { key: p.id, title: p.title(isLocal), sub: (_a = p.sub) == null ? void 0 : _a.call(p, isLocal, b, range.bucket) }, p.chart === "line" ? /* @__PURE__ */ React.createElement(Chart, { b, fmt: p.fmt, error: panelErrors[p.query] }) : /* @__PURE__ */ React.createElement(BarList, { rows: breakdown(b, p.rows(isLocal)), fmt: p.fmt, color: `var(--otel-chart-${p.color || 2})` }));
     })), /* @__PURE__ */ React.createElement(Panel, { title: "Explore any instrument", sub: "server-side buckets; group by an attribute" }, /* @__PURE__ */ React.createElement(
       "form",
       {
@@ -4576,7 +4616,7 @@
     if (!q.supported) {
       return {
         text: "not queryable from this dashboard",
-        title: `no query adapter for ${typeName}; the Traces, Metrics and Logs tabs use the Live source or another backend`
+        title: `no query adapter for ${typeName}; the Traces, Metrics and Logs tabs use the Local store source or another backend`
       };
     }
     const what = ["traces", ...q.metrics ? ["metrics"] : [], ...q.logs ? ["logs"] : []];
@@ -4837,7 +4877,7 @@
         }
       },
       "show them"
-    ), /* @__PURE__ */ React.createElement(Button, { variant: "ghost", size: "sm", onClick: () => setConfirming(false) }, "keep masked")) : /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: () => setConfirming(true), title: "credential values are masked unless you ask" }, "show secrets\u2026"), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: load, disabled: loading, title: "re-read the file and environment" }, /* @__PURE__ */ React.createElement(IconRefresh, { size: 13, className: loading ? "otel-spin" : "" }), /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "reload")))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Settings" }) : null, !report && !error ? /* @__PURE__ */ React.createElement("div", { className: "text-sm text-muted-foreground" }, "Loading settings\u2026") : null, report ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ConfigFileLine, { r: report }), /* @__PURE__ */ React.createElement("div", { className: "otel-kpi-grid" }, /* @__PURE__ */ React.createElement(Stat, { label: "Settings", value: report.fields.length, sub: `${report.counts.changed} changed from default` }), /* @__PURE__ */ React.createElement(Stat, { label: "From file", value: report.counts.file, sub: report.config.exists ? "in the config file" : "no file" }), /* @__PURE__ */ React.createElement(Stat, { label: "From env", value: report.counts.env, sub: "HERMES_OTEL_* variables" }), /* @__PURE__ */ React.createElement(Stat, { label: "Backends", value: backends.length, sub: backends.map((b) => b.name).join(", ") || "live store only" }), /* @__PURE__ */ React.createElement(Stat, { label: "Content", value: cap ? cap.mode : "?", sub: cap ? cap.detail : "", accent: (cap == null ? void 0 : cap.mode) === "full" ? "cost" : void 0 })), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement(Button, { variant: "ghost", size: "sm", onClick: () => setConfirming(false) }, "keep masked")) : /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: () => setConfirming(true), title: "credential values are masked unless you ask" }, "show secrets\u2026"), /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: load, disabled: loading, title: "re-read the file and environment" }, /* @__PURE__ */ React.createElement(IconRefresh, { size: 13, className: loading ? "otel-spin" : "" }), /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "reload")))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Settings" }) : null, !report && !error ? /* @__PURE__ */ React.createElement("div", { className: "text-sm text-muted-foreground" }, "Loading settings\u2026") : null, report ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ConfigFileLine, { r: report }), /* @__PURE__ */ React.createElement("div", { className: "otel-kpi-grid" }, /* @__PURE__ */ React.createElement(Stat, { label: "Settings", value: report.fields.length, sub: `${report.counts.changed} changed from default` }), /* @__PURE__ */ React.createElement(Stat, { label: "From file", value: report.counts.file, sub: report.config.exists ? "in the config file" : "no file" }), /* @__PURE__ */ React.createElement(Stat, { label: "From env", value: report.counts.env, sub: "HERMES_OTEL_* variables" }), /* @__PURE__ */ React.createElement(Stat, { label: "Backends", value: backends.length, sub: backends.map((b) => b.name).join(", ") || "local store only" }), /* @__PURE__ */ React.createElement(Stat, { label: "Content", value: cap ? cap.mode : "?", sub: cap ? cap.detail : "", accent: (cap == null ? void 0 : cap.mode) === "full" ? "cost" : void 0 })), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, /* @__PURE__ */ React.createElement(
       Input,
       {
         value: query,
@@ -4846,7 +4886,7 @@
         className: "otel-w-56 h-8 text-xs",
         "aria-label": "filter"
       }
-    ), view === "structured" ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("label", { className: "inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: changedOnly, onChange: (e) => setChangedOnly(e.target.checked) }), "changed from default only"), /* @__PURE__ */ React.createElement("span", { className: "ml-auto text-[11px] text-muted-foreground" }, shown.length, " of ", fields.length, " \xB7 precedence: ", /* @__PURE__ */ React.createElement("span", { className: "otel-src otel-src-env" }, "env"), " over", " ", /* @__PURE__ */ React.createElement("span", { className: "otel-src otel-src-file" }, "file"), " over ", /* @__PURE__ */ React.createElement("span", { className: "otel-src otel-src-default" }, "default"))) : view === "raw" && q ? /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground" }, rawMatches, " line", rawMatches === 1 ? "" : "s", " match") : null), view === "structured" ? /* @__PURE__ */ React.createElement(React.Fragment, null, groups.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground" }, "No setting matches.") : null, groups.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.group, className: "space-y-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 pt-1" }, /* @__PURE__ */ React.createElement(MiniLabel, null, g.group), /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground/70" }, g.fields.length)), g.group === "Backends" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, g.fields.map((f) => /* @__PURE__ */ React.createElement(FieldRow, { key: f.key, f })), backends.length ? /* @__PURE__ */ React.createElement("div", { className: "otel-backend-grid" }, backends.map((b, i) => /* @__PURE__ */ React.createElement(BackendCard, { key: `${b.name}-${i}`, b, q: queryCaps[b.name] }))) : /* @__PURE__ */ React.createElement("div", { className: "text-xs text-muted-foreground" }, "No ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "backends:"), " entry. Telemetry stays in the live store on this machine; single-backend environment variables, if any, are listed under Environment.")) : /* @__PURE__ */ React.createElement("div", { className: "otel-settings-list" }, g.fields.map((f) => /* @__PURE__ */ React.createElement(FieldRow, { key: f.key, f })))))) : null, view === "raw" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement(
+    ), view === "structured" ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("label", { className: "inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: changedOnly, onChange: (e) => setChangedOnly(e.target.checked) }), "changed from default only"), /* @__PURE__ */ React.createElement("span", { className: "ml-auto text-[11px] text-muted-foreground" }, shown.length, " of ", fields.length, " \xB7 precedence: ", /* @__PURE__ */ React.createElement("span", { className: "otel-src otel-src-env" }, "env"), " over", " ", /* @__PURE__ */ React.createElement("span", { className: "otel-src otel-src-file" }, "file"), " over ", /* @__PURE__ */ React.createElement("span", { className: "otel-src otel-src-default" }, "default"))) : view === "raw" && q ? /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground" }, rawMatches, " line", rawMatches === 1 ? "" : "s", " match") : null), view === "structured" ? /* @__PURE__ */ React.createElement(React.Fragment, null, groups.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground" }, "No setting matches.") : null, groups.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.group, className: "space-y-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 pt-1" }, /* @__PURE__ */ React.createElement(MiniLabel, null, g.group), /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-muted-foreground/70" }, g.fields.length)), g.group === "Backends" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, g.fields.map((f) => /* @__PURE__ */ React.createElement(FieldRow, { key: f.key, f })), backends.length ? /* @__PURE__ */ React.createElement("div", { className: "otel-backend-grid" }, backends.map((b, i) => /* @__PURE__ */ React.createElement(BackendCard, { key: `${b.name}-${i}`, b, q: queryCaps[b.name] }))) : /* @__PURE__ */ React.createElement("div", { className: "text-xs text-muted-foreground" }, "No ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "backends:"), " entry. Telemetry stays in the local store on this machine; single-backend environment variables, if any, are listed under Environment.")) : /* @__PURE__ */ React.createElement("div", { className: "otel-settings-list" }, g.fields.map((f) => /* @__PURE__ */ React.createElement(FieldRow, { key: f.key, f })))))) : null, view === "raw" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement(
       Segmented,
       {
         value: rawMode,
@@ -4864,13 +4904,84 @@
     return text.split("\n").map((line, i) => /* @__PURE__ */ React.createElement(React.Fragment, { key: i }, line.toLowerCase().includes(needle) ? /* @__PURE__ */ React.createElement("mark", { className: "otel-mark" }, line) : line, "\n"));
   }
 
+  // src/core/about.ts
+  var SIGNALS2 = ["traces", "metrics", "logs"];
+  function writtenText(d) {
+    const s = SIGNALS2.filter((x) => {
+      var _a;
+      return (_a = d.signals[x]) == null ? void 0 : _a.written;
+    });
+    return s.length ? s.join(", ") : "nothing";
+  }
+  function readableText(d) {
+    const s = SIGNALS2.filter((x) => {
+      var _a;
+      return (_a = d.signals[x]) == null ? void 0 : _a.readable;
+    });
+    return s.length ? s.join(", ") : "nothing";
+  }
+  function modeText(mode) {
+    switch (mode) {
+      case "read_write":
+        return "read and write";
+      case "read_only":
+        return "read only";
+      case "write_only":
+        return "write only";
+      case "off":
+        return "off";
+      case "mixed":
+        return "mixed (per signal)";
+      default:
+        return mode || "unknown";
+    }
+  }
+  function sizeText(bytes) {
+    if (bytes == null) return null;
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  }
+  function rowsText(d) {
+    var _a, _b;
+    if (!d.rows || d.rows.traces == null) return null;
+    return `${d.rows.traces} spans, ${(_a = d.rows.metrics) != null ? _a : 0} metrics, ${(_b = d.rows.logs) != null ? _b : 0} logs`;
+  }
+  function versionRows(r) {
+    const v = r.versions;
+    return [
+      { label: "hermes-otel", value: v.plugin },
+      { label: "Hermes", value: v.hermes },
+      { label: "OpenTelemetry SDK", value: v.opentelemetry_sdk },
+      { label: "Semantic conventions package", value: v.opentelemetry_semconv },
+      { label: "Newest semconv schema known", value: v.semconv_schema_url },
+      { label: "Python", value: v.python }
+    ];
+  }
+
+  // src/about.tsx
+  function AboutPage() {
+    const [r, setR] = useState(null);
+    const [error, setError] = useState(null);
+    useEffect(() => {
+      client.about().then((x) => setR(x)).catch((e) => setError(e));
+    }, []);
+    if (error) return /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "About" });
+    if (!r) return /* @__PURE__ */ React.createElement("div", { className: "text-sm text-muted-foreground" }, "Loading\u2026");
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardHeader, { className: "text-sm font-medium" }, "Versions"), /* @__PURE__ */ React.createElement(CardContent, null, /* @__PURE__ */ React.createElement("table", { className: "text-sm" }, /* @__PURE__ */ React.createElement("tbody", null, versionRows(r).map((v) => {
+      var _a;
+      return /* @__PURE__ */ React.createElement("tr", { key: v.label }, /* @__PURE__ */ React.createElement("td", { className: "pr-4 text-muted-foreground" }, v.label), /* @__PURE__ */ React.createElement("td", { className: "font-mono" }, (_a = v.value) != null ? _a : "not reported"));
+    }))))), /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardHeader, { className: "text-sm font-medium" }, "Destinations (mode: ", modeText(r.mode), ")"), /* @__PURE__ */ React.createElement(CardContent, null, /* @__PURE__ */ React.createElement("table", { className: "w-full text-sm" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", { className: "text-left text-muted-foreground" }, /* @__PURE__ */ React.createElement("th", { className: "pr-4" }, "Destination"), /* @__PURE__ */ React.createElement("th", { className: "pr-4" }, "Mode"), /* @__PURE__ */ React.createElement("th", { className: "pr-4" }, "Written"), /* @__PURE__ */ React.createElement("th", { className: "pr-4" }, "Read"), /* @__PURE__ */ React.createElement("th", null, "Path or endpoint"))), /* @__PURE__ */ React.createElement("tbody", null, r.destinations.map((d, i) => /* @__PURE__ */ React.createElement("tr", { key: i }, /* @__PURE__ */ React.createElement("td", { className: "pr-4" }, d.name || d.type, /* @__PURE__ */ React.createElement("div", { className: "text-xs text-muted-foreground" }, d.kind === "local_store" ? "this machine" : d.type, d.origin === "relay" ? " \xB7 from NeMo Relay" : "")), /* @__PURE__ */ React.createElement("td", { className: "pr-4" }, d.enabled ? modeText(d.mode) : "off"), /* @__PURE__ */ React.createElement("td", { className: "pr-4" }, writtenText(d)), /* @__PURE__ */ React.createElement("td", { className: "pr-4" }, readableText(d)), /* @__PURE__ */ React.createElement("td", { className: "font-mono text-xs" }, d.path || "none", [rowsText(d), sizeText(d.size_bytes)].filter(Boolean).length ? /* @__PURE__ */ React.createElement("div", { className: "text-muted-foreground" }, [rowsText(d), sizeText(d.size_bytes)].filter(Boolean).join(" \xB7 ")) : null, d.note || d.error ? /* @__PURE__ */ React.createElement("div", { className: "otel-level-warn" }, d.note || d.error) : null))))))), /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardHeader, { className: "text-sm font-medium" }, "Configuration"), /* @__PURE__ */ React.createElement(CardContent, null, /* @__PURE__ */ React.createElement("div", { className: "text-sm" }, "Config file: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, r.config.path || "none"), " (", r.config.path_source, r.config.exists ? "" : ", missing", "), fingerprint ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, r.config.fingerprint)), /* @__PURE__ */ React.createElement("ul", { className: "mt-2 text-sm" }, r.links.map((l) => /* @__PURE__ */ React.createElement("li", { key: l.url }, /* @__PURE__ */ React.createElement("a", { className: "otel-link", href: l.url, target: "_blank", rel: "noreferrer" }, l.label)))))));
+  }
+
   // src/index.tsx
   var TABS = [
     { id: "live", label: "Live", Icon: IconActivity, Page: LivePage },
     { id: "traces", label: "Traces", Icon: IconList, Page: TracesPage },
     { id: "metrics", label: "Metrics", Icon: IconChart, Page: MetricsPage },
     { id: "logs", label: "Logs", Icon: IconScrollText, Page: LogsPage },
-    { id: "settings", label: "Settings", Icon: IconSettings, Page: SettingsPage }
+    { id: "settings", label: "Settings", Icon: IconSettings, Page: SettingsPage },
+    { id: "about", label: "About", Icon: IconInfo, Page: AboutPage }
   ];
   var ActiveContext = createContext ? createContext(true) : null;
   function useActive() {

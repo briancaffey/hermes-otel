@@ -79,8 +79,8 @@ function SessionCard({ row, open, onToggle, children, partial }: { row: SessionR
   );
 }
 
-// Live source: rows from /live/sessions (lookback + limit), turns from
-// /live/traces?session=. The view keeps only the lookback of the search bar
+// Local store source: rows from /local/sessions (lookback + limit), turns from
+// /local/traces?session=. The view keeps only the lookback of the search bar
 // (the session query does not take the other fields), polls like the Turns
 // view, and opens the session a link asked for.
 export function LiveSessions({

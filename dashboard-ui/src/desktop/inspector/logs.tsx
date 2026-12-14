@@ -4,7 +4,7 @@
 import * as React from "react";
 import { SegmentedControl, useQuery } from "@hermes/plugin-sdk";
 
-import { LIVE } from "../../core/params";
+import { LOCAL } from "../../core/params";
 import { backendUsable } from "../../core/sources";
 import type { LogRec } from "../../core/logs-lib";
 
@@ -20,7 +20,7 @@ export function LogsTab({ source, traceId, spanId, windowNs }: { source: string;
   const scope = useScope();
   const { backends, status } = useSourceInfo();
   const backend = backends.find((b) => b.name === source);
-  const serves = source === LIVE || (!!backend && backendUsable(backend, "logs"));
+  const serves = source === LOCAL || (!!backend && backendUsable(backend, "logs"));
   const q = useQuery<LogRec[]>({
     queryKey: [...scope, "trace-logs", source, traceId, windowNs[0], windowNs[1]],
     queryFn: () => client.traceLogs(source, traceId, windowNs),
@@ -33,7 +33,7 @@ export function LogsTab({ source, traceId, spanId, windowNs }: { source: string;
   // Until /status answers, whether the backend serves logs is not known yet.
   if (!serves && !status) return <Busy />;
   if (!serves) {
-    return <Blank title="No logs from this backend">{source} is not set up to serve log records. The live store keeps the log lines of recent turns.</Blank>;
+    return <Blank title="No logs from this backend">{source} is not set up to serve log records. The local store keeps the log lines of recent turns.</Blank>;
   }
   const error = fault(q.error);
   if (error) return <Fault error={error} onRetry={() => void q.refetch()} compact />;

@@ -1,17 +1,18 @@
-// The plugin's HTTP API (hermes_otel/dashboard/plugin_api.py and live_api.py),
+// The plugin's HTTP API (hermes_otel/dashboard/plugin_api.py and local_api.py),
 // as one client both UIs call. Each host supplies its own transport: the
 // dashboard tab wraps the host's fetchJSON (sdk.ts), the Desktop plugin wraps
 // `ctx.rest` (desktop/host.ts). Every route and every request shape is named
 // here once, so a route that changes is changed in one place.
 //
-// The live store answers under /live/*, a backend adapter under the same
+// The local store answers under /local/*, a backend adapter under the same
 // paths without the prefix and with `backend=<name>` (contract §1).
 import { rowFromBackend, rowFromLive, TraceRow } from "./lib";
 import { dedupe, LogRec } from "./logs-lib";
 import type { Buckets } from "./metrics-lib";
-import { backendParams, LIVE, liveParams, LogFilters, logParams, TraceFilters, withBackend } from "./params";
+import { backendParams, LOCAL, liveParams, LogFilters, logParams, TraceFilters, withBackend } from "./params";
 import type { SourceStatus } from "./sources";
 import type { SettingsReport } from "./settings-lib";
+import type { AboutReport } from "./about";
 
 export type ApiParams = URLSearchParams | Record<string, string | number | boolean | null | undefined>;
 /** A host's transport: GET a plugin route, answer the parsed JSON, throw on a failure. */
@@ -38,7 +39,7 @@ export type LogPage = { logs: LogRec[]; hasMore: boolean; nextBefore: string | n
 
 export type MetricName = { name: string; otlp_name?: string; count?: number };
 
-const base = (source: string) => (source === LIVE ? "/live" : "");
+const base = (source: string) => (source === LOCAL ? "/local" : "");
 const cursor = (v: unknown): string | null => (v != null ? String(v) : null);
 
 /** The window a trace's log lines are searched in: the trace's own span of
@@ -61,18 +62,19 @@ export function createClient(api: ApiFn) {
     status: (source: string): Promise<SourceStatus> => api("/status", withBackend(new URLSearchParams(), source)),
     /** The effective configuration report (credentials masked unless `reveal`). */
     settings: (reveal = false): Promise<SettingsReport> => api("/settings", { reveal: reveal ? "true" : "false" }),
+    about: (): Promise<AboutReport> => api("/about"),
 
-    // ── live store ────────────────────────────────────────────────────────
+    // ── local store ────────────────────────────────────────────────────────
     /** Whether the in-process store is on, and how much it holds. */
-    liveStatus: (): Promise<any> => api("/live/status"),
+    liveStatus: (): Promise<any> => api("/local/status"),
     /** The newest turns of the last `lookbackHours`, unfiltered (the Live view). */
     async liveRecent(lookbackHours: number, limit: number): Promise<TraceRow[]> {
-      const r = await api("/live/traces", { lookback_hours: lookbackHours, limit });
+      const r = await api("/local/traces", { lookback_hours: lookbackHours, limit });
       return (r.traces || []).map(rowFromLive);
     },
-    /** One page of the live store's traces for a search. */
+    /** One page of the local store's traces for a search. */
     async liveTraces(filters: TraceFilters, limit: number, before?: string | null): Promise<TracePage> {
-      const r = await api("/live/traces", liveParams(filters, limit, before));
+      const r = await api("/local/traces", liveParams(filters, limit, before));
       const rows: TraceRow[] = (r.traces || []).map(rowFromLive);
       return {
         rows,
@@ -84,13 +86,13 @@ export function createClient(api: ApiFn) {
     },
     /** The raw live rows of one session, oldest window first as the store answers them. */
     async liveSessionTurns(filters: TraceFilters, session: string, limit = 200): Promise<any[]> {
-      const r = await api("/live/traces", liveParams({ ...filters, session }, limit));
+      const r = await api("/local/traces", liveParams({ ...filters, session }, limit));
       return r.traces || [];
     },
     /** One live trace: `{trace, spans}`. */
-    liveTrace: (traceId: string): Promise<any> => api(`/live/traces/${encodeURIComponent(traceId)}`),
-    /** Session aggregates from the live store: `{sessions, has_more}`. */
-    liveSessions: (lookbackHours: number, limit: number): Promise<any> => api("/live/sessions", { lookback_hours: lookbackHours, limit }),
+    liveTrace: (traceId: string): Promise<any> => api(`/local/traces/${encodeURIComponent(traceId)}`),
+    /** Session aggregates from the local store: `{sessions, has_more}`. */
+    liveSessions: (lookbackHours: number, limit: number): Promise<any> => api("/local/sessions", { lookback_hours: lookbackHours, limit }),
 
     // ── backend adapters ──────────────────────────────────────────────────
     /** One page of a backend's traces for a search. */

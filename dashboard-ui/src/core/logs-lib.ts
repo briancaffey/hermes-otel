@@ -1,7 +1,7 @@
 // Pure helpers for the Logs tab (#268), shared by the dashboard and Desktop:
 // severity naming and summary, time buckets for the sparkline, attribute
 // grouping for the expanded row, the context window, row keys and paging notes.
-/** One log record, as /live/logs and a backend's /logs/search answer it (contract §7). */
+/** One log record, as /local/logs and a backend's /logs/search answer it (contract §7). */
 export type LogRec = {
   seq?: number;
   id?: string;

@@ -1,5 +1,5 @@
 // Logs: the agent's log lines and the plugin's structured events, searched on
-// the server, from the live store or a backend that serves logs.
+// the server, from the local store or a backend that serves logs.
 //
 // Paging is by cursor, not offset: a page is "the N newest lines older than
 // `before`", where `before` is the oldest line of the page above. New lines
@@ -104,8 +104,8 @@ export function LogsView() {
   const apply = (f: LogFilters) => $logFilters.set(f);
   const [text, setText] = useTextDraft(filters.text, (t) => apply({ ...$logFilters.get(), text: t }));
 
-  const canQuery = servesLogs(info.status, info.source, info.isLive);
-  const storeOff = info.isLive && liveStatus.data?.live === false;
+  const canQuery = servesLogs(info.status, info.source, info.isLocal);
+  const storeOff = info.isLocal && liveStatus.data?.live === false;
   const paging = useCursors(JSON.stringify([info.source, filters, pageSize]));
   const before = paging.cursors.length ? paging.cursors[paging.cursors.length - 1] : null;
   const onNewestPage = paging.cursors.length === 0;
@@ -134,20 +134,20 @@ export function LogsView() {
     onEvent: (name) => apply(logFiltersForEvent(filters, name)),
   };
 
-  if (!info.isLive && !info.status) return info.error ? <Fault error={info.error} /> : <Busy />;
+  if (!info.isLocal && !info.status) return info.error ? <Fault error={info.error} /> : <Busy />;
   if (!canQuery) {
     const others = logSources(info.status);
     return (
       <Blank title="This source does not serve logs">
         {info.backend ? `${info.backend.name}: ${unusableReason(info.backend, "logs") || "its adapter does not serve logs"}. ` : ""}
-        Pick the live store{others.length ? ` or one of: ${others.join(", ")}` : ", or configure a backend whose adapter serves logs"}.
+        Pick the local store{others.length ? ` or one of: ${others.join(", ")}` : ", or configure a backend whose adapter serves logs"}.
       </Blank>
     );
   }
   if (storeOff) {
     return (
-      <Blank title="The live store is off">
-        {liveStatus.data?.reason ? `${liveStatus.data.reason}. ` : ""}Set dashboard_live: true and logs.capture: true (or logs.events.enabled: true) in
+      <Blank title="The local store is off">
+        {liveStatus.data?.reason ? `${liveStatus.data.reason}. ` : ""}Set local_store.enabled: true and logs.capture: true (or logs.events.enabled: true) in
         hermes_otel.yaml, then run a turn.
       </Blank>
     );
@@ -173,7 +173,7 @@ export function LogsView() {
       />
     ) : (
       <Blank title="No log lines">
-        {info.isLive
+        {info.isLocal
           ? "Set logs.capture: true or logs.events.enabled: true in the plugin config and run a turn. Lines written while a turn runs carry its trace and session; open a line for its attributes."
           : "Nothing matched in this window."}
       </Blank>

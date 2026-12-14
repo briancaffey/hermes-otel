@@ -109,7 +109,7 @@ describe("rows and live stats", () => {
       subagents,
     });
 
-  it("carries the live store's split; a backend card has none", () => {
+  it("carries the local store's split; a backend card has none", () => {
     expect(live(100, { count: 2, tokens: 550, calls: 5, cost: 0.055 }).subagents).toEqual({ count: 2, tokens: 550, calls: 5, cost: 0.055 });
     expect(live(100, undefined).subagents).toBeNull();
     expect(rowFromBackend({ traceID: "t", rootTraceName: "agent" }).subagents).toBeNull();
@@ -131,7 +131,7 @@ describe("TraceHeader by-agent table", () => {
     const r = createRoot(el);
     act(() => {
       r.render(
-        React.createElement(TraceHeader, { title: "agent", traceId: "t", durationMs: 1000, rootAttrs: root, spans: s, source: "live", onBack: () => {} })
+        React.createElement(TraceHeader, { title: "agent", traceId: "t", durationMs: 1000, rootAttrs: root, spans: s, source: "local", onBack: () => {} })
       );
     });
     const text = el.textContent || "";

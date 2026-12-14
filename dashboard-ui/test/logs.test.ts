@@ -32,9 +32,9 @@ describe("logParams", () => {
     });
   });
   it("omits the cursor on the newest page and rejects a non-numeric one", () => {
-    const p = Object.fromEntries(logParams(DEFAULT_LOG_FILTERS, "live", 200, null));
+    const p = Object.fromEntries(logParams(DEFAULT_LOG_FILTERS, "local", 200, null));
     expect(p).toEqual({ lookback_hours: "1", limit: "200" });
-    expect(logParams(DEFAULT_LOG_FILTERS, "live", 200, "abc").has("before_ns")).toBe(false);
+    expect(logParams(DEFAULT_LOG_FILTERS, "local", 200, "abc").has("before_ns")).toBe(false);
   });
 });
 

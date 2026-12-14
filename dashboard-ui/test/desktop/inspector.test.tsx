@@ -71,8 +71,8 @@ const SPANS = [
 
 const LIVE_ROUTES = {
   "/status": STATUS,
-  "/live/traces/t1": { trace: liveTrace({ rootName: "hermes.turn", error: true, durationMs: 4000, spanCount: 4 }), spans: SPANS },
-  "/live/logs/search": {
+  "/local/traces/t1": { trace: liveTrace({ rootName: "hermes.turn", error: true, durationMs: 4000, spanCount: 4 }), spans: SPANS },
+  "/local/logs/search": {
     logs: [
       { seq: 1, time_unix_nano: T0 + 1.7e9, level: "ERROR", logger: "tools", body: "terminal failed", trace_id: "t1", span_id: "tool" },
       { seq: 2, time_unix_nano: T0 + 0.2e9, level: "INFO", logger: "agent", body: "calling the model", trace_id: "t1", span_id: "llm" },
@@ -82,7 +82,7 @@ const LIVE_ROUTES = {
 
 async function open(routes: Record<string, unknown> = LIVE_ROUTES, props: Partial<React.ComponentProps<typeof TraceInspector>> = {}) {
   const calls = serve(routes).calls;
-  view = await mount(<TraceInspector traceId="t1" row={null} source="live" onClose={() => undefined} {...props} />);
+  view = await mount(<TraceInspector traceId="t1" row={null} source="local" onClose={() => undefined} {...props} />);
   return calls;
 }
 
@@ -144,7 +144,7 @@ describe("TraceInspector header", () => {
 
   it("says when the cost was not priced rather than showing a figure", async () => {
     const root = { ...SPANS[0], attributes: { ...SPANS[0].attributes, "hermes.cost.usage": undefined, "hermes.cost.status": "unknown" } };
-    await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [root] } });
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: [root] } });
     expect(view!.text()).toContain("no pricing data");
   });
 
@@ -162,7 +162,7 @@ describe("TraceInspector header", () => {
       "hermes.subagent.usage.total_tokens": 400,
       "hermes.subagent.cost.usage": 0.01,
     });
-    await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub] } });
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub] } });
     await click(view!, "Turn details");
     const table = view!.el.querySelector("table[aria-label='Cost and tokens by agent']");
     expect(table?.textContent).toContain("planner");
@@ -213,7 +213,7 @@ describe("TraceInspector background work", () => {
   it("marks where the turn ended when a background sub-agent ran on after it", async () => {
     const sub = span("sub", "root", "invoke_agent hermes.session", 3000, 9000, { "hermes.span_kind": "subagent", "hermes.subagent.role": "leaf" });
     const child = span("subroot", "sub", "hermes.turn", 3200, 8800, {});
-    await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub, child] } });
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub, child] } });
     expect(view!.el.querySelector(".ho-wf-note")?.textContent).toBe("The turn ended at 4.00s. A sub-agent it started in the background ran on for 5.00s more.");
     const marks = [...view!.el.querySelectorAll<HTMLElement>(".ho-wf-mark")];
     expect(marks.length).toBe(view!.el.querySelectorAll("[role=treeitem]").length);
@@ -305,7 +305,7 @@ describe("TraceInspector span tabs", () => {
     const calls = await open();
     await click(view!, /execute_tool terminal/);
     await click(view!, "Logs");
-    expect(calls.some((c) => c.startsWith("/live/logs/search") && c.includes("trace_id=t1"))).toBe(true);
+    expect(calls.some((c) => c.startsWith("/local/logs/search") && c.includes("trace_id=t1"))).toBe(true);
     expect(view!.text()).toContain("terminal failed");
     expect(view!.text()).not.toContain("calling the model");
     expect(view!.text()).toContain("1 line of 2 in this trace");

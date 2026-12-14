@@ -99,7 +99,7 @@ describe("overview panels", () => {
     };
     expect(metricsQueryable(status, "lgtm", false)).toBe(true);
     expect(metricsQueryable(status, "phx", false)).toBe(false);
-    expect(metricsQueryable(null, "live", true)).toBe(true);
+    expect(metricsQueryable(null, "local", true)).toBe(true);
   });
 });
 

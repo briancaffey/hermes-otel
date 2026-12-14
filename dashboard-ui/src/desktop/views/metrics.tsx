@@ -1,4 +1,4 @@
-// Metrics: what the agent has used over a time range, from the live store or a
+// Metrics: what the agent has used over a time range, from the local store or a
 // backend that serves metrics. The dashboard shows the curated panels (tokens,
 // cost, calls, tool durations, approvals, host utilisation); the explorer
 // opens any instrument the source recorded. The server computes every bucket.
@@ -23,9 +23,9 @@ export function MetricsView() {
   const ex = useValue($explorer);
   // An instrument already chosen (from an earlier visit) opens the explorer.
   const [mode, setMode] = React.useState<Mode>(() => ($explorer.get().instrument ? "explorer" : "dashboard"));
-  const queryable = metricsQueryable(info.status, info.source, info.isLive);
+  const queryable = metricsQueryable(info.status, info.source, info.isLocal);
   const names = useMetricNames(info.source, ex.range, queryable);
-  const overview = useOverview(info.source, ex.range, names.data, info.isLive);
+  const overview = useOverview(info.source, ex.range, names.data, info.isLocal);
   const count = names.data?.length;
 
   const toolbar = (
@@ -42,7 +42,7 @@ export function MetricsView() {
       {count != null ? (
         <span className="ho-muted">
           {count} instrument{count === 1 ? "" : "s"}
-          {info.isLive ? " in the store" : " in this range"}
+          {info.isLocal ? " in the store" : " in this range"}
         </span>
       ) : null}
       <SegmentedControl
@@ -59,7 +59,7 @@ export function MetricsView() {
   );
 
   // A backend's abilities come from /status: until it answers, nothing can be said.
-  if (!info.isLive && !info.status) {
+  if (!info.isLocal && !info.status) {
     return (
       <>
         {toolbar}
@@ -76,7 +76,7 @@ export function MetricsView() {
         {toolbar}
         <Blank title="This backend does not serve metrics">
           {reason ? `${info.source} ${reason}. ` : ""}
-          Pick the Live store{others.length ? ` or one of: ${others.join(", ")}` : ", or configure a backend whose adapter serves metrics"} in the data source
+          Pick the Local store{others.length ? ` or one of: ${others.join(", ")}` : ", or configure a backend whose adapter serves metrics"} in the data source
           menu.
         </Blank>
       </>
@@ -97,8 +97,8 @@ export function MetricsView() {
   else
     body = (
       <>
-        <Headlines overview={overview.data} isLive={info.isLive} />
-        <PanelGrid overview={overview.data} loading={overview.isLoading} isLive={info.isLive} bucketS={ex.range.bucket} />
+        <Headlines overview={overview.data} isLocal={info.isLocal} />
+        <PanelGrid overview={overview.data} loading={overview.isLoading} isLocal={info.isLocal} bucketS={ex.range.bucket} />
       </>
     );
 

@@ -16,7 +16,7 @@ export type Buckets = {
   instrument?: string;
 };
 
-// Units for the instruments the plugin emits, by OTLP name. The live store
+// Units for the instruments the plugin emits, by OTLP name. The local store
 // records the same names as the backends since #95; a Prometheus-style name
 // (hermes_token_usage, hermes_tool_duration_sum) is normalised in unit().
 export const UNITS: Record<string, string> = {
@@ -100,7 +100,7 @@ export function resolveInstrument(names: { name: string; otlp_name?: string }[],
     const hit = matches.find((n) => n.endsWith(prefer) || n.endsWith(prefer.replace("_", ".")));
     if (hit) return hit;
   }
-  // The bare name first (the live store, Uptrace), then any spelling.
+  // The bare name first (the local store, Uptrace), then any spelling.
   return matches.find((n) => n === otlp) || matches.find((n) => !/[_.](sum|count|bucket|total)$/.test(n)) || matches[0];
 }
 
@@ -117,9 +117,9 @@ export function unitOf(name: string): string {
 export function metricsQueryable(
   status: { active?: string | null; metrics?: unknown; available?: { name: string; metrics: boolean }[] } | null,
   source: string,
-  isLive: boolean
+  isLocal: boolean
 ): boolean {
-  if (isLive) return true;
+  if (isLocal) return true;
   const entry = (status?.available || []).find((b) => b.name === source) || null;
   return !!(entry?.metrics || (status?.active === source && status?.metrics));
 }
@@ -134,7 +134,7 @@ export function metricSources(status: { available?: { name: string; metrics: boo
 export type PanelKey = "tokens" | "cost" | "calls" | "tools" | "toolcalls" | "approvals" | "cache" | "cpu" | "gpu";
 
 /** One overview query: the canonical instrument, the attribute it groups by,
- *  the aggregation on the live store and on a backend, and which histogram
+ *  the aggregation on the local store and on a backend, and which histogram
  *  stream (``_sum`` / ``_count``) a backend should answer with. */
 export type PanelQuery = { key: PanelKey; otlp: string; group: string; agg: { live: string; backend: string }; prefer?: string };
 
@@ -157,13 +157,13 @@ export const PANEL_QUERIES: PanelQuery[] = [
 export function panelRequest(
   names: { name: string; otlp_name?: string }[],
   def: PanelQuery,
-  isLive: boolean
+  isLocal: boolean
 ): { name: string; agg: string; groupBy: string } | null {
-  const native = resolveInstrument(names, def.otlp, isLive ? undefined : def.prefer);
+  const native = resolveInstrument(names, def.otlp, isLocal ? undefined : def.prefer);
   if (!native) return null;
   // A backend that keeps the histogram as one instrument (Uptrace, SigNoz)
   // has no _count series: count its observations instead.
-  const agg = isLive ? def.agg.live : def.prefer === "_count" && !/[_.]count$/.test(native) ? "count" : def.agg.backend;
+  const agg = isLocal ? def.agg.live : def.prefer === "_count" && !/[_.]count$/.test(native) ? "count" : def.agg.backend;
   return { name: native, agg, groupBy: def.group };
 }
 
@@ -187,13 +187,13 @@ export type OverviewPanel = {
   query: PanelKey;
   /** A line over time, or a bar per label. */
   chart: "line" | "bars";
-  title: (isLive: boolean) => string;
+  title: (isLocal: boolean) => string;
   /** A short note beside the title (what is plotted, per what). */
-  sub?: (isLive: boolean, b: Buckets | null, bucketS: number) => string | undefined;
+  sub?: (isLocal: boolean, b: Buckets | null, bucketS: number) => string | undefined;
   unit: string;
   fmt?: (n: number) => string;
   /** Totals per label, or the mean of the per-bucket averages. */
-  rows: (isLive: boolean) => "total" | "mean";
+  rows: (isLocal: boolean) => "total" | "mean";
   /** 1-based series colour for a bar list. */
   color?: number;
   /** Drawn only when the source records the instrument (host resources). */
@@ -260,18 +260,18 @@ export const OVERVIEW_PANELS: OverviewPanel[] = [
 
 /** A panel's one figure over the range: the total, or for an average the mean
  *  of the buckets that have data. Null when nothing was recorded. */
-export function panelFigure(panel: OverviewPanel, b: Buckets | null, isLive: boolean): number | null {
+export function panelFigure(panel: OverviewPanel, b: Buckets | null, isLocal: boolean): number | null {
   if (!b || !b.points || !Object.keys(b.series).length) return null;
-  if (panel.rows(isLive) === "total") return seriesTotal(b);
+  if (panel.rows(isLocal) === "total") return seriesTotal(b);
   const vals = Object.values(b.series).flatMap((s) => s.filter((v): v is number => v != null));
   return vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null;
 }
 
 /** How a panel's figures read: its own formatter, else whole numbers for
  *  totals and two decimals for averages (a utilisation ratio). */
-export function panelFormat(panel: OverviewPanel, isLive: boolean): (n: number) => string {
+export function panelFormat(panel: OverviewPanel, isLocal: boolean): (n: number) => string {
   if (panel.fmt) return panel.fmt;
-  return panel.rows(isLive) === "mean" ? fmtAxis : (n) => fmtInt(Math.round(n));
+  return panel.rows(isLocal) === "mean" ? fmtAxis : (n) => fmtInt(Math.round(n));
 }
 
 // ── the overview: headline figures ─────────────────────────────────────────
@@ -280,13 +280,13 @@ export type Headline = { label: string; value: string | null; sub?: string; unkn
 
 /** The figures above the panels: tokens, cost, model calls, tool calls and the
  *  cache-read share. A figure the source did not record is null, never 0. */
-export function overviewHeadlines(panels: PanelData, isLive: boolean): Headline[] {
+export function overviewHeadlines(panels: PanelData, isLocal: boolean): Headline[] {
   const tokens = panels.tokens || null;
   const cost = panels.cost || null;
   const calls = panels.calls || null;
   const tools = panels.tools || null;
   const toolCallsB = panels.toolcalls || null;
-  const toolCalls = isLive ? (tools ? fmtInt(tools.points) : null) : toolCallsB ? fmtInt(Math.round(seriesTotal(toolCallsB))) : null;
+  const toolCalls = isLocal ? (tools ? fmtInt(tools.points) : null) : toolCallsB ? fmtInt(Math.round(seriesTotal(toolCallsB))) : null;
   const totalCost = cost && cost.points ? seriesTotal(cost) : null;
   // Cache-read share: the hermes.token.usage series carries a cacheRead token
   // type next to input; hermes.prompt_cache.tokens (when recorded) is the same fact.
@@ -302,7 +302,7 @@ export function overviewHeadlines(panels: PanelData, isLive: boolean): Headline[
       label: "Tool calls",
       value: toolCalls,
       unknown: "not recorded",
-      sub: isLive ? "duration points, one per call" : "from the duration histogram's count",
+      sub: isLocal ? "duration points, one per call" : "from the duration histogram's count",
     },
     {
       label: "Cache read",
