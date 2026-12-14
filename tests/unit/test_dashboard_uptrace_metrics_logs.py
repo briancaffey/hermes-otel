@@ -505,47 +505,58 @@ class TestMetrics:
         assert out["series"]["nvidia/nemotron-3-nano-omni"] == [None, 26748.0, None, None]
         assert out["series"]["nvidia/nemotron-3-super"] == [None, 42342.0, 100.0, None]
 
-    def test_two_processes_in_one_interval_count_their_own_increases(self, adapter, monkeypatch):
-        # Two one-shot turns (2 and 4 calls) whose cumulative series overlap:
-        # summed by Uptrace they would read 2, 6, 6 (increases 2 + 4 = 6 by
-        # luck) or 6, 6 (increase 6 then 0) depending on the interval; per
-        # process each counts its first value and nothing more.
+    def test_interval_values_are_summed_as_they_come(self, adapter, monkeypatch):
+        # Uptrace 2.2.0 answers what was added in each 30 s interval. Measured
+        # 2026-12-14: one process exporting delta 2, 2, 1, 3 (four flushes,
+        # 12 s apart) read 2, 3, 3, 0, 0; the old increase fold read 1.
         monkeypatch.setattr(adapter, "_instrument_of", lambda *a, **k: "counter")
-        t = [1790000000000, 1790000030000, 1790000060000]
+        t = [1790000000000, 1790000030000, 1790000060000, 1790000090000]
         ts = {
             "timeseries": [
                 {
                     "attrs": {"model::str": "m", "service_instance_id::str": "a"},
                     "time": t,
-                    "value": [2, 2, None],
+                    "value": [2, 3, 3, 0],
                 },
                 {
                     "attrs": {"model::str": "m", "service_instance_id::str": "b"},
                     "time": t,
-                    "value": [None, 4, 4],
+                    "value": [None, 4, 0, 0],
                 },
             ]
         }
         monkeypatch.setattr(adapter, "_get", lambda *a, **k: ts)
         out = adapter.metrics_query(
-            "hermes_model_usage", 1789999990, 1790000090, 100, group_by="model"
+            "hermes_model_usage", 1790000000, 1790000120, 120, group_by="model"
         )
-        assert sum(v for v in out["series"]["m"] if v) == 6.0
+        assert sum(v for v in out["series"]["m"] if v) == 12.0
+
+    def test_the_interval_holding_the_window_start_counts(self, adapter, monkeypatch):
+        # Uptrace stamps an interval at its start: the first one can begin
+        # before the window and still hold the window's first samples. One
+        # that ended before the window does not count.
+        monkeypatch.setattr(adapter, "_instrument_of", lambda *a, **k: "counter")
+        t = [1789999950000, 1789999980000, 1790000010000]
+        ts = {"timeseries": [{"attrs": {}, "time": t, "value": [5, 2, 3]}]}
+        monkeypatch.setattr(adapter, "_get", lambda *a, **k: ts)
+        out = adapter.metrics_query("hermes_model_usage", 1790000000, 1790000060, 60)
+        assert sum(v for v in out["series"]["_"] if v) == 5.0
 
     def test_histogram_count_is_sum_over_avg_per_process(self, adapter, monkeypatch):
         # count($m) is the number of samples (1 per process per interval);
-        # three tool calls of 100, 200 and 300 ms read sum 600 / avg 200 = 3.
+        # three tool calls of 100, 200 and 300 ms in one interval read sum
+        # 600 / avg 200 = 3, one more of 300 ms in the next reads 1.
         monkeypatch.setattr(adapter, "_instrument_of", lambda *a, **k: "histogram")
         t = [1790000000000, 1790000030000]
         answers = {
             "sum($m) group by service_instance_id": {
                 "timeseries": [
-                    {"attrs": {"service_instance_id::str": "a"}, "time": t, "value": [600, 600]}
+                    {"attrs": {"service_instance_id::str": "a"}, "time": t, "value": [600, 300]}
                 ]
             },
             "avg($m) group by service_instance_id": {
                 "timeseries": [
-                    {"attrs": {"service_instance_id::str": "a"}, "time": t, "value": [200, 200]}
+                    {"attrs": {"service_instance_id::str": "a"}, "time": t, "value": [200, 300]}
                 ]
             },
         }
@@ -561,30 +572,8 @@ class TestMetrics:
             "hermes_tool_duration", 1789999990, 1790000090, 100, agg="count"
         )
         assert seen == list(answers)
-        assert sum(v for v in out["series"]["_"] if v) == 3.0
+        assert sum(v for v in out["series"]["_"] if v) == 4.0
         assert out["mql"] == "sum($m) / avg($m) group by service_instance_id"
-
-    def test_a_counter_forward_filled_by_uptrace_counts_once(self, adapter, monkeypatch):
-        # Uptrace answers the cumulative value at each interval end and repeats
-        # it into later intervals (two turns of 2 calls read 4, 4): the chart
-        # wants the increases, with the first value counted (#298).
-        payload = {
-            "query": [{"error": ""}],
-            "timeseries": [
-                {
-                    "attrs": {"model::str": "m"},
-                    "time": [1790294400000, 1790294640000, 1790294880000],
-                    "value": [4, 4, 6],
-                }
-            ],
-        }
-        monkeypatch.setattr(up, "http_get_json", lambda *a, **k: payload)
-        adapter._instrument_cache["hermes_token_usage"] = "counter"
-        out = adapter.metrics_query(
-            "hermes_token_usage", 1790294400 - 240, 1790294880 + 240, 240, group_by="model"
-        )
-        assert out["cumulative"] is True
-        assert [v for v in out["series"]["m"] if v is not None] == [4.0, 0.0, 2.0]
 
     def test_mql_per_instrument(self):
         assert up.mql_for("counter", "avg", None) == "$m"  # counters only sum

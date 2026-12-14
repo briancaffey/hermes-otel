@@ -56,7 +56,7 @@ from .base import (
     require_credential,
     resolve_env_or_literal,
 )
-from .metrics_math import bucketize, increases_per_process
+from .metrics_math import bucketize
 from .paging import (
     log_end_ns,
     strictly_older,
@@ -215,6 +215,14 @@ def log_systems_for(min_level: int) -> List[str]:
 
 # The resource attribute that tells one exporting process from another.
 _INSTANCE_KEY = "service_instance_id"
+
+
+def _interval_ns(points: List[Tuple[int, float, str, str]]) -> int:
+    """The spacing of Uptrace's interval grid in an answer (its smallest gap
+    between two stamps), or 0 when the answer has fewer than two stamps."""
+    stamps = sorted({p[0] for p in points})
+    gaps = [b - a for a, b in zip(stamps, stamps[1:]) if b > a]
+    return min(gaps) if gaps else 0
 
 
 def mql_for(instrument: str, agg: str, group_by: Optional[str]) -> str:
@@ -560,10 +568,8 @@ class UptraceAdapter(BackendAdapter):
         cumulative = instrument == "counter" or (
             instrument == "histogram" and agg in ("sum", "count")
         )
-        # A cumulative value is per process: without the instance in the
-        # grouping Uptrace adds the processes' running totals together and the
-        # increases of that sum are meaningless once two turns share an
-        # interval (#298). The instance is a series key here, never a label.
+        # The instance stays a series key (never a label) so the histogram
+        # count below divides each process's own sum by its own average (#298).
         group_keys = [group_by.replace(".", "_")] if group_by else []
         if cumulative:
             group_keys.append(_INSTANCE_KEY)
@@ -619,17 +625,23 @@ class UptraceAdapter(BackendAdapter):
                     if value is None:
                         continue
                     points.append((int(ts_ms) * 1_000_000, float(value), label, instance))
-        # Uptrace picks its own interval and, for a counter's ``$m`` and a
-        # histogram's ``sum($m)`` / ``count($m)``, answers the CUMULATIVE value
-        # at each interval end, forward-filled into later intervals (verified
-        # on 2.1.0-beta.5: two turns of 2 calls read 4, 4 at 00:16 and 00:20;
-        # ``delta($m)`` loses the first interval). The increases between its
-        # points are what the chart wants, and a series that starts inside the
-        # window counts its first value, exactly as for the other stores (#298).
-        if cumulative:
-            points = increases_per_process(points, window_start_ns=start_s * 1_000_000_000)
-        else:
-            points = [(ts, v, label) for ts, v, label, _instance in points]
+        # Uptrace 2.2 answers a counter's ``$m`` and a histogram's ``sum($m)``
+        # as the amount added in each interval, whichever temporality was
+        # exported, so the values are summed as they come. (2.1.0-beta.5 read
+        # like running totals and the adapter took increases between points;
+        # on 2.2.0 that turned one process's deltas 2, 3, 3 into 1.) An
+        # interval is stamped at its start on Uptrace's own grid, so the one
+        # that holds the window's first samples can start before the window:
+        # it is counted at the window start. A cumulative export loses its
+        # first point in Uptrace's conversion (QUIRKS); the plugin exports
+        # delta to the ``uptrace`` type by default.
+        start_ns = start_s * 1_000_000_000
+        step_ns = _interval_ns(points)
+        points = [
+            (max(ts, start_ns), v, label)
+            for ts, v, label, _instance in points
+            if ts + step_ns > start_ns
+        ]
         out = bucketize(points, start_s * 1_000_000_000, end_s * 1_000_000_000, bucket_s, "sum")
         out["agg"] = agg
         out["name"] = name
