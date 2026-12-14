@@ -483,17 +483,26 @@ class UptraceAdapter(BackendAdapter):
             return {}
         d = self._dialect()
         ids = ", ".join(f'"{_esc(t)}"' for t in trace_ids)
-        parts = [root_filter] if root_filter else []
-        parts.append(f"where _trace_id in ({ids})")
-        params: List[Tuple[str, Any]] = [
-            *self._systems(d["span_systems"]),
-            ("query", " | ".join(parts)),
-            *d["sort"],
-            ("limit", len(trace_ids) * (1 if root_filter else _ROOT_ROWS_PER_TRACE)),
-        ]
-        try:
-            data = self._get(self._path("spans"), start_s, end_s, params)
-        except BackendError:
+        # 2.2 rejects ``_trace_id in (...)`` ("unsupported trace id filter:
+        # in") and takes the same set as ``=`` terms joined by ``or``.
+        either = " or ".join(f'_trace_id = "{_esc(t)}"' for t in trace_ids)
+        data: Any = None
+        for id_filter in (f"where _trace_id in ({ids})", f"where {either}"):
+            parts = [root_filter] if root_filter else []
+            parts.append(id_filter)
+            params: List[Tuple[str, Any]] = [
+                *self._systems(d["span_systems"]),
+                ("query", " | ".join(parts)),
+                *d["sort"],
+                ("limit", len(trace_ids) * (1 if root_filter else _ROOT_ROWS_PER_TRACE)),
+            ]
+            try:
+                data = self._get(self._path("spans"), start_s, end_s, params)
+                break
+            except BackendError as e:
+                if "unsupported trace id filter" not in str(e.detail):
+                    return {}
+        if data is None:
             return {}
         out: Dict[str, SpanRow] = {}
         for sp in (data.get("spans") if isinstance(data, dict) else None) or []:
@@ -700,6 +709,13 @@ def _attrs_dotted(raw: Any) -> Dict[str, Any]:
     return {_dotted(k): v for k, v in plain_attrs(raw).items()}
 
 
+def _row_time_ms(sp: Dict[str, Any]) -> Any:
+    """A span or log row's start in ms: ``time`` up to 2.1, ``startTime`` from
+    2.2 on (the list rows of 2.2.0 carry no ``time``)."""
+    value = sp.get("time")
+    return sp.get("startTime") if value in (None, "") else value
+
+
 def _row_start_ns(sp: Dict[str, Any]) -> int:
     """Start of a raw span/log row in ns (``time`` is in milliseconds)."""
     try:
@@ -722,7 +738,7 @@ def _search_hit(sp: Dict[str, Any], trace_id: str) -> Dict[str, Any]:
         span_id=sp.get("id"),
         name=sp.get("name") or sp.get("displayName") or "",
         attrs=attrs,
-        start_ns=_ns_from_ms(sp.get("time")),
+        start_ns=_ns_from_ms(_row_time_ms(sp)),
         duration_ms=int(float(sp.get("duration") or 0)),
         service=raw.get("service_name") or "",
         # Rows are spans; the trace's span count is not among them.
@@ -731,7 +747,7 @@ def _search_hit(sp: Dict[str, Any], trace_id: str) -> Dict[str, Any]:
 
 def _row(sp: Dict[str, Any]) -> SpanRow:
     """One span row of a trace as a row: ms to ns, attribute keys dotted."""
-    start_ns = _ns_from_ms(sp.get("time"))
+    start_ns = _ns_from_ms(_row_time_ms(sp))
     return SpanRow(
         sp.get("traceId"),
         sp.get("id"),
@@ -790,15 +806,18 @@ def _log_record(sp: Dict[str, Any]) -> Dict[str, Any]:
     )
     if not raw.get("log_severity"):
         raw["log_severity"] = str(sp.get("system") or "log:info").split(":")[-1]
-    return log_row(raw, _LOG_COLUMNS, time_ns=_ns_from_ms(sp.get("time")))
+    return log_row(raw, _LOG_COLUMNS, time_ns=_ns_from_ms(_row_time_ms(sp)))
 
 
 def _raise_query_errors(data: Any) -> None:
     """Uptrace answers 200 with per-part ``error`` strings; surface them."""
     if not isinstance(data, dict):
         return
+    # Up to 2.1 an error is a string; 2.2 sends ``{"message", "start", "end"}``.
     errors = [
-        p.get("error") for p in data.get("query") or [] if isinstance(p, dict) and p.get("error")
+        str(e.get("message") or e) if isinstance(e, dict) else str(e)
+        for e in (p.get("error") for p in data.get("query") or [] if isinstance(p, dict))
+        if e
     ]
     if errors:
         raise BackendError(502, f"Uptrace rejected the query: {'; '.join(errors)}")
