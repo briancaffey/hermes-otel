@@ -230,3 +230,40 @@ class TestLiveStoreSessionRows:
         )
         assert row["turns"] == 3
         assert row["tokens"] == chat
+
+
+class TestBackendSessionRows:
+    """A backend card is the trace's root alone. With ``trace_scope: session``
+    one trace holds every turn, so the session row reads the session span's
+    ``hermes.session.turn_count`` (a card attribute) instead of counting one
+    turn per trace. ``groupBySession`` in ``dashboard-ui/src/core/lib.ts`` is
+    the TypeScript twin (``dashboard-ui/test/sessions-group.test.ts``)."""
+
+    @pytest.mark.parametrize("scope", ["turn", "session"])
+    def test_turns_counted_from_cards(self, scoped, scope):
+        from hermes_otel.dashboard.backends.shapes import card_attrs, card_row
+        from hermes_otel.query_sources import sessions_from_rows, trace_row_from_card
+
+        _plugin, use = scoped
+        exporter = use(trace_scope=scope)
+        for n in (1, 2, 3):
+            _turn("s-card", n, first=n == 1, tools=1 if n == 1 else 0)
+        hooks.on_session_finalize(session_id="s-card", platform="api_server", reason="expired")
+        roots = [s for s in exporter.get_finished_spans() if s.parent is None]
+        assert len(roots) == (3 if scope == "turn" else 1)
+        rows = [
+            trace_row_from_card(
+                card_row(
+                    format(r.context.trace_id, "032x"),
+                    span_id=format(r.context.span_id, "016x"),
+                    name=r.name,
+                    attrs=card_attrs(dict(r.attributes), r.name),
+                    start_ns=r.start_time,
+                    duration_ms=(r.end_time - r.start_time) / 1e6,
+                )
+            )
+            for r in roots
+        ]
+        (row,) = sessions_from_rows(rows)
+        assert row["turns"] == 3
+        assert len(row["traceIds"]) == len(roots)

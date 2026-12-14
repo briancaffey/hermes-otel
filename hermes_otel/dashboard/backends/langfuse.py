@@ -83,6 +83,7 @@ _CARD_ATTRIBUTE_KEYS = (
     "gen_ai.usage.total_tokens",
     "hermes.session_id",
     "hermes.turn.number",
+    "hermes.session.turn_count",
     "tool.name",
 )
 # OpenInference span kinds the exporter sets, as Langfuse types them.

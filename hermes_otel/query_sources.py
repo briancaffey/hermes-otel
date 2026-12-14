@@ -97,6 +97,7 @@ def trace_row_from_card(card: Dict[str, Any]) -> Dict[str, Any]:
         "error": str(attrs.get("status") or "").lower() == "error" or bool(attrs.get("error")),
         "session": _sc.first(attrs, _sc.SESSION_KEYS),
         "turn": optional_number(attrs.get("hermes.turn.number")),
+        "turnCount": optional_number(attrs.get("hermes.session.turn_count")),
         "platform": attrs.get("hermes.platform"),
     }
 
@@ -108,6 +109,9 @@ def sessions_from_rows(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     A row with no session id (NeMo Relay's spans carry none) is a session of
     its own, keyed by its trace id and marked ``fromTrace`` so a view can say
     so. Tokens and cost are each row's turn totals, so nothing counts twice.
+    A row's turns are its ``turnCount`` (the session span's
+    ``hermes.session.turn_count``: with ``trace_scope: session`` one trace
+    holds every turn), else one.
     """
     by: Dict[str, Dict[str, Any]] = {}
     for r in rows:
@@ -136,7 +140,7 @@ def sessions_from_rows(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 "traceIds": [],
             },
         )
-        row["turns"] += 1
+        row["turns"] += int(r.get("turnCount") or 0) or 1
         n = r.get("spanCount")
         row["spans"] = None if n is None or row["spans"] is None else row["spans"] + int(n)
         if r.get("error"):

@@ -542,7 +542,9 @@ export function sessionOfCard(trace: any): string | null {
 // root attributes (already the turn's totals), so nothing is counted twice.
 // A card with no session id (NeMo Relay's spans carry none, #745) is a session
 // of its own, keyed by its trace id and marked `fromTrace` so the view can say
-// so. Mirrors sessions_from_rows in hermes_otel/query_sources.py.
+// so. A card's turns are the session span's hermes.session.turn_count (with
+// trace_scope: session one trace holds every turn), else one.
+// Mirrors sessions_from_rows in hermes_otel/query_sources.py.
 export function groupBySession(traces: any[]): SessionRow[] {
   const by: Record<string, SessionRow> = {};
   for (const t of traces) {
@@ -570,7 +572,7 @@ export function groupBySession(traces: any[]): SessionRow[] {
       traceIds: [],
       fromTrace: sid === tid && !sessionOfCard(t),
     });
-    row.turns += 1;
+    row.turns += attrNum(a, "hermes.session.turn_count") || 1;
     row.spans = spanCount == null || row.spans == null ? null : row.spans + spanCount;
     if (a["status"] === "error" || a["error.type"]) row.errors += 1;
     if (tok != null) row.tokens = (row.tokens || 0) + tok;

@@ -56,6 +56,9 @@ CARD_ATTRIBUTE_KEYS = (
     "llm.output.content",
     "hermes.session_id",
     "hermes.turn.number",
+    # With ``trace_scope: session`` one trace holds every turn of a session;
+    # the session span says how many, so a session row counts turns, not traces.
+    "hermes.session.turn_count",
 )
 CARD_ATTRIBUTE_SET = frozenset(CARD_ATTRIBUTE_KEYS)
 

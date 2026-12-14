@@ -505,7 +505,7 @@
         traceIds: [],
         fromTrace: sid === tid && !sessionOfCard(t)
       });
-      row.turns += 1;
+      row.turns += attrNum(a, "hermes.session.turn_count") || 1;
       row.spans = spanCount == null || row.spans == null ? null : row.spans + spanCount;
       if (a["status"] === "error" || a["error.type"]) row.errors += 1;
       if (tok != null) row.tokens = (row.tokens || 0) + tok;
