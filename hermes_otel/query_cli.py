@@ -630,7 +630,7 @@ def cmd_metrics(args: argparse.Namespace, out: TextIO) -> int:
         f"{res.get('name')} · agg {res.get('agg')} · bucket {args.bucket} · {fmt_num(res.get('points'))} points · source {src.label}\n"
     )
     if not series:
-        out.write("(no data in the window)\n")
+        out.write(f"({res.get('note') or 'no data in the window'})\n")
         return 0
     totals = []
     for label, vals in series.items():

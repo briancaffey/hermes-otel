@@ -102,6 +102,26 @@ class TestEntries:
         oo = next(r for r in report if r["type"] == "openobserve")
         assert "OO_BASIC_TEST" in oo["note"]
 
+    def test_a_missing_service_name_is_relays_default_not_ours(self, tmp_path):
+        path = tmp_path / "p.toml"
+        path.write_text(
+            RELAY_TOML.replace('service_name = "nemo-relay-arm"\n', ""), encoding="utf-8"
+        )
+        entries, report = rc.entries_from_file(path)
+        assert entries and all(e["service_name"] == rc.RELAY_DEFAULT_SERVICE for e in entries)
+        row = next(r for r in report if r["type"] == "phoenix")
+        assert row["service_name"] == "unknown_service" and "no service_name" in row["note"]
+
+    def test_both_notes_are_kept(self, tmp_path, monkeypatch):
+        path = tmp_path / "p.toml"
+        path.write_text(
+            RELAY_TOML.replace('service_name = "nemo-relay-arm"\n', ""), encoding="utf-8"
+        )
+        monkeypatch.delenv("OO_BASIC_TEST", raising=False)
+        _entries, report = rc.entries_from_file(path)
+        oo = next(r for r in report if r["type"] == "openobserve")
+        assert "no service_name" in oo["note"] and "OO_BASIC_TEST" in oo["note"]
+
     def test_disabled_component_is_skipped(self, tmp_path):
         path = tmp_path / "p.toml"
         path.write_text(

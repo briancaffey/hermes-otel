@@ -141,6 +141,19 @@ describe("Metrics view: explorer", () => {
     expect(view.text()).toContain("hermes.token.usage");
     expect(view.text()).toContain("· tokens");
   });
+
+  it("says why an empty answer is empty when the backend can tell", async () => {
+    const note = "No samples for service 'relay' in this range. x holds samples only from: hermes-agent.";
+    serve({
+      ...ROUTES,
+      "/local/metrics/names": { names: [{ name: "x", count: 1 }] },
+      "/local/metrics/query": { ...buckets("x", {}), note },
+    });
+    $explorer.set({ ...$explorer.get(), instrument: "x" });
+    view = await mount(<MetricsView />);
+    expect(view.text()).toContain(note);
+    expect(view.text()).not.toContain("Nothing recorded for x");
+  });
 });
 
 describe("charts", () => {

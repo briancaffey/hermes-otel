@@ -14,6 +14,8 @@ export type Buckets = {
   points: number;
   cumulative?: boolean;
   instrument?: string;
+  /** Why an empty answer is empty, when the backend can tell (samples of other services only). */
+  note?: string;
 };
 
 // Units for the instruments the plugin emits, by OTLP name. The local store

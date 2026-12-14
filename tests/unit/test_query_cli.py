@@ -1071,6 +1071,18 @@ class TestBackendSource:
         _, out, _ = run("logs", "--source", "phoenix", "--text", "hi", "--level", "warning", db=db)
         assert "text=hi lvl=30" in out
 
+    def test_an_empty_metric_prints_the_backends_note(self, fake_backends, db):
+        fake_backends.supports_metrics = True
+        fake_backends.metrics_query = lambda name, s, e, b, g, agg: {
+            "name": name,
+            "agg": agg,
+            "series": {},
+            "points": 0,
+            "note": "No samples for service 'x'",
+        }
+        _, out, _ = run("metrics", "m", "--source", "phoenix", db=db)
+        assert "(No samples for service 'x')" in out
+
     def test_yaml_is_required_for_backends(self, monkeypatch, db):
         monkeypatch.setitem(sys.modules, "yaml", None)
         monkeypatch.setitem(sys.modules, "ruamel.yaml", None)

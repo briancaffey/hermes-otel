@@ -75,7 +75,7 @@ function MetricPanel({
       ) : loading ? (
         <Busy />
       ) : figure == null ? (
-        <div className="ho-chart-note">Nothing recorded in this range.</div>
+        <div className="ho-chart-note">{b?.note || "Nothing recorded in this range."}</div>
       ) : panel.chart === "line" ? (
         <SeriesChart b={b!} title={title} fmt={fmt} mode={panel.rows(isLocal)} />
       ) : (

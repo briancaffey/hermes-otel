@@ -4452,7 +4452,7 @@
   }
   function Chart({ b, fmt, error }) {
     if (error) return /* @__PURE__ */ React.createElement(ErrorBanner, { error });
-    if (!b || !Object.keys(b.series).length) return /* @__PURE__ */ React.createElement("div", { className: "py-3 text-xs text-muted-foreground" }, "No data in this range.");
+    if (!b || !Object.keys(b.series).length) return /* @__PURE__ */ React.createElement("div", { className: "py-3 text-xs text-muted-foreground" }, (b == null ? void 0 : b.note) || "No data in this range.");
     const { series: shown, total } = chartSeries(b);
     const series = shown.map((s, i) => ({ ...s, color: PALETTE[i % PALETTE.length] }));
     return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(LineChart, { series, labels: bucketAxisLabels(b), fmt, bucketLabels: bucketTimes(b) }), total > series.length ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-muted-foreground" }, "showing ", series.length, " of ", total, " series") : null);

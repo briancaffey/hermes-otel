@@ -115,7 +115,9 @@ export function Explorer({ source, names }: { source: string; names: MetricName[
           ) : q.isLoading || !b ? (
             <Busy />
           ) : !Object.keys(b.series).length ? (
-            <div className="ho-chart-note">Nothing recorded for {ex.instrument} in this range. Widen the range, or pick another aggregation.</div>
+            <div className="ho-chart-note">
+              {b.note || `Nothing recorded for ${ex.instrument} in this range. Widen the range, or pick another aggregation.`}
+            </div>
           ) : (
             <>
               <div className="ho-chart-note">{explorerSummary(b, ex.instrument)}</div>

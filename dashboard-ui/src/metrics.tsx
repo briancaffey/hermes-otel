@@ -83,7 +83,7 @@ function Panel({ title, sub, children }: { title: string; sub?: string; children
 
 function Chart({ b, fmt, error }: { b: Buckets | null; fmt?: (n: number) => string; error?: unknown }) {
   if (error) return <ErrorBanner error={error} />;
-  if (!b || !Object.keys(b.series).length) return <div className="py-3 text-xs text-muted-foreground">No data in this range.</div>;
+  if (!b || !Object.keys(b.series).length) return <div className="py-3 text-xs text-muted-foreground">{b?.note || "No data in this range."}</div>;
   const { series: shown, total } = chartSeries(b);
   const series: Series[] = shown.map((s, i) => ({ ...s, color: PALETTE[i % PALETTE.length] }));
   return (

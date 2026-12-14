@@ -644,7 +644,37 @@ class OpenObserveAdapter(BackendAdapter):
         )
         out.setdefault("cumulative", False)  # a gauge says so here, as detected
         out["truncated"] = truncated
+        if not rows:
+            note = self._other_services_note(stream, start_s, end_s)
+            if note:
+                out["note"] = note
         return out
+
+    def _other_services_note(self, stream: str, start_s: int, end_s: int) -> Optional[str]:
+        """Why an instrument came back empty when the stream does hold samples,
+        just of other services: a wrong or missing ``service_name`` (a NeMo
+        Relay entry whose Relay exports under another name). One grouped
+        query, run only for an empty answer; ``None`` when it fails or the
+        stream is empty too."""
+        try:
+            rows = self._search(
+                f'SELECT service_name, COUNT(*) AS n FROM "{stream}" '
+                "GROUP BY service_name ORDER BY n DESC LIMIT 20",
+                start_s,
+                end_s,
+                20,
+                "metrics",
+            )
+        except Exception:
+            return None
+        names = [str(r.get("service_name")) for r in rows if r.get("service_name")]
+        if not names:
+            return None
+        return (
+            f"No samples for service {self.metrics_service!r} in this range. "
+            f"{stream} holds samples only from: {', '.join(names)}. If the entry's "
+            "service_name is wrong, set it to one of these."
+        )
 
     # ── logs (#182) ──────────────────────────────────────────────────
 

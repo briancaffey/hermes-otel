@@ -54,6 +54,10 @@ _PATH_RULES: Tuple[Tuple[str, str], ...] = (
 )
 _PORT_RULES: Dict[int, str] = {6006: "phoenix", 5080: "openobserve", 14318: "uptrace"}
 
+#: The ``service_name`` NeMo Relay exports under when its endpoint sets none
+#: (``OpenTelemetryEndpointConfig.service_name`` in nemo_relay 0.11.3).
+RELAY_DEFAULT_SERVICE = "unknown_service"
+
 
 def infer_type(endpoint: str) -> Optional[str]:
     """The backend type a Relay endpoint points at, or ``None`` when the URL
@@ -192,8 +196,15 @@ def entries_from_file(path: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, 
             "mode": "read_only",
             "relay": True,
         }
-        if ep.get("service_name"):
-            entry["service_name"] = str(ep["service_name"])
+        # Always set: without it the adapters fall back to hermes-otel's own
+        # service.name and a Relay source would read hermes-otel's metrics.
+        entry["service_name"] = str(ep.get("service_name") or RELAY_DEFAULT_SERVICE)
+        if not ep.get("service_name"):
+            row["service_name"] = RELAY_DEFAULT_SERVICE
+            row["note"] = (
+                f"no service_name in Relay's file: read as {RELAY_DEFAULT_SERVICE!r}, "
+                "the name Relay exports under by default"
+            )
         project = (ep.get("resource_attributes") or {}).get("openinference.project.name")
         if backend_type == "phoenix" and project:
             entry["project_name"] = str(project)
@@ -207,7 +218,8 @@ def entries_from_file(path: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, 
         if headers:
             entry["headers"] = headers
         if missing:
-            row["note"] = "environment variable(s) not set: " + ", ".join(missing)
+            unset = "environment variable(s) not set: " + ", ".join(missing)
+            row["note"] = f"{row['note']}; {unset}" if row.get("note") else unset
         entries.append(entry)
         report.append(row)
     return entries, report

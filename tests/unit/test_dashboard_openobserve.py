@@ -211,6 +211,28 @@ class TestOpenObserve:
         assert out["truncated"] is False and out["cumulative"] is False
         assert sum(v for v in out["series"]["_"] if v) == 3.0
 
+    def test_an_empty_answer_names_the_services_the_stream_holds(self):
+        answers = [[], [{"service_name": "hermes-agent", "n": 4}, {"service_name": None, "n": 1}]]
+        with patch.object(
+            openobserve.OpenObserveAdapter, "_search", side_effect=lambda *a, **k: answers.pop(0)
+        ) as m:
+            out = self._adapter().metrics_query("m", 1_700_000_000, 1_700_000_060, 60)
+        assert "GROUP BY service_name" in m.call_args[0][0]
+        assert "hermes-agent" in out["note"] and "service_name" in out["note"]
+
+    @pytest.mark.parametrize("second", [[], RuntimeError("boom")])
+    def test_no_note_when_the_stream_is_empty_or_the_lookup_fails(self, second):
+        def answer(sql, *a):
+            if "GROUP BY" in sql:
+                if isinstance(second, Exception):
+                    raise second
+                return second
+            return []
+
+        with patch.object(openobserve.OpenObserveAdapter, "_search", side_effect=answer):
+            out = self._adapter().metrics_query("m", 1_700_000_000, 1_700_000_060, 60)
+        assert "note" not in out
+
     def test_metric_names_label_the_lifetime_count(self, monkeypatch):
         monkeypatch.setattr(
             openobserve,
