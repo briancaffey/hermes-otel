@@ -229,6 +229,44 @@ def _public_endpoint(endpoint: Any) -> Any:
     return _urlparse.urlunsplit((parts.scheme, host, parts.path, parts.query, parts.fragment))
 
 
+def _adapter_reads(b: Dict[str, Any], cfg_path: Optional[Path]) -> Dict[str, bool]:
+    """Which signals this entry's adapter can serve: none without an adapter
+    (or one that cannot be set up), traces with one, metrics and logs as the
+    instance reports them (a ``tempo`` entry with a ``prometheus_url``)."""
+    try:
+        inst = _instantiate(b, cfg_path)
+    except Exception:
+        inst = None
+    if inst is None:
+        return {"traces": False, "metrics": False, "logs": False}
+    st = inst.status()
+    return {"traces": True, "metrics": bool(st.get("metrics")), "logs": bool(st.get("logs"))}
+
+
+def _with_adapter_reads(report: Dict[str, Any]) -> Dict[str, Any]:
+    """A destination is readable for a signal only when its mode reads it AND
+    its adapter serves it; ``settings_report`` knows only the mode."""
+    try:
+        _a, backends, cfg_path, _p = resolve_adapter(None)
+    except Exception:
+        return report
+    caps = {backend_label(b): _adapter_reads(b, cfg_path) for b in backends}
+    rows = list(report.get("destinations") or [])
+    for f in report.get("fields") or []:
+        if isinstance(f, dict) and f.get("key") == "backends" and isinstance(f.get("value"), list):
+            rows += f["value"]
+    for d in rows:
+        if not isinstance(d, dict) or d.get("kind", "backend") != "backend":
+            continue
+        c = caps.get(str(d.get("name") or d.get("type") or ""))
+        if c is None:
+            continue
+        for sig, v in (d.get("signals") or {}).items():
+            if isinstance(v, dict) and "readable" in v:
+                v["readable"] = bool(v["readable"]) and c.get(sig, False)
+    return report
+
+
 @router.get("/settings")
 def settings(
     reveal: bool = Query(False, description="Show credential values instead of masking them"),
@@ -240,7 +278,7 @@ def settings(
     mod = plugin_module("settings_report")
     if mod is None:
         raise HTTPException(status_code=503, detail="hermes_otel package not importable")
-    return mod.build_settings_report(reveal=reveal)
+    return _with_adapter_reads(mod.build_settings_report(reveal=reveal))
 
 
 @router.get("/about")
@@ -251,7 +289,7 @@ def about() -> Dict[str, Any]:
     mod = plugin_module("settings_report")
     if mod is None:
         raise HTTPException(status_code=503, detail="hermes_otel package not importable")
-    return mod.about_report()
+    return _with_adapter_reads(mod.about_report())
 
 
 @router.get("/status")

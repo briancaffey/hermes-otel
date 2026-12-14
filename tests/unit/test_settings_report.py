@@ -909,6 +909,31 @@ class TestDestinationsAndAbout:
         body = TestClient(app).get("/about").json()
         assert body["mode"] == "read_write" and body["destinations"]
 
+    def test_about_reads_only_what_the_adapter_serves(self, home):
+        """A traces-only adapter (Phoenix) is not readable for metrics and logs,
+        whatever its mode says; a type with no adapter reads nothing."""
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        from hermes_otel.dashboard.backends import clear_caches
+        from hermes_otel.dashboard.plugin_api import router
+
+        (home / "hermes_otel.yaml").write_text(
+            "backends:\n"
+            "  - name: px\n    type: phoenix\n    endpoint: http://localhost:6006/v1/traces\n"
+            "    mode: read_only\n"
+            "  - name: hc\n    type: honeycomb\n    api_key: k\n    mode: read_only\n"
+        )
+        clear_caches()
+        app = FastAPI()
+        app.include_router(router)
+        for route in ("/about", "/settings"):
+            body = TestClient(app).get(route).json()
+            dests = {d["name"]: d for d in body["destinations"] if d["kind"] == "backend"}
+            px = {s: v["readable"] for s, v in dests["px"]["signals"].items()}
+            assert px == {"traces": True, "metrics": False, "logs": False}, route
+            assert not any(v["readable"] for v in dests["hc"]["signals"].values()), route
+
 
 class TestAboutFallbacks:
     def test_versions_and_links_degrade_to_none(self, monkeypatch):
