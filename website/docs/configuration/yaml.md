@@ -118,6 +118,12 @@ content_capture: "full"
 # Env: HERMES_OTEL_CONTENT_CONVENTIONS
 content_conventions: "both"
 
+# With content_capture: full, gen_ai.tool.definitions on each chat span lists
+# the tools the request offered: names (default, NeMo Relay's shape), full
+# (plus each tool's description and parameter schema), or off.
+# Env: HERMES_OTEL_TOOL_DEFINITIONS
+tool_definitions: "names"
+
 # Cap on preview strings (tool args and results, user message, assistant
 # response). Longer values are clipped with a trailing "...".
 # Env: HERMES_OTEL_PREVIEW_MAX_CHARS
