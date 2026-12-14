@@ -10,6 +10,10 @@ description: "Uptrace — OSS all-in-one traces + metrics + logs backend on Clic
 
 **Signals:** traces + metrics + logs. **Deployment:** local (docker compose) or self-hosted. **Cost:** OSS (premium features require a license key).
 
+:::tip Verified live
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Uptrace 2.2.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record (three of the four turns: the host was overloaded and the fourth turn failed); logs: line count per turn equal. Dashboard adapter: the span tree matches, but on 2.2.0 trace cards come back without model or start time, the tool and model filters find nothing, paging returns no cursor and metric totals did not match (open; partly confounded by the failed turn).
+:::
+
 ## One-command quickstart
 
 The plugin ships a trimmed compose that boots just what hermes-otel needs (ClickHouse + Postgres + Redis + Uptrace — no collector, no Grafana, no Mailpit):

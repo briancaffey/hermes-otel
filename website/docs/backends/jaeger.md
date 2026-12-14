@@ -10,6 +10,10 @@ description: "Send Hermes traces to a local Jaeger container — the classic dis
 
 **Signals:** traces only. **Deployment:** local (single container). **Cost:** OSS, no account needed.
 
+:::tip Verified live
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Jaeger v1 1.76.0 and Jaeger v2 2.23.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; `chat` spans are CLIENT, the rest INTERNAL. Dashboard adapter: every check passed after two fixes on this branch (span kinds, model filter on a 2.0 root).
+:::
+
 ## Local setup
 
 The plugin ships a single-container compose file:

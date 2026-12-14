@@ -10,6 +10,10 @@ description: "Grafana's LGTM stack (Loki, Grafana, Tempo, and Prometheus for met
 
 **Signals:** traces + metrics + logs. **Deployment:** local (single container) or you assemble the pieces in production. **Cost:** OSS.
 
+:::tip Verified live
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **grafana/otel-lgtm 0.43.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; metrics: token totals, 8 model calls and 4 tool calls equal the local record; logs: line count per turn equal. Dashboard adapter: tree, metrics, logs and the Grafana link match; trace cards show no model and the model filter finds no 2.0 turn (open).
+:::
+
 ## One-command quickstart
 
 A ready-to-use compose file ships with the plugin:

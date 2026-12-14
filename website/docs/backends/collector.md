@@ -37,6 +37,10 @@ The compose file publishes only the Collector's OTLP/HTTP receiver (host port
 4448). A `type: otlp` entry can also use OTLP/gRPC (`protocol: grpc`), but this
 stack does not open a gRPC port.
 
+:::tip Verified live
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Collector contrib 0.167.0, `debug` target.** Read back: the printed export held 28 spans (4 session, 4 turn, 8 logical, 8 `chat` with kind Client, 4 `execute_tool`), 147 log records and 17 metric names. 0.167.0 logs the `batch` processor as deprecated.
+:::
+
 ## Targets
 
 `COLLECTOR_TARGET` picks a file under `docker-compose/collector/targets/`,

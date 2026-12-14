@@ -11,7 +11,7 @@ The [VictoriaMetrics](https://docs.victoriametrics.com) family (all Apache-2.0) 
 **Signals:** traces + metrics + logs (each only when its store is named). **Deployment:** local (three containers) · Helm (one chart per store) · VictoriaMetrics Cloud. **Cost:** OSS, no account.
 
 :::tip Verified live
-One real `hermes` turn through `type: victoria` into the bundled compose stack (VictoriaTraces v0.12.0, VictoriaLogs v1.53.0, VictoriaMetrics v1.153.0, 2026-10-11) stored one trace of 7 spans, 28 log records and 27 metric names, and the dashboard-verify harness read every signal back through the adapter. See [Verified behavior](#verified-behavior).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **VictoriaTraces v0.13.0, VictoriaLogs v1.56.0, VictoriaMetrics v1.158.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; metrics: token totals, 8 model calls and 4 tool calls equal the local record; logs: line count per turn equal. Dashboard adapter: every check passed.
 :::
 
 ## Quick start

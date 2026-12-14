@@ -11,7 +11,7 @@ description: "Send Hermes traces, metrics and logs to GreptimeDB — one open-so
 **Signals:** traces + metrics + logs. **Deployment:** local (single container) · Kubernetes via the official Helm chart · GreptimeCloud. **Cost:** OSS, no account.
 
 :::tip Verified live
-One real `hermes` turn through `type: greptime` into the bundled compose stack (GreptimeDB v1.2.1, 2026-10-11) stored 7 spans, 28 log records and 27 metric tables, and the dashboard-verify harness read every signal back through the adapter. See [Verified behavior](#verified-behavior).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **GreptimeDB v1.3.2.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; metrics: token totals, 8 model calls and 4 tool calls equal the local record; logs: line count per turn equal. Dashboard adapter: every check passed.
 :::
 
 ## Quick start

@@ -14,6 +14,10 @@ description: "Send Hermes traces to a local Grafana Tempo stack or Grafana Cloud
 If you want Grafana with **traces + metrics + logs**, use the [**LGTM stack**](/backends/lgtm) instead. It bundles Tempo alongside Loki, Mimir, and an OTel Collector in one container. The `type: tempo` backend covered here is for standalone Tempo deployments. It sends traces only: metrics and logs stay off unless you set `metrics: true` / `logs: true` on the entry (useful only when a collector that accepts them sits in front).
 :::
 
+:::tip Verified live
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Tempo 3.1.2 with Grafana 13.4.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; span kinds kept. Dashboard adapter: the span tree matches, but trace cards show no model and the model filter finds no 2.0 turn (the session root carries no model; open).
+:::
+
 ## Local stack
 
 The repo ships a two-container stack (Tempo 3.1 single binary with local-disk storage +

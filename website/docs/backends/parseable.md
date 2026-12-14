@@ -21,6 +21,10 @@ OpenTelemetry Collector in front that re-encodes to OTLP/JSON with Basic auth an
 `http://localhost:4348/v1/traces`); all three datasets fill up. See issue #238.
 :::
 
+:::tip Verified live
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Parseable v3.2.9 behind Collector 0.167.0.** Read back: SQL over the three datasets: 28 spans (the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; `chat` spans are CLIENT), 147 log records, 18 metric names (for example `hermes.token.usage`, `hermes.model.usage`).
+:::
+
 ## Prerequisites
 
 - A Parseable ingestor URL

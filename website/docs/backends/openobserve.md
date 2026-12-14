@@ -10,6 +10,10 @@ description: "OpenObserve — OSS Rust-based all-in-one traces + metrics + logs 
 
 **Signals:** traces + metrics + logs. **Deployment:** local (single container) or self-hosted HA with S3 + etcd. **Cost:** OSS.
 
+:::tip Verified live
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **OpenObserve v1.2.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; metrics: token totals, model calls and 4 tool calls equal the local record; logs: line count per turn equal. Dashboard adapter: tree, metrics and logs match; the model filter finds no 2.0 turn and free-text search for the prompt finds nothing (open).
+:::
+
 ## One-command quickstart
 
 A compose file ships with the plugin:
