@@ -1,0 +1,89 @@
+# Dependabot version updates. One grouped pull request per ecosystem per week.
+#
+# docker-compose: every stack folder under docker-compose/. Dependabot reads
+# `image: repo:tag` and `image: ${VAR:-repo:tag}`; it skips `repo:${VAR:-tag}`
+# and floating tags such as `latest`, so the stacks pin plain tags. Database
+# images keep the major version the backend's own compose file uses, so major
+# bumps of them are ignored here and taken by hand.
+version: 2
+
+updates:
+  - package-ecosystem: docker-compose
+    directories:
+      - "/docker-compose/*"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "pgvector/pgvector"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mysql"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "redis"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "clickhouse/clickhouse-server"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "langwatch/clickhouse-serverless"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "zookeeper"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "docker.elastic.co/*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      backend-stacks:
+        patterns: ["*"]
+
+  # Dockerfiles: the Maple image build and the Azure demo image.
+  - package-ecosystem: docker
+    directories:
+      - "/docker-compose/maple"
+      - "/deploy/azure/image"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      dockerfiles:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # pyproject.toml + uv.lock. hermes_otel/requirements.txt is not listed: a
+  # unit test keeps it equal to pyproject's ranges, so it is edited by hand.
+  - package-ecosystem: uv
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directories:
+      - "/dashboard-ui"
+      - "/website"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm:
+        patterns: ["*"]
