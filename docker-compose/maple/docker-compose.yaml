@@ -30,8 +30,8 @@ services:
     build:
       context: .
       args:
-        MAPLE_VERSION: ${MAPLE_VERSION:-v0.0.23}
-    image: hermes-otel/maple-local:${MAPLE_VERSION:-v0.0.23}
+        MAPLE_VERSION: ${MAPLE_VERSION:-v0.6.4}
+    image: hermes-otel/maple-local:${MAPLE_VERSION:-v0.6.4}
     container_name: hermes-otel-maple
     restart: unless-stopped
     command: ["start", "--host", "0.0.0.0", "--offline"]
