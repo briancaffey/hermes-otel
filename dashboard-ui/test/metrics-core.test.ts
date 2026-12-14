@@ -1,7 +1,7 @@
 // The metric panels' definitions and the chart arithmetic both UIs share (core/metrics-lib.ts, core/charts.ts).
 import { describe, expect, it } from "vitest";
 
-import { chartSeries, fmtAxis, isolatedPoints, linePath, nearestIndex, shares, yScale } from "../src/core/charts";
+import { chartSeries, fmtAxis, isolatedPoints, linePath, nearestIndex, shares, yScale, distinctLabels } from "../src/core/charts";
 import {
   OVERVIEW_PANELS,
   PANEL_QUERIES,
@@ -109,5 +109,20 @@ describe("explorer text", () => {
     expect(explorerSummary(b({ input: [1, null, 2] }, { cumulative: true }), "hermes.token.usage")).toBe(
       "2 points · 1 series · sum per 60s · tokens · cumulative counter shown as increases"
     );
+  });
+});
+
+describe("distinctLabels", () => {
+  it("drops the vendor prefix so two models of one vendor read differently", () => {
+    expect(distinctLabels(["nvidia/nemotron-3.5-lightning-30b-a3b", "nvidia/nemotron-3-ultra-550b-a55b", "minimaxai/minimax-m3.1-flash"])).toEqual([
+      "nemotron-3.5-lightning-30b-a3b",
+      "nemotron-3-ultra-550b-a55b",
+      "minimax-m3.1-flash",
+    ]);
+  });
+
+  it("keeps the full names when the tails would collide or there is no prefix", () => {
+    expect(distinctLabels(["a/gpt-4o", "b/gpt-4o"])).toEqual(["a/gpt-4o", "b/gpt-4o"]);
+    expect(distinctLabels(["input", "output"])).toEqual(["input", "output"]);
   });
 });
