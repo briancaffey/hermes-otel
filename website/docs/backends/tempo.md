@@ -15,7 +15,7 @@ If you want Grafana with **traces + metrics + logs**, use the [**LGTM stack**](/
 :::
 
 :::tip Verified live
-2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Tempo 3.1.2 with Grafana 13.4.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; span kinds kept. Dashboard adapter: the span tree matches, but trace cards show no model and the model filter finds no 2.0 turn (the session root carries no model; open).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Tempo 3.1.2 with Grafana 13.4.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; span kinds kept. Dashboard adapter: the span tree matches, but trace cards show no model and the model filter finds no 2.0 turn (the session root carries no model; open). After the root fix (the session root now carries its turn's model, provider and prompt) the model and free-text gaps should be gone; not re-checked live on this backend.
 :::
 
 ## Local stack

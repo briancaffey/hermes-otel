@@ -11,7 +11,7 @@ description: "Send Hermes traces, metrics and logs to Gigapipe (formerly qryn) �
 **Signals:** traces + metrics + logs. **Deployment:** local (Gigapipe + ClickHouse) · Gigapipe Cloud. **Cost:** OSS, no account.
 
 :::tip Verified live
-2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Gigapipe v5.7.0 with ClickHouse 24.9.3.128.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; metrics: token totals, 8 model calls and 4 tool calls equal the local record; logs: line count per turn equal. Dashboard adapter: tree, metrics and logs match; span kinds come back INTERNAL, trace cards show no model and the model filter finds no 2.0 turn (open).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Gigapipe v5.7.0 with ClickHouse 24.9.3.128.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; metrics: token totals, 8 model calls and 4 tool calls equal the local record; logs: line count per turn equal. Dashboard adapter: tree, metrics and logs match; span kinds come back INTERNAL (Gigapipe's trace answer has no kind field). At the first check trace cards showed no model and the model filter found no 2.0 turn; the root fix should close that; not re-checked live.
 :::
 
 ## Quick start

@@ -11,7 +11,7 @@ description: "Send Hermes traces to Agenta — an open-source LLMOps platform wi
 **Signals:** traces only. **Deployment:** local (docker compose, eleven containers in the trimmed stack) · Agenta Cloud (US / EU). **Cost:** open source · free cloud tier.
 
 :::tip Verified live
-2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Agenta v0.133.3 (api and web-mobile).** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; span kinds kept. Dashboard adapter: the span tree matches, but trace cards show no model, the model filter finds no 2.0 turn and free-text search for the prompt finds nothing (open).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Agenta v0.133.3 (api and web-mobile).** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; span kinds kept. Dashboard adapter: the span tree matches, but trace cards show no model, the model filter finds no 2.0 turn and free-text search for the prompt finds nothing (open). After the root fix (the session root now carries its turn's model, provider and prompt) the model and free-text gaps should be gone; not re-checked live on this backend.
 :::
 
 ## Quick start
