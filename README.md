@@ -38,26 +38,33 @@
 ## What a turn looks like
 
 ```text
-agent / cron                          ← the turn (root); turn summary at the end
-├── skill.{name}                      ← a loaded skill; spans load → turn end
-└── llm.{model}                       ← one run_conversation
-    ├── api.{model}                   ← one HTTP round-trip; tokens, cost, finish reason
-    ├── tool.{name}                   ← each tool call; args, result, outcome
-    ├── approval.{pattern}            ← human / smart-guardian approval wait
-    ├── subagent.{role}               ← delegate_task; the child's own trace nests here
-    │   └── agent → llm → api, tool …
-    └── api.{model}                   ← final response
+invoke_agent hermes.session           ← the trace root, one per turn; usage and cost roll-up
+└── hermes.turn                       ← the turn; input, output and the turn summary at the end
+    ├── hermes.skill {name}           ← a loaded skill; spans load → turn end
+    ├── hermes.logical_llm_call       ← one model step (retries and fallbacks inside)
+    │   └── chat {model}              ← one HTTP round-trip; tokens, cost, finish reason (CLIENT)
+    ├── execute_tool {name}           ← each tool call; args, result, outcome
+    ├── hermes.approval {pattern}     ← human / smart-guardian approval wait
+    ├── execute_tool delegate_task    ← the call that delegates …
+    ├── invoke_agent hermes.session   ← … and the sub-agent, its own turn and calls nested under it
+    │   └── hermes.turn → hermes.logical_llm_call → chat, execute_tool …
+    └── hermes.logical_llm_call → chat {model}   ← final response
 ```
+
+Since 2.0 the names, nesting and span kinds are those NVIDIA NeMo Relay exports for Hermes, and the plugin's export is a measured superset of Relay's: [hermes-otel 2.0 and NeMo Relay](https://briancaffey.github.io/hermes-otel/guides/nemo-relay). Coming from 1.x (`agent` → `llm.*` → `api.*`)? See [Migrating to 2.0](https://briancaffey.github.io/hermes-otel/guides/migrating-to-2).
 
 | Span | Kind | Carries |
 |---|---|---|
-| `agent` / `cron` | AGENT | Session kind and id, completion / interruption status, the per-turn summary (tools, targets, commands, outcomes, skills, API call count, final status) |
-| `skill.{name}` | CHAIN | A skill that loaded successfully — name, source (`skill_view` / path read), path; open until the turn ends |
-| `llm.{model}` | LLM | Model, provider, user message (input), assistant response (output) |
-| `api.{model}` | LLM | Token counts in both conventions (incl. cache and reasoning buckets), duration, finish reason, request parameters. On failure: `ERROR` + exception + retry metadata. `hermes.query_source` says whether the call is the agent loop's own (`main`), a delegated child's (`subagent`) or one Hermes made on the agent's behalf (`auxiliary`: titling, compression, Mixture-of-Agents references and aggregator, vision, …), the last tagged with `hermes.auxiliary.task` |
-| `tool.{name}` | TOOL | Args, result, `hermes.tool.outcome` (`completed` / `error` / `timeout` / `blocked` / `cancelled`), inferred target / command, `hermes.tool.git_commit` on a successful `git commit` (also counted as `hermes.commit.count` and a `commit` event), CPU/GPU utilization with host metrics |
-| `approval.{pattern}` | CHAIN | Decision wait time, choice (`once` / `session` / `always` / `deny` / `timeout` / `smart_approve` / `smart_deny` / `smart_escalate`), who decided |
-| `subagent.{role}` | AGENT | Role, goal, status, duration, summary, the child's model and what its whole subtree cost; the child run is nested so a multi-agent run is one connected trace |
+| `invoke_agent hermes.session` | AGENT | Session id, where the agent ran (`hermes.execution_surface`), the agent's name, the turn's usage and cost roll-up; with `trace_scope: session`, one span for every turn of a session |
+| `hermes.turn` | CHAIN | Session kind and id, user message (input), assistant response (output), completion / interruption status, the per-turn summary (tools, targets, commands, outcomes, skills, API call count, final status); `hermes.span_kind=cron` on a cron run |
+| `hermes.skill {name}` | GENERAL | A skill that loaded successfully — name, source (`skill_view` / path read), path; open until the turn ends |
+| `hermes.logical_llm_call` | CHAIN | One model step: model, provider, `hermes.call_role` (`primary` or `auxiliary:<task>`); its `chat` attempts under it |
+| `chat {model}` | LLM | Token counts in both conventions (incl. cache and reasoning buckets), duration, time to first chunk, finish reason, request parameters. On failure: `ERROR` + exception + retry metadata. `hermes.query_source` says whether the call is the agent loop's own (`main`), a delegated child's (`subagent`) or one Hermes made on the agent's behalf (`auxiliary`: titling, compression, Mixture-of-Agents references and aggregator, vision, …), the last tagged with `hermes.auxiliary.task` |
+| `execute_tool {name}` | TOOL | Args, result, `hermes.tool.outcome` (`completed` / `error` / `timeout` / `blocked` / `cancelled`), inferred target / command, `hermes.tool.git_commit` on a successful `git commit` (also counted as `hermes.commit.count` and a `commit` event), CPU/GPU utilization with host metrics |
+| `hermes.approval {pattern}` | GENERAL | Decision wait time, choice (`once` / `session` / `always` / `deny` / `timeout` / `smart_approve` / `smart_deny` / `smart_escalate`), who decided |
+| sub-agent `invoke_agent hermes.session` | AGENT | Role, goal, status, duration, summary, the child's model and what its whole subtree cost; the child run is nested so a multi-agent run is one connected trace |
+
+Every span ends `OK` or `ERROR`.
 
 Running several agents (delegated children, kanban workers on other profiles and models, a swarm, Mixture-of-Agents, cron)? [Observing a fleet](https://briancaffey.github.io/hermes-otel/guides/observing-a-fleet) shows what each looks like in a backend and how to ask what each one cost. A kanban card's run is one trace from the dispatcher's claim through the worker's turn.
 
@@ -125,20 +132,30 @@ Both show live turns, trace search with a span waterfall, sessions, metrics, log
 The plugin ships a Hermes skill, `hermes_otel:observability`, with a terminal query tool the agent runs from the chat. Ask "why was my last turn slow?", "what did this session cost?" or "how often was the deployer skill loaded this week?" and it lists turns, draws one as the span tree above, totals tokens and cost per model, tool or session, and reads metrics and logs, from the local live store (no backend needed) or from any configured backend with a dashboard adapter.
 
 ```text
-$ python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py trace last
-trace 856433c66e23d0b8a0ef10d9ba2c1c53 · source live · 2026-09-21 23:53:22 UTC · session 20260921_195321_b18e68 · model openai/gpt-4o-mini
+$ python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py trace d5ba5e2ade5a
+trace d5ba5e2ade5a1593732337450ea61f82 · source live · 2026-12-14 01:35:26 UTC · session local-cb214ab0b219ebe03bc4c3845047db0efddaea08af17033ff5cbc35ac102d86d · model nvidia/nemotron-3.5-lightning-30b-a3b
 
-agent                             13.22 s  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇  turn 1 · 2 tools · 3 api calls · 39,919 tok · completed · cli
-├── llm.openai/gpt-4o-mini        13.19 s  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇   openrouter
-│   ├── api.openai/gpt-4o-mini     2.01 s  ▇▇                10,695 → 20 tok · tool_calls · 1 tool calls
-│   ├── tool.skill_view             37 ms    ▇               completed
-│   ├── api.openai/gpt-4o-mini     2.67 s    ▇▇▇             13,810 → 254 tok · 10,624 cached · tool_calls · 3 tool calls
-│   ├── tool.terminal              3.81 s        ▇▇▇▇        completed · python3 /private/tmp/claude-501/-Users-brian-gi…
-│   ├── tool.terminal              869 ms            ▇       completed · python3 /private/tmp/claude-501/-Users-brian-gi…
-│   ├── tool.terminal              315 ms             ▇      completed · python3 /private/tmp/claude-501/-Users-brian-gi…
-│   └── api.openai/gpt-4o-mini     3.09 s              ▇▇▇   14,832 → 308 tok · 13,952 cached · stop
-└── skill.observability           10.97 s    ▇▇▇▇▇▇▇▇▇▇▇▇▇   skill_view · completed
-── 10 spans · 13.22 s · 39,919 tokens
+invoke_agent hermes.session                              4.33 s  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇
+    ↳ turn 1 · 25,626 tok · cli
+└── hermes.turn                                          4.33 s  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇
+        ↳ turn 1 · 2 tools · 3 api calls · completed · cli
+    ├── hermes.logical_llm_call                          868 ms  ▇▇▇               nvidia
+    │   └── chat nvidia/nemotron-3.5-lightning-30b-…     824 ms  ▇▇▇
+                ↳ 8,115 → 90 tok · 61 reasoning · 6,336 cached · tool_calls · 1 tool calls
+    ├── execute_tool skill_view                          105 ms     ▇              completed
+    ├── hermes.skill cmp-inventory-report                3.30 s     ▇▇▇▇▇▇▇▇▇▇▇▇
+            ↳ skill_view · completed
+    ├── hermes.logical_llm_call                          1.38 s     ▇▇▇▇▇          nvidia
+    │   └── chat nvidia/nemotron-3.5-lightning-30b-…     1.34 s     ▇▇▇▇▇
+                ↳ 8,488 → 171 tok · 69 reasoning · 6,336 cached · tool_calls · 2 tool calls
+    ├── execute_tool terminal                            1.18 s           ▇▇▇▇
+            ↳ completed · wc -l < orders.csv
+    ├── execute_tool terminal                             89 ms               ▇
+            ↳ completed · head -1 orders.csv
+    └── hermes.logical_llm_call                          561 ms               ▇▇   nvidia
+        └── chat nvidia/nemotron-3.5-lightning-30b-…     529 ms               ▇▇
+                ↳ 8,719 → 43 tok · 33 reasoning · 8,448 cached · stop
+── 12 spans · 4.33 s · 25,626 tokens
 ```
 
 The commands are `status`, `traces`, `trace`, `span`, `sessions`, `stats`, `metrics`, `logs`, read-only `sql` and `mcp-config`. Most take `--json`, a time window (`--since`, `--until`) and `--source <backend>`; see [The observability skill](https://briancaffey.github.io/hermes-otel/skill). Traces on Jaeger or Tempo can also be searched from Claude Code, Cursor or Hermes itself through Traceloop's `opentelemetry-mcp` server: [Query your traces over MCP](https://briancaffey.github.io/hermes-otel/configuration/mcp-query-server).
@@ -153,7 +170,7 @@ Hermes ships two observability surfaces of its own. hermes-otel is the third, ru
 
 | | Hermes gateway monitoring (core) | Bundled Langfuse plugin | hermes-otel |
 |---|---|---|---|
-| Scope | Gateway and cron health, content-free by design: no prompts, tool calls, tokens or per-run traces | Per-run traces | Per-run traces (session → LLM → API → tool → sub-agent → approval), GenAI/OpenInference attributes, metrics and logs |
+| Scope | Gateway and cron health, content-free by design: no prompts, tool calls, tokens or per-run traces | Per-run traces | Per-run traces (session → turn → model step → provider call, tools, sub-agents, approvals), GenAI/OpenInference attributes, metrics and logs |
 | Backends | Any OTLP receiver (`monitoring.export.otlp`) | Langfuse only | 26 backend types plus generic OTLP, fanned out in parallel |
 | Coexists with hermes-otel | Yes | Yes | |
 
