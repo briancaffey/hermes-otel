@@ -290,13 +290,25 @@ def tree_names_match(ours: Export, relay: Export) -> Outcome:
     for exp in (relay, ours):
         if (no := _no_spans(exp)) is not None:
             return no
-    wanted = {e for e in edges(relay) if e[1] != "<outside>"}
+    # A Relay trace with no turn span is a session Hermes rotated mid-turn
+    # (compaction with in_place false): Relay opens a new trace for the child
+    # session and hangs its calls off that root. hermes-otel keeps them in
+    # the turn they belong to, so those edges are not a shape to copy.
+    with_turn = {s.trace_id for s in relay.spans if role(s) == "turn"}
+    turnless = [s for s in relay.spans if s.trace_id not in with_turn]
+    kept = Export(
+        side=relay.side,
+        source=relay.source,
+        spans=[s for s in relay.spans if s.trace_id in with_turn],
+    )
+    wanted = {e for e in edges(kept) if e[1] != "<outside>"}
     have = edges(ours)
     missing = sorted(wanted - have)
     obs = dict(
         relay_edges=len(wanted),
         present=len(wanted) - len(missing),
         missing=[f"{c} <- {p}" for c, p in missing],
+        relay_turnless_traces=len({s.trace_id for s in turnless}),
     )
     if missing:
         return failed(f"{len(wanted) - len(missing)} of {len(wanted)} Relay edges present", **obs)

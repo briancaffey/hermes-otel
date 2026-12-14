@@ -675,3 +675,27 @@ def test_docs_list_every_check():
     for cid in checks.REGISTRY:
         assert f"`{cid}`" in readme, cid
         assert f"`{cid}`" in page, cid
+
+
+def test_edges_of_a_rotated_session_relay_split_off_are_not_wanted():
+    """Relay hangs a rotated child session's calls off a new root with no
+    turn; hermes-otel keeps them in the turn (#754)."""
+    from parity.model import Export, Span
+
+    def tree(trace, names, turnless=False):
+        spans = [Span("s" + trace, trace, "invoke_agent hermes.session")]
+        parent = "s" + trace
+        if not turnless:
+            spans.append(Span("t" + trace, trace, "hermes.turn", parent_id=parent))
+            parent = "t" + trace
+        for i, n in enumerate(names):
+            spans.append(Span(f"{trace}{i}", trace, n, parent_id=parent))
+        return spans
+
+    ours = Export("hermes-otel", "live", spans=tree("a", ["chat m"]))
+    relay = Export(
+        "relay", "live", spans=tree("b", ["chat m"]) + tree("c", ["chat m"], turnless=True)
+    )
+    got = checks.run_check("tree.names_match", ours, relay)
+    assert got.status == checks.PASS, got.reason
+    assert got.observed["relay_turnless_traces"] == 1
