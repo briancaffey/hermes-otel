@@ -445,9 +445,9 @@ class TestSubagentMetrics:
         assert count_dp.attributes["role"] == "researcher"
         assert count_dp.attributes["status"] == "ok"
 
-        assert "hermes.subagent.duration" in metrics
-        dur_dp = list(metrics["hermes.subagent.duration"].data.data_points)[0]
-        assert dur_dp.sum == 3000
+        assert "hermes.subagent.duration" not in metrics  # removed in 2.0
+        dur_dp = list(metrics["hermes.subagent.run.duration"].data.data_points)[0]
+        assert dur_dp.sum == 3.0
         assert dur_dp.attributes["role"] == "researcher"
 
 

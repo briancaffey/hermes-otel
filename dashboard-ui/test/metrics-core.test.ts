@@ -62,15 +62,23 @@ describe("chart arithmetic", () => {
 });
 
 describe("overview panels", () => {
-  const names = [{ name: "hermes_tool_duration_sum" }, { name: "hermes_tool_duration_count" }, { name: "hermes_token_usage_total" }];
+  const names = [
+    { name: "gen_ai_execute_tool_duration_seconds_sum" },
+    { name: "gen_ai_execute_tool_duration_seconds_count" },
+    { name: "hermes_token_usage_total" },
+  ];
   const def = (key: string) => PANEL_QUERIES.find((d) => d.key === key)!;
 
   it("picks the histogram stream and aggregation per source", () => {
-    expect(panelRequest(names, def("toolcalls"), false)).toEqual({ name: "hermes_tool_duration_count", agg: "sum", groupBy: "tool_name" });
-    expect(panelRequest(names, def("tools"), false)?.name).toBe("hermes_tool_duration_sum");
+    expect(panelRequest(names, def("toolcalls"), false)).toEqual({
+      name: "gen_ai_execute_tool_duration_seconds_count",
+      agg: "sum",
+      groupBy: "gen_ai.tool.name",
+    });
+    expect(panelRequest(names, def("tools"), false)?.name).toBe("gen_ai_execute_tool_duration_seconds_sum");
     // one histogram instrument (Uptrace): count its observations
-    expect(panelRequest([{ name: "hermes.tool.duration" }], def("toolcalls"), false)?.agg).toBe("count");
-    expect(panelRequest([{ name: "hermes.tool.duration" }], def("tools"), true)?.agg).toBe("avg");
+    expect(panelRequest([{ name: "gen_ai.execute_tool.duration" }], def("toolcalls"), false)?.agg).toBe("count");
+    expect(panelRequest([{ name: "gen_ai.execute_tool.duration" }], def("tools"), true)?.agg).toBe("avg");
     expect(panelRequest(names, def("cost"), false)).toBeNull();
   });
 

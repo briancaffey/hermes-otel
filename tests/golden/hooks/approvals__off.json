@@ -56,39 +56,6 @@
    },
    "bucket_counts": "<measured>",
    "count": 1,
-   "name": "hermes.approval.duration",
-   "sum": "<num>",
-   "unit": "ms"
-  },
-  {
-   "attributes": {
-    "choice": "once",
-    "profile": "golden"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.approval.duration",
-   "sum": "<num>",
-   "unit": "ms"
-  },
-  {
-   "attributes": {
-    "choice": "timeout",
-    "profile": "golden"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.approval.duration",
-   "sum": "<num>",
-   "unit": "ms"
-  },
-  {
-   "attributes": {
-    "choice": "deny",
-    "profile": "golden"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
    "name": "hermes.approval.wait.duration",
    "sum": "<num>",
    "unit": "s"
@@ -123,18 +90,6 @@
    "name": "hermes.session.count",
    "unit": "{session}",
    "value": 1
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "bash",
-    "profile": "golden",
-    "tool_name": "bash"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
   }
  ],
  "spans": [

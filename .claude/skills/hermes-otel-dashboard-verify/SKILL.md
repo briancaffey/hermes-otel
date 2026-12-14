@@ -120,10 +120,10 @@ read through `/local/*`.
 
 **M — metrics (sources with `metrics: true`)**
 - `M1` `/metrics/names` carries `otlp_name` for `hermes.token.usage`,
-  `hermes.model.usage` and `hermes.tool.duration` (sum/count parts allowed).
+  `hermes.model.usage` and `gen_ai.execute_tool.duration` (sum/count parts allowed).
 - `M2` parity over the batch window: token usage per `token_type` equals Live;
   model calls (`hermes.model.usage`) equal Live's count; tool calls
-  (`hermes.tool.duration` count) equal Live's tool-span count. Checked once
+  (`gen_ai.execute_tool.duration` count) equal Live's tool-span count. Checked once
   the window has closed and retried within the settle budget (metrics land
   after spans).
 

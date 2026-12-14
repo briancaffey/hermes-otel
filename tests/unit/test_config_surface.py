@@ -59,8 +59,8 @@ class TestEnvOverrides:
         if name == "log_events_content":
             raw, expected = "preview", "preview"
         if name == "disable_metrics":
-            raw, expected = "tool.duration, token_usage", (
-                "hermes.tool.duration",
+            raw, expected = "message.count, token_usage", (
+                "hermes.message.count",
                 "hermes.token.usage",
             )
         if name == "disable_spans":
@@ -127,8 +127,8 @@ class TestYamlCoercion:
         if name == "log_events_content":
             raw, expected = "preview", "preview"
         if name == "disable_metrics":
-            raw, expected = "tool.duration, token_usage", (
-                "hermes.tool.duration",
+            raw, expected = "message.count, token_usage", (
+                "hermes.message.count",
                 "hermes.token.usage",
             )
         if name == "disable_spans":

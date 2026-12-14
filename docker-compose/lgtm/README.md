@@ -53,7 +53,7 @@ see `[hermes-otel] ✓ Logs → 1 backend(s) (attached to root, level=INFO)`.
   OpenInference + GenAI attribute set the plugin emits.
 - **Metrics** — Explore → Prometheus. Query any `hermes_*` metric the
   plugin emits (`hermes_session_count_total`, `hermes_token_usage_total`,
-  `hermes_tool_duration_bucket`, ...). Also available: `traces_spanmetrics_*`
+  `gen_ai_execute_tool_duration_seconds_bucket`, ...). Also available: `traces_spanmetrics_*`
   derived by the collector — RED metrics per-service from your traces.
 - **Logs** — Explore → Loki. Query `{service_name="hermes-agent"}`. When
   `capture_logs` is on, every Python `logger.info(...)` from hermes-agent

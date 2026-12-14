@@ -423,17 +423,6 @@
    },
    "bucket_counts": "<measured>",
    "count": 1,
-   "name": "hermes.subagent.duration",
-   "sum": "<num>",
-   "unit": "ms"
-  },
-  {
-   "attributes": {
-    "profile": "golden",
-    "role": "researcher"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
    "name": "hermes.subagent.run.duration",
    "sum": "<num>",
    "unit": "s"
@@ -485,18 +474,6 @@
    "name": "hermes.token.usage",
    "unit": "{token}",
    "value": 50
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "delegate_task",
-    "profile": "golden",
-    "tool_name": "delegate_task"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
   }
  ],
  "spans": [

@@ -101,30 +101,6 @@
    "name": "hermes.session.count",
    "unit": "{session}",
    "value": 2
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "kanban_block",
-    "profile": "golden",
-    "tool_name": "kanban_block"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "kanban_complete",
-    "profile": "golden",
-    "tool_name": "kanban_complete"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
   }
  ],
  "spans": [

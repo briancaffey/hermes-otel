@@ -32,7 +32,6 @@ from hermes_otel.backends import resolve
 from hermes_otel.instruments import (
     _B_OP_SECONDS,
     _B_TOKENS,
-    _B_TOOL_MS,
     _INSTRUMENTS,
     metric_preferred_aggregation,
     metric_temporality_map,
@@ -92,22 +91,25 @@ class TestBuckets:
         assert point.bucket_counts[_bucket_index(_B_TOKENS, 12_000)] == 1
         assert point.bucket_counts[-1] == 0  # nothing in +Inf
 
-    def test_deprecated_ms_histograms_keep_ms_buckets_next_to_seconds(
+    def test_ms_histograms_are_removed_and_tool_seconds_ignore_the_genai_gate(
         self, inmemory_otel_with_metrics
     ):
+        """2.0 removed the three ``ms`` histograms; the seconds tool histogram
+        is the only tool timing, so ``emit_genai_metrics: false`` keeps it."""
         _, reader, plugin = inmemory_otel_with_metrics
-        plugin.record_metric(
-            "tool_duration", 350.0, {"tool_name": "bash", "gen_ai.tool.name": "bash"}
-        )
+        for key in ("tool_duration", "subagent_duration", "approval_duration"):
+            assert key not in _INSTRUMENTS
+        names = {spec.name for spec in _INSTRUMENTS.values()}
+        assert not names & {
+            "hermes.tool.duration",
+            "hermes.subagent.duration",
+            "hermes.approval.duration",
+        }
+        plugin.config = dataclasses.replace(plugin.config, emit_genai_metrics=False)
         plugin.record_metric("tool_duration_s", 0.35, {"gen_ai.tool.name": "bash"})
-        (ms,) = _points(reader, "hermes.tool.duration")
         (s,) = _points(reader, "gen_ai.execute_tool.duration")
-        assert list(ms.explicit_bounds) == list(_B_TOOL_MS)
         assert list(s.explicit_bounds) == list(_B_OP_SECONDS)
-        assert (
-            _INSTRUMENTS["tool_duration"].deprecated
-            and not _INSTRUMENTS["tool_duration_s"].deprecated
-        )
+        assert s.attributes["gen_ai.tool.name"] == "bash"
 
     def test_exponential_mode_leaves_boundaries_to_the_reader(self):
         explicit = metric_views("explicit")

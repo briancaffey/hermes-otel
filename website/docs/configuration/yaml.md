@@ -104,14 +104,14 @@ A backend entry's own `metrics_temporality` wins. See the [metrics reference](/r
 Two lists switch off single instruments and whole span families. Everything else keeps flowing.
 
 ```yaml
-disable_metrics:                    # Env: HERMES_OTEL_DISABLE_METRICS=tool.duration,token_usage
-  - tool.duration
-  - hermes.approval.duration
+disable_metrics:                    # Env: HERMES_OTEL_DISABLE_METRICS=model.usage,token_usage
+  - model.usage
+  - hermes.approval.wait.duration
 disable_spans:                      # Env: HERMES_OTEL_DISABLE_SPANS=approval,skill
   - approval
 ```
 
-**`disable_metrics`.** A disabled instrument is never created, recorded or exported, including in the local store. `all` disables every instrument. An unknown name logs a warning listing the valid ones. Each instrument accepts several spellings:
+**`disable_metrics`.** A disabled instrument is never created, recorded or exported, including in the local store. `all` disables every instrument. An unknown name logs a warning listing the valid ones; a name removed in 2.0 (`hermes.tool.duration`, `hermes.subagent.duration`, `hermes.approval.duration`) logs one that names its replacement. Each instrument accepts several spellings:
 
 [//]: # (generated:disable-metrics:start)
 
@@ -126,13 +126,11 @@ disable_spans:                      # Env: HERMES_OTEL_DISABLE_SPANS=approval,sk
 | `hermes.prompt_cache.tokens` | `prompt.cache.tokens`, `prompt_cache.tokens`, `prompt_cache_tokens` |
 | `hermes.prompt_cache.observations` | `prompt.cache.observations`, `prompt_cache.observations`, `prompt_cache_observations` |
 | `hermes.cost.usage` | `cost.usage`, `cost_usage` |
-| `hermes.tool.duration` | `tool.duration`, `tool_duration` |
 | `hermes.message.count` | `message.count`, `message_count` |
 | `hermes.model.usage` | `model.usage`, `model_usage` |
 | `hermes.auxiliary.count` | `auxiliary.count`, `auxiliary_count` |
 | `hermes.skill.inferred` | `skill.inferred`, `skill_inferred` |
 | `hermes.subagent.count` | `subagent.count`, `subagent_count` |
-| `hermes.subagent.duration` | `subagent.duration`, `subagent_duration` |
 | `hermes.api.error.count` | `api.error.count`, `api_error_count` |
 | `hermes.retry.count` | `retry.count`, `retry_count` |
 | `hermes.kanban.task.count` | `kanban.task.count`, `kanban_task_count` |
@@ -146,7 +144,6 @@ disable_spans:                      # Env: HERMES_OTEL_DISABLE_SPANS=approval,sk
 | `hermes.kanban.dispatch.result` | `kanban.dispatch.result`, `kanban_dispatch_result` |
 | `hermes.kanban.task.updated` | `kanban.task.updated`, `kanban_task_updated` |
 | `hermes.approval.count` | `approval.count`, `approval_count` |
-| `hermes.approval.duration` | `approval.duration`, `approval_duration` |
 | `gen_ai.execute_tool.duration` | `tool.duration.s`, `tool_duration_s` |
 | `hermes.approval.wait.duration` | `approval.wait.duration`, `approval.wait.s`, `approval_wait_s` |
 | `hermes.subagent.run.duration` | `subagent.run.duration`, `subagent.run.s`, `subagent_run_s` |

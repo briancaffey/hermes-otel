@@ -113,7 +113,9 @@ describe("traceSpanCount (#179)", () => {
 describe("metricOtlpName", () => {
   it("maps Prometheus-style names back to the OTLP name", () => {
     expect(metricOtlpName("hermes_token_usage")).toBe("hermes.token.usage");
-    expect(metricOtlpName("hermes_tool_duration_sum")).toBe("hermes.tool.duration");
+    expect(metricOtlpName("gen_ai_execute_tool_duration_seconds_sum")).toBe("gen_ai.execute_tool.duration");
+    expect(metricOtlpName("hermes_api_time_to_first_chunk_seconds_count")).toBe("hermes.api.time_to_first_chunk");
+    expect(metricOtlpName("hermes_subagent_run_duration_seconds_bucket")).toBe("hermes.subagent.run.duration");
     expect(metricOtlpName("hermes_prompt_cache_tokens")).toBe("hermes.prompt_cache.tokens");
     expect(metricOtlpName("hermes.session.count")).toBe("hermes.session.count");
     expect(metricOtlpName("process.cpu.utilization")).toBe("process.cpu.utilization");

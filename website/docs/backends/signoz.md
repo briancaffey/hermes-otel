@@ -64,7 +64,7 @@ Metrics flow to the SigNoz metrics UI automatically:
 
 - `hermes.token.usage` (counter, by `token_type`)
 - `hermes.model.usage` (counter: completed messages per model and provider)
-- `gen_ai.execute_tool.duration` (histogram, seconds; the deprecated `hermes.tool.duration` in milliseconds is still sent)
+- `gen_ai.execute_tool.duration` (histogram, seconds)
 - `gen_ai.client.operation.duration` (histogram, seconds)
 
 Full list: [Metrics reference](/reference/metrics).

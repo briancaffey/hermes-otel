@@ -31,7 +31,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple, Union
 
 from .debug_utils import logger
-from .instruments import _INSTRUMENTS, DISABLE_ALL, instrument_name
+from .instruments import (
+    _INSTRUMENTS,
+    DISABLE_ALL,
+    REMOVED_INSTRUMENTS,
+    instrument_name,
+    removed_instrument,
+)
 from .modes import MODES
 from .redaction import is_header_secret_name, is_secret_name, is_secret_value
 
@@ -273,13 +279,21 @@ def validate_disable_metrics(values: Any) -> Tuple[str, ...]:
     """The ``disable_metrics`` entries as OTLP names, deduplicated in order;
     each unknown spelling is dropped with a warning that lists the valid ones.
 
-    A spelling is the hook-side key (``tool_duration``), the key with dots
-    (``tool.duration``), the OTLP name (``hermes.tool.duration``) or that name
-    without ``hermes.``; ``all`` disables every instrument.
+    A spelling is the hook-side key (``model_usage``), the key with dots
+    (``model.usage``), the OTLP name (``hermes.model.usage``) or that name
+    without ``hermes.``; ``all`` disables every instrument. An instrument
+    removed in 2.0 is ignored with a warning that names its replacement.
     """
     kept: Dict[str, None] = {}
     for raw in _names(values):
         name = instrument_name(raw)
+        removed = removed_instrument(raw) if name is None else None
+        if removed is not None:
+            logger.warning(
+                f"[hermes-otel] disable_metrics: {raw!r} names {removed}, removed in 2.0; "
+                f"ignored. Its replacement is {REMOVED_INSTRUMENTS[removed]}"
+            )
+            continue
         if name is None:
             valid = ", ".join(sorted(s.name for s in _INSTRUMENTS.values()))
             logger.warning(
@@ -729,7 +743,7 @@ class HermesOtelConfig:
     )
     disable_metrics: Tuple[str, ...] = _field(
         (),
-        "Instruments never created, recorded or exported: hook keys (`tool_duration`), dotted (`tool.duration`) or OTLP names (`hermes.tool.duration`), or `all`; an unknown name warns at load. See [Disabling metrics and span families](/configuration/yaml#disable)",
+        "Instruments never created, recorded or exported: hook keys (`model_usage`), dotted (`model.usage`) or OTLP names (`hermes.model.usage`), or `all`; an unknown name warns at load. See [Disabling metrics and span families](/configuration/yaml#disable)",
         "Spans and metrics",
     )
     disable_spans: Tuple[str, ...] = _field(

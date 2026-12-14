@@ -177,6 +177,22 @@ class TestFirstAccepted:
         assert otlp_metric_name("hermes.tool.duration.count") == "hermes.tool.duration"
         assert otlp_metric_name("gen_ai_client_token_usage") == "gen_ai.client.token.usage"
         assert otlp_metric_name("process_cpu_utilization_ratio") == "process.cpu.utilization"
+        # instruments whose own name segments hold underscores
+        assert (
+            otlp_metric_name("gen_ai_execute_tool_duration_seconds_sum")
+            == "gen_ai.execute_tool.duration"
+        )
+        assert (
+            otlp_metric_name("hermes_api_time_to_first_chunk_seconds_count")
+            == "hermes.api.time_to_first_chunk"
+        )
+        assert (
+            otlp_metric_name("gen_ai_client_operation_time_to_first_chunk_seconds_bucket")
+            == "gen_ai.client.operation.time_to_first_chunk"
+        )
+        assert otlp_metric_name("gen_ai.execute_tool.duration.count") == (
+            "gen_ai.execute_tool.duration"
+        )
 
 
 # ── error taxonomy ─────────────────────────────────────────────────────

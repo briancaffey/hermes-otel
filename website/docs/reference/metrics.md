@@ -6,16 +6,16 @@ description: "Every metric the plugin emits, grouped by purpose, and how to turn
 
 # Metrics reference
 
-NeMo Relay exports one metric family: `gen_ai.client.operation.time_to_first_chunk`. hermes-otel defines 41 instruments in `hermes_otel/instruments.py`:
+NeMo Relay exports one metric family: `gen_ai.client.operation.time_to_first_chunk`. hermes-otel defines 38 instruments in `hermes_otel/instruments.py`:
 
 | Group | Count | When it is recorded |
 |---|---|---|
-| `hermes.*` instruments | 32 | Always. Three of them are deprecated `ms` histograms that are still exported. |
-| OTel GenAI instruments (`gen_ai.*`) | 5 | While `emit_genai_metrics` is `true` (the default). |
+| `hermes.*` instruments | 29 | Always. |
+| OTel GenAI instruments (`gen_ai.*`) | 5 | Four while `emit_genai_metrics` is `true` (the default). `gen_ai.execute_tool.duration` always: it is the only tool timing. |
 | Claude Code twins (`claude_code.*`) | 4 | Only with `metric_name_compat: claude_code` or `both`. |
 | Host and GPU metrics | 5 more | Only with `host_metrics: true`. |
 
-With the default config, 37 instruments are recorded. A backend shows an instrument only after it has a point: the export of the newest parity run held 30 metric families. The rest of this page lists the instruments by purpose.
+With the default config, 34 instruments are recorded. A backend shows an instrument only after it has a point: the export of the newest parity run held 30 metric families. The rest of this page lists the instruments by purpose.
 
 ## The metrics most people need
 
@@ -35,8 +35,8 @@ These answer three questions: what it costs, how fast it is, and what fails.
 
 | Setting | Effect |
 |---|---|
-| `disable_metrics: [ … ]` | The named instruments are never created, recorded or exported, for every destination, the local store included. An entry may be the hook key (`tool_duration`), the dotted key (`tool.duration`), the OTLP name (`hermes.tool.duration`) or the name without `hermes.`. `all` turns off every instrument. An unknown name logs a warning that lists the valid names, and is ignored. |
-| `emit_genai_metrics: false` | The five `gen_ai.*` instruments record nothing. |
+| `disable_metrics: [ … ]` | The named instruments are never created, recorded or exported, for every destination, the local store included. An entry may be the hook key (`model_usage`), the dotted key (`model.usage`), the OTLP name (`hermes.model.usage`) or the name without `hermes.`. `all` turns off every instrument. An unknown name logs a warning that lists the valid names, and is ignored. A name removed in 2.0 logs a warning that names its replacement. |
+| `emit_genai_metrics: false` | Four `gen_ai.*` instruments record nothing. `gen_ai.execute_tool.duration` stays. |
 | `metric_name_compat` | `off` (default), `claude_code` or `both`. See [Claude Code compatibility](#claude-code-metric-name-compatibility). |
 | A backend's `metrics: false` (or a metrics mode) | That destination gets no metrics. See [read and write modes](/configuration/read-write-modes). |
 
@@ -46,9 +46,6 @@ These answer three questions: what it costs, how fast it is, and what fails.
 # ~/.hermes/hermes_otel.yaml: keep the GenAI set, drop the rest you do not chart
 emit_genai_metrics: true
 disable_metrics:
-  - tool_duration          # deprecated ms histogram
-  - subagent_duration      # deprecated ms histogram
-  - approval_duration      # deprecated ms histogram
   - kanban.dispatch.result
   - hermes.prompt_cache.observations
 ```
@@ -91,8 +88,7 @@ sum(rate(hermes_prompt_cache_tokens_total[5m]))
 
 | Metric | Kind | Unit | Labels | Recorded by |
 |---|---|---|---|---|
-| `gen_ai.execute_tool.duration` | Histogram | `s` | `gen_ai.tool.name`; `error.type` when the tool failed | `post_tool_call` (GenAI instrument) |
-| `hermes.tool.duration` | Histogram | `ms` **(deprecated)** | `tool_name`, `gen_ai.tool.name` | `post_tool_call`. Use `gen_ai.execute_tool.duration` |
+| `gen_ai.execute_tool.duration` | Histogram | `s` | `gen_ai.tool.name`; `error.type` when the tool failed | `post_tool_call`. Recorded whatever `emit_genai_metrics` says |
 | `hermes.commit.count` | Counter | `{commit}` | `platform`, `model` | `post_tool_call` of the terminal tool, when the command ran `git commit` as a word and exited 0. Never the message or the repository. The [`commit` event](/reference/log-events#commit) carries the first line of the message |
 
 ## Sessions and turns
@@ -110,7 +106,6 @@ sum(rate(hermes_prompt_cache_tokens_total[5m]))
 |---|---|---|---|---|
 | `hermes.subagent.count` | Counter | `{run}` | `role`, `status` = `ok` · `error`, `child_status` | `subagent_stop` |
 | `hermes.subagent.run.duration` | Histogram | `s` | `role` | `subagent_stop` |
-| `hermes.subagent.duration` | Histogram | `ms` **(deprecated)** | `role` | `subagent_stop`. Use `hermes.subagent.run.duration` |
 | `hermes.auxiliary.count` | Counter | `{request}` | `aux_task` (as Hermes names it, such as `title_generation`, `compression`, `moa_reference`, `vision`; `unknown` when absent), `status`, `model`, `provider` | `post_auxiliary_call`, once per provider attempt ([hooks](/reference/hooks#pre_auxiliary_call--post_auxiliary_call)) |
 
 ## Human input and approvals
@@ -119,7 +114,6 @@ sum(rate(hermes_prompt_cache_tokens_total[5m]))
 |---|---|---|---|---|
 | `hermes.approval.count` | Counter | `{prompt}` | `choice` | `post_approval_response` |
 | `hermes.approval.wait.duration` | Histogram | `s` | `choice` | `post_approval_response`: the wait for a person or guardian |
-| `hermes.approval.duration` | Histogram | `ms` **(deprecated)** | `choice` | `post_approval_response`. Use `hermes.approval.wait.duration` |
 | `hermes.human_input.count` | Counter | `{request}` | `kind` (`approval`, `clarify`, a password prompt, …), `outcome` | `on_human_input_resolved` |
 
 ## Skills, commands and transcription
@@ -155,7 +149,7 @@ sum(rate(hermes_prompt_cache_tokens_total[5m]))
 
 ## GenAI convention metrics {#otel-genai-semantic-convention-metrics}
 
-Recorded while `emit_genai_metrics` is `true`, so generic GenAI dashboards work unchanged. `gen_ai.execute_tool.duration` is listed under [Tools](#tools).
+Recorded while `emit_genai_metrics` is `true`, so generic GenAI dashboards work unchanged. `gen_ai.execute_tool.duration` is listed under [Tools](#tools) and does not depend on this switch.
 
 | Metric | Kind | Unit | Labels | Recorded by |
 |---|---|---|---|---|
@@ -208,7 +202,7 @@ Prometheus-style stores replace dots with underscores and add suffixes.
 |---|---|---|
 | `hermes.token.usage` (counter) | `hermes_token_usage_total` | `hermes_token_usage` |
 | `gen_ai.client.operation.duration` (histogram, s) | `gen_ai_client_operation_duration_seconds_*` | `gen_ai_client_operation_duration_*` |
-| `hermes.tool.duration` (histogram, ms) | `hermes_tool_duration_milliseconds_*` | `hermes_tool_duration_*` |
+| `gen_ai.execute_tool.duration` (histogram, s) | `gen_ai_execute_tool_duration_seconds_*` | `gen_ai_execute_tool_duration_*` |
 | `hermes.prompt_cache.tokens` | `hermes_prompt_cache_tokens_total` | `hermes_prompt_cache_tokens` |
 
 Query a histogram by its `_sum`, `_count` or `_bucket` series; the bare name has no series. A Prometheus instant query goes stale about five minutes after the process exits, so widen the range.

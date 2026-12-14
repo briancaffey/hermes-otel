@@ -915,13 +915,25 @@ export function agentBreakdown(rootAttrs: Record<string, any>, spans: NamedAttrs
   };
 }
 
-/** A Prometheus-style metric name (hermes_tool_duration_sum) as the OTLP name
- *  the plugin emits (hermes.tool.duration). OTLP names pass through (a dotted
- *  ``.count`` can be a real instrument, ``hermes.session.count``; SigNoz's
- *  histogram parts are told apart by the catalogue, see resolveInstrument). */
+// Name segments that hold an underscore of their own; every other underscore
+// in a Prometheus-style name was a dot.
+const UNDERSCORE_SEGMENTS = ["gen_ai", "prompt_cache", "execute_tool", "time_to_first_chunk"];
+
+/** A Prometheus-style metric name (gen_ai_execute_tool_duration_seconds_sum)
+ *  as the OTLP name the plugin emits (gen_ai.execute_tool.duration). OTLP
+ *  names pass through (a dotted ``.count`` can be a real instrument,
+ *  ``hermes.session.count``; SigNoz's histogram parts are told apart by the
+ *  catalogue, see resolveInstrument). The server sends ``otlp_name`` for its
+ *  own catalogue; this is the fallback. */
 export function metricOtlpName(n: string): string {
   if (n.includes(".")) return n;
-  const base = n.replace(/_(sum|count|bucket|total)$/, "");
-  if (base.startsWith("hermes_prompt_cache_")) return "hermes.prompt_cache." + base.slice("hermes_prompt_cache_".length);
-  return base.replace(/_/g, ".");
+  const base = n.replace(/_(sum|count|bucket|total)$/, "").replace(/_(milliseconds|seconds|bytes|ratio|percent|watts)$/, "");
+  const toks = base.split("_");
+  const out: string[] = [];
+  for (let i = 0; i < toks.length;) {
+    const seg = UNDERSCORE_SEGMENTS.find((s) => toks.slice(i, i + s.split("_").length).join("_") === s);
+    out.push(seg || toks[i]);
+    i += seg ? seg.split("_").length : 1;
+  }
+  return out.join(".");
 }

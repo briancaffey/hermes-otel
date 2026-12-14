@@ -8,7 +8,7 @@ description: "A checklist for moving from hermes-otel 1.x to 2.0: renamed spans,
 
 hermes-otel 2.0 renames and re-nests its spans so that its trace tree matches the one NVIDIA NeMo Relay 0.11 exports ([details](/guides/nemo-relay)). There is no compatibility mode. Update anything that matches a span by its 1.x name: saved queries, dashboard panels, alerts, backend filters and evaluation rules.
 
-These do not change: metric names and labels, attribute keys, log event names, session ids, the trace-per-turn default, and the `disable_spans` family names.
+These do not change: metric names and labels (except the three [removed histograms](#removed-metrics)), attribute keys, log event names, session ids, the trace-per-turn default, and the `disable_spans` family names.
 
 ## Breaking changes
 
@@ -133,7 +133,17 @@ All optional. See the [configuration reference](/reference/config-schema).
 
 New log events (with `logs.events` on): `skill.load`, `compaction` and, opt-in, `llm.chunk`. A new metric, `gen_ai.client.operation.time_to_first_chunk`, is recorded with `emit_genai_metrics`.
 
-The three millisecond histograms `hermes.tool.duration`, `hermes.subagent.duration` and `hermes.approval.duration` are deprecated and still exported. Use the seconds histograms ([metrics](/reference/metrics)).
+### Removed metrics
+
+The three millisecond histograms are removed. Each has a seconds histogram that 1.x already exported next to it.
+
+| Removed (1.x, `ms`) | Use (`s`) | Labels |
+|---|---|---|
+| `hermes.tool.duration` | `gen_ai.execute_tool.duration` | `gen_ai.tool.name` (the old `tool_name` label is gone), `error.type` on failure |
+| `hermes.subagent.duration` | `hermes.subagent.run.duration` | `role` |
+| `hermes.approval.duration` | `hermes.approval.wait.duration` | `choice` |
+
+Divide old thresholds by 1000. `gen_ai.execute_tool.duration` is now recorded even with `emit_genai_metrics: false`. A `disable_metrics` entry that names a removed histogram is ignored with a warning that names its replacement. See [metrics](/reference/metrics).
 
 ## Data already in your backends
 
@@ -246,7 +256,7 @@ after:  FROM traces-* | WHERE name == "hermes.turn"
 
 ### Grafana panels and alerts
 
-- **Metric** panels need no change.
+- **Metric** panels need no change, except those on the [removed histograms](#removed-metrics): `hermes_tool_duration_milliseconds_*` becomes `gen_ai_execute_tool_duration_seconds_*`, and the same for the sub-agent and approval histograms.
 - **Span** panels and alerts change as in the Tempo examples. Span-metrics series get new `span_name` values: `api.<model>` → `chat <model>`, `tool.<name>` → `execute_tool <name>`, `agent` → `hermes.turn`. `invoke_agent hermes.session` and `hermes.logical_llm_call` are new series.
 - **Error alerts** now also see `ERROR` on the session span and the logical call. Count `hermes.turn` to count each failed turn once.
 
@@ -260,3 +270,4 @@ after:  FROM traces-* | WHERE name == "hermes.turn"
 6. If Hermes's environment sets `OTEL_SERVICE_NAME` for another tool, check that `service.name` is still what your backend filters on.
 7. Rename the local store keys and variables ([table](#the-local-store)). Stop the gateway and delete the old `hermes_otel_live.db` and its `-wal` and `-shm` files.
 8. On a query-only backend entry, replace `traces: false` (and `metrics: false`, `logs: false`) with `mode: read_only`.
+9. Move panels, alerts and `disable_metrics` entries off `hermes.tool.duration`, `hermes.subagent.duration` and `hermes.approval.duration` ([table](#removed-metrics)).

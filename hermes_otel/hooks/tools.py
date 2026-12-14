@@ -541,9 +541,6 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
     if start_time:
         duration_ms = (ended_at - start_time) * 1000
         tracer.record_metric(
-            "tool_duration", duration_ms, {"tool_name": tool_name, "gen_ai.tool.name": tool_name}
-        )
-        tracer.record_metric(
             "tool_duration_s", duration_ms / 1000.0, {"gen_ai.tool.name": tool_name}
         )
 

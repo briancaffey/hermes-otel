@@ -24,13 +24,11 @@ EXPECTED_KEYS = {
     "prompt_cache_tokens",
     "prompt_cache_observations",
     "cost_usage",
-    "tool_duration",
     "message_count",
     "model_usage",
     "skill_inferred",
     "subagent_count",
     "auxiliary_count",
-    "subagent_duration",
     "api_error_count",
     "retry_count",
     "kanban_task_count",
@@ -44,8 +42,7 @@ EXPECTED_KEYS = {
     "kanban_dispatch_result",
     "kanban_task_updated",
     "approval_count",
-    "approval_duration",
-    # seconds-based successors (#233)
+    # seconds histograms (#233); the ms ones were removed in 2.0
     "tool_duration_s",
     "approval_wait_s",
     "subagent_run_s",
@@ -77,7 +74,9 @@ class TestTable:
             assert spec.unit, key  # every instrument carries a unit
             assert spec.description, key
             assert (spec.kind == "histogram") == (spec.value == "record"), key
-            assert spec.genai == spec.name.startswith("gen_ai."), key
+            # gen_ai.execute_tool.duration is the only tool timing since 2.0
+            # removed hermes.tool.duration, so emit_genai_metrics does not gate it.
+            assert spec.genai == (spec.name.startswith("gen_ai.") and key != "tool_duration_s"), key
             assert bool(spec.compat) == spec.name.startswith("claude_code."), key
             if spec.compat:
                 # a compat instrument mirrors a hermes.* key that exists
@@ -203,7 +202,8 @@ class TestCreation:
             "description": "Tokens consumed by type",
         }
         assert calls["hermes.cost.usage"]["unit"] == "USD"
-        assert calls["hermes.tool.duration"]["unit"] == "ms"
+        assert calls["gen_ai.execute_tool.duration"]["unit"] == "s"
+        assert "hermes.tool.duration" not in calls  # removed in 2.0
         assert calls["gen_ai.client.operation.duration"]["unit"] == "s"
 
     def test_a_failing_instrument_does_not_take_the_others_down(self):
@@ -242,9 +242,9 @@ class TestRecording:
         plugin.pipeline.instruments["cost_usage"].add.assert_called_once_with(
             0.0042, {"profile": "default", "model": "m"}
         )
-        plugin.record_metric("tool_duration", 12.5, {"tool_name": "terminal"})
-        plugin.pipeline.instruments["tool_duration"].record.assert_called_once_with(
-            12.5, {"profile": "default", "tool_name": "terminal"}
+        plugin.record_metric("tool_duration_s", 12.5, {"gen_ai.tool.name": "terminal"})
+        plugin.pipeline.instruments["tool_duration_s"].record.assert_called_once_with(
+            12.5, {"profile": "default", "gen_ai.tool.name": "terminal"}
         )
         # Token histograms record whole tokens; other histograms keep the float.
         plugin.record_metric("gen_ai.client.token.usage", 10.7, {"gen_ai.token.type": "input"})

@@ -108,12 +108,16 @@ describe("metrics explorer in the URL (#284)", () => {
     expect(resolveInstrument(names, "hermes.cost.usage")).toBe("hermes.cost.usage");
     expect(resolveInstrument(names, "hermes.model.usage")).toBe("custom_total");
     expect(resolveInstrument(names, "hw.gpu.utilization")).toBeNull();
-    const hist = [{ name: "hermes_tool_duration_sum" }, { name: "hermes_tool_duration_count" }, { name: "hermes_tool_duration" }];
-    expect(resolveInstrument(hist, "hermes.tool.duration", "_count")).toBe("hermes_tool_duration_count");
-    expect(resolveInstrument(hist, "hermes.tool.duration")).toBe("hermes_tool_duration");
-    const dotted = [{ name: "hermes.tool.duration.sum" }, { name: "hermes.tool.duration.count" }];
-    expect(resolveInstrument(dotted, "hermes.tool.duration", "_count")).toBe("hermes.tool.duration.count");
-    expect(resolveInstrument(dotted, "hermes.tool.duration", "_sum")).toBe("hermes.tool.duration.sum");
+    const hist = [
+      { name: "gen_ai_execute_tool_duration_seconds_sum" },
+      { name: "gen_ai_execute_tool_duration_seconds_count" },
+      { name: "gen_ai_execute_tool_duration" },
+    ];
+    expect(resolveInstrument(hist, "gen_ai.execute_tool.duration", "_count")).toBe("gen_ai_execute_tool_duration_seconds_count");
+    expect(resolveInstrument(hist, "gen_ai.execute_tool.duration")).toBe("gen_ai_execute_tool_duration");
+    const dotted = [{ name: "gen_ai.execute_tool.duration.sum" }, { name: "gen_ai.execute_tool.duration.count" }];
+    expect(resolveInstrument(dotted, "gen_ai.execute_tool.duration", "_count")).toBe("gen_ai.execute_tool.duration.count");
+    expect(resolveInstrument(dotted, "gen_ai.execute_tool.duration", "_sum")).toBe("gen_ai.execute_tool.duration.sum");
   });
   it("picks readable y ticks", () => {
     expect(yTicks(0)).toEqual([0]);

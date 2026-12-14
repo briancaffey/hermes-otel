@@ -152,7 +152,8 @@ class TestApprovalMetrics:
             m.name: m for rm in data.resource_metrics for sm in rm.scope_metrics for m in sm.metrics
         }
         assert "hermes.approval.count" in metrics
-        assert "hermes.approval.duration" in metrics
+        assert "hermes.approval.wait.duration" in metrics
+        assert "hermes.approval.duration" not in metrics  # removed in 2.0
         count_pt = next(iter(metrics["hermes.approval.count"].data.data_points))
         assert count_pt.attributes.get("choice") == "once"
         # pattern_key is free-form command text — never a metric label (#89).

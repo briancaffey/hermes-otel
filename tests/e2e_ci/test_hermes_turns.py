@@ -186,8 +186,10 @@ def test_tool_call_turn_exports_a_tool_span(hermes):
     (event,) = _events(receiver, "hermes.tool.call", sid)
     assert event.body == "tool terminal completed"
     assert event.attributes["gen_ai.tool.name"] == "terminal"
-    durations = [p for p in receiver.points if p.name == "hermes.tool.duration"]
-    assert durations and all(p.attributes.get("tool_name") == "terminal" for p in durations)
+    durations = [p for p in receiver.points if p.name == "gen_ai.execute_tool.duration"]
+    assert durations and all(p.attributes.get("gen_ai.tool.name") == "terminal" for p in durations)
+    # removed in 2.0
+    assert not [p for p in receiver.points if p.name == "hermes.tool.duration"]
     assert {p.value["count"] for p in durations} == {1}
 
 

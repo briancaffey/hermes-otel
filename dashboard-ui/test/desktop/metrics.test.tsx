@@ -23,7 +23,7 @@ const NAMES = [
   { name: "hermes.token.usage", count: 4 },
   { name: "hermes.cost.usage", count: 2 },
   { name: "hermes.model.usage", count: 3 },
-  { name: "hermes.tool.duration", count: 2 },
+  { name: "gen_ai.execute_tool.duration", count: 2 },
 ];
 
 function buckets(name: string, series: Record<string, (number | null)[]>, agg = "sum") {
@@ -39,7 +39,7 @@ function query(path: string) {
   if (name === "hermes.token.usage") return buckets(name, { input: [10, null, 32], output: [5, null, 7] });
   if (name === "hermes.cost.usage") return new Error('503: {"detail":"cost store busy"}');
   if (name === "hermes.model.usage") return buckets(name, { "gpt-4o-mini": [1, 2, null] }, "count");
-  if (name === "hermes.tool.duration") return buckets(name, { terminal: [100, 300, null] }, p.get("agg") || "avg");
+  if (name === "gen_ai.execute_tool.duration") return buckets(name, { terminal: [0.1, 0.3, null] }, p.get("agg") || "avg");
   return buckets(name, {});
 }
 

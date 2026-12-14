@@ -291,12 +291,12 @@
 # ── Disabling metrics and span families (#479) ────────────────────────────────
 #
 # Instruments never created, recorded or exported: the OTLP name, the hook key
-# (tool_duration) or the key with dots (tool.duration); `all` for every
+# (model_usage) or the key with dots (model.usage); `all` for every
 # instrument. An unknown name logs a warning listing the valid ones.
 # Also settable via HERMES_OTEL_DISABLE_METRICS (comma-separated).
 # disable_metrics:
-#   - tool.duration
-#   - hermes.approval.duration
+#   - model.usage
+#   - hermes.approval.wait.duration
 #
 # Span families never recorded. A disabled span's children parent to the
 # nearest recording ancestor (with llm disabled, each chat span sits under
@@ -323,13 +323,11 @@
 #   hermes.prompt_cache.tokens           prompt.cache.tokens / prompt_cache.tokens / prompt_cache_tokens
 #   hermes.prompt_cache.observations     prompt.cache.observations / prompt_cache.observations / prompt_cache_observations
 #   hermes.cost.usage                    cost.usage / cost_usage
-#   hermes.tool.duration                 tool.duration / tool_duration
 #   hermes.message.count                 message.count / message_count
 #   hermes.model.usage                   model.usage / model_usage
 #   hermes.auxiliary.count               auxiliary.count / auxiliary_count
 #   hermes.skill.inferred                skill.inferred / skill_inferred
 #   hermes.subagent.count                subagent.count / subagent_count
-#   hermes.subagent.duration             subagent.duration / subagent_duration
 #   hermes.api.error.count               api.error.count / api_error_count
 #   hermes.retry.count                   retry.count / retry_count
 #   hermes.kanban.task.count             kanban.task.count / kanban_task_count
@@ -343,7 +341,6 @@
 #   hermes.kanban.dispatch.result        kanban.dispatch.result / kanban_dispatch_result
 #   hermes.kanban.task.updated           kanban.task.updated / kanban_task_updated
 #   hermes.approval.count                approval.count / approval_count
-#   hermes.approval.duration             approval.duration / approval_duration
 #   gen_ai.execute_tool.duration         tool.duration.s / tool_duration_s
 #   hermes.approval.wait.duration        approval.wait.duration / approval.wait.s / approval_wait_s
 #   hermes.subagent.run.duration         subagent.run.duration / subagent.run.s / subagent_run_s

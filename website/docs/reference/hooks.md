@@ -32,7 +32,7 @@ When the tool returns, fails, times out, is blocked or is cancelled.
 - **Attributes:** `output.value`, `hermes.tool.outcome`, `hermes.tool.result.chars`. An explicit `blocked`, `timeout` or `cancelled` status wins over a generic error, so governance blocks are not counted as errors.
 - **Skills:** a successful skill load opens `hermes.skill <name>` under the turn and adds the skill to `hermes.turn.skills`.
 - **Commits:** a terminal `git commit` that exited 0 sets `hermes.tool.git_commit: true`, counts `hermes.commit.count` and emits the `commit` event with the first line of the message.
-- **Metrics:** `gen_ai.execute_tool.duration`, `hermes.tool.duration` (deprecated).
+- **Metrics:** `gen_ai.execute_tool.duration`.
 
 ### `pre_llm_call`
 
@@ -145,7 +145,7 @@ When the child returns or fails.
 - **Span:** closes the sub-agent session span, with the subtree's usage and cost (`hermes.subagent.usage.*`, `hermes.subagent.cost.*`).
 - **Attributes:** `hermes.subagent.status`, `hermes.subagent.duration_ms`, `hermes.subagent.summary`, `output.value`.
 - **Status:** `ERROR` for `error`, `failed`, `cancelled` and `timeout`; `OK` otherwise.
-- **Metrics:** `hermes.subagent.count`, `hermes.subagent.run.duration`, `hermes.subagent.duration` (deprecated).
+- **Metrics:** `hermes.subagent.count`, `hermes.subagent.run.duration`.
 
 ### `pre_approval_request`
 
@@ -161,7 +161,7 @@ When the person answers, or the prompt times out.
 
 - **Span:** closes `hermes.approval`. Always `OK`: a denial is a decision, not an error.
 - **Attributes:** `hermes.approval.choice` (`once` · `session` · `always` · `deny` · `timeout`), `hermes.approval.granted`, `hermes.approval.timed_out`, `hermes.approval.duration_ms`.
-- **Metrics:** `hermes.approval.count`, `hermes.approval.wait.duration`, `hermes.approval.duration` (deprecated).
+- **Metrics:** `hermes.approval.count`, `hermes.approval.wait.duration`.
 
 ### `mcp_request_headers` (pending upstream)
 

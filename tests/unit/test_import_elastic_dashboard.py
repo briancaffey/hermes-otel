@@ -304,7 +304,7 @@ class TestArtifact:
     def test_tool_duration_panel_is_esql(self):
         """The tool-duration panel must read from traces via ES|QL.
 
-        hermes.tool.duration maps as `histogram` on the EDOT->ES stack but
+        A duration histogram maps as `histogram` on the EDOT->ES stack but
         `exponential_histogram` on managed-OTLP serverless; no single Lens
         agg works on both. The span `duration` field (plain long) does, so
         the panel runs ES|QL over traces-* instead of the metrics index."""
@@ -362,17 +362,18 @@ class TestArtifact:
 
     def test_histogram_metric_not_in_datatable(self):
         """A Lens datatable probes every column for click-to-filter on load. The
-        `hermes.tool.duration` ES histogram field is not filterable, so a datatable
+        `hermes.session.duration` ES histogram field is not filterable, so a datatable
         column over it throws a console TypeError (`field can not be used for
         filtering`). It must be read through ES|QL or an XY chart instead, never a
         form-based datatable column; every histogram field the stack maps gets the
-        same treatment (`hermes.session.duration` is one too on EDOT 9.5.5)."""
+        same treatment (1.x's `hermes.tool.duration`, removed in 2.0, was another)."""
         path = os.path.join(REPO, "docker-compose", "elastic", "dashboards.ndjson")
         objs = [json.loads(line) for line in open(path)]
         metrics = next(o for o in objs if o["id"] == "hermes-otel-metrics")
         fields = {f["name"]: f for f in json.loads(metrics["attributes"]["fields"])}
         histogram_fields = {n for n, f in fields.items() if f["type"] == "histogram"}
-        assert {"hermes.tool.duration", "hermes.session.duration"} <= histogram_fields
+        assert "hermes.session.duration" in histogram_fields
+        assert "hermes.tool.duration" not in fields  # removed in 2.0
         for name in histogram_fields:
             assert fields[name]["esTypes"] == ["histogram"], name
             assert not fields[name]["searchable"], name

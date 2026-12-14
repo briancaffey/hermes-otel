@@ -932,7 +932,7 @@ class Verifier:
             "tokens": resolve_instrument(names, "hermes.token.usage"),
             "calls": resolve_instrument(names, "hermes.model.usage"),
             "toolcalls": resolve_instrument(
-                names, "hermes.tool.duration", "" if self.live else "_count"
+                names, "gen_ai.execute_tool.duration", "" if self.live else "_count"
             ),
         }
         self.r.add(

@@ -137,7 +137,7 @@ class TestAllThreeSignals:
             "hermes.session.count",
             "hermes.message.count",
             "hermes.token.usage",
-            "hermes.tool.duration",
+            "gen_ai.execute_tool.duration",
         }
         for name, attrs in points:
             for key, value in COMMON.items():

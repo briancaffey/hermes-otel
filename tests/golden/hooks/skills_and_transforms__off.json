@@ -234,30 +234,6 @@
    "name": "hermes.token.usage",
    "unit": "{token}",
    "value": 5
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "skill_view",
-    "profile": "golden",
-    "tool_name": "skill_view"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "terminal",
-    "profile": "golden",
-    "tool_name": "terminal"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
   }
  ],
  "spans": [

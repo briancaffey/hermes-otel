@@ -279,9 +279,6 @@ def on_subagent_stop(
     if duration_ms is not None:
         try:
             tracer.record_metric(
-                "subagent_duration", float(duration_ms), {"role": role or "unknown"}
-            )
-            tracer.record_metric(
                 "subagent_run_s", float(duration_ms) / 1000.0, {"role": role or "unknown"}
             )
         except (TypeError, ValueError):

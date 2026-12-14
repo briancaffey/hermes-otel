@@ -20,14 +20,13 @@ export type Buckets = {
 
 // Units for the instruments the plugin emits, by OTLP name. The local store
 // records the same names as the backends since #95; a Prometheus-style name
-// (hermes_token_usage, hermes_tool_duration_sum) is normalised in unit().
+// (hermes_token_usage, gen_ai_execute_tool_duration_seconds_sum) is normalised in unitOf().
 export const UNITS: Record<string, string> = {
   "hermes.token.usage": "tokens",
   "hermes.cost.usage": "USD",
   "hermes.model.usage": "calls",
-  "hermes.tool.duration": "ms",
   "hermes.approval.count": "approvals",
-  "hermes.approval.duration": "ms",
+  "hermes.approval.wait.duration": "s",
   "hermes.message.count": "messages",
   "hermes.session.count": "sessions",
   "hermes.session.turns": "turns",
@@ -37,10 +36,11 @@ export const UNITS: Record<string, string> = {
   "hermes.api.error.count": "errors",
   "hermes.retry.count": "retries",
   "hermes.subagent.count": "runs",
-  "hermes.subagent.duration": "ms",
+  "hermes.subagent.run.duration": "s",
   "hermes.skill.inferred": "hits",
   "gen_ai.client.token.usage": "tokens",
   "gen_ai.client.operation.duration": "s",
+  "gen_ai.execute_tool.duration": "s",
   "gen_ai.agent.token.usage": "tokens",
   "process.cpu.utilization": "ratio",
   "system.cpu.utilization": "ratio",
@@ -48,7 +48,7 @@ export const UNITS: Record<string, string> = {
   "hw.gpu.memory.usage": "bytes",
   "hw.power": "W",
 };
-export const GROUP_KEYS = ["", "model", "provider", "token_type", "tool_name", "choice", "status", "operation", "error_type"];
+export const GROUP_KEYS = ["", "model", "provider", "token_type", "gen_ai.tool.name", "choice", "status", "operation", "error_type"];
 
 export function seriesTotal(b: Buckets | null, label?: string): number {
   if (!b) return 0;
@@ -98,7 +98,7 @@ export function resolveInstrument(names: { name: string; otlp_name?: string }[],
   const matches = names.filter((n) => n.otlp_name === otlp || n.name === otlp || canonical(n.name) === otlp).map((n) => n.name);
   if (!matches.length) return null;
   if (prefer) {
-    // "_count" also matches SigNoz's dotted "hermes.tool.duration.count"
+    // "_count" also matches SigNoz's dotted "gen_ai.execute_tool.duration.count"
     const hit = matches.find((n) => n.endsWith(prefer) || n.endsWith(prefer.replace("_", ".")));
     if (hit) return hit;
   }
@@ -145,9 +145,9 @@ export const PANEL_QUERIES: PanelQuery[] = [
   { key: "cost", otlp: "hermes.cost.usage", group: "", agg: { live: "sum", backend: "sum" } },
   { key: "calls", otlp: "hermes.model.usage", group: "model", agg: { live: "count", backend: "sum" } },
   // the duration histogram: its _sum on a backend, the raw points on live
-  { key: "tools", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "avg", backend: "sum" }, prefer: "_sum" },
+  { key: "tools", otlp: "gen_ai.execute_tool.duration", group: "gen_ai.tool.name", agg: { live: "avg", backend: "sum" }, prefer: "_sum" },
   // the histogram's _count is the number of tool calls on a backend
-  { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
+  { key: "toolcalls", otlp: "gen_ai.execute_tool.duration", group: "gen_ai.tool.name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
   { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
   { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
   { key: "callduration", otlp: "gen_ai.client.operation.duration", group: "gen_ai.request.model", agg: { live: "avg", backend: "avg" } },
@@ -237,9 +237,9 @@ export const OVERVIEW_PANELS: OverviewPanel[] = [
     query: "tools",
     chart: "bars",
     title: (live) => (live ? "Avg tool duration" : "Tool duration (sum)"),
-    sub: () => "ms",
-    unit: "ms",
-    fmt: fmtDurationMs,
+    sub: () => "s",
+    unit: "s",
+    fmt: (n: number) => fmtDurationMs(n * 1000),
     rows: (live) => (live ? "mean" : "total"),
     color: 3,
   },

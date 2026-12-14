@@ -265,7 +265,7 @@ Where the two exports differ on purpose, or because one side cannot see what the
 
 ## What hermes-otel adds
 
-- **Metrics.** Relay sends one metric family, `gen_ai.client.operation.time_to_first_chunk`. hermes-otel sends it with the same labels. It defines 41 instruments in all, 37 of them recorded by default, plus 5 opt-in host metrics. See the [metrics reference](/reference/metrics) for the groups and how to turn them off.
+- **Metrics.** Relay sends one metric family, `gen_ai.client.operation.time_to_first_chunk`. hermes-otel sends it with the same labels. It defines 38 instruments in all, 34 of them recorded by default, plus 5 opt-in host metrics. See the [metrics reference](/reference/metrics) for the groups and how to turn them off.
 - **Logs.** Hermes's own Python log lines, each with its turn's trace id, and structured events (`logs.events: true`). See [Logs and events](/configuration/logs).
 - **A sub-agent's model calls.** Relay records the child's session and turn only. hermes-otel records the child's whole subtree and sums it on the child's session span (`hermes.subagent.usage.*`).
 - **Redaction by default.** Span attributes, log bodies and the local store pass through Hermes's redactor and a pass for `password=` pairs. Relay's `pii_redaction` component was not configured in the harness, so this compares defaults. See [Privacy](/configuration/privacy).

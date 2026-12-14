@@ -690,11 +690,18 @@
       }
     };
   }
+  var UNDERSCORE_SEGMENTS = ["gen_ai", "prompt_cache", "execute_tool", "time_to_first_chunk"];
   function metricOtlpName(n) {
     if (n.includes(".")) return n;
-    const base2 = n.replace(/_(sum|count|bucket|total)$/, "");
-    if (base2.startsWith("hermes_prompt_cache_")) return "hermes.prompt_cache." + base2.slice("hermes_prompt_cache_".length);
-    return base2.replace(/_/g, ".");
+    const base2 = n.replace(/_(sum|count|bucket|total)$/, "").replace(/_(milliseconds|seconds|bytes|ratio|percent|watts)$/, "");
+    const toks = base2.split("_");
+    const out = [];
+    for (let i = 0; i < toks.length; ) {
+      const seg = UNDERSCORE_SEGMENTS.find((s) => toks.slice(i, i + s.split("_").length).join("_") === s);
+      out.push(seg || toks[i]);
+      i += seg ? seg.split("_").length : 1;
+    }
+    return out.join(".");
   }
 
   // src/core/logs-lib.ts
@@ -4228,9 +4235,8 @@
     "hermes.token.usage": "tokens",
     "hermes.cost.usage": "USD",
     "hermes.model.usage": "calls",
-    "hermes.tool.duration": "ms",
     "hermes.approval.count": "approvals",
-    "hermes.approval.duration": "ms",
+    "hermes.approval.wait.duration": "s",
     "hermes.message.count": "messages",
     "hermes.session.count": "sessions",
     "hermes.session.turns": "turns",
@@ -4240,10 +4246,11 @@
     "hermes.api.error.count": "errors",
     "hermes.retry.count": "retries",
     "hermes.subagent.count": "runs",
-    "hermes.subagent.duration": "ms",
+    "hermes.subagent.run.duration": "s",
     "hermes.skill.inferred": "hits",
     "gen_ai.client.token.usage": "tokens",
     "gen_ai.client.operation.duration": "s",
+    "gen_ai.execute_tool.duration": "s",
     "gen_ai.agent.token.usage": "tokens",
     "process.cpu.utilization": "ratio",
     "system.cpu.utilization": "ratio",
@@ -4251,7 +4258,7 @@
     "hw.gpu.memory.usage": "bytes",
     "hw.power": "W"
   };
-  var GROUP_KEYS = ["", "model", "provider", "token_type", "tool_name", "choice", "status", "operation", "error_type"];
+  var GROUP_KEYS = ["", "model", "provider", "token_type", "gen_ai.tool.name", "choice", "status", "operation", "error_type"];
   function seriesTotal(b, label) {
     if (!b) return 0;
     const keys = label ? [label] : Object.keys(b.series);
@@ -4305,9 +4312,9 @@
     { key: "cost", otlp: "hermes.cost.usage", group: "", agg: { live: "sum", backend: "sum" } },
     { key: "calls", otlp: "hermes.model.usage", group: "model", agg: { live: "count", backend: "sum" } },
     // the duration histogram: its _sum on a backend, the raw points on live
-    { key: "tools", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "avg", backend: "sum" }, prefer: "_sum" },
+    { key: "tools", otlp: "gen_ai.execute_tool.duration", group: "gen_ai.tool.name", agg: { live: "avg", backend: "sum" }, prefer: "_sum" },
     // the histogram's _count is the number of tool calls on a backend
-    { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
+    { key: "toolcalls", otlp: "gen_ai.execute_tool.duration", group: "gen_ai.tool.name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
     { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
     { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
     { key: "callduration", otlp: "gen_ai.client.operation.duration", group: "gen_ai.request.model", agg: { live: "avg", backend: "avg" } },
@@ -4356,9 +4363,9 @@
       query: "tools",
       chart: "bars",
       title: (live) => live ? "Avg tool duration" : "Tool duration (sum)",
-      sub: () => "ms",
-      unit: "ms",
-      fmt: fmtDurationMs,
+      sub: () => "s",
+      unit: "s",
+      fmt: (n) => fmtDurationMs(n * 1e3),
       rows: (live) => live ? "mean" : "total",
       color: 3
     },

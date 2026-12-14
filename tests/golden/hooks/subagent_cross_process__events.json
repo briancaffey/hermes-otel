@@ -353,17 +353,6 @@
    },
    "bucket_counts": "<measured>",
    "count": 1,
-   "name": "hermes.subagent.duration",
-   "sum": "<num>",
-   "unit": "ms"
-  },
-  {
-   "attributes": {
-    "profile": "golden",
-    "role": "builder"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
    "name": "hermes.subagent.run.duration",
    "sum": "<num>",
    "unit": "s"
