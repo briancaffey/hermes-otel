@@ -1,5 +1,11 @@
 # NeMo Relay vs hermes-otel experiment (2026-12-13)
 
+> **Historical.** This experiment ran hermes-otel 1.34.0, so every hermes-otel span name below is a
+> 1.x name (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`). hermes-otel 2.0 adopted the span
+> tree NeMo Relay uses; the current comparison is the
+> [parity guide](../../website/docs/guides/nemo-relay.md) and the harness in [`parity/`](../../parity/README.md).
+> The files here are kept as recorded.
+
 One Hermes process with both NeMo Relay 0.11.1 and hermes-otel 1.34.0 enabled, 28 scripted
 scenarios (35 turns), NVIDIA-hosted Nemotron, traces to Phoenix and OpenObserve, logs and
 metrics to OpenObserve. All data is test data from a scratch `HERMES_HOME`.
