@@ -90,7 +90,7 @@ BASELINE = {
     ),
     "sink.documented_or_built": ("fail", "no file_sink setting"),
     "harness.baseline_recorded": ("pass", "2026-12-13-baseline-1.35.0.json covers all"),
-    "harness.fixture_mode": ("pass", "fixture 2026-12-13 loads (115 and 134 spans)"),
+    "harness.fixture_mode": ("pass", "fixture 2026-12-13-2.0 loads (208 and 186 spans)"),
     # Milestone B (#742-#749): the plugin's readers (adapters, live summary,
     # otel.py) run on the fixture's data, so these follow the working tree.
     # The fixture's hermes-otel side is the 1.x tree, which 2.0 does not read.
