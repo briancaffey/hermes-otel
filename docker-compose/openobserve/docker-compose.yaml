@@ -32,7 +32,7 @@
 
 services:
   openobserve:
-    image: public.ecr.aws/zinclabs/openobserve:latest
+    image: public.ecr.aws/zinclabs/openobserve:v1.1.2
     container_name: hermes-otel-openobserve
     restart: unless-stopped
     environment:
