@@ -1,0 +1,70 @@
+{
+  "link.title.Docs": {
+    "message": "文档",
+    "description": "The title of the footer links column with title=Docs in the footer"
+  },
+  "link.title.Backends": {
+    "message": "后端",
+    "description": "The title of the footer links column with title=Backends in the footer"
+  },
+  "link.title.More": {
+    "message": "更多",
+    "description": "The title of the footer links column with title=More in the footer"
+  },
+  "link.item.label.Quickstart": {
+    "message": "快速开始",
+    "description": "The label of footer link with label=Quickstart linking to /getting-started/quickstart"
+  },
+  "link.item.label.Installation": {
+    "message": "安装",
+    "description": "The label of footer link with label=Installation linking to /getting-started/installation"
+  },
+  "link.item.label.Configuration": {
+    "message": "配置",
+    "description": "The label of footer link with label=Configuration linking to /configuration/overview"
+  },
+  "link.item.label.Architecture": {
+    "message": "架构",
+    "description": "The label of footer link with label=Architecture linking to /architecture/span-hierarchy"
+  },
+  "link.item.label.Phoenix": {
+    "message": "Phoenix",
+    "description": "The label of footer link with label=Phoenix linking to /backends/phoenix"
+  },
+  "link.item.label.Langfuse": {
+    "message": "Langfuse",
+    "description": "The label of footer link with label=Langfuse linking to /backends/langfuse"
+  },
+  "link.item.label.LangSmith": {
+    "message": "LangSmith",
+    "description": "The label of footer link with label=LangSmith linking to /backends/langsmith"
+  },
+  "link.item.label.SigNoz": {
+    "message": "SigNoz",
+    "description": "The label of footer link with label=SigNoz linking to /backends/signoz"
+  },
+  "link.item.label.Jaeger": {
+    "message": "Jaeger",
+    "description": "The label of footer link with label=Jaeger linking to /backends/jaeger"
+  },
+  "link.item.label.Grafana Tempo": {
+    "message": "Grafana Tempo",
+    "description": "The label of footer link with label=Grafana Tempo linking to /backends/tempo"
+  },
+  "link.item.label.GitHub": {
+    "message": "GitHub",
+    "description": "The label of footer link with label=GitHub linking to https://github.com/briancaffey/hermes-otel"
+  },
+  "link.item.label.Issues": {
+    "message": "问题反馈",
+    "description": "The label of footer link with label=Issues linking to https://github.com/briancaffey/hermes-otel/issues"
+  },
+  "link.item.label.Hermes Agent": {
+    "message": "Hermes Agent",
+    "description": "The label of footer link with label=Hermes Agent linking to https://github.com/nousresearch/hermes-agent"
+  },
+  "link.item.label.OpenTelemetry": {
+    "message": "OpenTelemetry",
+    "description": "The label of footer link with label=OpenTelemetry linking to https://opentelemetry.io"
+  }
+}

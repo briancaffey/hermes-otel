@@ -1,0 +1,30 @@
+{
+  "title": {
+    "message": "hermes-otel",
+    "description": "The title in the navbar"
+  },
+  "logo.alt": {
+    "message": "hermes-otel",
+    "description": "The alt text of navbar logo"
+  },
+  "item.label.Docs": {
+    "message": "文档",
+    "description": "Navbar item with label Docs"
+  },
+  "item.label.Quickstart": {
+    "message": "快速开始",
+    "description": "Navbar item with label Quickstart"
+  },
+  "item.label.Backends": {
+    "message": "后端",
+    "description": "Navbar item with label Backends"
+  },
+  "item.label.Hermes Agent": {
+    "message": "Hermes Agent",
+    "description": "Navbar item with label Hermes Agent"
+  },
+  "item.label.GitHub": {
+    "message": "GitHub",
+    "description": "Navbar item with label GitHub"
+  }
+}
