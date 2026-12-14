@@ -1,18 +1,18 @@
 # Comet Opik
 
-[Opik](https://github.com/comet-ml/opik) (Apache-2.0) is one of the most-starred
-LLM observability platforms and accepts OTLP/HTTP traces on a vendor path.
-Trimmed from upstream's compose (2.2.90) to MySQL, Redis, ZooKeeper, ClickHouse,
-MinIO (+ a one-shot bucket job), the Java backend and the nginx frontend.
-Dropped: python-backend (code evaluators), guardrails, demo data, and the
-self-tracing collector. Plugin type: `opik` (since hermes-otel 1.23, #220).
+[Opik](https://github.com/comet-ml/opik) (Apache-2.0) accepts OTLP/HTTP traces
+on a vendor path. Pinned to **2.4.18** (backend and frontend). Trimmed from
+upstream's compose to MySQL 8.4.13, Redis 7.2.17, ZooKeeper 3.9.7, ClickHouse
+26.3.77.6, MinIO (plus a one-shot bucket job), the Java backend and the nginx
+frontend. Dropped: python-backend (code evaluators), guardrails, demo data and
+the self-tracing collector. Plugin type: `opik`.
 
 ## Why pick it
-- The best fit of the #232 batch for Hermes traces: `thread_id` = session id,
-  per-span `type` (`llm` / `tool` / `general`), model, provider, usage and
-  `total_estimated_cost` on every `chat` span, trace input/output.
-- Explicit mapping rules for both GenAI semconv and OpenInference, so the
-  plugin's dual-convention spans map without changes.
+- `thread_id` = session id; per-span `type` (`llm` / `tool` / `general`),
+  model, provider, usage and `total_estimated_cost` on every `chat` span; trace
+  input and output.
+- Mapping rules for both GenAI semconv and OpenInference, so the plugin's
+  spans map without changes.
 - No login locally; the `projectName` header picks the project.
 
 ## Start / stop
@@ -28,7 +28,6 @@ backends:
   - type: opik
     endpoint: http://localhost:5173
     project: hermes-agent            # optional; default is "Default Project"
-    # metrics and logs are off by default for this type (no such routes)
 ```
 
 ## Verify
@@ -36,16 +35,16 @@ backends:
 curl -s 'http://localhost:5173/api/v1/private/traces?project_name=hermes-agent&size=3' | head -c 800
 curl -s 'http://localhost:5173/api/v1/private/spans?project_name=hermes-agent&size=10' | head -c 800
 ```
+Verified 2026-12-14 (2.4.18, hermes-otel 2.0 unreleased branch): four turns,
+28 typed spans in the 2.0 tree; trace usage equals the sum of the `chat` spans.
 
 ## Caveats
-- Traces only: the OTLP resource declares `/traces` only; `/metrics` and
-  `/logs` under the same prefix are 404.
-- **The root's token roll-up is not sent to Opik** (`root_usage: false` is the
-  preset for this type since 1.24, #327): Opik sums usage over every span, and
-  the plugin's root (1.x `agent`; 2.0 the session span and `hermes.turn`)
-  carries the turn's roll-up, so a turn whose two API
-  calls total 24 299 prompt tokens used to show 48 598 at trace level (cost doubled
-  the same way). Per-span numbers are right.
+- Traces only: `/metrics` and `/logs` under the same prefix are 404. The type
+  leaves both off.
+- **The root's token roll-up is not sent** (`root_usage: false`, the preset for
+  this type). Opik sums usage over every span, and the session span and
+  `hermes.turn` carry the turn's roll-up, so trace totals and cost would double.
+  Per-span numbers are right.
 - Online evaluation rules that run Python need the dropped `python-backend`.
 - About 2.1 GB resident (ClickHouse ≈ 0.9 GB, MySQL ≈ 0.5 GB, backend ≈ 0.5 GB).
-- `OPIK_USAGE_REPORT_ENABLED` is set to `false` here (upstream defaults on).
+- `OPIK_USAGE_REPORT_ENABLED` is `false` here (upstream defaults it on).
