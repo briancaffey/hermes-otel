@@ -111,6 +111,15 @@ describe("setupProblems", () => {
     );
     expect(problems.find((p) => p.id === "env-flush_interval_ms")?.title).toContain("HERMES_OTEL_FLUSH=soon");
   });
+
+  it("does not call a read_only destination silent", () => {
+    const reader = settingsBackend(false, {
+      name: "relay",
+      signals: { traces: { supported: true, configured: "auto", exported: false, mode: "read_only", readable: true } },
+    });
+    const ids = setupProblems(report({ fields: [settingField({ key: "backends", kind: "backends", group: "Backends", value: [reader] })] })).map((p) => p.id);
+    expect(ids).not.toContain("silent-relay");
+  });
 });
 
 describe("setupSections", () => {

@@ -33,6 +33,8 @@ export type SignalState = {
   supported: boolean; // the backend type accepts this OTLP signal
   configured: "on" | "off" | "auto"; // what the entry says
   exported: boolean; // what the plugin wires (backends.resolve)
+  mode?: string; // the signal's resolved mode (2.0)
+  readable?: boolean; // whether the readers may read it (2.0)
 };
 
 export type BackendSummary = {
@@ -413,7 +415,9 @@ export function setupProblems(r: SettingsReport): SetupProblem[] {
         });
       }
     }
-    if (!exportedSignals(b).length) {
+    // A destination the readers read (a read_only entry, 2.0) is doing its
+    // job when nothing is exported to it.
+    if (!exportedSignals(b).length && !SIGNALS.some((s) => b.signals[s]?.readable)) {
       out.push({
         id: `silent-${b.name}`,
         level: "warn",
