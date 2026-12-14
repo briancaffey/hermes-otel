@@ -255,6 +255,35 @@ def looks_like_scope_value(value: Any) -> bool:
     return isinstance(value, dict) or (isinstance(value, str) and value.strip().startswith("{"))
 
 
+def looks_like_tool_calls(value: Any) -> bool:
+    """A list of tool calls where an answer is expected: a turn that ended on a
+    tool call records the call list (``[{"id": "call-…", "name": …,
+    "arguments": …}]``) as its output. Never text to show as the answer."""
+    if isinstance(value, list):
+        items = value
+    elif isinstance(value, str) and value.lstrip().startswith("["):
+        try:
+            items = json.loads(value)
+        except ValueError:
+            # a preview cut mid-list still opens like one
+            head = value.lstrip()[:200]
+            return head.startswith('[{"id"') or '"arguments"' in head
+    else:
+        return False
+    return (
+        isinstance(items, list)
+        and bool(items)
+        and all(
+            isinstance(i, dict) and ("arguments" in i or "function" in i or "name" in i)
+            for i in items
+        )
+    )
+
+
+def _not_an_answer(value: Any) -> bool:
+    return value in (None, "") or looks_like_scope_value(value) or looks_like_tool_calls(value)
+
+
 def calls_summary(spans: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     """What a trace's model calls say when the root and the turn do not (#742):
     token sums (``total``/``input``/``output``), the model of the first call,
@@ -412,16 +441,13 @@ def summarize_trace(spans: List[Dict[str, Any]]) -> Dict[str, Any]:
     prompt = rattrs.get("input.value")
     answer = rattrs.get("output.value")
     if not partial and (
-        prompt in (None, "")
-        or looks_like_scope_value(prompt)
-        or answer in (None, "")
-        or looks_like_scope_value(answer)
+        prompt in (None, "") or looks_like_scope_value(prompt) or _not_an_answer(answer)
     ):
         calls = calls_summary(spans)
         if prompt in (None, "") or looks_like_scope_value(prompt):
             prompt = calls["prompt"]
-        if answer in (None, "") or looks_like_scope_value(answer):
-            answer = calls["answer"]
+        if _not_an_answer(answer):
+            answer = None if _not_an_answer(calls["answer"]) else calls["answer"]
     return {
         "traceId": top.get("trace_id"),
         "rootName": top.get("name"),

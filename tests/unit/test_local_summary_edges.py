@@ -75,3 +75,17 @@ def test_prompt_skips_empty_user_messages_and_non_numbered_keys():
         "llm.input_messages.count": 3,
     }
     assert ls.call_prompt(attrs) == "first"
+
+
+def test_a_tool_call_list_is_not_shown_as_the_answer():
+    """A turn that ended on a tool call records the call list as its output;
+    the row shows no answer rather than that JSON."""
+    calls = '[{"id": "call-1", "name": "read_file", "arguments": "{\\"path\\": \\"a.csv\\"}"}]'
+    root = _s("r", SN.SESSION)
+    turn = _s("t", SN.TURN, "r", 1, **{"input.value": "Read a.csv", "output.value": calls})
+    row = ls.summarize_trace([root, turn])
+    assert row["input"] == "Read a.csv" and row["output"] is None
+    assert ls.looks_like_tool_calls(calls) and ls.looks_like_tool_calls(calls[:30])
+    assert not ls.looks_like_tool_calls("[1, 2] are the numbers") and not ls.looks_like_tool_calls(
+        "The answer is 4"
+    )
