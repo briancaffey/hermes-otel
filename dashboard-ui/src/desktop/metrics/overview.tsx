@@ -5,7 +5,17 @@
 import * as React from "react";
 
 import { bucketAxisLabels, bucketTimes, chartSeries } from "../../core/charts";
-import { OVERVIEW_PANELS, breakdown, labelName, overviewHeadlines, panelFigure, panelFormat, type Buckets, type OverviewPanel } from "../../core/metrics-lib";
+import {
+  OVERVIEW_PANELS,
+  breakdown,
+  labelName,
+  overviewHeadlines,
+  panelFigure,
+  panelFormat,
+  visiblePanels,
+  type Buckets,
+  type OverviewPanel,
+} from "../../core/metrics-lib";
 
 import { BarList, Legend, LineChart, seriesColor } from "../charts";
 import { fault } from "../data";
@@ -29,10 +39,9 @@ export function Headlines({ overview, isLocal }: { overview: Overview | undefine
 export function PanelGrid({ overview, loading, isLocal, bucketS }: { overview: Overview | undefined; loading: boolean; isLocal: boolean; bucketS: number }) {
   return (
     <div className="ho-metric-grid">
-      {OVERVIEW_PANELS.map((panel) => {
+      {(overview ? visiblePanels(overview.data, overview.errors, isLocal) : OVERVIEW_PANELS.filter((p) => !p.onlyWithData)).map((panel) => {
         const b = overview?.data[panel.query] ?? null;
         const error = overview?.errors[panel.query];
-        if (panel.onlyWithData && !b && !error) return null;
         return <MetricPanel key={panel.id} panel={panel} b={b} error={error} loading={loading && !overview} isLocal={isLocal} bucketS={bucketS} />;
       })}
     </div>

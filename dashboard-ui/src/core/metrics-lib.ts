@@ -133,7 +133,7 @@ export function metricSources(status: { available?: { name: string; metrics: boo
 
 // ── the overview: what each panel queries ──────────────────────────────────
 
-export type PanelKey = "tokens" | "cost" | "calls" | "tools" | "toolcalls" | "approvals" | "cache" | "cpu" | "gpu";
+export type PanelKey = "tokens" | "cost" | "calls" | "tools" | "toolcalls" | "approvals" | "cache" | "callduration" | "ttfc" | "cpu" | "gpu";
 
 /** One overview query: the canonical instrument, the attribute it groups by,
  *  the aggregation on the local store and on a backend, and which histogram
@@ -150,6 +150,8 @@ export const PANEL_QUERIES: PanelQuery[] = [
   { key: "toolcalls", otlp: "hermes.tool.duration", group: "tool_name", agg: { live: "count", backend: "sum" }, prefer: "_count" },
   { key: "approvals", otlp: "hermes.approval.count", group: "choice", agg: { live: "count", backend: "sum" } },
   { key: "cache", otlp: "hermes.prompt_cache.tokens", group: "token_type", agg: { live: "sum", backend: "sum" } },
+  { key: "callduration", otlp: "gen_ai.client.operation.duration", group: "gen_ai.request.model", agg: { live: "avg", backend: "avg" } },
+  { key: "ttfc", otlp: "hermes.api.time_to_first_chunk", group: "model", agg: { live: "avg", backend: "avg" } },
   { key: "cpu", otlp: "process.cpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
   { key: "gpu", otlp: "hw.gpu.utilization", group: "", agg: { live: "avg", backend: "avg" } },
 ];
@@ -200,6 +202,9 @@ export type OverviewPanel = {
   color?: number;
   /** Drawn only when the source records the instrument (host resources). */
   onlyWithData?: boolean;
+  /** Left out when it has nothing in the range, so a panel with data takes
+   *  its place (cost with no pricing data, approvals nobody was asked for). */
+  hideWhenEmpty?: boolean;
 };
 
 const per = (bucketS: number) => `per ${bucketS}s`;
@@ -223,6 +228,7 @@ export const OVERVIEW_PANELS: OverviewPanel[] = [
     unit: "USD",
     fmt: fmtCost,
     rows: () => "total",
+    hideWhenEmpty: true,
   },
   { id: "tokens-type", query: "tokens", chart: "bars", title: () => "Tokens by type", unit: "tokens", rows: () => "total", color: 1 },
   { id: "calls-model", query: "calls", chart: "bars", title: () => "Calls by model", unit: "calls", rows: () => "total", color: 4 },
@@ -237,7 +243,53 @@ export const OVERVIEW_PANELS: OverviewPanel[] = [
     rows: (live) => (live ? "mean" : "total"),
     color: 3,
   },
-  { id: "approvals", query: "approvals", chart: "bars", title: () => "Approvals by choice", unit: "approvals", rows: () => "total", color: 5 },
+  {
+    id: "approvals",
+    query: "approvals",
+    chart: "bars",
+    title: () => "Approvals by choice",
+    unit: "approvals",
+    rows: () => "total",
+    color: 5,
+    hideWhenEmpty: true,
+  },
+  {
+    id: "tool-calls",
+    query: "toolcalls",
+    chart: "bars",
+    title: () => "Tool calls by tool",
+    unit: "calls",
+    rows: () => "total",
+    color: 2,
+    onlyWithData: true,
+    hideWhenEmpty: true,
+  },
+  {
+    id: "call-duration",
+    query: "callduration",
+    chart: "bars",
+    title: () => "Avg model call duration",
+    sub: () => "by model",
+    unit: "s",
+    fmt: (n: number) => fmtDurationMs(n * 1000),
+    rows: () => "mean",
+    color: 4,
+    onlyWithData: true,
+    hideWhenEmpty: true,
+  },
+  {
+    id: "ttfc",
+    query: "ttfc",
+    chart: "bars",
+    title: () => "Avg time to first chunk",
+    sub: () => "by model",
+    unit: "s",
+    fmt: (n: number) => fmtDurationMs(n * 1000),
+    rows: () => "mean",
+    color: 6,
+    onlyWithData: true,
+    hideWhenEmpty: true,
+  },
   {
     id: "cpu",
     query: "cpu",
@@ -267,6 +319,19 @@ export function panelFigure(panel: OverviewPanel, b: Buckets | null, isLocal: bo
   if (panel.rows(isLocal) === "total") return seriesTotal(b);
   const vals = Object.values(b.series).flatMap((s) => s.filter((v): v is number => v != null));
   return vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null;
+}
+
+/** The overview panels to draw once the data is in: host panels only where
+ *  the source records them, and an empty `hideWhenEmpty` panel (cost with no
+ *  pricing data, approvals nobody was asked for) left out so the panels that
+ *  have data take its place. A panel whose query failed stays, to say so. */
+export function visiblePanels(data: PanelData, errors: Partial<Record<PanelKey, unknown>>, isLocal: boolean): OverviewPanel[] {
+  return OVERVIEW_PANELS.filter((p) => {
+    const b = data[p.query] ?? null;
+    if (errors[p.query]) return true;
+    if (p.onlyWithData && !b) return false;
+    return !(p.hideWhenEmpty && panelFigure(p, b, isLocal) == null);
+  });
 }
 
 /** How a panel's figures read: its own formatter, else whole numbers for

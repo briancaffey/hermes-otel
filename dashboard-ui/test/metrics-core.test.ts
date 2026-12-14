@@ -11,6 +11,7 @@ import {
   overviewHeadlines,
   panelFigure,
   panelRequest,
+  visiblePanels,
   type Buckets,
 } from "../src/core/metrics-lib";
 
@@ -124,5 +125,24 @@ describe("distinctLabels", () => {
   it("keeps the full names when the tails would collide or there is no prefix", () => {
     expect(distinctLabels(["a/gpt-4o", "b/gpt-4o"])).toEqual(["a/gpt-4o", "b/gpt-4o"]);
     expect(distinctLabels(["input", "output"])).toEqual(["input", "output"]);
+  });
+});
+
+describe("visiblePanels", () => {
+  it("gives the place of an empty cost or approvals panel to panels with data", () => {
+    const ids = visiblePanels(
+      { tokens: b({ input: [1, 2, 3] }), cost: b({}, { points: 0 }), calls: b({ m: [1, 1, 1] }), callduration: b({ m: [2, 3, null] }) },
+      {},
+      true
+    ).map((p) => p.id);
+    expect(ids).toContain("call-duration");
+    expect(ids).not.toContain("cost-time");
+    expect(ids).not.toContain("approvals");
+    expect(ids).not.toContain("ttfc");
+  });
+
+  it("keeps cost when it has data, and a failed panel to show its error", () => {
+    const ids = visiblePanels({ cost: b({ _: [0.1, 0.2, 0] }) }, { approvals: new Error("down") }, true).map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining(["cost-time", "approvals"]));
   });
 });
