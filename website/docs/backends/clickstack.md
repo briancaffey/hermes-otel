@@ -11,7 +11,7 @@ description: "Send Hermes traces, metrics and logs to ClickStack (HyperDX) — C
 **Signals:** traces + metrics + logs. **Deployment:** local (one container) · the upstream multi-container compose · Helm · ClickHouse Cloud. **Cost:** open source, no account beyond the local one the stack creates.
 
 :::tip Verified live
-2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **ClickStack all-in-one 2.48.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; metrics: token totals, 8 model calls and 4 tool calls equal the local record; logs: line count per turn equal. Dashboard adapter: tree, metrics and logs match; trace cards show no model, the model filter finds no 2.0 turn and free-text search for the prompt finds nothing (open).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **ClickStack all-in-one 2.48.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; metrics: token totals, 8 model calls and 4 tool calls equal the local record; logs: line count per turn equal. Dashboard adapter: Re-checked after the root fix (the session root now carries its turn's model, provider and prompt): every check passed (42 of 42).
 :::
 
 ## Quick start

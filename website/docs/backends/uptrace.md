@@ -11,7 +11,7 @@ description: "Uptrace — OSS all-in-one traces + metrics + logs backend on Clic
 **Signals:** traces + metrics + logs. **Deployment:** local (docker compose) or self-hosted. **Cost:** OSS (premium features require a license key).
 
 :::tip Verified live
-2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Uptrace 2.2.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record (three of the four turns: the host was overloaded and the fourth turn failed); logs: line count per turn equal. Dashboard adapter: the span tree matches, but on 2.2.0 trace cards come back without model or start time, the tool and model filters find nothing, paging returns no cursor and metric totals did not match (open; partly confounded by the failed turn).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Uptrace 2.2.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record (all four turns in the re-run; the first run lost one to host load); logs: line count per turn equal. Dashboard adapter: Re-run on a quieter host after the root fix and two adapter fixes for 2.2.0 (`startTime` on list rows, no `_trace_id in`): 41 of 42 pass; metric totals read 6 of 9 model calls (open).
 :::
 
 ## One-command quickstart

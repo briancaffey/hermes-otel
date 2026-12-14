@@ -429,7 +429,7 @@ Format: **quirk** → treatment (issue).
 - GraphQL is the only read API; Phoenix 20 dropped the `rootSpansOnly` argument (every search became a 502 on 20.20.0, #293) → the adapter introspects the `Project` type once per URL and switches to `parent_id is None`. Legacy builds default `orphanSpanAsRootSpan` on, which leaks provider-call spans (`chat`, 1.x `api.*`) whose parent was paged out → forced off.
 - A project is the service → the `service` filter is `none`; a missing `project_name` is an error that lists the projects, never a silent fallback (#159).
 - `attributes` comes back as one nested JSON string → flattened to dotted keys by the adapter.
-- 2.0 (verified 2026-12-14): the model filter finds no 2.0 turn and free-text search for the prompt finds nothing (the prompt and model are on `hermes.turn`, the list reads the session root); the span tree reads back right. Open.
+- 2.0 (verified 2026-12-14): since the plugin fix of 2026-12-14 the session root carries the turn's model, provider, prompt and answer under `trace_scope: turn`, so cards, the model filter and free-text search read them there; re-checked live the same day (batch B261214-030734: 32 pass, 7 skip, 0 fail).
 
 ### Langfuse (`langfuse`, v3 and v4)
 - Vendor ingest prefix `/api/public/otel` → `langfuse_traces_url` completes a root URL, the prefix, or the full URL (a root URL used to be posted as-is and every export died with a 405 that only the `opentelemetry` logger saw; PR #169, and the reason #167 added the per-batch `SUCCESS|FAILURE` lines to debug.log).
@@ -442,7 +442,8 @@ Format: **quirk** → treatment (issue).
 - Langfuse drops the `tool.` prefix on TOOL observations → restored by the adapter.
 - Ingest is asynchronous through MinIO → traces appear 10-20 s after a SUCCESS.
 - v3 and v4 do not share data → `down -v` when switching `LANGFUSE_VERSION`. Port 3000 collides with Grafana (LGTM) and Latitude.
-- 2.0 (verified 2026-12-14, 3.227.1): tree and model filter read back right; cards show no model (the session root has none). Open.
+- 2.0 (verified 2026-12-14): since the plugin fix of 2026-12-14 the session root carries the turn's model, provider, prompt and answer under `trace_scope: turn`, so cards, the model filter and free-text search read them there; re-checked live the same day (3.227.1, batch B261214-031408: 28 pass, 11 skip, 0 fail).
+- Span kinds: observations carry no OTel span kind, only Langfuse's own type (GENERATION, CHAIN, AGENT, TOOL), and `metadata.attributes` keeps `openinference.span.kind` / `traceloop.span.kind` but not the OTLP kind; the adapter reads every span as INTERNAL. Langfuse drops it, not the adapter (checked on `/api/public/observations`, 3.227.1, 2026-12-14).
 
 ### LangSmith (`langsmith`)
 - OTLP since 1.26 (#415): `POST /otel/v1/traces` on `api.smith.langchain.com` with `x-api-key` and an optional `Langsmith-Project` header; traces only. A regular `backends:` entry, so it fans out with the rest.
@@ -458,6 +459,7 @@ Format: **quirk** → treatment (issue).
 - No column for the OTLP `event_name` field → events filter on the `event.name` attribute (#268). A list panel returns only the columns asked for, and numeric attributes come back empty unless requested as `float64` (#297).
 - The autocomplete catalogue is one bounded page → one search per metric namespace.
 - Ports remapped (4318 → 4328, 4317 → 4327, 8080 → 3301) so it coexists with LGTM and Jaeger.
+- Fresh volume, v0.154.0 / collector v0.166.0 (2026-12-14): the collector waits for its schema migrations (about three minutes on a loaded host) before it accepts OTLP; a batch sent in that window was lost (0 spans in ClickHouse) → wait for `Starting health_check extension` in `signoz-otel-collector`'s log before sending. 2.0 check after that: 41 of 42; metric totals read 5 of 8 model calls (open, the same shortfall as Uptrace 2.2.0).
 
 ### Jaeger (`jaeger`, v1 and v2)
 - Traces only → `metrics=False, logs=False` in the spec; a forced `metrics: true` is expected to 404.
@@ -478,7 +480,7 @@ Format: **quirk** → treatment (issue).
 - The upstream stack is 15-17 containers with a FUSE sandbox runner and Traefik on the Docker socket → the folder keeps eleven (nginx front door on 3060), enough for ingest and the UI's tracing views.
 - Verified 2026-10-11 (api v0.122.x): 7 spans typed `agent` / `chat` / `tool` from one turn; dashboard verify harness PASS 35 / SKIP 13 from a fresh four-turn batch (skips = UI deep link, metrics, logs); ~2 GB resident.
 - The frontend is now `agenta-web-mobile` with command `node ./mobile/server.js`, as in upstream's v0.133 compose; the stack started and took spans on 2026-12-14.
-- 2.0 (verified 2026-12-14): the adapter reads the tree right, but cards show no model, the model filter finds no 2.0 turn and free-text search for the prompt finds nothing (the prompt is on `hermes.turn`). Open.
+- 2.0 (2026-12-14): the first check found cards without a model and the model filter finding no 2.0 turn; since the plugin fix of 2026-12-14 the session root carries the turn's model, provider, prompt and answer under `trace_scope: turn`, so cards, the model filter and free-text search read them there. Not re-checked live on this backend.
 
 ### Gigapipe (`gigapipe`, formerly qryn)
 - One port for OTLP ingest and the Tempo, Prometheus and Loki APIs → the `lgtm` adapter subclass defaults every sibling URL to the entry's origin; 3100 remapped to 3110 (LGTM's Loki).
@@ -489,8 +491,8 @@ Format: **quirk** → treatment (issue).
 - Loki streams carry every attribute as a label (`hermes_session_id`, `trace_id`, `span_id`), a `level` label and no scope name → LogQL stages on those labels, `level=~` for the severity floor, logger filter and loggers list unsupported; the nanosecond cursor as `end` dropped the rest of that second → the bound is rounded up to the next second and `strictly_older()` cuts.
 - Trace ids upper-case from a tag search, lower-case from TraceQL → lower-cased and padded.
 - Verified 2026-10-11 (v5.5.3): 7 spans, 28 log lines, 27 metric names from one turn; ~16 MB + ~300 MB resident. Dashboard-verify PASS 46 / SKIP 5 (UI link, loggers).
-- 2.0 (verified 2026-12-14): the session root carries no model and the adapter does not read the turn → trace cards show no model and the model filter finds no 2.0 turn; the span tree itself reads back right. Open.
-- Span kinds do not survive the read path: every span comes back INTERNAL, `chat` spans included (2026-12-14, v5.7.0).
+- 2.0 (2026-12-14): the first check found cards without a model and the model filter finding no 2.0 turn; since the plugin fix of 2026-12-14 the session root carries the turn's model, provider, prompt and answer under `trace_scope: turn`, so cards, the model filter and free-text search read them there. Not re-checked live on this backend.
+- Span kinds do not survive the read path: every span comes back INTERNAL, `chat` spans included (2026-12-14, v5.7.0). Gigapipe drops the kind: its `/api/traces/{id}` answers OTLP JSON with no `kind` field (as the adapter records), so there is nothing to read.
 
 ### Aspire Dashboard (`aspire`)
 - Standard `/v1/*` on the OTLP/HTTP port, UI and read API on another → `endpoint` is the OTLP port, `query_port` the UI port; anonymous mode needs no key, `x-otlp-api-key` from `api_key` otherwise.
@@ -520,7 +522,7 @@ Format: **quirk** → treatment (issue).
 - The Collector lower-cases `SeverityText` → upper-cased again on read; `otelcol_*` self-metrics land in `otel_metrics_gauge` → `metrics_match` keeps the plugin's namespaces.
 - Ports remapped to 3050 / 4407 / 4408 / 8124 (upstream 8080 / 4317 / 4318 / 8123 collide with hn.fm, LGTM, Jaeger and Uptrace); 3-day TTL; 2.6 GB image, about 1.1 GB resident.
 - Verified 2026-10-11 (2.40.0): 7 spans, 28 log rows, 6 sum and 7 histogram metrics from one turn; dashboard-verify PASS 51.
-- 2.0 (verified 2026-12-14, 2.48.0): cards show no model, the model filter finds no 2.0 turn and free-text search for the prompt finds nothing; tree, metrics and logs read back right. Open.
+- 2.0 (verified 2026-12-14): since the plugin fix of 2026-12-14 the session root carries the turn's model, provider, prompt and answer under `trace_scope: turn`, so cards, the model filter and free-text search read them there; re-checked live the same day (2.48.0, batch B261214-030734: 42 pass, 0 fail).
 
 ### GreptimeDB (`greptime`)
 - OTLP lives under `/v1/otlp` → the resolver completes an origin or the prefix to `/v1/otlp/v1/traces`; the other two URLs are derived.
@@ -555,7 +557,7 @@ Format: **quirk** → treatment (issue).
 - Trace ids lose leading zeros → re-padded to 32 hex digits to match Loki and the live store.
 - Older builds reject `| select(...)` with a 4xx → retried once without it.
 - No UI of its own → `ui_url` pointing at Grafana gives an Explore link (`grafana_datasource_uid`, default `tempo`).
-- 2.0 (verified 2026-12-14): the session root carries no model and the adapter does not read the turn → trace cards show no model and the model filter finds no 2.0 turn; the span tree itself reads back right. Open.
+- 2.0 (2026-12-14): the first check found cards without a model and the model filter finding no 2.0 turn; since the plugin fix of 2026-12-14 the session root carries the turn's model, provider, prompt and answer under `trace_scope: turn`, so cards, the model filter and free-text search read them there. Not re-checked live on this backend.
 
 ### Grafana LGTM (`lgtm`)
 - Functionally the generic `otlp` type → kept as a distinct type so the config says what it is and the banner reads `LGTM`.
@@ -567,7 +569,7 @@ Format: **quirk** → treatment (issue).
 - A `tempo` entry and an `lgtm` entry feeding the same Tempo return duplicate span ids until compaction → de-duplicated in the detail.
 - The bundled collector's `spanmetrics` connector uses the plugin's attribute names (`llm.provider`, `llm.model_name`, `openinference.span.kind`, `hermes.session.kind`, `hermes.tool.outcome`) → RED metrics without Python emitting them.
 - Keeps 3000 and 4318, so it cannot run beside Langfuse / Latitude or Jaeger; `all.sh` skips it.
-- 2.0 (verified 2026-12-14): the session root carries no model and the adapter does not read the turn → trace cards show no model and the model filter finds no 2.0 turn; the span tree itself reads back right. Open.
+- 2.0 (verified 2026-12-14): since the plugin fix of 2026-12-14 the session root carries the turn's model, provider, prompt and answer under `trace_scope: turn`, so cards, the model filter and free-text search read them there; re-checked live the same day (0.43.0, batch B261214-030734: 42 pass, 0 fail).
 
 ### Uptrace (`uptrace`)
 - Auth is a **DSN** in the `uptrace-dsn` header, not a key → `dsn` / `dsn_env` / `OTEL_UPTRACE_DSN` / `UPTRACE_DSN`; the resolver never parses it. The exporter still needs `endpoint` next to `dsn` (#298).
@@ -579,7 +581,7 @@ Format: **quirk** → treatment (issue).
 - A counter's `$m` is forward-filled at each interval end and `delta($m)` loses the first interval; histogram `count($m)` is the number of samples, not observations → the adapter computes increases itself per `service_instance_id` and derives the count as `sum($m)/avg($m)` (#298).
 - `_span_id` is an "unsupported attr" for per-span logs → `_parent_id` is used; the end bound is floored to the second.
 - Trimmed from upstream's 12-service compose to 4 containers (20 s instead of 60 s). Host ports 5432, 8123, 9000 collide with other Postgres / ClickHouse stacks.
-- 2.2.0 (2026-12-14, one run on an overloaded host): the tree reads back right, but list rows come back without model or start time, the tool and model filters find nothing and `has_more` comes without `next_before_ns`. Looks like a 2.2.0 API change in the list path. Open.
+- 2.2.0 (2026-12-14, re-run on a quieter host): two API changes, fixed in the adapter the same day: list rows carry `startTime` where 2.1 had `time` (cards had no start, `has_more` came without `next_before_ns`), and `where _trace_id in (...)` is refused (`unsupported trace id filter: in`, now a structured error), which emptied the tool filter's root lookup; the adapter retries it as `_trace_id = ... or ...`. With the root fix: batch B261214-031650, 41 pass, 1 fail: M2 metric totals read 6 of 9 model calls and about two thirds of the tokens on every re-score. Open, not investigated.
 
 ### OpenObserve (`openobserve`)
 - Org in the URL path (`/api/<org>/v1/traces`) and a `stream-name` header → the resolver builds Basic auth and the header; a wrong path 404s silently, a bad stream name is a 400.
@@ -590,7 +592,7 @@ Format: **quirk** → treatment (issue).
 - Numbers sometimes come back as digit strings → converted.
 - A trace detail needs a window → `trace_window_days` (default 90).
 - One container, no port collisions: the safe default.
-- 2.0 (verified 2026-12-14): the model filter finds no 2.0 turn and free-text search for the prompt finds nothing (the prompt and model are on `hermes.turn`, the list reads the session root); the span tree reads back right. Open.
+- 2.0 (verified 2026-12-14): since the plugin fix of 2026-12-14 the session root carries the turn's model, provider, prompt and answer under `trace_scope: turn`, so cards, the model filter and free-text search read them there; re-checked live the same day (v1.2.0, batch B261214-030734: 42 pass, 0 fail).
 - `latest` was v1.2.0 on 2026-12-14; v1.2.0 migrates the data volume so that v1.1.2 then refuses to start (`Migration file ... is missing`). Do not pin down across that.
 
 ### Parseable (`parseable` for Cloud / Enterprise, `otlp` + collector for OSS)

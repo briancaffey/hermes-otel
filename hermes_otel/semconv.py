@@ -226,6 +226,22 @@ ROWS: Tuple[Row, ...] = (
         "The turn's number, set when the turn ends: with the default `trace_scope: turn` the session span covers one turn (the trace stays one per turn); with `trace_scope: session`, the latest turn's",
     ),
     Row(
+        (
+            "llm.model_name",
+            "llm.provider",
+            "gen_ai.request.model",
+            "gen_ai.response.model",
+            "gen_ai.provider.name",
+            "hermes.provider",
+            "input.value",
+            "output.value",
+        ),
+        "invoke_agent hermes.session",
+        "model",
+        "string",
+        "`trace_scope: turn` only: copied from the turn when it ends (model, provider, prompt, answer, as the turn carries them under `content_capture`), so a backend's trace list, model filter and free-text search find the turn on the root. Not set with `trace_scope: session`, whose turns may differ",
+    ),
+    Row(
         ("hermes.session.turn_count", "hermes.session.end_reason"),
         "invoke_agent hermes.session",
         "session",
@@ -1637,6 +1653,28 @@ TURN_IO_PREFIXES: Tuple[str, ...] = tuple(
     )
 )
 SESSION_ROLLUP_PREFIXES: Tuple[str, ...] = tuple(p + "." for p in ("gen_ai.usage", "hermes.cost"))
+#: What a ``trace_scope: turn`` session span copies from the one turn it wraps
+#: when the turn ends, so a backend's trace list, model filter and free-text
+#: search find the turn on the trace root (the 1.x root carried them).
+TURN_DESCRIBING_KEYS: Tuple[str, ...] = (
+    "llm.model_name",
+    "llm.provider",
+    "gen_ai.request.model",
+    "gen_ai.response.model",
+    "gen_ai.provider.name",
+    "hermes.provider",
+    "input.value",
+    "output.value",
+)
+
+
+def turn_describing_attributes(turn: Any) -> Dict[str, Any]:
+    """The :data:`TURN_DESCRIBING_KEYS` the ended ``turn`` span carries (empty
+    values and a missing span give nothing)."""
+    attrs = getattr(turn, "attributes", None) or {}
+    return {k: attrs[k] for k in TURN_DESCRIBING_KEYS if attrs.get(k) not in (None, "")}
+
+
 ERROR_TYPE_KEY = "error.type"
 TOOL_NAME_KEY = "tool.name"
 

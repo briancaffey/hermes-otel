@@ -396,6 +396,55 @@ class TestTraces:
         adapter.search(StructuredFilter(), 1_790_000_000, 1_790_500_000, 1)
         assert seen["params"]["limit"] == 2
 
+    def test_2_2_rows_carry_start_time_and_reject_trace_id_in(self, adapter, monkeypatch):
+        # Uptrace 2.2.0 (2026-12-14): list rows say ``startTime`` (ms), not
+        # ``time``; ``_trace_id in (...)`` comes back as a structured error
+        # (``unsupported trace id filter: in``), the same set as ``or`` works.
+        queries = []
+        tool = {
+            "id": "s1",
+            "traceId": "t1",
+            "parentId": "p1",
+            "name": "execute_tool terminal",
+            "startTime": 1797236256265.68,
+            "duration": 10.0,
+            "attrs": {},
+        }
+        root = {**tool, "id": "r1", "parentId": "", "name": "invoke_agent hermes.session"}
+
+        def fake_get(path, start_s, end_s, params=(), end_ms=None):
+            q = dict(params).get("query", "")
+            queries.append(q)
+            if "_trace_id in" in q:
+                up._raise_query_errors(
+                    {"query": [{"error": {"message": "unsupported trace id filter: in"}}]}
+                )
+            return {"spans": [root] if "_trace_id =" in q else [tool]}
+
+        monkeypatch.setattr(adapter, "_dialect", lambda: up._DIALECTS["2.1"])
+        monkeypatch.setattr(adapter, "_get", fake_get)
+        out = adapter.search(
+            StructuredFilter(attr_equals={"tool.name": "terminal"}, roots_only=False),
+            1_790_000_000,
+            1_800_000_000,
+            10,
+        )
+        assert queries[-1].endswith('where _trace_id = "t1"')
+        t = out["traces"][0]
+        assert t["rootTraceName"] == "invoke_agent hermes.session"  # recarded from the root
+        assert t["startTimeUnixNano"] == "1797236256265680000"
+
+    def test_structured_query_errors_read_their_message(self):
+        with pytest.raises(HTTPException, match="unsupported trace id filter: in"):
+            up._raise_query_errors(
+                {
+                    "query": [
+                        {"error": None},
+                        {"error": {"message": "unsupported trace id filter: in"}},
+                    ]
+                }
+            )
+
     def test_logs_by_span_id_filter_on_the_parent_column(self, adapter, fake_http):
         from hermes_otel.dashboard.backends.base import LogFilter
 

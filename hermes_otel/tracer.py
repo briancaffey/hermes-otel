@@ -59,7 +59,7 @@ from .instruments import (
 )
 from .pipeline import _OTEL_AVAILABLE, Pipeline, build_pipeline
 from .plugin_config import SHORT_FINGERPRINT_CHARS, HermesOtelConfig, load_config
-from .semconv import SESSION_ROLLUP_PREFIXES
+from .semconv import SESSION_ROLLUP_PREFIXES, turn_describing_attributes
 from .session_state import PerSession, SessionState
 from .severity import severity_number
 from .span_tracker import (
@@ -991,6 +991,11 @@ class HermesOTelPlugin:
             self.spans.mark_scope_idle(session_id)
             return
         if self.spans.has_span(scope):
+            # trace_scope: turn: the session span wraps exactly this turn, so it
+            # can say what the turn was (model, provider, prompt, answer). A
+            # backend's trace list, model filter and free-text search read the
+            # root; without these the 2.0 root lists as "no model" there.
+            rollup = {**turn_describing_attributes(turn), **rollup}
             self.end_span(
                 scope,
                 attributes=rollup,
