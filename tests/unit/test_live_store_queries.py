@@ -114,6 +114,21 @@ class TestHelpers:
         assert s["rootName"] == "hermes.turn" and s["rootKind"] == "agent" and s["error"] is True
         assert s["session"] == "s" and s["model"] == "m" and s["turn"] == 3 and s["spanCount"] == 2
 
+    def test_a_rotated_turn_is_listed_under_the_root_session(self):
+        """Compaction with in_place false gives the turn the child session's
+        id; the row, like a backend's, names the root's session (#754)."""
+        spans = [
+            _span("t", "invoke_agent hermes.session", "r", None, {"hermes.session_id": "old"}),
+            _span(
+                "t",
+                "hermes.turn",
+                "u",
+                "r",
+                {"hermes.session_id": "new", "hermes.session.rotated_from": "old"},
+            ),
+        ]
+        assert summarize_trace(spans)["session"] == "old"
+
     def test_summarize_trace_previews_the_root_content(self):
         long = "x" * 600
         s = summarize_trace(

@@ -435,7 +435,11 @@ def summarize_trace(spans: List[Dict[str, Any]]) -> Dict[str, Any]:
         "tokens": totals["tokens"],
         "cost": totals["cost"],
         "error": any(s.get("status") == "ERROR" for s in spans),
-        "session": _session_of(rattrs)
+        # The root's session first: a turn Hermes rotated mid-way (compaction
+        # with in_place false) carries the child session's id, and a backend's
+        # trace row reads the root's (#754).
+        "session": _session_of(tattrs)
+        or _session_of(rattrs)
         or next(
             (
                 _session_of(s.get("attributes") or {})
