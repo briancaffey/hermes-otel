@@ -47,6 +47,7 @@ from .shapes import (
     SpanRow,
     card_from_trace,
     otlp_attrs_to_dict,
+    otlp_kind,
     otlp_status,
     span_count_of,
     to_int,
@@ -172,6 +173,7 @@ def _v3_row(span: Dict[str, Any], service: str) -> SpanRow:
         attrs=attrs,
         service=service,
         status=_status_of(attrs),
+        kind=otlp_kind(span.get("kind")),
     )
 
 
@@ -418,6 +420,8 @@ class JaegerAdapter(BackendAdapter):
             attrs=attrs,
             service=_service_name_for_span(span, processes),
             status=_status_of(attrs),
+            # Jaeger keeps the OTLP kind as the ``span.kind`` tag (``client``).
+            kind=otlp_kind(attrs.get("span.kind")),
         )
 
     # ── Public API ───────────────────────────────────────────────────
