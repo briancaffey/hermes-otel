@@ -85,11 +85,11 @@ turns together: 3 traces, 26+ spans, 97 log records.
 - **No OTLP JSON export and no SQL in v0.5.0.** The current `main` documents
   `GET /export/traces/{id}` and a read-only `query` method; the v0.5.0 image
   has neither (an unknown `GET` path returns the app's HTML with `200`; `query`
-  is `method not found`). Pin `ODV_VERSION` when they ship.
+  is `method not found`). Change the pinned tag in the compose file when they ship.
 - Logs emitted outside a turn (plugin start-up, shutdown) carry no trace id.
 - Storage is per container volume; `down -v` wipes it. The upstream release
   notes say v0.5.0 changed the on-disk schema, so wipe the volume when
-  changing `ODV_VERSION`.
+  changing the image tag.
 - Port 3070 and 4428 collide with nothing else in this directory.
 
 ## otel-tui (no compose file)
