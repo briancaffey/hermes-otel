@@ -32,6 +32,12 @@
       "more": "hermes-otel"
     },
     {
+      "id": "idle-session-span-at-gateway-stop",
+      "what": "trace_scope: session (the session variant): when the harness stops the gateway with SIGTERM while gateway-two-turns is idle, our session span is never exported; the two turns are one trace under a parent that is missing (depth 3 vs 4, 5.5 vs 6.0 spans per turn on 2026-12-14). Relay exports its session span.",
+      "why": "A graceful gateway stop runs on_session_finalize only for sessions with a turn in progress and then exits through os._exit, which skips the plugin's atexit shutdown; Relay's runtime is flushed by Hermes before that exit. tree.depth_match and tree.span_count_per_turn fail in the session variant for this reason. See the limitations page.",
+      "more": "relay"
+    },
+    {
       "id": "plugin-only-spans",
       "what": "hermes.approval <pattern> on approval-deny and approval-once (10 vs 9 spans each) and hermes.skill <name> on skill-use (12 vs 11) are ours only.",
       "why": "Relay records the approval and the skill load as attributes or a mark, not spans.",

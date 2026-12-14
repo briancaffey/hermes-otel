@@ -26,6 +26,10 @@ With the default `trace_scope: turn`, each turn is its own trace. The turns of a
 
 `hermes.turn.number` is counted per process. A gateway restarted mid-session starts again at 1. A resumed session (`hermes -r`) counts the user prompts Hermes passes; after compaction this can be lower than the true count.
 
+## A stopped gateway loses an idle session span {#a-stopped-gateway-loses-an-idle-session-span}
+
+With `trace_scope: session`, the session span stays open between turns. If the gateway stops while the session is idle, that span is never exported. Its turns are still exported, in one trace, under a parent that never arrives. A graceful gateway stop (SIGTERM, `hermes gateway stop`) runs `on_session_finalize` only for sessions with a turn in progress, then exits through `os._exit`, which skips the plugin's `atexit` shutdown. The span is ended and exported only when the session ends, after `session_idle_timeout_ms`, or when the process exits normally. The default `trace_scope: turn` is not affected. Measured on 2026-12-14 (Hermes checkout 0d1146454c1): in the parity `session` variant, gateway-two-turns had both turns in one trace and no session span, so `tree.depth_match` and `tree.span_count_per_turn` fail ([NeMo Relay guide](/guides/nemo-relay#results)).
+
 ## Open spans live in memory
 
 Open spans are held in memory. If Hermes crashes, spans that were open, or queued and not yet exported, are lost. On the next turn the [orphan sweep](/architecture/orphan-sweep) closes stale roots with `hermes.turn.final_status=timed_out`.

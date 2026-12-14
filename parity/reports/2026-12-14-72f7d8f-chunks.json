@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-14T10:30:21+00:00",
- "git_sha": "72f7d8f",
+ "generated_at": "2026-12-14T10:56:38+00:00",
+ "git_sha": "891674e-dirty",
  "source": {
   "kind": "live",
   "path": ".parity-chunks",
@@ -872,6 +872,12 @@
    "more": "hermes-otel"
   },
   {
+   "id": "idle-session-span-at-gateway-stop",
+   "what": "trace_scope: session (the session variant): when the harness stops the gateway with SIGTERM while gateway-two-turns is idle, our session span is never exported; the two turns are one trace under a parent that is missing (depth 3 vs 4, 5.5 vs 6.0 spans per turn on 2026-12-14). Relay exports its session span.",
+   "why": "A graceful gateway stop runs on_session_finalize only for sessions with a turn in progress and then exits through os._exit, which skips the plugin's atexit shutdown; Relay's runtime is flushed by Hermes before that exit. tree.depth_match and tree.span_count_per_turn fail in the session variant for this reason. See the limitations page.",
+   "more": "relay"
+  },
+  {
    "id": "plugin-only-spans",
    "what": "hermes.approval <pattern> on approval-deny and approval-once (10 vs 9 spans each) and hermes.skill <name> on skill-use (12 vs 11) are ours only.",
    "why": "Relay records the approval and the skill load as attributes or a mark, not spans.",
@@ -879,7 +885,7 @@
   },
   {
    "id": "status-on-scope-spans",
-   "what": "Session, turn and logical-call spans are OK or ERROR on ours (0 of 350 spans UNSET) and UNSET on Relay.",
+   "what": "Session, turn and logical-call spans are OK or ERROR on ours (0 of 384 spans UNSET) and UNSET on Relay.",
    "why": "The plugin sets the outcome it knows on every span it ends (#729); Relay sets a status only on calls and tools.",
    "more": "hermes-otel"
   },
@@ -897,13 +903,13 @@
   },
   {
    "id": "stream-chunks",
-   "what": "llm.chunk: Relay sends one mark per provider chunk by default (5176 in the final run, 364 in the chunks variant); ours only with logs.events.stream_chunks: true, one per text delta Hermes's stream observer delivers (31 in the chunks variant).",
+   "what": "llm.chunk: Relay sends one mark per provider chunk by default (5369 in the final run, 322 in the chunks variant); ours only with logs.events.stream_chunks: true, one per text delta Hermes's stream observer delivers (39 in the chunks variant).",
    "why": "Hermes's on_stream_delta reports the text after scrubbing, not each provider chunk, and reasoning deltas only with plugins.stream_reasoning_deltas; per-chunk records are opt-in because a long reply is hundreds of them.",
    "more": "relay"
   },
   {
    "id": "logs-and-metrics",
-   "what": "Ours sends Hermes's own log lines by logger plus structured events (52 kinds, 1566 records) and 30 metric families; Relay sends its marks and llm.chunk (3 kinds, 5180 records) and 1 metric family.",
+   "what": "Ours sends Hermes's own log lines by logger plus structured events (52 kinds, 1706 records) and 27 metric families; Relay sends its marks and llm.chunk (3 kinds, 5372 records) and 1 metric family.",
    "why": "The plugin bridges Hermes's Python logging and records its own instruments; Relay exports what its runtime marks.",
    "more": "hermes-otel"
   },
