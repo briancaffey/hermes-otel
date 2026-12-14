@@ -14,34 +14,38 @@ Hermes fires lifecycle events as it works through a turn. hermes-otel subscribes
 
 | Hook | When it fires | Span it creates / ends |
 |---|---|---|
-| `on_session_start` | Start of a session (CLI, Telegram, cron, etc.) | Opens the turn root, named `agent` (or `cron` for a cron job) |
-| `pre_llm_call` | Hermes is about to send a prompt to the model | Opens `llm.{model}` |
-| `pre_api_request` | Right before an HTTP request to the provider | Opens `api.{model}` |
-| `post_api_request` | HTTP response received | Closes `api.{model}`, attaches token counts |
-| `pre_tool_call` | Hermes is about to run a tool | Opens `tool.{name}` |
-| `post_tool_call` | Tool finished (or errored) | Closes `tool.{name}`, attaches result |
-| `post_llm_call` | LLM call resolved | Closes `llm.{model}` |
-| `on_session_end` | Turn complete | Closes the `agent` / `cron` root, attaches turn summary, force-flushes |
+| `on_session_start` | Start of a session (CLI, Telegram, cron, etc.) | Opens the trace root `invoke_agent hermes.session` and the turn, `hermes.turn`, under it |
+| `pre_llm_call` | Hermes is about to start the turn's agent loop | Records the user message on `hermes.turn` (and opens the session span and turn on a later turn of the session) |
+| `pre_api_request` | Right before an HTTP request to the provider | Opens `chat {model}` under the model step's `hermes.logical_llm_call`, opening that under the turn for a new step |
+| `post_api_request` | HTTP response received | Closes `chat {model}`, attaches token counts |
+| `pre_tool_call` | Hermes is about to run a tool | Ends the model step's logical call; opens `execute_tool {name}` under the turn |
+| `post_tool_call` | Tool finished (or errored) | Closes `execute_tool {name}`, attaches result |
+| `post_llm_call` | The agent loop has its final answer | Records the response on `hermes.turn` |
+| `on_session_end` | Turn complete | Closes the logical call, `hermes.turn` and the session span, attaches the turn summary, force-flushes |
 
-Because `pre_*` opens and `post_*` closes, the span tree naturally nests:
+The span tree of a turn with one tool call:
 
 ```text
-agent
-└── llm.claude-sonnet-4-6
-    ├── api.claude-sonnet-4-6          (round-trip 1: model asks to call a tool)
-    │   └── tool.bash                  (tool runs, result returned)
-    └── api.claude-sonnet-4-6          (round-trip 2: model sees tool result, answers)
+invoke_agent hermes.session                (the trace root, one per turn)
+└── hermes.turn                            (the turn: user message in, answer out, turn summary)
+    ├── hermes.logical_llm_call            (model step 1: the model asks to call a tool)
+    │   └── chat claude-sonnet-4-6         (its HTTP round-trip)
+    ├── execute_tool bash                  (the tool runs, result returned)
+    └── hermes.logical_llm_call            (model step 2: the model sees the result and answers)
+        └── chat claude-sonnet-4-6
 ```
 
-## Why two `api.*` spans under one `llm.*`?
+The names and nesting are those NVIDIA NeMo Relay exports for Hermes, so a view built for one reads the other (see [hermes-otel 2.0 and NeMo Relay](/guides/nemo-relay)). 1.x named the same turn `agent` → `llm.{model}` → `api.{model}`, `tool.{name}`; see [Migrating to 2.0](/guides/migrating-to-2).
 
-Because a single user turn usually involves **multiple HTTP round-trips**. The typical flow:
+## Why a logical call around each `chat` span?
+
+Because a single user turn usually involves **several model steps**, and a step can take more than one HTTP request. The typical flow:
 
 1. Hermes sends the prompt → model responds with `tool_calls`
 2. Hermes runs each tool → sends tool results back
 3. Model responds with final text → turn done
 
-That's two `api.*` calls but one logical `llm.*` turn. Tools run during a round-trip, so a `tool.*` span is a child of the `api.*` span that asked for it. The parent `llm.*` span carries the user message (input) and the final assistant response (output), so at a glance you see what the user asked and what they got back. By default each `api.*` span also carries the complete request and response (see [Conversation capture](/configuration/conversation-capture)).
+That's two model steps, each a `hermes.logical_llm_call`. If a request fails and Hermes retries it, or falls back to another provider, the retry is a second `chat` span under the same logical call, so a step reads as one thing however many requests it took. Tools run between steps, so an `execute_tool` span is a child of the turn, after the logical call that asked for it. The `hermes.turn` span carries the user message (input) and the final assistant response (output), so at a glance you see what the user asked and what they got back. By default each `chat` span also carries the complete request and response (see [Conversation capture](/configuration/conversation-capture)).
 
 ## Dual-convention attributes
 
@@ -75,7 +79,7 @@ Each backend gets its own `BatchSpanProcessor` with its own worker thread and qu
 
 ## Privacy mode
 
-The agent's work is full of user text: prompts, tool arguments, tool results. By default (`content_capture: full`) the plugin records it, including the complete prompt and response on every `api.*` span. For shared deployments where that content must not leave the process:
+The agent's work is full of user text: prompts, tool arguments, tool results. By default (`content_capture: full`) the plugin records it, including the complete prompt and response on every `chat` span. For shared deployments where that content must not leave the process:
 
 ```yaml
 content_capture: "off"
@@ -87,11 +91,11 @@ The content attributes (`input.value`, `output.value`, `gen_ai.input.messages` a
 
 **Emitted today:**
 
-- Span tree (`agent` / `llm` / `api` / `tool`, plus skills, approvals, sub-agents and kanban)
+- Span tree (session / turn / logical call / `chat` / `execute_tool`, plus skills, approvals, sub-agents and kanban)
 - Token counts (prompt / completion / cache read / cache write)
 - Model name, provider, finish reason
 - Tool name + args + result + outcome
-- The complete prompt and response on each `api.*` span (`content_capture: full`, the default)
+- The complete prompt and response on each `chat` span (`content_capture: full`, the default)
 - Per-turn summary (tool count, skill count, API count, final status)
 - Metrics (counters + histograms), exported every `flush_interval_ms` (60 s by default) and at the end of each turn
 - Logs and structured events, when you turn them on ([Logs and events](/configuration/logs))
