@@ -41,7 +41,7 @@
 
 services:
   langtrace:
-    image: scale3labs/langtrace-client:${LANGTRACE_VERSION:-4.0.11}
+    image: scale3labs/langtrace-client:4.0.11
     container_name: hermes-otel-langtrace
     restart: on-failure:5
     depends_on:
@@ -77,7 +77,7 @@ services:
       - "${LANGTRACE_PORT:-3040}:3000"
 
   postgres:
-    image: postgres:16.2-bookworm
+    image: postgres:16.16-bookworm
     container_name: hermes-otel-langtrace-postgres
     restart: unless-stopped
     environment:
@@ -93,7 +93,7 @@ services:
       retries: 15
 
   clickhouse:
-    image: clickhouse/clickhouse-server:24.5.1.1763-alpine
+    image: clickhouse/clickhouse-server:24.5.8.10-alpine
     container_name: hermes-otel-langtrace-clickhouse
     restart: unless-stopped
     environment:

@@ -74,7 +74,7 @@ x-langwatch-deps: &langwatch-deps
 
 services:
   app:
-    image: langwatch/langwatch:${LANGWATCH_VERSION:-latest}
+    image: langwatch/langwatch:3.35.0
     container_name: hermes-otel-langwatch
     restart: unless-stopped
     environment: *langwatch-env
@@ -83,7 +83,7 @@ services:
       - "${LANGWATCH_PORT:-5560}:5560"
 
   workers:
-    image: langwatch/langwatch:${LANGWATCH_VERSION:-latest}
+    image: langwatch/langwatch:3.35.0
     container_name: hermes-otel-langwatch-workers
     restart: unless-stopped
     command: ["pnpm", "run", "start:workers"]
@@ -92,7 +92,7 @@ services:
     depends_on: *langwatch-deps
 
   postgres:
-    image: postgres:16
+    image: postgres:16.16
     container_name: hermes-otel-langwatch-postgres
     restart: unless-stopped
     environment:
@@ -108,7 +108,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:alpine
+    image: redis:8.12.2-alpine
     container_name: hermes-otel-langwatch-redis
     restart: unless-stopped
     volumes:
@@ -120,7 +120,7 @@ services:
       retries: 10
 
   clickhouse:
-    image: langwatch/clickhouse-serverless:${LANGWATCH_CLICKHOUSE_VERSION:-0.4.0}
+    image: langwatch/clickhouse-serverless:0.4.0
     container_name: hermes-otel-langwatch-clickhouse
     restart: unless-stopped
     environment:

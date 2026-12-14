@@ -65,7 +65,7 @@ x-laminar-db: &laminar-db
 
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16.16
     container_name: hermes-otel-laminar-postgres
     restart: unless-stopped
     environment:
@@ -81,7 +81,7 @@ services:
       retries: 15
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.5
+    image: clickhouse/clickhouse-server:26.5.7.64
     container_name: hermes-otel-laminar-clickhouse
     restart: unless-stopped
     environment:
@@ -97,7 +97,7 @@ services:
         hard: 262144
 
   quickwit:
-    image: quickwit/quickwit:v0.8.2
+    image: quickwit/quickwit:v0.9.3
     container_name: hermes-otel-laminar-quickwit
     restart: unless-stopped
     environment:
@@ -112,7 +112,7 @@ services:
       retries: 6
 
   quickwit-init:
-    image: quickwit/quickwit:v0.8.2
+    image: quickwit/quickwit:v0.9.3
     container_name: hermes-otel-laminar-quickwit-init
     restart: "no"
     depends_on:
