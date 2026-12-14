@@ -8,7 +8,7 @@ description: "How the plugin cleans up stale sessions when on_session_end never 
 
 What happens if Hermes crashes mid-turn, or the host is power-cycled, or the session-end hook never fires for some other reason?
 
-Without cleanup, the root `agent` / `cron` span would stay open forever in the plugin's in-memory state, and in the backend UI you'd see a trace that starts but never ends. That's bad both operationally (active-span state leak) and visually (every orphaned turn is a "what's still running??" red herring).
+Without cleanup, the turn's `hermes.turn` and its `invoke_agent hermes.session` root would stay open forever in the plugin's in-memory state, and in the backend UI you'd see a trace that starts but never ends. That's bad both operationally (active-span state leak) and visually (every orphaned turn is a "what's still running??" red herring).
 
 The orphan sweep is a simple TTL-based cleanup that runs at the start of the hooks that begin work: `on_session_start`, `pre_llm_call`, `pre_api_request`, `api_request_error`, `pre_tool_call`, `pre_approval_request`, `subagent_start` and `pre_auxiliary_call`.
 
@@ -38,7 +38,7 @@ Any turn idle for `root_span_ttl_ms` (default: 10 minutes) gets its open childre
 
 Two exceptions: a turn the gateway stopped (`agent_loop_stopped`) is closed as `interrupted`, and a turn whose last API attempt failed (`api_request_error` with no success after it): Hermes ends that turn without `on_session_end`, so the sweep closes it as `final_status = "failed"` with `StatusCode.ERROR` and the attempt's `error.type` (#467).
 
-Delegation spans (`subagent.*`) are the exception: they are not part of the turn and the turn sweep leaves them open, because Hermes delivers background delegations' results turns later. They have their own TTL, `subagent_span_ttl_ms` (default 24 hours), measured the same way from the child session's last activity, after which a delegation whose `subagent_stop` never arrived is ended with `hermes.subagent.swept=true` and `StatusCode.OK`.
+Delegation spans (a sub-agent's `invoke_agent hermes.session`) are the exception: they are not part of the turn and the turn sweep leaves them open, because Hermes delivers background delegations' results turns later. They have their own TTL, `subagent_span_ttl_ms` (default 24 hours), measured the same way from the child session's last activity, after which a delegation whose `subagent_stop` never arrived is ended with `hermes.subagent.swept=true` and `StatusCode.OK`.
 
 Finalizing a session also drops everything the plugin buffered for it: its parent stack, open skill spans, delegation record and the per-session aggregator (token totals, previews, turn summary), so a crashed turn cannot pin memory for the life of a gateway process. The sweep never touches the parent stack of the session that happened to trigger it.
 
@@ -63,25 +63,25 @@ Pick a TTL longer than the longest single step of a turn, not the longest turn. 
 
 The sweep cannot tell an abandoned turn from one that is silent inside a single long operation. An open child span does not count as activity by itself: a turn whose end hook was lost often leaves one open, and treating it as life would keep that turn open for ever.
 
-So a turn that is only quiet can still be swept, when another session fires a hook after the TTL has passed. When the quiet turn then carries on, the first request, tool call, approval or delegation that arrives for it reopens a root for the session:
+So a turn that is only quiet can still be swept, when another session fires a hook after the TTL has passed. When the quiet turn then carries on, the first request, tool call, approval or delegation that arrives for it reopens a session span and turn for the session:
 
 | Attribute | Value |
 |---|---|
-| `hermes.turn.resumed_after_sweep` | `true` on the reopened `agent` root |
-| `hermes.session.synthesized` | `true`, as on any root the plugin opened without `on_session_start` |
+| `hermes.turn.resumed_after_sweep` | `true` on the reopened `hermes.turn` |
+| `hermes.session.synthesized` | `true`, as on any turn the plugin opened without `on_session_start` |
 
-The rest of the turn's spans nest under that root, in a second trace that carries the same session id, instead of each becoming a root. The first trace keeps its `timed_out` root. The operation that was open when the sweep ran was ended by it (`hermes.span.ended_by=sweep`, `hermes.span.sweep_reason=ttl`), so its recorded duration stops at the sweep. The session's next ordinary turn is not marked.
+The rest of the turn's spans nest under that turn, in a second trace that carries the same session id, instead of each becoming a root. The first trace keeps its `timed_out` turn. The operation that was open when the sweep ran was ended by it (`hermes.span.ended_by=sweep`, `hermes.span.sweep_reason=ttl`), so its recorded duration stops at the sweep. The session's next ordinary turn is not marked.
 
 ## Children the turn left open (#477)
 
-A root's children can outlive their own end hook: a tool whose `post_tool_call` never fires (the turn was interrupted mid-tool), an `api.*` span cut by a stream abort, an approval that timed out. Before 1.31.0 such a span stayed open past `on_session_end`, was never exported until the process shut down, and then carried no trace of what had happened. Now every path that closes a root first ends the children still open under it, before the root so the root still contains them, with `StatusCode.OK` (the sweep is not an error of the operation) and two attributes:
+A root's children can outlive their own end hook: a tool whose `post_tool_call` never fires (the turn was interrupted mid-tool), a `chat` span cut by a stream abort, an approval that timed out. Before 1.31.0 such a span stayed open past `on_session_end`, was never exported until the process shut down, and then carried no trace of what had happened. Now every path that closes a root first ends the children still open under it, before the root so the root still contains them, with `StatusCode.OK` (the sweep is not an error of the operation) and two attributes:
 
 | Attribute | Value |
 |---|---|
 | `hermes.span.ended_by` | `sweep` |
 | `hermes.span.sweep_reason` | `turn_end` (open at `on_session_end`) · `session_end` (open at finalize / reset) · `turn_failed` (every API attempt of the turn failed and the next turn closed it, #467) · `ttl` (this page's orphan sweep) · `shutdown` (the `atexit` handler) |
 
-Each swept span adds one to `hermes.span.swept.count` (labels `span_kind` = the key prefix, `tool` / `api` / `llm` / `approval` / `skill`, and `reason`), so a fleet dashboard can alert when turns start leaving work behind. A span that ended normally carries neither attribute. Delegation spans (`subagent.*`) are not children of the turn for this purpose; see below.
+Each swept span adds one to `hermes.span.swept.count` (labels `span_kind`, which keeps its 1.x values: the tool's name for an `execute_tool` span, `api` for `chat`, `llm` for `hermes.logical_llm_call`, `approval`, `skill`, `aux` for an auxiliary call's spans; and `reason`), so a fleet dashboard can alert when turns start leaving work behind. A span that ended normally carries neither attribute. Delegation spans are not children of the turn for this purpose; see below.
 
 ## An attempt Hermes retried without telling the plugin (#701)
 

@@ -188,12 +188,16 @@ Hermes core ships content-free [gateway monitoring](https://hermes-agent.nousres
 ## The span hierarchy
 
 ```text
-agent / cron                              [root, AGENT]
-└── llm.{model}                           [LLM — input, output, total tokens]
-    ├── api.{model}                       [LLM — prompt/completion tokens, duration]
-    │   └── tool.{name}                   [TOOL — args, result, outcome]
-    └── api.{model}                       [LLM — second round-trip, final response]
+invoke_agent hermes.session               [AGENT, root — one per turn]
+└── hermes.turn                           [CHAIN — input, output, turn summary, total tokens]
+    ├── hermes.logical_llm_call           [CHAIN — one model step]
+    │   └── chat {model}                  [LLM — prompt/completion tokens, duration]
+    ├── execute_tool {name}               [TOOL — args, result, outcome]
+    └── hermes.logical_llm_call           [CHAIN — second step, final response]
+        └── chat {model}
 ```
+
+The names and nesting are those NVIDIA NeMo Relay uses for Hermes (see [hermes-otel 2.0 and NeMo Relay](/guides/nemo-relay)); 1.x named the same spans `agent`, `llm.{model}`, `api.{model}` and `tool.{name}` (see [Migrating to 2.0](/guides/migrating-to-2)).
 
 Each span carries the attributes both Langfuse (`gen_ai.usage.input_tokens`, `gen_ai.input.messages`) and Phoenix (`llm.token_count.prompt`, `input.value`) expect — see [Attribute conventions](/architecture/attributes).
 

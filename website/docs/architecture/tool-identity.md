@@ -6,7 +6,7 @@ description: "How the plugin infers hermes.tool.target, hermes.tool.command, her
 
 # Tool identity & outcome
 
-Every `tool.*` span carries the raw args and result — but that's a big JSON blob that's painful to filter on. hermes-otel extracts a few normalized attributes so your dashboards can answer "what did this tool *do*" without parsing.
+Every `execute_tool` span carries the raw args and result — but that's a big JSON blob that's painful to filter on. hermes-otel extracts a few normalized attributes so your dashboards can answer "what did this tool *do*" without parsing.
 
 ## The normalized attributes
 
@@ -86,7 +86,7 @@ A skill is detected from a tool call two ways, and the name is attached as `herm
   - A file inside a skill: `/home/user/.hermes/skills/git-workflow/reference.md` → the nearest ancestor that holds a `SKILL.md` **on disk**. The path text alone cannot tell a flat layout from a categorized one, so when no `SKILL.md` is found nothing is reported rather than a guess (the first segment used to be emitted, which named the category for categorized skills).
   - Does **not** match: `/home/user/.hermes/optional-skills/ai-tools/references/foo.md` (explicit exclusion — `optional-skills/*/references/` is for reference material, not skill invocation)
 
-Also increments a Prometheus-style counter (and, unless `skill_spans` is off, opens a [`skill.*` span](/architecture/span-hierarchy#skill)):
+Also increments a Prometheus-style counter (and, unless `skill_spans` is off, opens a [`hermes.skill` span](/architecture/span-hierarchy#skill)):
 
 ```text
 hermes.skill.inferred{skill_name="git-workflow", source="skill_view"}
@@ -100,7 +100,7 @@ Useful for:
 
 ## Aggregated into turn summary
 
-All four normalized attributes are rolled up to the session root in the [turn summary](/architecture/turn-summary) (`hermes.turn.tools`, `hermes.turn.tool_targets`, `hermes.turn.tool_commands`, `hermes.turn.tool_outcomes`, `hermes.turn.skills`).
+All four normalized attributes are rolled up to `hermes.turn` in the [turn summary](/architecture/turn-summary) (`hermes.turn.tools`, `hermes.turn.tool_targets`, `hermes.turn.tool_commands`, `hermes.turn.tool_outcomes`, `hermes.turn.skills`).
 
 So "which turns touched `credentials.json`?" works at both:
 

@@ -56,14 +56,14 @@ Hermes fires lifecycle events; the plugin translates each into a span operation:
 
 | Hook | What happens |
 |---|---|
-| `on_session_start` | Start the `agent` (or `cron`) root and push it as the session's parent |
-| `pre_llm_call` | Start `llm.{model}` under the root and push it |
-| `pre_api_request` | Start `api.{model}` under `llm.*` and push it |
-| `post_api_request` | Set token counts on the `api.*` span, pop it and end it |
-| `pre_tool_call` | Start `tool.{name}` under the current parent (the `llm.*` span, since the `api.*` span that asked for the tool has ended) |
-| `post_tool_call` | Set result / outcome on the `tool.*` span and end it |
-| `post_llm_call` | Set output on `llm.*`, pop it and end it |
-| `on_session_end` | Compute the turn summary, set it on the `agent` / `cron` root, end it, flush |
+| `on_session_start` | Start the `invoke_agent hermes.session` root and `hermes.turn` under it, and push the turn as the session's parent |
+| `pre_llm_call` | Set the user message on `hermes.turn` (on a later turn of a session, start the session span and turn first) |
+| `pre_api_request` | For a new `api_request_id`, end the open `hermes.logical_llm_call` and start the next one under the turn; then start `chat {model}` under the logical call (a retry or fallback joins the open one) |
+| `post_api_request` | Set token counts on the `chat` span and end it; the logical call stays open |
+| `pre_tool_call` | End the idle logical call; start `execute_tool {name}` under the turn |
+| `post_tool_call` | Set result / outcome on the `execute_tool` span and end it |
+| `post_llm_call` | Set the final response on `hermes.turn` |
+| `on_session_end` | Compute the turn summary, set it on `hermes.turn` (and the usage roll-up on the session span too), end the logical call, the turn and the session span, flush |
 
 The plugin's tracer (`tracer.py`) starts and ends the spans; `SpanTracker` (in `span_tracker.py`) keeps the open spans and a per-session parent stack, so parent/child relationships are correct even when hooks from several sessions interleave. The [span hierarchy](/architecture/span-hierarchy) page covers the other hooks (skills, approvals, sub-agents, auxiliary calls, kanban).
 
@@ -128,7 +128,7 @@ Each line is the module's own docstring in one sentence.
 |---|---|
 | `hooks/` | Hook callbacks, one module per hook family (`session`, `tools`, `llm`, `api_call`, `auxiliary`, `approval`, `subagent`, `kanban`, `transforms`, `observers`, `propagation`); `attributes.py` and `usage.py` hold the shared attribute and token-usage builders, `skills.py` the skill inference, `_common.py` the tracer lookup, fail-open wrapper and preview policy; `__init__.py` re-exports every callback and holds `HOOKS` |
 | `span_tracker.py` | `SpanTracker`: active-span registry, per-session parent stack, the pending-start table, orphan sweep, `end_all` |
-| `session_state.py` | Per-session aggregation (token totals, first input / last output, turn summary) flushed onto the root span at session end |
+| `session_state.py` | Per-session aggregation (token totals, first input / last output, turn summary) flushed onto `hermes.turn` and the session span at session end |
 | `semconv.py` | The telemetry vocabulary: every attribute name, the fallback chains for both conventions, span-kind classification and event names; pure data, and the source of the reference tables |
 | `redaction.py` | `redact_text`: Hermes' own redactor when the plugin runs inside Hermes, a built-in pattern set otherwise |
 
@@ -183,6 +183,6 @@ Each line is the module's own docstring in one sentence.
 
 - **[Span hierarchy](/architecture/span-hierarchy)** — what each span carries
 - **[Attribute conventions](/architecture/attributes)** — the dual-convention mapping
-- **[Turn summary](/architecture/turn-summary)** — the rolled-up attributes on the session root
+- **[Turn summary](/architecture/turn-summary)** — the rolled-up attributes on `hermes.turn`
 - **[Tool identity](/architecture/tool-identity)** — how `hermes.tool.command` / `target` / `outcome` / `skill` get inferred
 - **[Orphan-span sweep](/architecture/orphan-sweep)** — how crashed sessions get cleaned up

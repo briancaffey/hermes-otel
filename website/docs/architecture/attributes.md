@@ -10,7 +10,7 @@ The observability ecosystem hasn't agreed on attribute names for LLM telemetry y
 
 hermes-otel emits **both** conventions on the same span so whichever backend reads from it picks up the data it's expecting. No vendor-specific adapter code per backend.
 
-## Token counts (on `api.*` spans)
+## Token counts (on `chat` spans, summed on `hermes.turn` and the session span)
 
 | Metric | Langfuse / gen_ai | Phoenix / OpenInference |
 |---|---|---|
@@ -23,7 +23,7 @@ hermes-otel emits **both** conventions on the same span so whichever backend rea
 
 Cache read/write are only populated when the provider reports them (Anthropic's prompt caching, OpenAI's — both surface them in their API responses). Reasoning tokens are emitted only by reasoning-capable models and are a **subset of completion/output tokens** (already counted in the completion and total figures), surfaced separately for visibility — don't add them on top of the total.
 
-## Message content (on `llm.*` spans)
+## Message content (on `hermes.turn` and the session span)
 
 | | Langfuse / gen_ai | Phoenix / OpenInference |
 |---|---|---|
@@ -39,7 +39,7 @@ When [conversation capture](/configuration/conversation-capture) is on, `input.v
 |---|---|---|
 | Model name | `gen_ai.request.model` | `llm.model_name` |
 | Provider | `gen_ai.provider.name` and the older `gen_ai.system` | `llm.provider` |
-| Request parameters | `gen_ai.request.temperature`, `gen_ai.request.max_tokens`, `gen_ai.request.top_p`, … (on `api.*`) | `llm.request.max_tokens` |
+| Request parameters | `gen_ai.request.temperature`, `gen_ai.request.max_tokens`, `gen_ai.request.top_p`, … (on `chat`) | `llm.request.max_tokens` |
 | Finish reason | `gen_ai.response.finish_reasons` (an array) | `llm.response.finish_reason` |
 
 Request parameters are set only when Hermes passes them to the hook.
@@ -51,7 +51,7 @@ Tool spans carry both conventions too:
 | Attribute | Meaning |
 |---|---|
 | `tool.name` / `gen_ai.tool.name` | Tool name |
-| `gen_ai.tool.call.id` | The model's tool-call id (also on the `approval.*` span that gated it) |
+| `gen_ai.tool.call.id` | The model's tool-call id (also on the `hermes.approval` span that gated it) |
 | `input.value` / `gen_ai.tool.call.arguments` | Tool args (JSON string) |
 | `output.value` / `gen_ai.tool.call.result` | Tool result (string) |
 | `hermes.tool.target` | Inferred file / URL (plugin-specific) |
@@ -61,7 +61,7 @@ Tool spans carry both conventions too:
 
 See [Tool identity](/architecture/tool-identity).
 
-## Session / turn metadata (on the `agent` / `cron` root)
+## Session / turn metadata (on `hermes.turn` and the session span)
 
 | Attribute | Meaning |
 |---|---|
@@ -69,7 +69,7 @@ See [Tool identity](/architecture/tool-identity).
 | `hermes.session.id` | Hermes session ID |
 | `session.id` | Standard OTel alias of the above (`gen_ai.conversation.id` is the GenAI one) |
 | `user.id` | `platform:sender` on gateway sessions, only with `capture_sender_id: true` |
-| `hermes.turn.*` | Turn summary (see [Turn summary](/architecture/turn-summary)) |
+| `hermes.turn.*` | Turn summary, on `hermes.turn` only (see [Turn summary](/architecture/turn-summary)) |
 
 ## Resource-level attributes
 
@@ -81,7 +81,7 @@ Set on the OTel `Resource` and therefore stamped on **every** span:
 | `service.instance.id` | A UUID per process, so two Hermes processes never share a metric series |
 | `service.version` | `hermes-otel` plugin version |
 | `process.pid` | Process id |
-| `hermes.profile` | The Hermes profile this process serves (also on the root span) |
+| `hermes.profile` | The Hermes profile this process serves (also on the session span and the turn) |
 | `hermes.kanban.task_id`, `hermes.kanban.board`, `hermes.kanban.run_id` | A dispatcher-spawned kanban worker's card, board and attempt; absent elsewhere |
 | `openinference.project.name` | `project_name` / `OTEL_PROJECT_NAME` (the Phoenix project) |
 | `host.name` | Only with `host_metrics: true` |

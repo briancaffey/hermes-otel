@@ -10,7 +10,7 @@ Things to be aware of. Some are upstream constraints; some are plugin-specific t
 
 ## Full content capture is the default and large
 
-`content_capture: full` (the default since 1.11) writes the complete prompt (system prompt and every message) and the complete response onto every `api.*` span, once per attribute convention (`gen_ai.input.messages` and `input.value`; `gen_ai.output.messages` and `output.value`). A turn with several tool rounds repeats the whole prefix on each of its `api.*` spans, so storage grows with the square of the conversation length. The export batch shrinks to 64 spans per POST automatically in this mode. Set `content_capture: preview` to keep only the 1,200-character previews, or `off` to record no content. Backends cap attribute or span sizes differently and some drop oversized spans silently; check your backend's limits before relying on very long prompts.
+`content_capture: full` (the default since 1.11) writes the complete prompt (system prompt and every message) and the complete response onto every `chat` span, once per attribute convention (`gen_ai.input.messages` and `input.value`; `gen_ai.output.messages` and `output.value`). A turn with several tool rounds repeats the whole prefix on each of its `chat` spans, so storage grows with the square of the conversation length. The export batch shrinks to 64 spans per POST automatically in this mode. Set `content_capture: preview` to keep only the 1,200-character previews, or `off` to record no content. Backends cap attribute or span sizes differently and some drop oversized spans silently; check your backend's limits before relying on very long prompts.
 
 Hermes itself caps the sanitised copy of the request it hands to plugins (8,000 characters per string, 1,000 past `HERMES_PLUGIN_PAYLOAD_MAX_CHARS`). The plugin reads the raw `request_messages` list instead, so captured messages are whole; a `...[truncated N chars]` marker inside captured content means a payload only the sanitised copy carried.
 
@@ -26,7 +26,7 @@ OTLP over HTTP with protobuf bodies is the default for every backend. `protocol:
 
 ## A session is a group of traces, not one trace
 
-Each user turn is its own trace, rooted at an `agent` / `cron` span; a conversation of ten turns is ten traces sharing `session.id` / `gen_ai.conversation.id` (and `hermes.turn.number` on the root). This is deliberate: the OTel SDK exports a span only when it ends, and a gateway session can stay open for hours, so a session-long root would appear late or never and would break tail sampling and trace timeouts. Phoenix, Langfuse, LangSmith and Weave all group by that attribute. `on_session_finalize` records the session's size (`hermes.session.turns`, `hermes.session.duration`) and `on_session_reset` links a replacing session to the old one; the dashboard's Sessions view groups turns the same way. The turn counter is process-local: a gateway restarted mid-session numbers the next turn 1 again. A resumed session (`hermes -r`) continues `hermes.turn.number` from the user prompts in the conversation Hermes passes, so after a context compaction has folded earlier prompts into a summary, a resumed process can number its turn lower than the true count (a turn in the same process never goes backwards).
+By default (`trace_scope: turn`) each user turn is its own trace, rooted at its own `invoke_agent hermes.session` span; a conversation of ten turns is ten traces sharing `session.id` / `gen_ai.conversation.id` (and `hermes.turn.number` on the turn). This is deliberate: the OTel SDK exports a span only when it ends, and a gateway session can stay open for hours, so a session-long root would appear late or never and would break tail sampling and trace timeouts. `trace_scope: session` opts into exactly that (one trace per session, the session span exported when the session ends or goes idle for `session_idle_timeout_ms`); see [Trace scope](/architecture/span-hierarchy#trace-scope). Phoenix, Langfuse, LangSmith and Weave all group by that attribute. `on_session_finalize` records the session's size (`hermes.session.turns`, `hermes.session.duration`) and `on_session_reset` links a replacing session to the old one; the dashboard's Sessions view groups turns the same way. The turn counter is process-local: a gateway restarted mid-session numbers the next turn 1 again. A resumed session (`hermes -r`) continues `hermes.turn.number` from the user prompts in the conversation Hermes passes, so after a context compaction has folded earlier prompts into a summary, a resumed process can number its turn lower than the true count (a turn in the same process never goes backwards).
 
 ## Single session tracked in memory
 
@@ -41,13 +41,13 @@ Live with this. Production tracing stacks have the same trade-off; the alternati
 
 ## Sub-agent linking is link-only across processes
 
-Delegated child agents (`delegate_task`) are modeled as `subagent.*` spans, and the child's own root span rejoins the parent trace so a multi-agent run is one connected tree. This relies on the delegation span being reachable from the child's `on_session_start` — which works because Hermes runs delegated children **in the same process** (on background threads), where the plugin's in-memory sub-agent registry holds the live span.
+Delegated child agents (`delegate_task`) are modeled as their own `invoke_agent hermes.session` spans under the parent's turn, and the child's turn nests under that span in the parent trace so a multi-agent run is one connected tree. This relies on the sub-agent span being reachable from the child's `on_session_start` — which works because Hermes runs delegated children **in the same process** (on background threads), where the plugin's in-memory sub-agent registry holds the live span.
 
 If a future Hermes version runs delegated children **in a separate process**, that registry won't hold the live span. The plugin then degrades gracefully: the child root attaches an OTel **span link** to the delegation span's `SpanContext` (when available) and is tagged with `hermes.subagent.parent_session_id` for correlation — but the child becomes its own trace rather than nesting in the parent. True cross-process trace-context *propagation* (injecting the parent context into the child process) is out of scope for now; open an issue if you need it.
 
 ## Delegation spans outlive their turn; timeout details are not reported
 
-Hermes runs a top-level `delegate_task` in the background and fires `subagent_stop` after the parent's turn has ended, so a `subagent.*` span ends after the turn root it nests under. Trace views draw it past the root's end; that is the delegation's real duration, not a clock problem. A delegation whose stop never arrives is closed after `subagent_span_ttl_ms` (24 hours by default) with `hermes.subagent.swept=true`.
+Hermes runs a top-level `delegate_task` in the background and fires `subagent_stop` after the parent's turn has ended, so a sub-agent session span ends after the turn it nests under. Trace views draw it past the turn's end; that is the delegation's real duration, not a clock problem. A delegation whose stop never arrives is closed after `subagent_span_ttl_ms` (24 hours by default) with `hermes.subagent.swept=true`.
 
 When a child times out, Hermes records `timeout_phase` (before or after the first LLM call) and `last_event_age` on the delegate tool's result, but the `subagent_stop` hook does not carry them, so the span has `hermes.subagent.status=timeout` without them.
 
@@ -61,7 +61,7 @@ One run of a card is one trace (the worker joins the dispatcher's `kanban.claim`
 ## API error capture depends on the `api_request_error` hook
 
 Failed provider API requests (rate limits, timeouts, 5xx, network errors) are
-captured through the `api_request_error` hook: the `api.{model}` span ends
+captured through the `api_request_error` hook: the `chat {model}` span ends
 `ERROR` with a recorded exception and retry metadata. On older Hermes builds that
 don't fire that hook, a failed request's span is instead finalized by the
 [orphan sweep](/architecture/orphan-sweep) on the next turn and ends `OK` — so
@@ -143,7 +143,7 @@ Consequences:
 
 ## Cost is Hermes's estimate, and only when Hermes has a price
 
-The plugin keeps no price table. Each `api.*` span's cost comes from Hermes's own `estimate_usage_cost`, the function behind `state.db`'s `estimated_cost_usd` and `/usage`, so it matches what Hermes shows and inherits its limits:
+The plugin keeps no price table. Each `chat` span's cost comes from Hermes's own `estimate_usage_cost`, the function behind `state.db`'s `estimated_cost_usd` and `/usage`, so it matches what Hermes shows and inherits its limits:
 
 - **Mostly estimates.** `hermes.cost.status` says `estimated` for a price-table or models-API figure (OpenRouter's is the models API price times the tokens, not the invoice) and `actual` only when a provider profile reports the charge.
 - **No price, no number.** An unknown model (`unknown`) or a subscription-included route (`included`) gets the status but no `hermes.cost.usage` and no metric point, never `$0`. A turn mixing priced and unpriced calls is `partial` on the root with no total.

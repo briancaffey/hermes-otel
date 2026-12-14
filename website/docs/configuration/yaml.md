@@ -387,7 +387,7 @@ host_metrics_interval_ms: 1000        # floor 50
 # Env: HERMES_OTEL_ROOT_SPAN_TTL_MS. Default: 10 minutes.
 root_span_ttl_ms: 600000
 
-# A subagent.* span stays open across the parent's turns (Hermes runs
+# A sub-agent's session span stays open across the parent's turns (Hermes runs
 # delegations in the background). One whose subagent_stop never arrives
 # is closed once its child session has been silent this long.
 # Env: HERMES_OTEL_SUBAGENT_SPAN_TTL_MS. Default: 24 h.
