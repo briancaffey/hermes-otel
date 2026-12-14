@@ -827,6 +827,96 @@ def aux_call_role_set(ours: Export, relay: Export) -> Outcome:
     return failed(f"{good} of {len(units)} auxiliary calls carry their call role", **obs)
 
 
+# ── coverage of the scenarios the first run did not reach (#754) ───────
+
+APPROVAL_SCENARIOS = ("approval-deny", "approval-once")
+COMPACTION_SCENARIO = "compaction"
+
+
+def _both_sides(ours: Export, relay: Export, scenario: str) -> tuple:
+    return by_scenario(ours.spans).get(scenario, []), by_scenario(relay.spans).get(scenario, [])
+
+
+@check(
+    "coverage.approval_compared",
+    754,
+    "Both approval scenarios reached an approval prompt and both sides recorded the turn",
+)
+def coverage_approval_compared(ours: Export, relay: Export) -> Outcome:
+    per: Dict[str, Any] = {}
+    for sid in APPROVAL_SCENARIOS:
+        o, r = _both_sides(ours, relay, sid)
+        if not o and not r:
+            per[sid] = None
+            continue
+        approvals = [s for s in o if s.name.startswith(("hermes.approval", "approval."))]
+        per[sid] = dict(
+            ours_spans=len(o),
+            relay_spans=len(r),
+            approval_spans=len(approvals),
+            choices=sorted({str(s.attr("hermes.approval.choice") or "") for s in approvals}),
+            relay_tools=sorted({norm(s.name) for s in r if role(s) == "tool"}),
+        )
+    if all(v is None for v in per.values()):
+        return skipped("no approval scenario in this export (not run, or known broken)")
+    bad = [
+        sid
+        for sid, v in per.items()
+        if v is None or not v["ours_spans"] or not v["relay_spans"] or not v["approval_spans"]
+    ]
+    if bad:
+        return failed(f"not compared: {', '.join(bad)}", per_scenario=per)
+    return passed(f"{len(per)} approval scenarios compared", per_scenario=per)
+
+
+@check(
+    "coverage.compaction_compared",
+    754,
+    "The compaction scenario compacted and both sides recorded its compression call",
+)
+def coverage_compaction_compared(ours: Export, relay: Export) -> Outcome:
+    o, r = _both_sides(ours, relay, COMPACTION_SCENARIO)
+    if not o and not r:
+        return skipped("no compaction scenario in this export (not run, or known broken)")
+    compress = [
+        s
+        for s in _of_role(o, "logical")
+        if (_aux_task(s) or "").startswith(("compression", "compress"))
+    ]
+    relay_compress = [
+        s for s in r if str(s.attr("hermes.call_role") or "").startswith("auxiliary:compress")
+    ]
+    obs = dict(
+        ours_spans=len(o),
+        relay_spans=len(r),
+        ours_compression_calls=len(compress),
+        relay_compression_calls=len(relay_compress),
+        ours_traces=len({s.trace_id for s in o}),
+        relay_traces=len({s.trace_id for s in r}),
+    )
+    if not o or not r:
+        return failed("only one side recorded the compaction turn", **obs)
+    if not compress:
+        return failed("no compression call in our export of the scenario", **obs)
+    return passed(f"{len(compress)} compression calls (Relay {len(relay_compress)})", **obs)
+
+
+@check(
+    "coverage.mcp_compared",
+    754,
+    "An MCP tool call is recorded by both sides",
+)
+def coverage_mcp_compared(ours: Export, relay: Export) -> Outcome:
+    mcp = [s for s in ours.spans if role(s) == "tool" and tool_name(s).startswith("mcp_")]
+    if not mcp:
+        return skipped("no MCP scenario in parity/scenarios.json yet; no MCP tool span to compare")
+    relay_mcp = [s for s in relay.spans if role(s) == "tool" and tool_name(s).startswith("mcp_")]
+    obs = dict(ours=len(mcp), relay=len(relay_mcp))
+    if relay_mcp:
+        return passed(f"{len(mcp)} MCP tool spans (Relay {len(relay_mcp)})", **obs)
+    return failed(f"{len(mcp)} MCP tool spans, Relay none", **obs)
+
+
 # ── sub-agents (#734) ───────────────────────────────────────────────────
 
 

@@ -1,6 +1,7 @@
 """Build (or refresh) the scratch Hermes home for a parity run.
 
     python3 parity/setup_home.py [--dir DIR] [--env-file FILE] [--no-events]
+                                 [--trace-scope turn|session] [--variant session|chunks]
 
 One home, both instrumentations on, so every turn is recorded twice:
 
@@ -98,6 +99,7 @@ logs:
   level: INFO
   events:
     enabled: {events}
+    stream_chunks: {stream_chunks}
 backends:
   - type: phoenix
     name: phoenix-local
@@ -186,6 +188,15 @@ service_name = "{service}"
 """
 
 
+#: Named config variants (``make parity-run VARIANT=<name>``): each runs the
+#: ``variant_scenarios`` subset of ``scenarios.json`` in its own experiment
+#: directory so the variant-only checks (``[session]``, ``[opt-in]``) are scored.
+VARIANTS = {
+    "session": {"trace_scope": "session"},
+    "chunks": {"stream_chunks": True},
+}
+
+
 def default_dir() -> Path:
     return Path(os.environ.get("PARITY_DIR") or REPO / ".parity")
 
@@ -230,7 +241,19 @@ def main() -> int:
         default="turn",
         help="hermes-otel's trace_scope (#735); `session` makes the scope.*[session] check run",
     )
+    ap.add_argument(
+        "--variant",
+        choices=sorted(VARIANTS),
+        default=None,
+        help="a named config variant: `session` (trace_scope: session) or `chunks`"
+        " (logs.events.stream_chunks on); recorded in parity_meta.json",
+    )
     args = ap.parse_args()
+    stream_chunks = False
+    if args.variant:
+        v = VARIANTS[args.variant]
+        args.trace_scope = v.get("trace_scope", args.trace_scope)
+        stream_chunks = bool(v.get("stream_chunks"))
 
     exp = Path(args.dir).expanduser().resolve() if args.dir else default_dir().resolve()
     home = exp / "home"
@@ -260,6 +283,7 @@ def main() -> int:
             service_name=SERVICE_NAME,
             trace_scope=args.trace_scope,
             events="true" if events else "false",
+            stream_chunks="true" if stream_chunks else "false",
             stream=STREAMS["hermesotel"],
         )
     )
@@ -285,10 +309,11 @@ def main() -> int:
         "projects": PROJECTS,
         "streams": STREAMS,
         "relay_service": RELAY_SERVICE,
+        "variant": args.variant,
         "variants": {
             "content_capture": "full",
             "logs.events.enabled": events,
-            "logs.events.stream_chunks": False,
+            "logs.events.stream_chunks": stream_chunks and events,
             "trace_scope": args.trace_scope,
             "service_name": SERVICE_NAME,
         },

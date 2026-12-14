@@ -63,7 +63,7 @@
  "summary": {
   "pass": 12,
   "fail": 34,
-  "skipped": 7
+  "skipped": 10
  },
  "checks": [
   {
@@ -692,6 +692,30 @@
    "source": "export"
   },
   {
+   "id": "coverage.approval_compared",
+   "issue": 754,
+   "status": "skipped",
+   "reason": "no approval scenario in this export (not run, or known broken)",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "coverage.compaction_compared",
+   "issue": 754,
+   "status": "skipped",
+   "reason": "no compaction scenario in this export (not run, or known broken)",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "coverage.mcp_compared",
+   "issue": 754,
+   "status": "skipped",
+   "reason": "no MCP scenario in parity/scenarios.json yet; no MCP tool span to compare",
+   "observed": {},
+   "source": "export"
+  },
+  {
    "id": "subagent.child_session_span",
    "issue": 734,
    "status": "fail",
@@ -902,7 +926,7 @@
    "id": "harness.baseline_recorded",
    "issue": 727,
    "status": "pass",
-   "reason": "2026-12-13-baseline-1.35.0.json covers all 53 checks",
+   "reason": "2026-12-13-baseline-1.35.0.json covers all 56 checks",
    "observed": {
     "reports": [
      "2026-12-13-baseline-1.35.0.json"

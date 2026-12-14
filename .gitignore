@@ -262,3 +262,4 @@ scripts/refactor_check/out/
 .venv-floor/
 .venv-newest/
 .parity/
+.parity-*/

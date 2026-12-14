@@ -65,7 +65,11 @@ scenarios-full:
 # the scenarios through one Hermes with an NVIDIA-hosted model (the key is read
 # from PARITY_ENV, the NVIDIA_API_KEY line only), and exports both sides from
 # the local Phoenix (:6006) and OpenObserve (:5080) compose stacks. QUICK=1 runs
-# the six-scenario subset (a few minutes); the default is all 28 (~15 min).
+# the eight-scenario subset (a few minutes); the default is all 28 (~15 min).
+# VARIANT=session (trace_scope: session) or VARIANT=chunks (stream-chunk log
+# events) runs the four `variant_scenarios` in their own directory,
+# .parity-<variant>/, so the [session] / [opt-in] checks are scored; pass the
+# same VARIANT to parity-report (the report's name ends in -<variant>).
 # FRESH=1 starts a new measurement token. `make parity-report` scores the live
 # export, or FIXTURE=parity/fixtures/2026-12-13 for the committed recording, and
 # writes parity/reports/<date>-<sha>.json and .md. STRICT=1 fails on a failed check.
@@ -74,14 +78,16 @@ QUICK ?=
 FRESH ?=
 FIXTURE ?=
 STRICT ?=
+VARIANT ?=
+PARITY_RUN_DIR = $(or $(PARITY_DIR),$(if $(VARIANT),.parity-$(VARIANT),.parity))
 .PHONY: parity parity-run parity-report
 parity-run:
-	python3 parity/setup_home.py --env-file "$(PARITY_ENV)"
-	python3 parity/run.py $(if $(QUICK),--quick) $(if $(FRESH),--fresh)
-	python3 parity/export.py
+	python3 parity/setup_home.py --dir "$(PARITY_RUN_DIR)" --env-file "$(PARITY_ENV)" $(if $(VARIANT),--variant $(VARIANT))
+	python3 parity/run.py --dir "$(PARITY_RUN_DIR)" $(if $(VARIANT),--subset variant_scenarios,$(if $(QUICK),--quick)) $(if $(FRESH),--fresh)
+	python3 parity/export.py --dir "$(PARITY_RUN_DIR)"
 
 parity-report:
-	uv run --extra dev python -m parity.report $(if $(FIXTURE),--fixture $(FIXTURE)) $(if $(STRICT),--strict)
+	uv run --extra dev python -m parity.report $(if $(FIXTURE),--fixture $(FIXTURE),--exp "$(PARITY_RUN_DIR)") $(if $(STRICT),--strict)
 
 parity: parity-run parity-report
 

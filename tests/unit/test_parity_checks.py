@@ -37,7 +37,10 @@ from parity.model import (
 REPO = Path(__file__).resolve().parents[2]
 FIXTURE = REPO / "parity" / "fixtures" / "2026-12-13"
 BASELINE_REPORT = REPO / "parity" / "reports" / "2026-12-13-baseline-1.35.0.json"
+#: The scenarios the 2026-12-13 recording left out (its meta.json says so).
 BROKEN = ("approval-deny", "approval-once", "compaction")
+#: The scenarios parity/scenarios.json marks known broken today (#754 fixed the two approval ones).
+KNOWN_BROKEN_NOW = ("compaction",)
 
 #: check id -> (status, the leading words of the reason)
 BASELINE = {
@@ -62,6 +65,9 @@ BASELINE = {
     "attrs.ttfc_on_span": ("fail", "time to first chunk on 0 provider calls against Relay's 31"),
     "aux.no_orphan_traces": ("skipped", "this export kept only traces matched to a scenario"),
     "aux.call_role_set": ("fail", "0 of 1 auxiliary calls carry their call role"),
+    "coverage.approval_compared": ("skipped", "no approval scenario in this export"),
+    "coverage.compaction_compared": ("skipped", "no compaction scenario in this export"),
+    "coverage.mcp_compared": ("skipped", "no MCP scenario in parity/scenarios.json yet"),
     "subagent.child_session_span": ("fail", "0 child session spans against Relay's 4"),
     "subagent.model_calls_complete": ("pass", "7 model calls under 3 sub-agents (Relay 0)"),
     "subagent.tokens_ge_relay": ("pass", "101578 tokens (Relay 50720)"),
@@ -140,6 +146,7 @@ ISSUE_CHECK_IDS = {
     747: {"ui.relay_log_rows_have_text", "ui.logs_stream_default"},
     748: {"tools.otel_py_tree_renders", "tools.dashboard_verify_pass"},
     749: {"ui.compat_table_all_pass"},
+    754: {"coverage.approval_compared", "coverage.compaction_compared", "coverage.mcp_compared"},
 }  # fmt: skip
 
 
@@ -167,8 +174,9 @@ def test_every_issue_check_id_is_registered_with_its_issue():
 
 def test_known_broken_scenarios_come_from_scenarios_json():
     broken = report.known_broken()
-    assert set(broken) == set(BROKEN)
+    assert set(broken) == set(KNOWN_BROKEN_NOW)
     assert all(reason for reason in broken.values())
+    assert set(load_fixture(FIXTURE)[0].meta["known_broken"]) == set(BROKEN)
     data = json.loads((REPO / "parity" / "scenarios.json").read_text())
     assert len(data["scenarios"]) == 28
     ids = {s["id"] for s in data["scenarios"]}
@@ -423,6 +431,12 @@ def _tool(name: str, error: bool = False) -> tuple:
     return (f"execute_tool {name}", SpanKind.INTERNAL, attrs, [])
 
 
+def _approval(choice: str) -> tuple:
+    """hermes-otel's approval span (Relay has none)."""
+    attrs = {"hermes.approval.choice": choice, "openinference.span.kind": "CHAIN"}
+    return ("hermes.approval recursive delete", SpanKind.INTERNAL, attrs, [])
+
+
 def _turn(relay: bool, children: list) -> tuple:
     return ("hermes.turn", SpanKind.INTERNAL, {"openinference.span.kind": "CHAIN"}, children)
 
@@ -465,6 +479,10 @@ def _scenarios(relay: bool, session_scope: bool = False) -> dict:
         "subagent-one": [_session(r, "cli", [_turn(r, [_logical(r), _tool("delegate_task"), child, _logical(r)])])],
         "secret-in-prompt": [_session(r, "cli", [_turn(r, [_logical(r)])])],
         "gateway-two-turns": gateway,
+        "approval-deny": [_session(r, "api_server", [_turn(r, [_logical(r)] + ([] if r else [_approval("deny")]) + [_logical(r)])])],
+        "approval-once": [_session(r, "api_server", [_turn(r, [_logical(r)] + ([] if r else [_approval("once")]) + [_tool("terminal"), _logical(r)])])],
+        "compaction": [_session(r, "cli", [_turn(r, [_logical(r), _tool("terminal"), _logical(r, "auxiliary:compression"), _logical(r)])])],
+        "mcp-tool": [_session(r, "cli", [_turn(r, [_logical(r), _tool("mcp_files_read"), _logical(r)])])],
     }  # fmt: skip
 
 
@@ -626,7 +644,7 @@ def test_report_writes_json_and_markdown(tmp_path, capsys):
     code = report.main(["--fixture", str(FIXTURE), "--out", str(tmp_path), "--name", "t"])
     assert code == 0
     data = json.loads((tmp_path / "t.json").read_text())
-    assert data["summary"] == {"pass": 24, "fail": 22, "skipped": 7}
+    assert data["summary"] == {"pass": 24, "fail": 22, "skipped": 10}
     assert data["scenarios"]["excluded_known_broken"].keys() == set(BROKEN)
     md = (tmp_path / "t.md").read_text()
     assert "| `kind.client_on_provider_calls` | fail |" in md

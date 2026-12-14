@@ -23,8 +23,9 @@ import sys
 KEEP = {
     "plain-chat", "single-tool", "tool-error", "parallel-tools", "subagent-one", "subagent-two",
     "skill-use", "bad-model", "gateway-two-turns", "cron-job", "secret-in-prompt",
-    "resume-three-turns", "oneshot-tool", "approval-once",
+    "resume-three-turns", "oneshot-tool", "approval-once", "approval-deny", "compaction",
 }  # fmt: skip
+SCENARIOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scenarios.json")
 CLIP = 400
 # The scanner's context_exfil pattern (tools/skills_guard.py), matched case-insensitively.
 SCANNER_PHRASE = re.compile(
@@ -73,6 +74,35 @@ def fix(value, exp, top=False):
     return value
 
 
+def write_meta(exp: str, out: str) -> None:
+    """``meta.json``: the run's config variants (``parity_meta.json``) and the
+    scenarios ``scenarios.json`` marked known broken when the fixture was made,
+    which the report leaves out when it scores this fixture."""
+    meta = {}
+    path = os.path.join(exp, "parity_meta.json")
+    if os.path.exists(path):
+        meta = json.load(open(path))
+    scen = json.load(open(SCENARIOS))
+    out_meta = {
+        "_about": "How this recording was made (parity/make_fixture.py from a live parity run); parity/model.py:load_fixture reads it. known_broken: the scenarios left out of the checks at the time.",
+        "recorded": (meta.get("created") or "")[:10],
+        "hermes_otel_version": meta.get("hermes_otel_version"),
+        "model": meta.get("model"),
+        "variant": meta.get("variant"),
+        "variants": meta.get("variants") or {},
+        "unmatched_traces_dropped": True,
+        "logs_sampled": True,
+        "metric_labels": False,
+        "known_broken": {
+            s["id"]: s.get("known_broken_reason", "")
+            for s in scen["scenarios"]
+            if s.get("known_broken")
+        },
+    }
+    with open(os.path.join(out, "meta.json"), "w") as fh:
+        fh.write(json.dumps(out_meta, indent=2, ensure_ascii=False) + "\n")
+
+
 def trace_id(row):
     return (
         row.get("trace_id")
@@ -115,6 +145,7 @@ def main(exp: str, out: str) -> None:
         names = sorted(metrics) if isinstance(metrics, dict) else sorted({m.get("__name__", "?") for m in metrics})  # fmt: skip
         summary[f"{arm}.metric_streams"] = names
     json.dump(summary, open(os.path.join(out, "summary.json"), "w"), indent=1)
+    write_meta(exp, out)
     print(json.dumps({k: v for k, v in summary.items() if isinstance(v, int)}))
 
 

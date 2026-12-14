@@ -31,6 +31,17 @@ def default_exp_dir() -> Path:
     return Path(os.environ.get("PARITY_DIR") or REPO / ".parity")
 
 
+DIFFERENCES = REPO / "parity" / "differences.json"
+
+
+def differences(path: Path = DIFFERENCES) -> List[Dict[str, Any]]:
+    """The intended differences between the two exports (``parity/differences.json``):
+    each with ``id``, ``what``, ``why`` and ``more`` (the side that has more)."""
+    if not path.exists():
+        return []
+    return list(json.loads(path.read_text()).get("differences") or [])
+
+
 def known_broken(path: Path = SCENARIOS) -> Dict[str, str]:
     """Scenario id -> reason, for the scenarios excluded from pass/fail."""
     if not path.exists():
@@ -80,6 +91,7 @@ def build(
         },
         "summary": counts,
         "checks": [r.to_dict() for r in results],
+        "differences": differences(),
     }
 
 
@@ -98,6 +110,8 @@ def markdown(report: Dict[str, Any]) -> str:
         f"Source: {src.get('kind')} `{src.get('path')}`. "
         f"{s[PASS]} pass, {s[FAIL]} fail, {s[SKIPPED]} skipped.",
     ]
+    if src.get("variant"):
+        lines.append(f"Config variant: `{src['variant']}` (see `parity/setup_home.py`).")
     excluded = report["scenarios"]["excluded_known_broken"]
     if excluded:
         lines.append(f"Excluded as known broken: {', '.join(sorted(excluded))}.")
@@ -111,6 +125,22 @@ def markdown(report: Dict[str, Any]) -> str:
         lines.append(
             f"| `{c['id']}` | {result} | {_cell(c['reason'], 160)}. {_observed(c)} | #{c['issue']} |"
         )
+    diffs = report.get("differences") or []
+    if diffs:
+        lines += [
+            "",
+            "## Documented differences",
+            "",
+            "Intended differences between the two exports (`parity/differences.json`).",
+            "",
+            "| Id | What differs | Why | More on |",
+            "|---|---|---|---|",
+        ]
+        for d in diffs:
+            lines.append(
+                f"| `{d.get('id')}` | {_cell(d.get('what', ''), 200)} | "
+                f"{_cell(d.get('why', ''), 240)} | {d.get('more', '')} |"
+            )
     return "\n".join(lines) + "\n"
 
 
@@ -121,7 +151,10 @@ def load(args: argparse.Namespace):
         return ours, relay, {"kind": "fixture", "path": _rel(path)}
     path = Path(args.exp) if args.exp else default_exp_dir()
     ours, relay = load_live(path)
-    return ours, relay, {"kind": "live", "path": _rel(path), "token": ours.meta.get("token")}
+    source = {"kind": "live", "path": _rel(path), "token": ours.meta.get("token")}
+    if ours.meta.get("variant"):
+        source["variant"] = ours.meta["variant"]
+    return ours, relay, source
 
 
 def _rel(path: Path) -> str:
@@ -150,12 +183,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     except FileNotFoundError as exc:
         print(f"parity: {exc}", file=sys.stderr)
         return 2
-    report = build(ours, relay, known_broken(), source)
+    # A recording carries the known-broken list of its own run (fixture meta);
+    # a live export is scored against today's scenarios.json.
+    excluded = ours.meta.get("known_broken")
+    if not isinstance(excluded, dict):
+        excluded = known_broken()
+    report = build(ours, relay, excluded, source)
     md = markdown(report)
     if not args.no_write:
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
         stem = args.name or f"{dt.date.today().isoformat()}-{report['git_sha']}"
+        if not args.name and ours.meta.get("variant"):
+            stem += f"-{ours.meta['variant']}"
         (out / f"{stem}.json").write_text(
             json.dumps(report, indent=1, default=str, ensure_ascii=False) + "\n"
         )

@@ -38,6 +38,7 @@ The checks are named in the issues of the 2.0 milestones, each issue listing the
 | Agent name | `attrs.session_agent_name` (ours keeps the real agent name; Relay's `hermes.session` is not copied, on purpose) | #728 |
 | Provider-call attributes | `attrs.chat_keys_superset`, `attrs.tool_definitions`, `attrs.max_tokens`, `attrs.ttfc_on_span` | #732 |
 | Auxiliary calls | `aux.no_orphan_traces`, `aux.call_role_set` | #733 |
+| Scenario coverage | `coverage.approval_compared`, `coverage.compaction_compared`, `coverage.mcp_compared` | #754 |
 | Sub-agents | `subagent.child_session_span`, `subagent.model_calls_complete`, `subagent.tokens_ge_relay` | #734 |
 | Trace scope | `scope.gateway_two_turns_one_trace[session]`, `scope.turn_default_unchanged` | #735 |
 | Logs | `logs.chunk_records[opt-in]`, `logs.mark_names_match`, `logs.events_bool_accepted`, `logs.trace_correlated` | #736 |

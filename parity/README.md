@@ -16,7 +16,15 @@ make parity-run QUICK=1        # eight scenarios through a live Hermes, a few mi
 make parity-run                # all 28 scenarios, about 15 minutes of model calls
 make parity-report             # score the live export in .parity/
 make parity                    # parity-run then parity-report
+make parity-run VARIANT=session && make parity-report VARIANT=session   # trace_scope: session
+make parity-run VARIANT=chunks && make parity-report VARIANT=chunks     # stream-chunk log events
 ```
+
+A `VARIANT` run uses its own directory, `.parity-<variant>/`, and only the four
+`variant_scenarios` of `scenarios.json` (gateway-two-turns, resume-three-turns,
+plain-chat, single-tool), so the checks marked `[session]` and `[opt-in]` are scored
+live. Its report is named `<date>-<sha>-<variant>`. Run variants one at a time, never
+next to another run: the export reads the backends by time window.
 
 `parity-report` writes `parity/reports/<date>-<short sha>.json` and `.md` and prints
 the Markdown table. `STRICT=1` makes it exit 1 when a check that ran failed. Without
@@ -39,7 +47,7 @@ The experiment directory is `$PARITY_DIR`, default `.parity/` in the repo root
 | Script | What it does |
 |---|---|
 | `setup_home.py` | Builds or refreshes `DIR/home`: model `nvidia/nemotron-3.5-lightning-30b-a3b` on provider `nvidia`, this checkout's `hermes_otel/` symlinked in, NeMo Relay's `relay-plugins.toml`, and `DIR/parity_meta.json` (the config variants of the run). |
-| `run.py` | Runs the scenarios in series (`--quick`, `--only a,b`, `--force`, `--fresh`). Each prompt gets a marker `[CMP-<id>-<token>]`; one record per turn goes to `DIR/manifest.json`. Scenarios already recorded under the current token are skipped, so an interrupted run resumes. `--fresh` (make: `FRESH=1`) starts a new token. |
+| `run.py` | Runs the scenarios in series (`--quick`, `--only a,b`, `--subset NAME`, `--force`, `--fresh`). Each prompt gets a marker `[CMP-<id>-<token>]`; one record per turn goes to `DIR/manifest.json`. Scenarios already recorded under the current token are skipped, so an interrupted run resumes. `--fresh` (make: `FRESH=1`) starts a new token. |
 | `export.py` | Pulls both sides' traces, logs and metrics from OpenObserve and Phoenix for the run's time window into `DIR/data/`. |
 
 Where things go: hermes-otel to Phoenix project `parity-hermes-otel` and OpenObserve
@@ -55,7 +63,8 @@ and metrics too).
    `meta`. Three loaders: a fixture directory, a live export directory, and finished
    OTel SDK spans (for unit tests). Traces are tied to a scenario by the marker in
    the prompt; a trace with no marker (an orphan) is kept with no scenario.
-2. Scenarios marked `known_broken` in `scenarios.json` are dropped from both sides.
+2. Scenarios marked `known_broken` in `scenarios.json` are dropped from both sides (a
+   fixture is scored against the list in its own `meta.json`, as it was when recorded).
 3. Every check in `checks.py` runs on `(ours, relay)`.
 
 Span names are compared with the model, tool, skill and pattern parts replaced by
@@ -106,6 +115,9 @@ tree the report runs from.
 | `attrs.ttfc_on_span` | #732 | The same for `gen_ai.response.time_to_first_chunk` |
 | `aux.no_orphan_traces` | #733 | No trace of ours is rooted at a model call (skipped when the export dropped unmatched traces, as the fixture did) |
 | `aux.call_role_set` | #733 | Every auxiliary call has `hermes.call_role = auxiliary:<task>` |
+| `coverage.approval_compared` | #754 | Both approval scenarios reached a prompt: each has our `hermes.approval` span and both sides recorded the turn |
+| `coverage.compaction_compared` | #754 | The compaction scenario compacted: our export has its `auxiliary:compression` call and both sides recorded the turn |
+| `coverage.mcp_compared` | #754 | An MCP tool call is recorded by both sides (skipped: no MCP scenario yet) |
 | `subagent.child_session_span` | #734 | Per sub-agent scenario, at least as many child `invoke_agent hermes.session` spans (surface `subagent`, under a turn of the parent's trace) as Relay |
 | `subagent.model_calls_complete` | #734 | Every sub-agent has its model calls under it |
 | `subagent.tokens_ge_relay` | #734 | Tokens in sub-agent scenarios are at least Relay's |
@@ -163,8 +175,12 @@ scope, no `service_name`.
 Add an entry to `scenarios.json`: `id`, `mode` (`cli`, `oneshot`, `resume`,
 `gateway`, `cron`), `covers`, and `prompt` (or `prompts` for several turns). Optional:
 `extra_args` (passed to `hermes chat`), `config_overlay` (appended to `config.yaml`
-for that scenario), `expect_failure`, `sessions` / `concurrency` / `approval` for the
-gateway. Add it to `quick` only if it is cheap and covers something the others do not (the quick set is eight: the six
+for that scenario; a run killed inside one leaves `config.yaml.parity-orig`, which the
+next overlay puts back first), `expect_compaction` (record the state db's evidence and
+retry with `fallback_overlay` when nothing compacted), `turn_timeout` (seconds, default
+300), `expect_failure`, `sessions` / `concurrency` / `approval` for the gateway.
+The approval scenarios set `approvals.mode: manual`: Hermes's default `smart` mode lets
+the guardian model approve a harmless delete before anyone is asked. Add it to `quick` only if it is cheap and covers something the others do not (the quick set is eight: the six
 single-turn basics, `gateway-two-turns` for the gateway, a second turn and an
 auxiliary call, and `secret-in-prompt` for redaction).
 A scenario that does not do what it is meant to (a model that never calls the tool,
