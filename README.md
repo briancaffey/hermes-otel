@@ -87,7 +87,7 @@ hermes plugins enable hermes_otel         # the manifest name; installing does n
 
 Hermes 0.21+ installs the plugin's Python dependencies (the OTel API, SDK, and HTTP/gRPC exporters) into its own virtualenv automatically and re-applies them after every `hermes update`. Restart the gateway afterwards if one is running. `hermes plugins update hermes_otel` moves a catalog install to the newest reviewed commit.
 
-**What leaves your machine.** Span data goes only to the OTLP backends you configure. By default (`content_capture: full`) that includes the complete prompt and response of every model call, unclipped, plus previews of tool arguments and output clipped to 1200 characters. With none configured the plugin keeps a local SQLite store under `$HERMES_HOME` for the dashboard and sends nothing. `content_capture: preview` keeps only the clipped previews and `content_capture: off` drops content entirely while keeping the structure, and `capture_tool_command` / `capture_tool_target` / `capture_error_message: false` also leave out command lines, paths, URLs and error text; see [Conversation capture](https://briancaffey.github.io/hermes-otel/configuration/conversation-capture) and [Privacy mode](https://briancaffey.github.io/hermes-otel/configuration/privacy). The dashboard's **Settings** tab shows every setting in force, where each came from (file, environment variable or default) and the config file itself.
+**What leaves your machine.** Span data goes only to the OTLP backends you configure. By default (`content_capture: full`) that includes the complete prompt and response of every model call, unclipped, plus previews of tool arguments and output clipped to 1200 characters. With none configured the plugin keeps a local SQLite store under `$HERMES_HOME` for the Desktop page and sends nothing. `content_capture: preview` keeps only the clipped previews and `content_capture: off` drops content entirely while keeping the structure, and `capture_tool_command` / `capture_tool_target` / `capture_error_message: false` also leave out command lines, paths, URLs and error text; see [Conversation capture](https://briancaffey.github.io/hermes-otel/configuration/conversation-capture) and [Privacy mode](https://briancaffey.github.io/hermes-otel/configuration/privacy). The Desktop page's **Setup** view shows every setting in force, where each came from (file, environment variable or default) and the config file itself.
 
 To run the newest code before it reaches the catalog pin, install from this repository instead (same plugin, newest `main`, not catalog-reviewed):
 
@@ -122,8 +122,10 @@ Not seeing data? `HERMES_OTEL_DEBUG=true` writes a per-span log — see [debug l
 
 The plugin also shows what it recorded, with no backend needed, from a local store the gateway writes as turns happen:
 
-- **Dashboard tab.** An **OTel** tab in the Hermes web dashboard (`hermes dashboard`): [docs](https://briancaffey.github.io/hermes-otel/dashboard).
 - **Hermes Desktop.** An **OpenTelemetry** page in the Desktop app, with a telemetry pane beside each chat and a status-bar item. Switch it on under Settings → Plugins: [docs](https://briancaffey.github.io/hermes-otel/desktop).
+- **Dashboard tab (legacy).** Hermes has deprecated its web dashboard. The plugin's **OTel** tab still works where `hermes dashboard` runs: [docs](https://briancaffey.github.io/hermes-otel/dashboard).
+
+![A 53-span trace in Hermes Desktop: a turn that delegated to two sub-agents](website/static/img/desktop/trace-fullscreen.png)
 
 Both show live turns, trace search with a span waterfall, sessions, metrics, logs, the settings in force and an About view (versions, the active mode, every destination), and both can read back from a configured backend that has an adapter.
 

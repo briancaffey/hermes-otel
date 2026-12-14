@@ -194,9 +194,8 @@ Reading metrics needs the **Monitoring Data Reader** role on the workspace;
 
 **In the Hermes dashboard.** Sign in at `$HERMES_URL` and open **OTel**. The
 Live tab shows each turn as it happens, from the plugin's local store, with no
-Azure query involved.
-
-![The OTel tab of the Hermes dashboard on Azure, showing one turn](screenshots/hermes-dashboard-otel-tab.png)
+Azure query involved. (Hermes has deprecated its web dashboard; the plugin's
+documented UI is the Hermes Desktop page.)
 
 ## The pipeline
 

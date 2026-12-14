@@ -8,14 +8,18 @@ description: "Export to a destination, read from it, or both: the mode key at th
 
 Each destination has a **mode**. A destination is the [local store](/configuration/local-store) or one entry in `backends:`.
 
-| Mode | The plugin exports to it | The Dashboard, the Desktop page, `otel.py` and the MCP query config read from it |
+| Mode | The plugin exports to it | The Desktop page, the dashboard tab, `otel.py` and the MCP query config read from it |
 |---|---|---|
 | `read_write` (default) | yes | yes, where a read adapter exists |
 | `write_only` | yes | no |
 | `read_only` | no | yes, where a read adapter exists |
 | `off` | no | no |
 
-"Write" means the plugin exports that signal to that destination. "Read" means a reader may list and query it. Only types with a dashboard adapter can be read; see [which backends the Dashboard reads](/dashboard#which-backends-can-the-tab-query) for the signals each one serves.
+"Write" means the plugin exports that signal to that destination. "Read" means a reader may list and query it. Only types with a query adapter can be read; see [which backends the views can query](/reference/query-api#which-backends-can-the-views-query) for the signals each one serves.
+
+In Desktop the source picker lists only readable destinations, and an entry that is not `read_write` carries its mode:
+
+![The source picker: the local store, a read-write Phoenix and a read-only Phoenix entry](/img/desktop/source-picker.png)
 
 ## Where to set it
 

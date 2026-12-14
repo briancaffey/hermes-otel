@@ -71,7 +71,7 @@ core busy), as the conventions specify — a single fully-busy core on an
 **plus every child it spawned** (tool subprocesses, MCP servers it launched);
 an external inference server is not a child and is excluded by construction.
 
-The readings are also copied into the [local store](/dashboard#the-local-store) behind the dashboard.
+The readings are also copied into the [local store](/configuration/local-store) behind the Desktop page.
 
 ### Span attributes
 

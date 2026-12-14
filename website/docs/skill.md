@@ -93,7 +93,7 @@ A span in `ERROR` status ends its line with `ERROR: <message>`. When the summary
 
 **The local store** is the default. It is on by default (`local_store.enabled`), local, immediate, and holds every span the plugin produced whether or not a backend is configured, bounded by `local_store.max_rows` and `local_store.retention_hours`. It is the same file the [dashboard tab](/dashboard) reads.
 
-**A configured backend** (`--source phoenix`, or the entry's `name:`) is queried through the same adapters the dashboard uses, so the same backends and capabilities apply: Phoenix, Langfuse, SigNoz, Jaeger, Zipkin, GreptimeDB, ClickStack, the VictoriaMetrics family, Aspire, Gigapipe, Agenta, Tempo, LGTM, Uptrace and OpenObserve for traces; metrics and logs only where the [dashboard's table](/dashboard#which-backends-can-the-tab-query) says so. `sessions` is a local-store view; on a backend use `traces --session`. `status` reports each backend's capabilities.
+**A configured backend** (`--source phoenix`, or the entry's `name:`) is queried through the same adapters the Desktop page uses, so the same backends and capabilities apply: Phoenix, Langfuse, SigNoz, Jaeger, Zipkin, GreptimeDB, ClickStack, the VictoriaMetrics family, Aspire, Gigapipe, Agenta, Tempo, LGTM, Uptrace and OpenObserve for traces; metrics and logs only where the [query adapter table](/reference/query-api#which-backends-can-the-views-query) says so. `sessions` is a local-store view; on a backend use `traces --session`. `status` reports each backend's capabilities.
 
 ## The SQL escape hatch
 

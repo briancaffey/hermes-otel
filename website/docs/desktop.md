@@ -1,14 +1,14 @@
 ---
 sidebar_position: 5
 title: "Hermes Desktop"
-description: "The OpenTelemetry page in the Hermes Desktop app: live turns, trace search with a waterfall inspector, sessions, metrics, logs and the resolved configuration, plus a telemetry pane beside each chat and a status-bar item."
+description: "The OpenTelemetry page in the Hermes Desktop app, the documented UI of hermes-otel: live turns, trace search with a waterfall inspector, sessions, metrics, logs and the resolved configuration, plus a telemetry pane beside each chat and a status-bar item."
 ---
 
 # Hermes Desktop
 
-The plugin ships a second UI for the **Hermes Desktop app**. It shows the same data as the [dashboard tab](/dashboard), from the same plugin API, but it is built for the Desktop app: it follows the app's theme, lives in the app's navigation, and adds a telemetry pane beside each chat.
+The plugin ships a page for the **Hermes Desktop app**, and it is the plugin's documented UI. It reads the plugin's local store or a configured backend through the plugin API, follows the app's theme, lives in the app's navigation, and adds a telemetry pane beside each chat. Hermes has deprecated its web dashboard; the plugin's [dashboard tab](/dashboard) still works where that dashboard runs.
 
-![The Traces view in Hermes Desktop with a turn open in the inspector](/img/desktop/desktop-traces.png)
+![The Traces list in Hermes Desktop](/img/desktop/traces-list.png)
 
 ## Turn it on
 
@@ -19,11 +19,11 @@ The Desktop UI is installed with the plugin (`hermes_otel/desktop/plugin.js`); t
 
 An **OpenTelemetry** entry appears in the app's navigation. The shortcut <kbd>Cmd/Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> opens it from anywhere, and you can rebind it in the app's keyboard settings.
 
-Nothing else needs configuring. With no backend configured the page reads the plugin's [local store](/dashboard#the-local-store), the local SQLite file the gateway writes as turns happen.
+Nothing else needs configuring. With no backend configured the page reads the plugin's [local store](/configuration/local-store), the local SQLite file the gateway writes as turns happen.
 
 ## The page
 
-The page has seven views. The header carries the source picker (the local store, or any configured backend whose type has a [dashboard adapter](/dashboard#which-backends-can-the-tab-query) and whose [mode](/configuration/read-write-modes) lets the views read it; one that is not `read_write` has a mode badge), a pause button that stops every view from refreshing, a refresh button, and a link to the plugin's settings.
+The page has seven views. The header carries the source picker (the local store, or any configured backend whose type has a [query adapter](/reference/query-api#which-backends-can-the-views-query) and whose [mode](/configuration/read-write-modes) lets the views read it; one that is not `read_write` has a mode badge), a pause button that stops every view from refreshing, a refresh button, and a link to the plugin's settings.
 
 | View | What it shows |
 |---|---|
@@ -33,9 +33,37 @@ The page has seven views. The header carries the source picker (the local store,
 | **Metrics** | A dashboard of the plugin's instruments (tokens, cost, model calls, tool durations, approvals and more) over a range from 15 minutes to 30 days, and an explorer for any single instrument with grouping by attribute. |
 | **Logs** | Log lines and events with filters for level, logger, session, trace and text, a follow mode, and a context window around any line. A line opens to its full record, with links to its trace and session. |
 | **Setup** | Every setting in force and where it came from (file, environment variable or default), each backend with the signals it receives and what the views can read back from it, the config file, and the plugin's environment variables. Read-only. |
-| **About** | The plugin, Hermes, OpenTelemetry SDK and semantic-conventions versions read from the running process, the active mode, every destination (the local store and each backend) with its mode and the signals written to it and read from it, the config file in use, and links to the docs, the repository, the NeMo Relay guide, the 2.0 migration guide and the changelog. The dashboard tab has the same **About** tab. |
+| **About** | The plugin, Hermes, OpenTelemetry SDK and semantic-conventions versions read from the running process, the active mode, every destination (the local store and each backend) with its mode and the signals written to it and read from it, the config file in use, and links to the docs, the repository, the NeMo Relay guide, the 2.0 migration guide and the changelog. |
 
-![The Live view in Hermes Desktop](/img/desktop/desktop-live.png)
+**Source picker.** The picker lists `Local store` and every configured backend the view can read. Here `phoenix` is `read_write` and `relay-phoenix` is a `read_only` entry that reads the NeMo Relay project, so it carries a badge.
+
+![The source picker with the local store, a read-write Phoenix and a read-only Phoenix entry](/img/desktop/source-picker.png)
+
+**Live.** The last hour at a glance: cost, tokens, turns, spans and errors, activity over time, spans by kind, and the newest turns, including a turn still running.
+
+![The Live view in Hermes Desktop](/img/desktop/live.png)
+
+**Traces.** One row per turn with its model, span count, tokens and age. A delegating turn adds its sub-agents' count and tokens. The row with a red dot failed. The list is pictured at the top of this page.
+
+**Sessions.** One row per session. A session opens to its turns, oldest first, with links to their traces and logs.
+
+![The Sessions view in Hermes Desktop](/img/desktop/sessions.png)
+
+**Metrics.** The dashboard over the last 15 minutes of a run on several NVIDIA models: tokens by type, calls by model, average tool duration. The cost tiles are empty because Hermes has no price for these models, and no approval was asked in that window.
+
+![The Metrics view at 15 minutes](/img/desktop/metrics.png)
+
+**Logs.** Log lines and events with level counts and a histogram. One line is open to its full record: time, logger, severity, source location, session, trace and span, with buttons to open the trace or the session.
+
+![The Logs view with one line opened](/img/desktop/logs.png)
+
+**Setup.** Every setting in force and where it came from, each backend with what it receives and what the views can read back.
+
+![The Setup view in Hermes Desktop](/img/desktop/setup.png)
+
+**About.** Versions read from the running process, each destination with its mode and the signals written to and read from it, and the config file in use.
+
+![The About view in Hermes Desktop](/img/desktop/about.png)
 
 ### The trace inspector
 
@@ -53,23 +81,31 @@ Arguments, results and other rich values have three readings, chosen from a swit
 
 A long tool result is recorded as a preview of its first characters (see [content capture](/configuration/privacy)), so it can stop in the middle of its JSON. The page still reads what was recorded, ends the cut-off field with `…`, and says the value was cut.
 
-![A patch tool call whose result is drawn as a diff](/img/desktop/desktop-diff.png)
+A tool call shows its command, its arguments and its result:
+
+![A terminal tool call selected in the inspector](/img/desktop/trace-tool.png)
+
+A model call shows the model, the token split, the finish reason, the call role and the prompt, message by message:
+
+![A chat span selected in the inspector](/img/desktop/trace-chat.png)
 
 A turn Hermes ran on its own, such as the background memory and skill review after a chat, is labelled **background** in the lists and in the inspector. It has no prompt of yours to show.
 
 When a turn starts a sub-agent in the background, the sub-agent's spans run on after the turn's own span has ended. The waterfall marks where the turn ended with a dashed line and says how much longer the background work ran.
 
-![A waterfall that marks where the turn ended while a background sub-agent ran on](/img/desktop/desktop-background-subagent.png)
-
 The selected span gets most of the room. The waterfall is only as tall as its spans, and the lines between the list, the waterfall and the span drag to resize them (double-click a line to reset it). The arrow in the header puts the list away; the chevron on the span puts the waterfall away, leaving the span's path from the root and previous/next buttons. The layout is remembered.
 
 **Full screen.** The full-screen button in the inspector's header gives the trace the whole window: it covers the app's sidebar and side pane, the page's header, tabs and list step aside, and Escape or the button brings everything back. Whenever the inspector is wide enough (full screen, or with the list put away in a wide window) the waterfall and the selected span sit side by side, each the full height, with the line between them to drag.
 
-![A trace open full screen, with a web search result read as structured fields](/img/desktop/desktop-fullscreen.png)
+The trace below is one turn on `nemotron-3.5-lightning` that delegated two tasks in one batch: 53 spans. The 2.0 tree reads `invoke_agent hermes.session` → `hermes.turn` → the model calls and `execute_tool` spans; each sub-agent is its own `invoke_agent hermes.session` with its own `hermes.turn` underneath. A logical model call with a single attempt is drawn as that attempt, a `chat <model>` row with the call role beside it.
 
-![The Metrics view in Hermes Desktop](/img/desktop/desktop-metrics.png)
+![A 53-span trace open full screen, with a sub-agent session selected](/img/desktop/trace-fullscreen.png)
 
-![The Logs view in Hermes Desktop with one line opened](/img/desktop/desktop-logs.png)
+The page follows the app's light theme too:
+
+![A tool call in the light theme](/img/desktop/trace-tool-light.png)
+
+![The Metrics view in the light theme](/img/desktop/metrics-light.png)
 
 ## Beside the chat
 
@@ -79,7 +115,15 @@ The selected span gets most of the room. The waterfall is only as tall as its sp
 
 **Command palette.** Commands open the page or one of its views, show the session of the chat you are in, pause or resume live updates, refresh, and open the plugin's settings.
 
-![The Telemetry pane beside a chat](/img/desktop/desktop-pane.png)
+![The Telemetry pane beside a chat](/img/desktop/chat-pane.png)
+
+## Cost and tokens per agent
+
+A turn's root span carries only the parent agent's own calls; each sub-agent session span carries its child's whole subtree (`hermes.subagent.usage.*`, `hermes.subagent.api_call_count`, `hermes.subagent.cost.*`, see [sub-agents](/architecture/span-hierarchy)). The page therefore reports a delegating turn as the root's figures plus its **top-level** delegations, never the root plus every span. A delegation another delegation made (a nested orchestrator's children) is already inside its parent's row.
+
+- **Trace detail** (every source, from the trace's spans): the header's tokens and cost read *(main)*, and a **by agent** table lists `main` (the parent's model, tokens, API calls and cost), one row per top-level delegation (its role, the child's model, tokens, calls, cost; a failed or stalled child in red), and the **whole run**. The run's cost is an amount only when every row has one, by the same rule as a turn root.
+- **Live and Traces cards, Live totals, Sessions** (local store): the row carries the delegations as `subagents`, the card adds `+tokens · +cost · N sub-agents`, the Live view's tokens and cost tiles include them, and a session row shows `+tokens sub-agents`. A backend's search results are root spans only, so backend cards show the turn's own figures; open the turn for the table.
+- **No split** for a turn still in flight or a run whose root has no totals of its own (a kanban run rooted at `kanban.claim`): those totals are already the sum of every `chat` span, the children's included.
 
 ## Settings
 
@@ -96,7 +140,7 @@ The same page has a **Backends** list (what is configured and what the views can
 
 ## How it differs from the dashboard tab
 
-Both UIs cover the same features and call the same routes under `/api/plugins/hermes_otel/`, so a number in one matches the other. The differences come from the host:
+Both UIs call the same routes under `/api/plugins/hermes_otel/` ([Query API](/reference/query-api)), so a number in one matches the other. The differences come from the host:
 
 - The dashboard tab keeps its state in the URL, so a view can be shared as a link. The Desktop page has no URL; it remembers the view, the source and the UI preferences between restarts.
 - Desktop filters apply as you type, with no Search button.

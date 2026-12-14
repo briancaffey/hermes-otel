@@ -25,6 +25,12 @@ import Link from '@docusaurus/Link';
   </div>
 </div>
 
+## See it in Hermes Desktop
+
+The plugin adds an **OpenTelemetry** page to the Hermes Desktop app: live turns, trace search with a span waterfall, sessions, metrics, logs and the configuration in force, read from a local store with no backend needed. See [Hermes Desktop](/desktop).
+
+![A 53-span trace in Hermes Desktop: a turn that delegated to two sub-agents](/img/desktop/trace-fullscreen.png)
+
 ## Why hermes-otel?
 
 Hermes Agent is a production agent loop — tools, skills, memory, a gateway, messaging platforms. The moment you ship it, you need to see *what it's actually doing*: which tools fired, how many tokens the model burned, which turns stalled, which users hit errors.

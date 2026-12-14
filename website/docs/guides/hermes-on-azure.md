@@ -101,9 +101,7 @@ token query above:
 
 ![Prometheus explorer in the Azure Monitor workspace: hermes.token.usage by token type](/img/azure/azure-prometheus-explorer.png)
 
-**The Hermes dashboard.** The same turns, live, from the plugin's local store:
-
-![The OTel tab of the Hermes dashboard running on Azure](/img/azure/hermes-dashboard-otel-tab.png)
+**The Hermes dashboard.** The plugin's OTel tab in the Hermes web dashboard on the container showed the same turns, live, from the plugin's local store. Hermes has since deprecated that dashboard; the [Desktop page](/desktop) is the documented UI, and the stack has been removed, so no newer capture exists.
 
 ## The pipeline
 

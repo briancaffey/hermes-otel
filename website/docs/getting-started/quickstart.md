@@ -66,7 +66,7 @@ The plugin prints a connection banner on startup:
 ```text
 [hermes-otel] ✓ Phoenix at http://localhost:6006/v1/traces (traces only)
 [hermes-otel] ✓ content_capture=full — complete prompts and responses on every chat span (set content_capture: preview or off to reduce)
-[hermes-otel] ✓ Live dashboard store active
+[hermes-otel] ✓ Local store active
 [hermes-otel] ✓ Phoenix reachable at localhost:6006 (<n> ms)
 [hermes-otel] Registered 35 hooks
 ```
@@ -97,6 +97,12 @@ Each span carries:
 - Tool arguments + result previews on `execute_tool`
 - Token counts on `chat`, summed for the turn on `hermes.turn` and the session span
 - Per-turn summary (tool count, tool names, final status) on `hermes.turn`
+
+## 6. See it in Hermes Desktop
+
+The same turn is in the plugin's local store, so Hermes Desktop shows it with no backend at all. Switch the plugin on under **Settings → Plugins** in Desktop and open **OpenTelemetry**; the trace opens in a waterfall with the selected span beside it. See [Hermes Desktop](/desktop).
+
+![A terminal tool call selected in the Desktop trace inspector](/img/desktop/trace-tool.png)
 
 ## What's next?
 

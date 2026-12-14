@@ -364,9 +364,9 @@ What the files hold, and how they differ from Relay's ATOF file:
 
 The configuration follows the file exporter's README in collector-contrib; it has not been run through the Collector image's `validate` command in this repository. See [Collector](/backends/collector) for the stack's other targets.
 
-## Reading Relay's data in the Dashboard
+## Reading Relay's data in Desktop
 
-The [Dashboard tab](/dashboard) and the [Desktop page](/desktop) read from a backend through an adapter, so they show spans that hermes-otel did not write. Point a backend entry at Relay's stream or project:
+The [Desktop page](/desktop) (and the legacy [dashboard tab](/dashboard)) read from a backend through an adapter, so they show spans that hermes-otel did not write. Point a backend entry at Relay's stream or project:
 
 ```yaml
 # hermes_otel.yaml
@@ -381,23 +381,11 @@ backends:
 
 The `ui.*`, `cli.*` and `tools.*` rows of the results table score this: they run the OpenObserve and Phoenix adapters, the local store and `otel.py` over Relay's data and over hermes-otel's. With Relay's data the trace list shows each trace's model, prompt preview and token total (Relay puts no totals on its root, so the reader sums its model calls); the waterfall classifies every Relay span and fills the input and output panes; the Sessions view lists each Relay trace as a session of its own, because Relay's spans carry no session id; the metrics view charts only the configured service; and every Relay log row has text to show.
 
-A NeMo Relay trace list read from OpenObserve:
+A hermes-otel 2.0 turn read from the local store in Hermes Desktop: one turn that delegated two tasks, 53 spans, with the tree described above (each logical call with a single attempt drawn as its `chat` row):
 
-![The Dashboard's trace list reading NeMo Relay's OpenObserve stream](/img/nemo-relay/relay-oo-traces.jpg)
+![A hermes-otel 2.0 trace in the Desktop waterfall, full screen](/img/desktop/trace-fullscreen.png)
 
-A two-turn gateway session from NeMo Relay (one trace, two turns), read from OpenObserve:
-
-![A NeMo Relay trace in the Dashboard waterfall](/img/nemo-relay/relay-oo-waterfall.jpg)
-
-The same Dashboard reading Relay's Phoenix project:
-
-![The Dashboard's trace list reading NeMo Relay's Phoenix project](/img/nemo-relay/relay-phoenix-traces.jpg)
-
-A hermes-otel 2.0 trace from the same run, for comparison:
-
-![A hermes-otel 2.0 trace in the Dashboard waterfall](/img/nemo-relay/hermesotel-oo-waterfall.jpg)
-
-The waterfall folds a logical call that holds a single `chat` attempt into that `chat` row, on both sides, so these screenshots show no `hermes.logical_llm_call` rows.
+The waterfall folds a logical call that holds a single `chat` attempt into that `chat` row, on both sides, so the screenshot shows no `hermes.logical_llm_call` rows.
 
 ## Running both
 

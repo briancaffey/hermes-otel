@@ -13,8 +13,8 @@ const sidebars: SidebarsConfig = {
         'getting-started/concepts',
       ],
     },
-    'dashboard',
     'desktop',
+    'dashboard',
     'skill',
     {
       type: 'category',
@@ -125,6 +125,7 @@ const sidebars: SidebarsConfig = {
         'reference/log-events',
         'reference/hooks',
         'reference/limitations',
+        'reference/query-api',
       ],
     },
   ],

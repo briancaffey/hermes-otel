@@ -6,13 +6,17 @@ description: "The SQLite file the plugin keeps recent spans, metrics and logs in
 
 # Local store
 
-The local store is a SQLite file on this machine that holds the most recent spans, metrics and log records the plugin produced. The [Dashboard tab](/dashboard), the [Desktop page](/desktop) and the [observability skill](/skill)'s `otel.py` read it, so they work with no backend configured. It is on by default.
+The local store is a SQLite file on this machine that holds the most recent spans, metrics and log records the plugin produced. The [Desktop page](/desktop), the legacy [dashboard tab](/dashboard) and the [observability skill](/skill)'s `otel.py` read it, so they work with no backend configured. It is on by default.
+
+In Desktop it is the **Local store** entry of the source picker, and the **About** view gives its path and how many spans, metric points and log records it holds:
+
+![The About view: the local store and two Phoenix entries with their modes](/img/desktop/about.png)
 
 ## Where the file is
 
 `$HERMES_HOME/hermes_otel_local.db`, one file per Hermes home (each profile has its own). Set `local_store.path` (or `HERMES_OTEL_LOCAL_STORE_PATH`) to put it elsewhere. The file is created with mode `0600`: it can hold full prompts and responses.
 
-The gateway writes the file; the dashboard process opens the same file and reads it. They share no memory.
+The gateway writes the file; the process that serves the plugin API opens the same file and reads it. They share no memory.
 
 ## How it is fed
 
