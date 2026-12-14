@@ -110,3 +110,24 @@ def test_summary_reads_every_number_from_the_reports(tmp_path):
     assert "| spans | 107 | 107 | 901 | 901 |" in text
     assert "| single turn | 7636 / 7635 | 8245 / 8244 | 1 |" in text
     assert "- `x.y`: why" in text
+
+
+def test_openobserve_usage_on_a_span_sent_without_usage_is_dropped():
+    from parity.model import span_from_oo
+
+    row = {
+        "span_id": "s1",
+        "trace_id": "t1",
+        "operation_name": "chat m",
+        "gen_ai_usage_input_tokens": 5585,
+        "gen_ai_usage_output_tokens": 0,
+        "gen_ai_usage_cost_status": "unpriced",
+        "hermes_span_ended_by": "superseded",
+    }
+    vocab = {}
+    unsent = span_from_oo(row, vocab, reference={"s1": {"hermes.span.ended_by": "superseded"}})
+    assert unsent.attr("gen_ai.usage.input_tokens") is None
+    assert unsent.attr("gen_ai.usage.cost_status") == "unpriced"
+    sent = span_from_oo(row, vocab, reference={"s1": {"llm.token_count.prompt": 5585}})
+    assert sent.attr("gen_ai.usage.input_tokens") == 5585
+    assert span_from_oo(row, vocab).attr("gen_ai.usage.input_tokens") == 5585

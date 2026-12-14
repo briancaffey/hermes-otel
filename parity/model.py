@@ -365,13 +365,32 @@ def _status_name(raw: Any) -> str:
     return text if text in ("OK", "ERROR") else "UNSET"
 
 
+#: Span attributes that say the sender reported token usage. A span whose
+#: Phoenix row has none of them had no usage when it was sent.
+SENT_USAGE_PREFIXES = ("gen_ai.usage.", "llm.token_count.")
+
+
+def _sent_usage(attrs: Mapping[str, Any]) -> bool:
+    return any(str(k).startswith(SENT_USAGE_PREFIXES) for k in attrs)
+
+
 def span_from_oo(
     row: Mapping[str, Any],
     vocab: Mapping[str, str],
     exact: Optional[Mapping[str, Dict[str, Any]]] = None,
     scenario: Optional[str] = None,
+    reference: Optional[Mapping[str, Dict[str, Any]]] = None,
 ) -> Span:
-    """One OpenObserve span row. ``exact`` maps span id to raw dotted attributes when known."""
+    """One OpenObserve span row. ``exact`` maps span id to raw dotted attributes when known.
+
+    ``reference`` maps span id to the same span's attributes in Phoenix, for
+    either side. OpenObserve fills in ``gen_ai_usage_*_tokens`` on a span sent
+    with no usage at all (its own estimate: 5585 input tokens on a provider
+    attempt Hermes never reported, 2026-12-13); when Phoenix shows that span
+    with neither ``gen_ai.usage.*`` nor ``llm.token_count.*``, those token
+    columns are OpenObserve's and are dropped. The ``cost`` / ``cost_status``
+    columns OpenObserve adds to every chat span, on both sides, are kept.
+    """
     attrs: Dict[str, Any] = {}
     resource: Dict[str, Any] = {}
     for key, value in row.items():
@@ -382,6 +401,13 @@ def span_from_oo(
             resource[rkey] = value
         else:
             attrs[undot(key, vocab)] = value
+    sent = (reference or {}).get(str(row.get("span_id")))
+    if sent is not None and not _sent_usage(sent):
+        attrs = {
+            k: v
+            for k, v in attrs.items()
+            if not (k.startswith("gen_ai.usage.") and k.endswith("_tokens"))
+        }
     raw = (exact or {}).get(str(row.get("span_id")))
     if raw:
         # Same span in a view with real dotted keys: take its spelling, keep OpenObserve's values.
@@ -532,13 +558,14 @@ def load_fixture(directory: Union[str, Path]) -> Tuple[Export, Export]:
     for side, arm in ARMS.items():
         oo_rows = _read(d / f"{arm}.oo_traces.json", [])
         exact = _exact_index(phoenix[side]) if side == OURS else {}
+        reference = _exact_index(phoenix[side])
         logs = [log_from_oo(r, vocab) for r in _read(d / f"{arm}.logs.sample.json", [])]
         log_info = summary.get(f"{arm}.logs") or {}
         out.append(
             Export(
                 side=side,
                 source="fixture",
-                spans=[span_from_oo(r, vocab, exact) for r in oo_rows],
+                spans=[span_from_oo(r, vocab, exact, reference=reference) for r in oo_rows],
                 oi_spans=[span_from_phoenix(r) for r in phoenix[side]],
                 logs=logs,
                 log_counts=dict(log_info.get("kinds") or _count_kinds(logs)),
@@ -600,13 +627,20 @@ def load_live(directory: Union[str, Path]) -> Tuple[Export, Export]:
             phoenix[side], lambda r: (r.get("trace") or {}).get("traceId"), markers
         )
         exact = _exact_index(phoenix[side]) if side == OURS else {}
+        reference = _exact_index(phoenix[side])
         logs = [log_from_oo(r, vocab) for r in _read(data / f"oo_logs_{arm}.json", [])]
         out.append(
             Export(
                 side=side,
                 source="live",
                 spans=[
-                    span_from_oo(r, vocab, exact, scenario=tags.get(r.get("trace_id")) or "")
+                    span_from_oo(
+                        r,
+                        vocab,
+                        exact,
+                        scenario=tags.get(r.get("trace_id")) or "",
+                        reference=reference,
+                    )
                     for r in oo_rows
                 ],
                 oi_spans=[

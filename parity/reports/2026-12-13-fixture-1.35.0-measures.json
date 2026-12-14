@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-14T00:44:31+00:00",
- "git_sha": "3b405b1-dirty",
+ "generated_at": "2026-12-14T01:03:37+00:00",
+ "git_sha": "b50b389-dirty",
  "source": {
   "kind": "fixture",
   "path": "parity/fixtures/2026-12-13"
