@@ -2,6 +2,7 @@
 // controls, the view tabs, and the view that is showing. Each view is one file
 // in views/; this file only frames them.
 import * as React from "react";
+import { pageShown } from "./surfaces/pane-presence";
 import { Codicon, cn, pluginSettingsHref, useValue } from "@hermes/plugin-sdk";
 import { host } from "@hermes/plugin-sdk";
 
@@ -59,6 +60,8 @@ function StoreNote() {
 }
 
 export function Page() {
+  // No Telemetry pane beside the page itself (surfaces/pane-presence.ts).
+  React.useEffect(pageShown, []);
   const stored = useValue($view);
   const paused = useValue($paused);
   // The start view applies once, when the page first mounts.
