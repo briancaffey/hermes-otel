@@ -522,7 +522,20 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
     key = f"{tool_name}:{tool_call_id}"
     debug_log(f"  ending span: key={key}")
 
+    # Hermes refuses some calls before the plugin hooks run (a deferred
+    # ``tool_call`` whose arguments fail the schema probe, a tool out of the
+    # session's scope, a hosted-scope refusal) and reports only the terminal
+    # ``post_tool_call``. Open the span here so the refused call is still on
+    # the tree, as Relay shows it. The tool never ran, so the span records no
+    # duration metric and no host-utilization window.
+    refused_unseen = not tracer.spans.has_started(key) and tracer.spans.get_span(key) is None
+    if refused_unseen:
+        debug_log(f"  no pre_tool_call for key={key}; opening the span now")
+        on_pre_tool_call(tool_name, args, task_id, **kwargs)
+
     start_time = tracer.spans.pop_started(key)
+    if refused_unseen:
+        start_time = None
     ended_at = time.perf_counter()
     duration_ms: Optional[float] = None
     if start_time:

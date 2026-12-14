@@ -199,3 +199,32 @@ class TestGitCommitAttribute:
         for name in ("execute_tool terminal", "execute_tool read_file"):
             span = _span_by_name(exporter.get_finished_spans(), name)
             assert "hermes.tool.git_commit" not in span.attributes
+
+
+class TestRefusedBeforeThePreHook:
+    """Hermes reports some refused calls with post_tool_call only (#754)."""
+
+    def test_post_alone_still_records_the_call(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        result = (
+            '{"error": "tool_call to \'todo_list\' failed argument validation at '
+            'arguments.todos[2] (required). The tool was NOT invoked."}'
+        )
+        on_post_tool_call(
+            tool_name="tool_call",
+            args={"calls": [{"name": "todo_list"}]},
+            result=result,
+            task_id="t1",
+            tool_call_id="call-refused",
+            status="blocked",
+        )
+        spans = [s for s in exporter.get_finished_spans() if s.name == "execute_tool tool_call"]
+        assert len(spans) == 1
+        assert spans[0].attributes["gen_ai.tool.call.id"] == "call-refused"
+        assert spans[0].attributes["hermes.tool.outcome"] == "blocked"
+
+    def test_a_normal_call_gets_one_span(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        on_pre_tool_call(tool_name="read", args={}, task_id="t1", tool_call_id="c1")
+        on_post_tool_call(tool_name="read", args={}, result="ok", task_id="t1", tool_call_id="c1")
+        assert [s.name for s in exporter.get_finished_spans()].count("execute_tool read") == 1
