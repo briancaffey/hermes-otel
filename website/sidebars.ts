@@ -20,7 +20,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Guides',
       collapsed: false,
-      items: ['guides/observing-a-fleet', 'guides/claude-code-dashboards', 'guides/hermes-on-azure', 'guides/nemo-relay'],
+      items: ['guides/observing-a-fleet', 'guides/claude-code-dashboards', 'guides/hermes-on-azure', 'guides/nemo-relay', 'guides/migrating-to-2'],
     },
     {
       type: 'category',
