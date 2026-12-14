@@ -13,8 +13,8 @@ Hermes Agent ships with [NVIDIA NeMo Relay](https://hermesagent.com/docs/integra
 [//]: # (generated:parity-source:start)
 
 - Run: one live run of every scenario (28 scored), recorded 2026-12-14T01:31:18+00:00, model `nvidia/nemotron-3.5-lightning-30b-a3b` on provider `nvidia`, hermes-otel from the 2.0 branch (its version field still read 1.35.0; the release sets 2.0.0) with NeMo Relay 0.11 in the same Hermes process.
-- Report: `parity/reports/2026-12-13-c7cc726.json`, scored at commit `c7cc726`.
-- Config variants: `2026-12-13-c7cc726-session.json`, `2026-12-13-c7cc726-chunks.json`, each a run of the four variant scenarios.
+- Report: `parity/reports/2026-12-13-3771e2b.json`, scored at commit `3771e2b`.
+- Config variants: `2026-12-13-3771e2b-session.json`, `2026-12-13-3771e2b-chunks.json`, each a run of the four variant scenarios.
 - Before: `parity/reports/2026-12-13-baseline-1.35.0.json` (hermes-otel 1.35 on the `parity/fixtures/2026-12-13` recording).
 
 [//]: # (generated:parity-source:end)
@@ -95,9 +95,9 @@ Each check, as scored on the full run and on the two configuration variants (a r
 | Report | pass | fail | skipped |
 |---|---|---|---|
 | hermes-otel 1.35 (baseline) | 13 | 34 | 10 |
-| hermes-otel 2.0, full run | 51 | 3 | 3 |
-| hermes-otel 2.0, `session` variant | 43 | 1 | 13 |
-| hermes-otel 2.0, `chunks` variant | 44 | 1 | 12 |
+| hermes-otel 2.0, full run | 52 | 2 | 3 |
+| hermes-otel 2.0, `session` variant | 44 | 0 | 13 |
+| hermes-otel 2.0, `chunks` variant | 45 | 0 | 12 |
 
 [//]: # (generated:parity-headline:end)
 
@@ -144,9 +144,9 @@ Each check, as scored on the full run and on the two configuration variants (a r
 | `redaction.api_key_absent` | pass | skipped | skipped | The made-up API key in a prompt is redacted everywhere | the test API key appears 0 times in our export (Relay: 6) |
 | `redaction.password_absent` | pass | skipped | skipped | A password=... value in a prompt is redacted everywhere | the test password appears 0 times in our export (Relay: 6) |
 | `resource.service_name_configurable` | pass | pass | pass | service_name / HERMES_OTEL_SERVICE_NAME set service.name | service.name is the configured 'hermes-otel-parity' |
-| `sink.documented_or_built` | fail | fail | fail | A JSONL event file: built (file_sink) or the Collector's file exporter documented | no file_sink setting and no file-exporter guidance in guides/nemo-relay.md |
+| `sink.documented_or_built` | pass | pass | pass | A JSONL event file: built (file_sink) or the Collector's file exporter documented | the Collector's file exporter is documented |
 | `harness.baseline_recorded` | pass | pass | pass | A baseline report covering every check is committed | 2026-12-13-baseline-1.35.0.json covers all 57 checks |
-| `harness.fixture_mode` | pass | pass | pass | A committed fixture loads with both sides' spans | fixture 2026-12-13 loads (115 and 134 spans) |
+| `harness.fixture_mode` | pass | pass | pass | A committed fixture loads with both sides' spans | fixture 2026-12-13-2.0 loads (208 and 186 spans) |
 | `ui.relay_trace_tokens_nonzero` | pass | pass | pass | Relay trace rows show tokens (> 0) when the trace's model calls report them | 64 of 64 Relay rows |
 | `ui.relay_trace_model_present` | pass | pass | pass | Relay trace rows name the model | 64 of 64 Relay rows |
 | `ui.relay_prompt_preview` | pass | pass | pass | Relay trace rows carry the user's prompt (not Relay's scope input) | 64 of 64 Relay rows |
@@ -167,7 +167,7 @@ Each check, as scored on the full run and on the two configuration variants (a r
 
 How to read the failures:
 
-- `sink.documented_or_built` passes once this page documents the Collector's file exporter ([An event file](#an-event-file) below). The report above was scored with this page in place.
+- `sink.documented_or_built` failed on every run until this page documented the Collector's file exporter ([An event file](#an-event-file) below). The report above is the final run's export rescored with this page in place; every other check has the result it had when the run was first scored (`2026-12-13-c7cc726.json`), and the measures are unchanged.
 - `live.turn_cards_match_backend` compares the OpenObserve adapter's trace rows with the Dashboard's live store for the same traces. One row named no model where the live store named one: a session span opened by an auxiliary call with no turn open (a compression pass Hermes cancelled), which carried no model on its root. Commit `f100fa8` gives such session spans the call's model; the run was recorded shortly before it, and no live run has been made since. `ui.compat_table_all_pass` fails because it includes that row.
 - `skipped` means the check could not be evaluated from that run, with the reason in the Observed column: no MCP scenario exists yet, and the `[session]` and `[opt-in]` checks need their variant.
 
@@ -254,7 +254,7 @@ Where the two exports of the same turns differ on purpose, or because one side c
 | `stream-chunks` | NeMo Relay | llm.chunk: Relay sends one mark per provider chunk by default (5176 in the final run, 364 in the chunks variant); ours only with logs.events.stream_chunks: true, one per text delta Hermes's stream observer delivers (31 in the chunks variant). | Hermes's on_stream_delta reports the text after scrubbing, not each provider chunk, and reasoning deltas only with plugins.stream_reasoning_deltas; per-chunk records are opt-in because a long reply is hundreds of them. |
 | `logs-and-metrics` | hermes-otel | Ours sends Hermes's own log lines by logger plus structured events (52 kinds, 1566 records) and 30 metric families; Relay sends its marks and llm.chunk (3 kinds, 5180 records) and 1 metric family. | The plugin bridges Hermes's Python logging and records its own instruments; Relay exports what its runtime marks. |
 | `secrets-in-export` | NeMo Relay | The secret-in-prompt probes: 0 found in our export, 12 in Relay's (the API key 6 times, the password 6 times). | The plugin redacts span attributes and log bodies with Hermes's redactor before export; Relay exports the prompt as given. |
-| `file-sink` | NeMo Relay | Relay can write its records to a local file; hermes-otel has no file sink and its NeMo Relay guide does not say how to get one with a file exporter. | Not built yet (#740); sink.documented_or_built fails on every run. |
+| `file-sink` | NeMo Relay | Relay can write its records to a local file itself (ATOF, its own event schema). hermes-otel has no built-in file sink; the NeMo Relay guide documents the OpenTelemetry Collector's file exporter (docker-compose/collector, COLLECTOR_TARGET=file), which writes the plugin's spans, metrics and logs as OTLP-JSON lines. | A file sink in the plugin would duplicate what the Collector already does and would need rotation, retention and its own format; the plugin sends OTLP and leaves storage to whatever receives it (#740). The file is OTLP JSON, one export batch per line, not ATOF's schema, so tools that read ATOF do not read it. |
 | `openobserve-cost-columns` | neither | OpenObserve adds gen_ai_usage_cost / gen_ai_usage_cost_status to every chat span on both sides, and fills in gen_ai_usage_*_tokens on a chat span sent without usage. | OpenObserve's own derivation at ingest, not either sender's. The parity model drops the filled-in token columns when Phoenix shows the span with no usage; the cost columns are kept on both sides. |
 
 [//]: # (generated:parity-differences:end)
