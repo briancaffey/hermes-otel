@@ -47,8 +47,8 @@ the target does afterwards. Target-side failures show up in
 
 `COLLECTOR_TARGET` picks one file under `targets/`, merged on top of
 `otelcol-config.yaml` as a second `--config` flag (later files replace each
-pipeline's exporter list). All five validate with the image's
-`validate` command; the first two are verified end to end, the three cloud
+pipeline's exporter list). The first five validate with the image's
+`validate` command (the `file` target was added later and has not been run through it); the first two are verified end to end, the three cloud
 ones are documented and need an account.
 
 | `COLLECTOR_TARGET` | Exporters (stability in 0.162.0) | Credentials from the environment | Status |
@@ -58,6 +58,7 @@ ones are documented and need an account.
 | `azuremonitor` (#228, [docs page](https://briancaffey.github.io/hermes-otel/backends/azure-monitor)) | `azure_monitor` (beta: traces, metrics, logs) with `cumulative_to_delta` on the metrics pipeline | `APPLICATIONINSIGHTS_CONNECTION_STRING` | documented, not verified (needs an Azure subscription) |
 | `aws` | `awsxray` (beta, traces), `awsemf` (beta, metrics as Embedded Metric Format), `awscloudwatchlogs` (alpha, logs) | `AWS_REGION`, `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN`, `AWS_LOG_GROUP` (default `hermes-otel`) | documented, not verified (needs an AWS account) |
 | `googlecloud` | `googlecloud` (beta: traces, metrics, logs) | `GOOGLE_CLOUD_PROJECT`, `GCP_CREDENTIALS_FILE` (a service-account JSON mounted into the container) | documented, not verified (needs a GCP project) |
+| `file` (#740, [docs](https://briancaffey.github.io/hermes-otel/guides/nemo-relay#an-event-file)) | `file` (alpha: traces, metrics, logs), one exporter per signal, `format: json`, size-based `rotation` | none; `COLLECTOR_FILE_DIR` (default `./out`) is where the three `.jsonl` files go | documented, not run here: the config follows the exporter's README in collector-contrib, and was not validated with the image |
 
 ```bash
 # forward to another stack in this directory (the viewer here)

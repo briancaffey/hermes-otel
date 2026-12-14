@@ -1,0 +1,36 @@
+# Write every signal to local files as OTLP-JSON lines: the counterpart to
+# NeMo Relay's ATOF event file (#740; docs: /guides/nemo-relay#an-event-file).
+# The `file` exporter (contrib, alpha for traces, metrics and logs) writes one
+# line per batch: a JSON object of the OTLP export request
+# ({"resourceSpans": [...]}, {"resourceMetrics": [...]}, {"resourceLogs": [...]}).
+# The files land in COLLECTOR_FILE_DIR on the host (default ./out next to the
+# compose file). The size-based rotation keeps 10 old files of 100 MB each;
+# `append: true` cannot be combined with `rotation`, so a restart starts a new
+# file and keeps the old one as a backup only through rotation.
+exporters:
+  file/traces:
+    path: /var/lib/otelcol/out/traces.jsonl
+    format: json
+    rotation:
+      max_megabytes: 100
+      max_backups: 10
+  file/metrics:
+    path: /var/lib/otelcol/out/metrics.jsonl
+    format: json
+    rotation:
+      max_megabytes: 100
+      max_backups: 10
+  file/logs:
+    path: /var/lib/otelcol/out/logs.jsonl
+    format: json
+    rotation:
+      max_megabytes: 100
+      max_backups: 10
+service:
+  pipelines:
+    traces:
+      exporters: [file/traces]
+    metrics:
+      exporters: [file/metrics]
+    logs:
+      exporters: [file/logs]

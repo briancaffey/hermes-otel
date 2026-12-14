@@ -75,8 +75,8 @@
     },
     {
       "id": "file-sink",
-      "what": "Relay can write its records to a local file; hermes-otel has no file sink and its NeMo Relay guide does not say how to get one with a file exporter.",
-      "why": "Not built yet (#740); sink.documented_or_built fails on every run.",
+      "what": "Relay can write its records to a local file itself (ATOF, its own event schema). hermes-otel has no built-in file sink; the NeMo Relay guide documents the OpenTelemetry Collector's file exporter (docker-compose/collector, COLLECTOR_TARGET=file), which writes the plugin's spans, metrics and logs as OTLP-JSON lines.",
+      "why": "A file sink in the plugin would duplicate what the Collector already does and would need rotation, retention and its own format; the plugin sends OTLP and leaves storage to whatever receives it (#740). The file is OTLP JSON, one export batch per line, not ATOF's schema, so tools that read ATOF do not read it.",
       "more": "relay"
     },
     {

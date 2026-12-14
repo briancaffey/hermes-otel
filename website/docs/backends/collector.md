@@ -50,8 +50,9 @@ from the environment; the compose header lists every variable.
 | `azuremonitor` | [Azure Monitor / Application Insights](/backends/azure-monitor) via `azure_monitor` (beta: traces, metrics, logs), with `cumulative_to_delta` on metrics | `APPLICATIONINSIGHTS_CONNECTION_STRING` | documented, not verified (needs an Azure subscription; #228) |
 | `aws` | X-Ray (`awsxray`, beta), CloudWatch metrics as EMF (`awsemf`, beta), CloudWatch Logs (`awscloudwatchlogs`, alpha) | `AWS_REGION`, the SDK's key variables, `AWS_LOG_GROUP` | documented, not verified (needs an AWS account) |
 | `googlecloud` | Cloud Trace, Monitoring and Logging via `googlecloud` (beta) | `GOOGLE_CLOUD_PROJECT`, `GCP_CREDENTIALS_FILE` | documented, not verified (needs a GCP project) |
+| `file` | OTLP-JSON lines in `COLLECTOR_FILE_DIR` (default `docker-compose/collector/out/`): `traces.jsonl`, `metrics.jsonl`, `logs.jsonl`, via the `file` exporter (alpha) with size-based rotation; the counterpart to NeMo Relay's event file, see [An event file](/guides/nemo-relay#an-event-file) | none | documented (#740), not run through `validate` |
 
-All five configurations pass the image's `validate` command; the folder's
+The first five configurations pass the image's `validate` command (the `file` target, added later, has not been run through it); the folder's
 [README](https://github.com/briancaffey/hermes-otel/blob/main/docker-compose/collector/README.md)
 has the command.
 

@@ -263,3 +263,6 @@ scripts/refactor_check/out/
 .venv-newest/
 .parity/
 .parity-*/
+
+# The collector stack's file target writes here (docker-compose/collector/targets/file.yaml)
+docker-compose/collector/out/
