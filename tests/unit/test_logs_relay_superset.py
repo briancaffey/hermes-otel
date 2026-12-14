@@ -219,7 +219,11 @@ class TestStreamChunks:
         assert first["hermes.turn.id"] == "turn-1" and first["hermes.api.iteration"] == 1
         assert all("tok" not in str(v) for r in recs for v in r.attributes.values())
         assert all(r.trace_id for r in recs)
-        assert recs[0].severity_text in ("DEBUG", "DEBUG1")
+        # INFO, like Relay's mark: a DEBUG record never passed the default
+        # logs.level INFO floor, so the opt-in exported nothing (#754).
+        assert recs[0].severity_text == "INFO"
+        rules = lh.rules_from_config(HermesOtelConfig())
+        assert rules.accepts_logger(EV.SCOPE_NAME, recs[0].severity_number.value)
 
     def test_needs_events_on(self, logs):
         plugin, spans, build = logs

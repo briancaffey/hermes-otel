@@ -200,7 +200,9 @@ def on_stream_delta(
         EV.LLM_CHUNK,
         f"chunk {index}",
         attrs,
-        severity="DEBUG",
+        # INFO, like Relay's mark: the opt-in is the volume switch, and a DEBUG
+        # record never got past the default ``logs.level: INFO`` floor.
+        severity="INFO",
         session_id=sid,
         content=False,
     )

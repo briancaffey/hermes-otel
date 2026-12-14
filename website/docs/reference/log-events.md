@@ -209,7 +209,7 @@ Relay parity: NeMo Relay's `compaction.attempt` mark, under the same name. Herme
 
 ### `llm.chunk`
 
-Emitted from **`on_stream_delta (only with `logs.events.stream_chunks: true`)`**. Severity: DEBUG. Body: `chunk <index>`.
+Emitted from **`on_stream_delta (only with `logs.events.stream_chunks: true`)`**. Severity: INFO. Body: `chunk <index>`.
 
 Relay parity: NeMo Relay's `llm.chunk` mark, under the same name. Hermes's stream observer reports the delta text and its kind, not the provider's chunk object, so there is no usage, finish reason or choice index per chunk.
 
