@@ -11,7 +11,7 @@ description: "Send Hermes traces and metrics to SigNoz — self-hosted or cloud 
 **Signals:** traces + metrics + logs. **Deployment:** local (docker compose) or cloud. **Cost:** OSS (self-host) / free tier + paid (cloud).
 
 :::tip Verified live
-2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **SigNoz v0.154.0 with signoz-otel-collector v0.166.0 and ClickHouse 25.12.11.4.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; span kinds kept; logs: line count per turn equal. Metric totals read low (5 of 8 model calls, about two thirds of the tokens; open). Dashboard adapter: 41 of 42 checks pass (model and free-text on the root, filters, paging, logs); the one failure is the metric totals.
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **SigNoz v0.154.0 with signoz-otel-collector v0.166.0 and ClickHouse 25.12.11.4.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; span kinds kept; logs: line count per turn equal. Metric totals read low (5 of 8 model calls, about two thirds of the tokens): the adapter read the delta export as running totals; fixed the same day (see [quirks](/backends/quirks)). Dashboard adapter: 41 of 42 checks pass (model and free-text on the root, filters, paging, logs); the one failure is the metric totals.
 :::
 
 ## Self-hosted

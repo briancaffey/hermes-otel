@@ -1253,7 +1253,13 @@ def seed_signoz() -> None:
     write(
         "signoz",
         base_config(
-            {"type": "signoz", "endpoint": "http://localhost:3301", "api_key": "signoz-test-key"},
+            {
+                "type": "signoz",
+                "endpoint": "http://localhost:3301",
+                "api_key": "signoz-test-key",
+                # the recorded counters are cumulative; the type's preset is delta
+                "metrics_temporality": "cumulative",
+            },
             counter="hermes.token.usage",
             gauge="system.cpu.utilization",
         ),

@@ -204,6 +204,14 @@ class SigNozAdapter(BackendAdapter):
         # The metrics catalog, once per instance (instances are cached while
         # the config is unchanged, #290): one request per chart, not two.
         self._catalog_cache: Optional[List[Dict[str, Any]]] = None
+        # The temporality the plugin exports to this entry, by the exporter's
+        # own rule: the entry's ``metrics_temporality``, else the ``signoz``
+        # preset (delta). SigNoz's catalog does not say which one a metric
+        # was written with, and a delta Sum read as a running total loses
+        # every point but the last of each step.
+        self.delta_metrics = (
+            str(cfg.get("metrics_temporality") or "delta").strip().lower() == "delta"
+        )
 
     def status(self) -> Dict[str, Any]:
         base = super().status()
@@ -564,8 +572,14 @@ class SigNozAdapter(BackendAdapter):
         agg: str = "sum",
     ) -> Dict[str, Any]:
         kind = self._metric_kind(name)
-        cumulative = kind == "Sum" and agg in ("sum", "count", "last")
-        if cumulative:
+        cumulative = kind == "Sum" and agg in ("sum", "count", "last") and not self.delta_metrics
+        if kind == "Sum" and agg in ("sum", "count") and self.delta_metrics:
+            # Delta points are already increases: SigNoz sums them per step
+            # (verified on v0.154.0: one process exporting 2, 2, 1, 3 read 8
+            # with ``sum``, 3 with ``latest``).
+            time_agg = "sum"
+            group = [_tag(group_by)] if group_by else []
+        elif cumulative:
             # A counter's value is per exporting process. SigNoz's own
             # ``increase`` over-counted one-shot turns that share a step
             # (verified on v0.119: four turns of 2+1+2+4 calls read 10), so

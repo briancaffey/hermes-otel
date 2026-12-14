@@ -39,7 +39,12 @@ MODULES = {
 class TestSigNoz:
     def _adapter(self):
         return signoz.SigNozAdapter(
-            {"type": "signoz", "endpoint": "http://localhost:3301", "api_key": "k"}
+            {
+                "type": "signoz",
+                "endpoint": "http://localhost:3301",
+                "api_key": "k",
+                "metrics_temporality": "cumulative",
+            }
         )
 
     def test_search_parses_rows_into_cards_and_pages(self, monkeypatch):

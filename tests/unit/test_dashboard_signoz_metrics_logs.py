@@ -20,6 +20,8 @@ CFG = {
     "endpoint": "https://signoz.lan/v1/traces",
     "api_key": "k",
     "query_port": 443,
+    # these tests read cumulative counters; the type's preset is delta (TestDelta)
+    "metrics_temporality": "cumulative",
 }
 
 CATALOG = {
@@ -422,3 +424,29 @@ class TestCumulativeFlag:
         raw = adapter.metrics_query("hermes.token.usage", start, end, 3600, agg="avg")
         assert folded["cumulative"] is True
         assert raw["cumulative"] is False and raw["kind"] == "Sum"
+
+
+class TestDelta:
+    """The ``signoz`` type exports delta by default; a delta Sum is summed
+    per step, not read as a running total (v0.154.0, 2026-12-14: one process
+    exporting 2, 2, 1, 3 read 8 with ``sum`` and 3 with ``latest``)."""
+
+    def _delta(self):
+        cfg = {k: v for k, v in CFG.items() if k != "metrics_temporality"}
+        return sz.SigNozAdapter(cfg)
+
+    def test_the_preset_is_delta_and_an_entry_can_say_cumulative(self):
+        assert self._delta().delta_metrics is True
+        assert sz.SigNozAdapter(CFG).delta_metrics is False
+
+    def test_a_delta_counter_is_summed_per_step_without_the_instance(self, fake_http):
+        start, end = 1790294400 - 3600, 1790298000 + 3600
+        out = self._delta().metrics_query("hermes.token.usage", start, end, 3600, group_by="model")
+        body = fake_http["post"][-1][1]
+        q = body["compositeQuery"]["builderQueries"]["A"]
+        assert q["timeAggregation"] == "sum"
+        assert [g["key"] for g in q["groupBy"]] == ["model"]
+        assert out["cumulative"] is False
+        # every step's value is kept as it came (no increase fold)
+        series = {k: [v for v in vs if v is not None] for k, vs in out["series"].items()}
+        assert all(series.values())
