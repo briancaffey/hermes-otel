@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the parity scenarios through the scratch home built by ``parity/setup_home.py``.
 
-    python3 parity/run.py [--dir X] [--quick | --only a,b] [--fresh] [--force] [--token T]
+    python3 parity/run.py [--dir X] [--quick | --only a,b | --subset NAME] [--fresh] [--force] [--token T]
 
 X defaults to ``$PARITY_DIR`` or ``.parity/`` (home in X/home, turns run in
 X/work). ``--quick`` runs the eight scenarios listed under ``quick`` in
@@ -214,6 +214,7 @@ class Exp:
             "compacted_messages": compacted,
             "log_started": logtxt.count("context compression started"),
             "log_no_progress": logtxt.count("made no progress"),
+            "log_refused": logtxt.count("Compression refused"),
         }
 
     def scratch_gateway_pids(self) -> List[int]:
@@ -364,13 +365,19 @@ class Gateway:
                 continue
             st = status.get("status")
             if st == "waiting_for_approval" and not answered:
-                out["approval_requested"] = (status.get("approval") or {}).get("command")
+                body, command = approval_reply(status, approval)
+                out["approval_requested"] = command
                 if approval:
                     try:
-                        self.request("POST", f"/v1/runs/{run_id}/approval", {"choice": approval})
+                        self.request("POST", f"/v1/runs/{run_id}/approval", body)
                         out["approval_answered"] = approval
                     except (OSError, urllib.error.URLError) as exc:
-                        out["approval_error"] = str(exc)
+                        detail = (
+                            exc.read().decode(errors="replace")[:200]
+                            if hasattr(exc, "read")
+                            else ""
+                        )
+                        out["approval_error"] = f"{exc} {detail}".strip()
                 answered = True
             if st in final:
                 break
@@ -383,6 +390,26 @@ class Gateway:
         if status.get("error"):
             out["error"] = str(status.get("error"))[:300]
         return out
+
+
+def approval_reply(status: Dict[str, Any], choice: Optional[str]) -> "tuple[Dict[str, Any], Any]":
+    """The body that answers a run's pending approval, and the command it is for.
+
+    A gateway with a session authority (Hermes 1.0) lists the prompt under
+    ``pending_controls`` and takes exactly ``{request_id, execution_generation,
+    choice}``; the older run store reports ``approval`` and takes ``{choice}``.
+    """
+    for prompt in status.get("pending_controls") or []:
+        if prompt.get("kind") == "approval":
+            body = {
+                "request_id": prompt.get("prompt_id"),
+                "execution_generation": prompt.get(
+                    "execution_generation", status.get("execution_generation")
+                ),
+                "choice": choice,
+            }
+            return body, prompt.get("command")
+    return {"choice": choice}, (status.get("approval") or {}).get("command")
 
 
 def free_port(preferred: int) -> int:
@@ -452,7 +479,7 @@ def run_cli_like(exp: Exp, s: Dict[str, Any], out: Path, big: str, attempt: int)
                 cmd += ["-r", session]
             cmd += ["-q", prompt, *[str(a) for a in s.get("extra_args") or []]]
         t0 = time.time()
-        res = run_proc(exp, cmd, out, f"t{n}", TURN_TIMEOUT)
+        res = run_proc(exp, cmd, out, f"t{n}", float(s.get("turn_timeout") or TURN_TIMEOUT))
         t1 = time.time()
         found = SESSION_RE.findall(res["stdout"] + "\n" + res["stderr"])
         sid = found[-1] if found else None
@@ -474,7 +501,7 @@ def run_cli_like(exp: Exp, s: Dict[str, Any], out: Path, big: str, attempt: int)
             rec["rate_limited"] = True
         if s["mode"] == "resume":
             session = session or sid
-        if s.get("config_overlay"):
+        if s.get("expect_compaction"):
             rec["compaction"] = exp.compaction_evidence(sid)
         recs.append(finish(rec, t0, t1))
     return recs
@@ -612,8 +639,15 @@ class ConfigOverlay:
         self.path = exp.home / "config.yaml"
 
     def __enter__(self) -> "ConfigOverlay":
+        # A run killed inside an overlay leaves its backup: put it back first,
+        # or the next overlay appends a second copy of the same keys.
+        self.backup = self.path.with_name(self.path.name + ".parity-orig")
+        if self.backup.exists():
+            self.path.write_bytes(self.backup.read_bytes())
+            self.backup.unlink()
         if self.block:
             self.original = self.path.read_bytes()
+            self.backup.write_bytes(self.original)
             self.exp.stop_gateways()
             self.path.write_bytes(self.original.rstrip(b"\n") + b"\n" + self.block.encode())
         return self
@@ -622,6 +656,7 @@ class ConfigOverlay:
         if self.block:
             self.exp.stop_gateways()
             self.path.write_bytes(self.original)
+            self.backup.unlink(missing_ok=True)
 
 
 def to_yaml(d: Dict[str, Any], indent: int = 0) -> str:
@@ -636,15 +671,11 @@ def to_yaml(d: Dict[str, Any], indent: int = 0) -> str:
     return "\n".join(lines) + "\n"
 
 
-COMPACTION_FALLBACK = {
-    "compression": {
-        "enabled": True,
-        "in_place": False,
-        "threshold_tokens": 12000,
-        "protect_last_n": 2,
-        "tail_mode": "legacy",
-    }
-}
+def compacted(ev: Dict[str, Any]) -> bool:
+    """True when the turn's session shows a finished compaction in the state
+    db: a child session (the rotation ``in_place: false`` makes) or a rewritten
+    message. agent.log's "started" also counts attempts Hermes refused."""
+    return bool(ev.get("child_sessions") or ev.get("compacted_messages"))
 
 
 def run_scenario(exp: Exp, s: Dict[str, Any], big: str) -> None:
@@ -657,9 +688,11 @@ def run_scenario(exp: Exp, s: Dict[str, Any], big: str) -> None:
         "gateway": run_gateway,
         "cron": run_cron,
     }[s["mode"]]
+    # ``fallback_overlay``: a second config to try when the first one did not
+    # produce what ``expect_compaction`` asks for.
     overlays = [s.get("config_overlay")]
-    if s.get("config_overlay"):
-        overlays.append(COMPACTION_FALLBACK)
+    if s.get("fallback_overlay"):
+        overlays.append(s["fallback_overlay"])
     t0 = time.time()
     status, recs, overlay_used = "failed", [], None
     for ov_i, overlay in enumerate(overlays):
@@ -680,11 +713,11 @@ def run_scenario(exp: Exp, s: Dict[str, Any], big: str) -> None:
             ok = all(r.get("exit_code") not in (0, None) or r.get("error") for r in recs)
         status = "ok" if ok else ("timeout" if any(r.get("timed_out") for r in recs) else "failed")
         overlay_used = overlay
-        if overlay and recs:
+        if s.get("expect_compaction") and recs:
             ev = recs[-1].get("compaction") or {}
-            if ev.get("child_sessions") or ev.get("compacted_messages"):
+            if compacted(ev):
                 break
-            if ov_i == 0:
+            if ov_i + 1 < len(overlays):
                 log("    no compaction seen; retrying with the fallback overlay")
                 continue
         break
@@ -713,6 +746,11 @@ def main() -> int:
     )
     ap.add_argument("--quick", action="store_true", help="the eight scenarios listed under 'quick'")
     ap.add_argument("--only", default="")
+    ap.add_argument(
+        "--subset",
+        default="",
+        help="a named list in scenarios.json, e.g. variant_scenarios (make: VARIANT=...)",
+    )
     ap.add_argument("--token", default=None)
     ap.add_argument("--force", action="store_true", help="re-run scenarios already recorded")
     ap.add_argument("--fresh", action="store_true", help="start a new token and manifest")
@@ -726,6 +764,10 @@ def main() -> int:
     exp.prepare(scen)
     big = big_text()
     wanted = [w.strip() for w in args.only.split(",") if w.strip()]
+    if args.subset and not wanted:
+        if not isinstance(scen.get(args.subset), list):
+            sys.exit(f"no scenario list named {args.subset!r} in {args.scenarios}")
+        wanted = list(scen[args.subset])
     if args.quick and not wanted:
         wanted = list(scen.get("quick") or [])
     items = scen["scenarios"]
