@@ -88,7 +88,9 @@ BASELINE = {
         "pass",
         "service_name and HERMES_OTEL_SERVICE_NAME both set service.name",
     ),
-    "sink.documented_or_built": ("fail", "no file_sink setting"),
+    # Probed on the working tree: guides/nemo-relay.md documents the Collector's
+    # file exporter since #740, where the committed 1.35 baseline failed.
+    "sink.documented_or_built": ("pass", "the Collector's file exporter is documented"),
     "harness.baseline_recorded": ("pass", "2026-12-13-baseline-1.35.0.json covers all"),
     "harness.fixture_mode": ("pass", "fixture 2026-12-13-2.0 loads (208 and 186 spans)"),
     # Milestone B (#742-#749): the plugin's readers (adapters, live summary,
@@ -113,9 +115,11 @@ BASELINE = {
 
 #: Checks the fixture cannot decide, so they probe the working tree: their status
 #: follows the code, not the committed 1.35 baseline report.
-FROM_THE_TREE = {"resource.service_name_configurable", "logs.events_bool_accepted"} | {
-    cid for cid in BASELINE if cid.split(".", 1)[0] in ("ui", "cli", "live", "tools")
-}
+FROM_THE_TREE = {
+    "resource.service_name_configurable",
+    "logs.events_bool_accepted",
+    "sink.documented_or_built",
+} | {cid for cid in BASELINE if cid.split(".", 1)[0] in ("ui", "cli", "live", "tools")}
 
 #: Every check id named in the "Parity checks for this issue" lists of #727 to #749.
 ISSUE_CHECK_IDS = {
@@ -650,7 +654,7 @@ def test_report_writes_json_and_markdown(tmp_path, capsys):
     code = report.main(["--fixture", str(FIXTURE), "--out", str(tmp_path), "--name", "t"])
     assert code == 0
     data = json.loads((tmp_path / "t.json").read_text())
-    assert data["summary"] == {"pass": 25, "fail": 22, "skipped": 10}
+    assert data["summary"] == {"pass": 26, "fail": 21, "skipped": 10}
     assert data["measures"]["hermes-otel"]["spans"] == 107
     assert data["measures"]["per_scenario"]["plain-chat"]["relay"]["tokens"] == 7636
     assert data["scenarios"]["excluded_known_broken"].keys() == set(BROKEN)

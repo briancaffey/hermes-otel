@@ -97,7 +97,11 @@ def block_headline(rep: Dict, variants: Dict[str, Tuple[Path, Dict]]) -> str:
 
 def block_checks(rep: Dict, variants: Dict[str, Tuple[Path, Dict]]) -> str:
     vres = {v: {c["id"]: c for c in r["checks"]} for v, (_, r) in variants.items()}
-    head = "| Check | Full run | " + " | ".join(f"`{v}`" for v in variants) + " | Passes when | Observed in the full run |"
+    head = (
+        "| Check | Full run | "
+        + " | ".join(f"`{v}`" for v in variants)
+        + " | Passes when | Observed in the full run |"
+    )
     out = [head, "|" + "---|" * (4 + len(variants))]
     for c in rep["checks"]:
         title = REGISTRY[c["id"]].title if c["id"] in REGISTRY else ""
@@ -140,7 +144,11 @@ def block_scenarios(rep: Dict) -> str:
             f"| {sid} | {o.get('spans')} / {r.get('spans')} | {o.get('depth')} / {r.get('depth')} "
             f"| {_int(o.get('tokens'))} / {_int(r.get('tokens'))} |"
         )
-    return "<details>\n<summary>Spans, depth and tokens per scenario</summary>\n\n" + "\n".join(out) + "\n\n</details>"
+    return (
+        "<details>\n<summary>Spans, depth and tokens per scenario</summary>\n\n"
+        + "\n".join(out)
+        + "\n\n</details>"
+    )
 
 
 def block_differences(rep: Dict) -> str:
