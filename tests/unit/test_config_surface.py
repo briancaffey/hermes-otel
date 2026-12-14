@@ -52,8 +52,10 @@ class TestEnvOverrides:
             raw, expected = "full", "full"
         if name == "trace_scope":
             raw, expected = "session", "session"
-        if name == "log_live_min_level":
+        if name == "local_store_log_min_level":
             raw, expected = "warn", "WARN"
+        if name in ("mode", "local_store_mode"):
+            raw, expected = "Read-Only", "read_only"
         if name == "log_events_content":
             raw, expected = "preview", "preview"
         if name == "disable_metrics":
@@ -118,8 +120,10 @@ class TestYamlCoercion:
             raw, expected = "full", "full"
         if name == "trace_scope":
             raw, expected = "session", "session"
-        if name == "log_live_min_level":
+        if name == "local_store_log_min_level":
             raw, expected = "warn", "WARN"
+        if name in ("mode", "local_store_mode"):
+            raw, expected = "Read-Only", "read_only"
         if name == "log_events_content":
             raw, expected = "preview", "preview"
         if name == "disable_metrics":
@@ -158,7 +162,7 @@ class TestGeneratedDocs:
     def test_every_backend_env_var_is_in_the_reference(self):
         src = "".join(
             (REPO_ROOT / "hermes_otel" / f).read_text(encoding="utf-8")
-            for f in ("backends.py", "live_store.py", "plugin_config.py")
+            for f in ("backends.py", "local_store.py", "plugin_config.py")
         )
         names = set(re.findall(r'"([A-Z][A-Z0-9_]{5,})"', src))
         names |= {"HERMES_OTEL_CONFIG", "HERMES_HOME", "HERMES_OTEL_DEBUG"}

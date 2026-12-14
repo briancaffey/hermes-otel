@@ -150,6 +150,8 @@ class TestSecrets:
             "supported": False,
             "configured": "off",
             "exported": False,
+            "mode": "read_only",
+            "readable": True,
         }
         lf = {c["field"]: c for c in backends["langfuse"]["credentials"]}
         assert lf["public_key"]["source"] == "file (inline)"
@@ -339,18 +341,48 @@ class TestBackendCards:
 
     def test_type_support_is_separate_from_the_entry_override(self, cards):
         phx = cards["phoenix"]["signals"]
-        assert phx["traces"] == {"supported": True, "configured": "auto", "exported": True}
-        assert phx["metrics"] == {"supported": False, "configured": "auto", "exported": False}
-        assert phx["logs"] == {"supported": False, "configured": "auto", "exported": False}
+        assert phx["traces"] == {
+            "supported": True,
+            "configured": "auto",
+            "exported": True,
+            "mode": "read_write",
+            "readable": True,
+        }
+        assert phx["metrics"] == {
+            "supported": False,
+            "configured": "auto",
+            "exported": False,
+            "mode": "read_only",
+            "readable": True,
+        }
+        assert phx["logs"] == {
+            "supported": False,
+            "configured": "auto",
+            "exported": False,
+            "mode": "read_only",
+            "readable": True,
+        }
         oo = cards["openobserve"]["signals"]
         assert oo["metrics"]["supported"] and oo["metrics"]["exported"]
         assert oo["logs"]["supported"] and oo["logs"]["exported"]
         # Forced on where the type does not accept the signal (a collector in front).
         forced = cards["jaeger-proxied"]["signals"]["metrics"]
-        assert forced == {"supported": False, "configured": "on", "exported": True}
+        assert forced == {
+            "supported": False,
+            "configured": "on",
+            "exported": True,
+            "mode": "read_write",
+            "readable": True,
+        }
         # Switched off where the type would accept it.
         off = cards["lgtm"]["signals"]["logs"]
-        assert off == {"supported": True, "configured": "off", "exported": False}
+        assert off == {
+            "supported": True,
+            "configured": "off",
+            "exported": False,
+            "mode": "read_only",
+            "readable": True,
+        }
 
     def test_signal_report_matches_the_resolver(self, cards):
         """The card's exported flags are exactly what backends.resolve wires."""
@@ -786,3 +818,82 @@ class TestHeadersHelperCredential:
         as_yaml = settings_report._backend_as_yaml(card)
         assert "credential" not in as_yaml
         assert as_yaml["headers_helper"] == self.HELPER
+
+
+class TestDestinationsAndAbout:
+    """2.0: the local store beside the backends, and the About report."""
+
+    @pytest.fixture
+    def home(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+        monkeypatch.setenv("HERMES_OTEL_CONFIG", str(tmp_path / "hermes_otel.yaml"))
+        for var in ("HERMES_OTEL_MODE", "HERMES_OTEL_RELAY_CONFIG", "HERMES_OTEL_LOCAL_STORE_PATH"):
+            monkeypatch.delenv(var, raising=False)
+        return tmp_path
+
+    def test_local_store_first_then_each_backend_with_modes(self, home):
+        from hermes_otel.local_store import LocalStore
+
+        db = home / "store.db"
+        store = LocalStore(db_path=str(db))
+        store.add_metric("m", 1, {}, 1)
+        store.flush()
+        store.close()
+        (home / "hermes_otel.yaml").write_text(
+            f"local_store:\n  path: {db}\n"
+            "backends:\n"
+            "  - {type: phoenix, name: phx, endpoint: 'http://localhost:6006/v1/traces', mode: read_only}\n"
+            "  - {type: jaeger, name: out, endpoint: 'http://localhost:4318/v1/traces', mode: write_only}\n",
+            encoding="utf-8",
+        )
+        report = build_settings_report()
+        dests = report["destinations"]
+        assert [d["name"] for d in dests] == ["Local store", "phx", "out"]
+        local = dests[0]
+        assert local["mode"] == "read_write" and local["path"] == str(db)
+        assert local["rows"] == {"traces": 0, "metrics": 1, "logs": 0} and local["size_bytes"] > 0
+        assert dests[1]["mode"] == "read_only"
+        assert dests[1]["signals"]["traces"] == {"written": False, "readable": True}
+        assert dests[2]["mode"] == "write_only"
+        assert dests[2]["signals"]["traces"] == {"written": True, "readable": False}
+        assert report["mode"] == "read_write"
+
+    def test_renamed_keys_are_listed_with_their_replacement(self, home):
+        (home / "hermes_otel.yaml").write_text("dashboard_live: false\n", encoding="utf-8")
+        deprecated = build_settings_report()["config"]["deprecated_keys"]
+        assert {"key": "dashboard_live", "note": "renamed in 2.0 and ignored; use local_store.enabled"} in deprecated
+
+    def test_effective_yaml_renders_the_local_store_block(self, home):
+        (home / "hermes_otel.yaml").write_text("local_store:\n  max_rows: 42\n", encoding="utf-8")
+        text = build_settings_report()["effective_yaml"]
+        assert "local_store:" in text and "max_rows: 42" in text
+        assert "local_store_max_rows" not in text
+
+    def test_about_reports_versions_destinations_and_links(self, home):
+        from hermes_otel.settings_report import about_report
+
+        r = about_report()
+        assert r["versions"]["plugin"]
+        assert r["versions"]["opentelemetry_sdk"]
+        assert r["versions"]["semconv_schema_url"].startswith("https://opentelemetry.io/schemas/")
+        assert r["destinations"][0]["kind"] == "local_store"
+        assert r["config"]["path"] == str(home / "hermes_otel.yaml") and r["config"]["exists"] is False
+        labels = [link["label"] for link in r["links"]]
+        assert labels == [
+            "Documentation",
+            "GitHub repository",
+            "NeMo Relay and parity",
+            "Migrating to 2.0",
+            "Changelog",
+        ]
+
+    def test_about_route(self, home):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        from hermes_otel.dashboard.plugin_api import router
+
+        app = FastAPI()
+        app.include_router(router)
+        body = TestClient(app).get("/about").json()
+        assert body["mode"] == "read_write" and body["destinations"]

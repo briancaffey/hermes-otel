@@ -1,5 +1,5 @@
 """Phase 4 (#268): richer log rows from every adapter, event filters on the routes,
-and the live store's events-only / event-name filters."""
+and the local store's events-only / event-name filters."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from hermes_otel.dashboard import live_api, plugin_api
+from hermes_otel.dashboard import local_api, plugin_api
 from hermes_otel.dashboard.backends import _loki
 from hermes_otel.dashboard.backends.base import LogColumns, LogFilter, finish_log_row, log_row
-from hermes_otel.live_store import LiveStore
+from hermes_otel.local_store import LocalStore
 from hermes_otel.severity import level_names_at_least, severity_number
 
 
@@ -143,10 +143,10 @@ class TestRowShape:
         assert "event_name" not in _loki.logql_for(LogFilter())
 
 
-class TestLiveStoreEventFilters:
+class TestLocalStoreEventFilters:
     @pytest.fixture()
     def store(self, tmp_path):
-        s = LiveStore(db_path=str(tmp_path / "live.db"))
+        s = LocalStore(db_path=str(tmp_path / "live.db"))
         s.add_log({"level": "INFO", "logger": "a", "body": "plain", "time_unix_nano": 10})
         s.add_log(
             {
@@ -182,7 +182,7 @@ class TestLiveStoreEventFilters:
 class TestRoutes:
     @pytest.fixture()
     def client(self, monkeypatch, tmp_path):
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
         store.add_log(
             {
                 "level": "INFO",
@@ -209,7 +209,7 @@ class TestRoutes:
             }
         )
         store.flush()
-        monkeypatch.setattr(live_api, "_get_live_store", lambda: store)
+        monkeypatch.setattr(local_api, "_get_local_store", lambda: store)
         app = FastAPI()
         app.include_router(plugin_api.router)
         with TestClient(app) as c:
@@ -218,16 +218,17 @@ class TestRoutes:
 
     def test_live_search_event_and_window_params(self, client):
         r = client.get(
-            "/live/logs/search", params={"start_s": 1_699_999_000, "events_only": "true"}
+            "/local/logs/search", params={"start_s": 1_699_999_000, "events_only": "true"}
         )
         assert [x["body"] for x in r.json()["logs"]] == ["ev"]
         r = client.get(
-            "/live/logs/search", params={"start_s": 1_699_999_000, "event_name": "hermes.tool.call"}
+            "/local/logs/search",
+            params={"start_s": 1_699_999_000, "event_name": "hermes.tool.call"},
         )
         assert [x["body"] for x in r.json()["logs"]] == ["ev"]
         # a ±30 s window around the first line excludes the one 100 s later
         r = client.get(
-            "/live/logs/search", params={"start_s": 1_699_999_970, "end_s": 1_700_000_031}
+            "/local/logs/search", params={"start_s": 1_699_999_970, "end_s": 1_700_000_031}
         )
         assert [x["body"] for x in r.json()["logs"]] == ["ev", "plain"]
 

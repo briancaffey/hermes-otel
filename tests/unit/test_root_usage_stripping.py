@@ -222,7 +222,7 @@ class TestPipelineWiring:
                 BackendConfig(type="opik", endpoint="http://localhost:5173"),
                 BackendConfig(type="phoenix", endpoint="http://localhost:6006"),
             ),
-            dashboard_live=False,
+            local_store_enabled=False,
         )
         plugin = HermesOTelPlugin(config=cfg)
         seen = []

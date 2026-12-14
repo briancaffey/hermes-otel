@@ -321,7 +321,7 @@ class TestLogs:
         sql = " AND ".join(_adapter()._log_predicates(LogFilter(events_only=True), T0, T0 + 60))
         assert 'json_get_string("log_attributes", \'["event.name"]\') IS NOT NULL' in sql
 
-    def test_rows_become_live_store_records(self, monkeypatch):
+    def test_rows_become_local_store_records(self, monkeypatch):
         a = _adapter()
         sql = _SQL(
             (

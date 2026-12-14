@@ -31,22 +31,30 @@
    "source": "SDK default",
    "value": "cumulative"
   },
+  "mode": "read_write",
+  "mode_source": "top-level mode",
   "name": "langsmith-entry",
   "query_fields": {},
   "signals": {
    "logs": {
     "configured": "on",
     "exported": true,
+    "mode": "read_write",
+    "readable": true,
     "supported": false
    },
    "metrics": {
     "configured": "on",
     "exported": true,
+    "mode": "read_write",
+    "readable": true,
     "supported": false
    },
    "traces": {
     "configured": "off",
     "exported": false,
+    "mode": "read_only",
+    "readable": true,
     "supported": true
    }
   },

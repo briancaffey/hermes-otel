@@ -20,7 +20,7 @@ banner:
 # Runs the scenario harness's cli turns through a real Hermes twice, once with BASE's
 # package installed in the profile's plugin dir and once with the working
 # tree's, scores every telemetry source with scenarios/check.py, and diffs the
-# shape of what landed in the live store. Needs the profile (default
+# shape of what landed in the local store. Needs the profile (default
 # `minimal`) with the plugin installed, a model it can call and the backend
 # in its hermes_otel.yaml answering. ~5 min for four prompts × two sides.
 BASE ?= main
@@ -33,7 +33,7 @@ refactor-check:
 # Real Hermes runs with telemetry expectations (scripts/scenarios/README.md).
 # Both targets refresh the harness profile from this checkout (model from
 # MODEL_FROM's config.yaml, backends from BACKENDS_FROM's hermes_otel.yaml;
-# BACKENDS_FROM= for the live store only) and check every source; a source
+# BACKENDS_FROM= for the local store only) and check every source; a source
 # that is down is skipped. `make scenarios`: the quick suite (cli + resume
 # turns), a few minutes. `make scenarios-full`: every mode (gateway,
 # approvals, cron, kanban across two profiles; SECOND_MODEL_ARGS gives the

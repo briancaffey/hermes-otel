@@ -4,7 +4,7 @@
     uv run --extra dev python scripts/scenarios/check.py --manifest <profile home>/scenario_runs/<token>/runs.json
     uv run --extra dev python scripts/scenarios/check.py --manifest ... --sources live --wait 0
 
-For every turn in the manifest and every source (the live store plus each
+For every turn in the manifest and every source (the local store plus each
 configured backend the plugin's query CLI can read), the checker finds the
 turn's trace by its marker, then compares the trace, its spans and its
 trace-correlated log records with the scenario's ``expect:`` block (a turn's
@@ -109,7 +109,7 @@ class Cli:
 
 
 def discover_sources(cli: Cli) -> List[Dict[str, Any]]:
-    """``[{name, traces, metrics, logs}]`` from `status`: the live store plus every queryable backend."""
+    """``[{name, traces, metrics, logs}]`` from `status`: the local store plus every queryable backend."""
     sources: List[Dict[str, Any]] = [
         {"name": "live", "traces": True, "metrics": True, "logs": True}
     ]
@@ -475,7 +475,7 @@ def find_trace(
     cli: Cli, source: str, marker: str, since: str, known: Optional[str]
 ) -> Tuple[Optional[str], List[Dict[str, Any]], List[Finding]]:
     findings: List[Finding] = []
-    # The live store resolved the turn already: ask the backend for that trace
+    # The local store resolved the turn already: ask the backend for that trace
     # id directly. Several backends ignore the free-text filter (Jaeger,
     # Zipkin, Victoria), and a search would only see their newest traces.
     if known and source != "live":
@@ -507,7 +507,7 @@ def find_trace(
         spans = (detail or {}).get("spans") or [] if isinstance(detail, dict) else []
         # A backend that ignores the free-text filter returns its newest traces
         # instead; take one whose spans really carry the marker, or whose id
-        # the live store already resolved (a backend may drop long attributes).
+        # the local store already resolved (a backend may drop long attributes).
         if spans and (cid == known or any(marker in attr_text(sp) for sp in spans)):
             if err:
                 findings.append(("FAIL", f"trace query failed: {err}"))
@@ -534,7 +534,7 @@ def metric_total(
 def evaluate_metrics(ex: Dict[str, Any], cli: Cli, source: str, since: str) -> List[Finding]:
     """``metrics_min``: the instrument's total since the run started, in a
     source that serves metrics. Metrics carry no trace id, so this is per run
-    window, not per turn; the live store counts points, a backend reads its
+    window, not per turn; the local store counts points, a backend reads its
     own samples."""
     out: List[Finding] = []
     for name, want in (ex.get("metrics_min") or {}).items():

@@ -134,7 +134,7 @@ class TestCompare:
 
 # ── the auxiliary race (#552) ──────────────────────────────────────────
 # The no-tools turn of scripts/refactor_check/out/int-wave-e-vs-main, as the
-# live store shapes it: the root, the auxiliary api.* span (a child of the
+# local store shapes it: the root, the auxiliary api.* span (a child of the
 # main api.* span), the main api.* span under the llm span, the llm span.
 
 API = "api.nvidia/nemotron-3-super-120b-a12b"
@@ -406,12 +406,12 @@ class TestExactMarker:
         assert rc.batch_marker_ids(tmp_path / "missing.json", self.TOKEN) == []
 
     def test_dump_live_sets_the_stray_trace_aside(self, rc, tmp_path, monkeypatch):
-        from hermes_otel.live_store import LIVE_DB_FILENAME, LiveStore
+        from hermes_otel.local_store import LOCAL_STORE_FILENAME, LocalStore
 
         home = tmp_path / "home"
         home.mkdir()
         monkeypatch.setattr(rc, "profile_home", lambda profile: home)
-        store = LiveStore(db_path=str(home / LIVE_DB_FILENAME))
+        store = LocalStore(db_path=str(home / LOCAL_STORE_FILENAME))
         now = time.time_ns()
         marker_line = f"(scenario marker: {self.TOKEN}-shell-echo)"
         for trace_id, span_id, name, text in (
@@ -512,7 +512,7 @@ class TestPackageInstall:
 
 
 class TestBatchMetricNames:
-    """#532: metric names are compared for the batch, not for the whole live store."""
+    """#532: metric names are compared for the batch, not for the whole local store."""
 
     def test_batch_started_ns_reads_the_manifest(self, rc, tmp_path):
         manifest = tmp_path / "runs.json"
@@ -525,12 +525,12 @@ class TestBatchMetricNames:
     def test_dump_live_keeps_only_names_recorded_since_the_batch_start(
         self, rc, tmp_path, monkeypatch
     ):
-        from hermes_otel.live_store import LIVE_DB_FILENAME, LiveStore
+        from hermes_otel.local_store import LOCAL_STORE_FILENAME, LocalStore
 
         home = tmp_path / "home"
         home.mkdir()
         monkeypatch.setattr(rc, "profile_home", lambda profile: home)
-        store = LiveStore(db_path=str(home / LIVE_DB_FILENAME))
+        store = LocalStore(db_path=str(home / LOCAL_STORE_FILENAME))
         # Recent timestamps: the store's retention sweep drops old rows on flush.
         old_ns = time.time_ns() - 120 * 1_000_000_000
         store.add_metric("hermes.skill.inferred", 1, {}, ts_ns=old_ns)

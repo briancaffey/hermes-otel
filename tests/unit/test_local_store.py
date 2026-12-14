@@ -1,14 +1,14 @@
-"""Unit tests for the SQLite-backed live store (zero-config dashboard)."""
+"""Unit tests for the SQLite-backed local store (zero-config dashboard)."""
 
 import sqlite3
 import threading
 import time
 
-from hermes_otel.live_store import LiveStore
-from hermes_otel.live_store_registry import get_live_store
+from hermes_otel.local_store import LocalStore
+from hermes_otel.local_store_registry import get_local_store
 
 
-class TestLiveStore:
+class TestLocalStore:
     def test_monotonic_cursor_and_since(self, store):
         store.add_span({"name": "a"})
         store.add_metric("m", 1, {}, 0)
@@ -33,7 +33,7 @@ class TestLiveStore:
         assert [sp["name"] for sp in got] == ["7", "8", "9"]
 
     def test_bounded_trim(self, tmp_path):
-        s = LiveStore(db_path=str(tmp_path / "b.db"), max_rows=50)
+        s = LocalStore(db_path=str(tmp_path / "b.db"), max_rows=50)
         for i in range(300):
             s.add_span({"name": str(i)})
         n = len(s.spans())
@@ -60,10 +60,10 @@ class TestLiveStore:
         assert store.stats() == {"spans": 0, "metrics": 0, "logs": 0, "cursor": 0}
 
     def test_cross_process_via_shared_file(self, tmp_path):
-        # Two LiveStore objects on the same file = the gateway↔dashboard split.
+        # Two LocalStore objects on the same file = the gateway↔dashboard split.
         db = str(tmp_path / "shared.db")
-        writer = LiveStore(db_path=db)
-        reader = LiveStore(db_path=db)
+        writer = LocalStore(db_path=db)
+        reader = LocalStore(db_path=db)
         try:
             writer.add_span({"name": "from-gateway"})
             writer.flush()  # the writer batches (#91); the reader sees committed rows
@@ -74,7 +74,7 @@ class TestLiveStore:
             reader.close()
 
     def test_close_is_terminal_and_old_references_cannot_reopen(self, tmp_path):
-        store = LiveStore(db_path=str(tmp_path / "terminal.db"))
+        store = LocalStore(db_path=str(tmp_path / "terminal.db"))
         store.add_log({"body": "before close", "level": "INFO", "logger": "test"})
         store.flush()
         store.close()
@@ -86,7 +86,7 @@ class TestLiveStore:
         assert store._conns == []
 
     def test_failed_close_keeps_live_writer_tracked(self, monkeypatch, tmp_path):
-        store = LiveStore(db_path=str(tmp_path / "writer-timeout.db"))
+        store = LocalStore(db_path=str(tmp_path / "writer-timeout.db"))
         store._pending.append(("span", 1, "{}", (), ()))
         release_writer = threading.Event()
         writer = threading.Thread(target=release_writer.wait)
@@ -121,7 +121,7 @@ class TestLiveStore:
             assert store.close() is True
 
     def test_close_racing_with_flush_cannot_reopen(self, monkeypatch, tmp_path):
-        store = LiveStore(db_path=str(tmp_path / "race.db"))
+        store = LocalStore(db_path=str(tmp_path / "race.db"))
         store.add_span({"name": "race"})
         store._stop.set()
         store._wake.set()
@@ -164,9 +164,9 @@ class TestLiveStore:
     def test_close_racing_with_connection_registration_closes_late_connection(
         self, monkeypatch, tmp_path
     ):
-        import hermes_otel.live_store as live_store_module
+        import hermes_otel.local_store as local_store_module
 
-        store = LiveStore(db_path=str(tmp_path / "late-connection.db"))
+        store = LocalStore(db_path=str(tmp_path / "late-connection.db"))
         store._stop.set()  # keep this repro on the calling thread
         store.add_span({"name": "already-committed"})
         assert store.flush() == 1
@@ -174,7 +174,7 @@ class TestLiveStore:
         created = threading.Event()
         proceed = threading.Event()
         created_conn = None
-        real_connect = live_store_module.sqlite3.connect
+        real_connect = local_store_module.sqlite3.connect
 
         def gated_connect(*args, **kwargs):
             nonlocal created_conn
@@ -183,7 +183,7 @@ class TestLiveStore:
             assert proceed.wait(timeout=2.0)
             return created_conn
 
-        monkeypatch.setattr(live_store_module.sqlite3, "connect", gated_connect)
+        monkeypatch.setattr(local_store_module.sqlite3, "connect", gated_connect)
         result = {}
 
         reader = threading.Thread(target=lambda: result.setdefault("rows", store.spans()))
@@ -208,8 +208,8 @@ class TestLiveStore:
         else:
             raise AssertionError("connection registered after terminal close remained open")
 
-    def test_release_live_store_closes_and_forgets_matching_registry_entries(self, monkeypatch):
-        import hermes_otel.live_store_registry as registry
+    def test_release_local_store_closes_and_forgets_matching_registry_entries(self, monkeypatch):
+        import hermes_otel.local_store_registry as registry
 
         class Store:
             def __init__(self):
@@ -220,32 +220,32 @@ class TestLiveStore:
 
         store = Store()
         other = Store()
-        monkeypatch.setattr(registry, "_LIVE_STORE", store)
+        monkeypatch.setattr(registry, "_LOCAL_STORE", store)
         monkeypatch.setattr(registry, "_STORES_BY_PATH", {"live.db": store, "other.db": other})
 
-        registry.release_live_store(store)
+        registry.release_local_store(store)
 
         assert store.closed is True
-        assert registry._LIVE_STORE is None
+        assert registry._LOCAL_STORE is None
         assert registry._STORES_BY_PATH == {"other.db": other}
 
-    def test_release_live_store_keeps_failed_close_registered(self, monkeypatch):
-        import hermes_otel.live_store_registry as registry
+    def test_release_local_store_keeps_failed_close_registered(self, monkeypatch):
+        import hermes_otel.local_store_registry as registry
 
         class Store:
             def close(self):
                 return False
 
         store = Store()
-        monkeypatch.setattr(registry, "_LIVE_STORE", store)
+        monkeypatch.setattr(registry, "_LOCAL_STORE", store)
         monkeypatch.setattr(registry, "_STORES_BY_PATH", {"live.db": store})
 
-        assert registry.release_live_store(store) is False
-        assert registry._LIVE_STORE is store
+        assert registry.release_local_store(store) is False
+        assert registry._LOCAL_STORE is store
         assert registry._STORES_BY_PATH == {"live.db": store}
 
     def test_flush_after_close_does_not_touch_connection(self, monkeypatch, tmp_path):
-        store = LiveStore(db_path=str(tmp_path / "closed-flush.db"))
+        store = LocalStore(db_path=str(tmp_path / "closed-flush.db"))
         store.close()
         store._pending = [("span", 1, "{}", (), ())]
 
@@ -264,10 +264,10 @@ class TestLiveStore:
         from opentelemetry.sdk._logs import LoggerProvider
         from opentelemetry.sdk.resources import Resource
 
-        from hermes_otel.log_handler import LiveLogProcessor
+        from hermes_otel.log_handler import LocalStoreLogProcessor
 
         provider = LoggerProvider(resource=Resource.create({}))
-        provider.add_log_record_processor(LiveLogProcessor(store))
+        provider.add_log_record_processor(LocalStoreLogProcessor(store))
         handler = logging_handler(level=logging.DEBUG, logger_provider=provider)
         lg = logging.getLogger("my.logger")
         lg.propagate = False
@@ -287,25 +287,133 @@ class TestLiveStore:
         assert isinstance(row["attributes"], dict) and "code.function.name" in row["attributes"]
 
     def test_live_log_noise(self):
-        from hermes_otel.log_handler import _is_live_noise
+        from hermes_otel.log_handler import _is_local_store_noise
 
         # dropped: noisy logger + probe substrings
-        assert _is_live_noise("gateway.config", "anything") is True
+        assert _is_local_store_noise("gateway.config", "anything") is True
         assert (
-            _is_live_noise("gateway.run", "kanban notifier: board default has no subscriptions")
+            _is_local_store_noise(
+                "gateway.run", "kanban notifier: board default has no subscriptions"
+            )
             is True
         )
-        assert _is_live_noise("x", "Plugin platform 'raft' available but not configured") is True
+        assert (
+            _is_local_store_noise("x", "Plugin platform 'raft' available but not configured")
+            is True
+        )
         # kept: real agent activity, and a non-string body
-        assert _is_live_noise("hermes_otel", "exported 3 spans") is False
-        assert _is_live_noise("hermes_otel", {"k": "v"}) is False
+        assert _is_local_store_noise("hermes_otel", "exported 3 spans") is False
+        assert _is_local_store_noise("hermes_otel", {"k": "v"}) is False
 
     def test_singleton_create_flag(self, tmp_path):
-        import hermes_otel.live_store_registry as ls
+        import hermes_otel.local_store_registry as ls
 
-        ls._LIVE_STORE = None
-        assert get_live_store(create=False) is None
-        a = get_live_store(create=True, db_path=str(tmp_path / "s.db"))
-        b = get_live_store(create=False)
+        ls._LOCAL_STORE = None
+        assert get_local_store(create=False) is None
+        a = get_local_store(create=True, db_path=str(tmp_path / "s.db"))
+        b = get_local_store(create=False)
         assert a is b is not None
-        ls._LIVE_STORE = None  # cleanup
+        ls._LOCAL_STORE = None  # cleanup
+
+
+class TestDeferredSpans:
+    """2.0: a span is converted and serialised on the writer thread."""
+
+    def _span(self, i=1):
+        return {
+            "trace_id": "t1",
+            "span_id": f"s{i}",
+            "parent_span_id": None,
+            "name": "hermes.turn",
+            "status": "OK",
+            "start_time_unix_nano": 1_000,
+            "end_time_unix_nano": 2_000,
+            "duration_ms": 0.001,
+            "attributes": {"hermes.session_id": "sess"},
+        }
+
+    def test_builder_runs_at_flush_not_at_queue_time(self, tmp_path):
+        store = LocalStore(db_path=str(tmp_path / "d.db"))
+        calls = []
+
+        def build():
+            calls.append(threading.current_thread().name)
+            return self._span()
+
+        store.add_span_deferred(build)
+        assert calls == []  # queued only
+        store.flush()
+        assert len(calls) == 1
+        (row,) = store.spans()
+        assert row["span_id"] == "s1"
+        store.close()
+
+    def test_a_builder_that_returns_none_or_raises_is_skipped(self, tmp_path):
+        store = LocalStore(db_path=str(tmp_path / "d.db"))
+
+        def boom():
+            raise RuntimeError("no")
+
+        store.add_span_deferred(lambda: None)
+        store.add_span_deferred(boom)
+        store.add_span_deferred(lambda: self._span(2))
+        store.flush()
+        assert [s["span_id"] for s in store.spans()] == ["s2"]
+        store.close()
+
+    def test_the_writer_thread_does_the_work(self, tmp_path):
+        store = LocalStore(db_path=str(tmp_path / "d.db"))
+        seen = []
+        done = threading.Event()
+
+        def build():
+            seen.append(threading.current_thread().name)
+            done.set()
+            return self._span()
+
+        store.add_span_deferred(build)
+        store._wake.set()
+        assert done.wait(5)
+        assert seen == ["hermes-otel-local-store"]
+        store.close()
+
+
+class TestReadOnlyStore:
+    def test_never_creates_the_file(self, tmp_path):
+        path = tmp_path / "absent.db"
+        store = LocalStore(db_path=str(path), read_only=True)
+        store.add_metric("m", 1, {}, 1)
+        store.add_span({"trace_id": "t", "span_id": "s"})
+        store.flush()
+        assert not path.exists()
+        assert "read_only" in (store.open_error or "")
+        assert store.spans() == []
+        store.close()
+
+    def test_reads_an_existing_file_and_writes_nothing(self, tmp_path):
+        path = str(tmp_path / "x.db")
+        writer = LocalStore(db_path=path)
+        writer.add_metric("m", 1, {}, 1)
+        writer.flush()
+        writer.close()
+        reader = LocalStore(db_path=path, read_only=True)
+        reader.add_metric("m2", 2, {}, 2)
+        reader.flush()
+        assert [m["name"] for m in reader.metrics()] == ["m"]
+        reader.close()
+
+
+class TestFileStats:
+    def test_missing_and_present(self, tmp_path):
+        from hermes_otel.local_store import file_stats
+
+        missing = file_stats(str(tmp_path / "none.db"))
+        assert missing["exists"] is False and missing["spans"] is None
+        path = str(tmp_path / "s.db")
+        store = LocalStore(db_path=path)
+        store.add_metric("m", 1, {}, 1)
+        store.flush()
+        stats = file_stats(path)
+        store.close()
+        assert stats["exists"] and stats["metrics"] == 1 and stats["spans"] == 0
+        assert stats["size_bytes"] > 0

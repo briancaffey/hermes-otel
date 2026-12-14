@@ -8,7 +8,7 @@
 
 The plan this implements is .claude/skills/hermes-otel-dashboard-verify/SKILL.md.
 In short: a fixed, marked workload runs through Hermes (scripts/scenarios),
-the plugin's live store is the oracle, every backend answer through the plugin
+the plugin's local store is the oracle, every backend answer through the plugin
 API is compared with it (S/T/M/L checks), then headless Chromium drives the
 real dashboard tab and compares what the page shows with what the API said
 (B checks). One report per source: report.md, report.json and screenshots.
@@ -205,7 +205,7 @@ def row_from_backend(t: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def span_facts(spans: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Live-store-shaped spans (the live API's, or a backend detail through
+    """Local-store-shaped spans (the live API's, or a backend detail through
     ``spans_from_otlp``) → the facts the T3 checks compare."""
     return [
         {
@@ -266,7 +266,7 @@ class Verifier:
     ):
         self.h = host
         self.src = source
-        self.live = source == "live"
+        self.live = source in ("local", "live")
         self.runs = runs
         self.prompts = prompts
         self.out = out
@@ -285,7 +285,7 @@ class Verifier:
         return self.h.get(path, params)
 
     def tpath(self, p: str) -> str:
-        return "/live" + p if self.live else p
+        return "/local" + p if self.live else p
 
     def window(self) -> Dict[str, int]:
         return {"start_s": self.start_s, "end_s": self.end_s}
@@ -300,8 +300,8 @@ class Verifier:
             self.r.add("S1", False, f"/status answered {code}: {str(st)[:200]}")
             return False
         if self.live:
-            code, ls = self.h.get("/live/status")
-            self.r.add("S1", code == 200 and bool(ls.get("live")), f"live store: {str(ls)[:160]}")
+            code, ls = self.h.get("/local/status")
+            self.r.add("S1", code == 200 and bool(ls.get("live")), f"local store: {str(ls)[:160]}")
             self.r.add("S2", None, "live source declares no filters")
         else:
             entry = next((b for b in st.get("available", []) if b.get("name") == self.src), None)
@@ -388,24 +388,24 @@ class Verifier:
         ok_all = True
         for run in self.runs:
             marker = run["marker"]
-            code, resp = self.h.get("/live/traces", {"text": marker, "limit": 5, **self.window()})
+            code, resp = self.h.get("/local/traces", {"text": marker, "limit": 5, **self.window()})
             rows = (resp or {}).get("traces") or []
             if code != 200 or len(rows) != 1:
                 self.r.add(
                     "O",
                     False,
-                    f"live store has {len(rows)} trace(s) for marker {marker} (code {code}); the oracle needs exactly one",
+                    f"local store has {len(rows)} trace(s) for marker {marker} (code {code}); the oracle needs exactly one",
                 )
                 ok_all = False
                 continue
             row = rows[0]
             tid = norm_tid(row["traceId"])
             row["traceId"] = tid
-            _, det = self.h.get(f"/live/traces/{tid}")
+            _, det = self.h.get(f"/local/traces/{tid}")
             spans = span_facts((det or {}).get("spans") or [])
             root = next((s for s in spans if not s["parent"]), None)
             _, logs = self.h.get(
-                "/live/logs/search", {"trace_id": tid, "limit": 2000, **self.window()}
+                "/local/logs/search", {"trace_id": tid, "limit": 2000, **self.window()}
             )
             self.oracle[marker] = {
                 "run": run,
@@ -420,7 +420,7 @@ class Verifier:
             self.r.add(
                 "O",
                 ok_all,
-                f"{len(self.oracle)}/{len(self.runs)} turns in the live store; e.g. {o['run']['id']}: {len(o['spans'])} spans, {len(o['logs'])} log lines, model {o['row'].get('model')}",
+                f"{len(self.oracle)}/{len(self.runs)} turns in the local store; e.g. {o['run']['id']}: {len(o['spans'])} spans, {len(o['logs'])} log lines, model {o['row'].get('model')}",
             )
         return bool(self.oracle)
 
@@ -444,7 +444,7 @@ class Verifier:
     def search(self, **params: Any) -> List[Dict[str, Any]]:
         p = {**self.window(), **params}
         if self.live:
-            code, resp = self.h.get("/live/traces", p)
+            code, resp = self.h.get("/local/traces", p)
             return (resp or {}).get("traces") or [] if code == 200 else []
         code, resp = self.api("/traces/search", **p)
         if code != 200:
@@ -453,7 +453,7 @@ class Verifier:
 
     def search_raw(self, **params: Any) -> Tuple[int, Dict[str, Any]]:
         p = {**self.window(), **params}
-        return self.h.get("/live/traces", p) if self.live else self.api("/traces/search", **p)
+        return self.h.get("/local/traces", p) if self.live else self.api("/traces/search", **p)
 
     def check_traces(self) -> None:
         listing = self.search(limit=200)
@@ -787,7 +787,7 @@ class Verifier:
             return
         # Live oracle totals
         _, lt = self.h.get(
-            "/live/metrics/query",
+            "/local/metrics/query",
             {
                 "name": "hermes.token.usage",
                 "agg": "sum",
@@ -797,7 +797,7 @@ class Verifier:
             },
         )
         _, lc = self.h.get(
-            "/live/metrics/query",
+            "/local/metrics/query",
             {"name": "hermes.model.usage", "agg": "count", "bucket_s": bucket, **win},
         )
         live_tokens = series_totals(lt or {})
@@ -1407,13 +1407,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument(
         "--profile",
         default="minimal",
-        help="Hermes profile that runs the turns and whose live store is the oracle",
+        help="Hermes profile that runs the turns and whose local store is the oracle",
     )
     ap.add_argument(
         "--source",
         action="append",
         default=[],
-        help="source name (a backend's name in hermes_otel.yaml, or 'live'); repeatable",
+        help="source name (a backend's name in hermes_otel.yaml, or 'local'); repeatable",
     )
     ap.add_argument(
         "--batch", default=None, help="re-score this batch token instead of running turns"

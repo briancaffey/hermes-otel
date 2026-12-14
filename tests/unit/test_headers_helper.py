@@ -666,7 +666,7 @@ class TestResolveAndTarget:
                 headers_helper_timeout_ms=SLOW_START_MS,
             )
         )
-        cfg = HermesOtelConfig(dashboard_live=False, probe_backends=False)
+        cfg = HermesOtelConfig(local_store_enabled=False, probe_backends=False)
         with caplog.at_level("ERROR"):
             pipeline = build_pipeline(cfg, [rb], "default")
         assert pipeline is None  # the only backend was skipped
@@ -778,7 +778,7 @@ class TestExporterKwargs:
                 logs=True,
             )
         )
-        cfg = HermesOtelConfig(dashboard_live=False, probe_backends=False, capture_logs=True)
+        cfg = HermesOtelConfig(local_store_enabled=False, probe_backends=False, capture_logs=True)
         built = pipeline.build_pipeline(cfg, [rb], "default")
         assert built is not None
         seen = []

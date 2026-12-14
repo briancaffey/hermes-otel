@@ -30,8 +30,10 @@ import os
 import re
 import urllib.parse
 from dataclasses import dataclass
+from dataclasses import field as dc_field
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
+from . import modes as _modes
 from .backend_config import BackendConfig
 from .backend_specs import BY_TYPE, ENV_PRIORITY, SPECS, BackendSpec, spec_for
 from .backend_specs import KNOWN_TYPES as SPEC_KNOWN_TYPES
@@ -147,6 +149,13 @@ class _ResolvedBackend:
     certificate_file: Optional[str] = None
     client_key_file: Optional[str] = None
     client_certificate_file: Optional[str] = None
+    # Per signal, the read/write mode (2.0, :mod:`modes`); the ``supports_*``
+    # flags above are its write half.
+    modes: Dict[str, str] = dc_field(default_factory=dict)
+
+    def writes_anything(self) -> bool:
+        """Whether the pipeline exports any signal to this backend."""
+        return bool(self.enabled_signals())
 
     def target(self, signal: str, global_headers: Optional[Dict[str, str]] = None) -> SignalTarget:
         """The endpoint and headers to build ``signal``'s exporter with.
@@ -192,12 +201,12 @@ class _ResolvedBackend:
         """The startup banner's suffix, leading space included: ``""`` when
         traces and metrics are on, else the exported signals named (``"
         (traces only)"``, ``" (traces + logs)"``, ``" (metrics only)"``,
-        ``" (logs only)"``, ``" (metrics + logs)"``), and ``" (query
-        only)"`` for a backend that exports nothing (#608)."""
+        ``" (logs only)"``, ``" (metrics + logs)"``), and ``" (read only:
+        nothing exported)"`` for a backend that exports nothing (#608)."""
         if not self.supports_traces:
             exported = [s for s in ("metrics", "logs") if getattr(self, f"supports_{s}")]
             if not exported:
-                return " (query only)"
+                return " (read only: nothing exported)"
             return f" ({exported[0]} only)" if len(exported) == 1 else " (metrics + logs)"
         if self.supports_metrics:
             return ""
@@ -1024,29 +1033,41 @@ def signal_support(backend_type: str) -> Dict[str, bool]:
     return {"traces": True, "metrics": spec.metrics, "logs": spec.logs}
 
 
-def _signals(
-    bc: BackendConfig, spec: Optional[BackendSpec], wire: Optional[_Wire]
-) -> Dict[str, bool]:
-    """The entry's ``traces`` / ``metrics`` / ``logs`` when set, else the type's
-    support. For a ``signals_from_resolver`` type a signal is also off when the
-    resolver named no endpoint for it (Victoria: the store is not configured)."""
+def signal_modes(bc: BackendConfig, default_mode: Optional[str] = None) -> Dict[str, str]:
+    """Per signal, the entry's read/write mode (:mod:`modes`): its per-signal
+    value (a mode, or the 1.x boolean), else its ``mode``, else ``default_mode``
+    (the top-level ``mode``). A signal the type does not take by default is
+    exported only when the entry names it."""
+    spec = spec_for(bc.type)
     support = signal_support(spec.type if spec is not None else bc.type or "")
-    metrics = support["metrics"] if bc.metrics is None else bc.metrics
-    logs = support["logs"] if bc.logs is None else bc.logs
+    overrides = {
+        s: (getattr(bc, f"{s}_mode", None) or getattr(bc, s, None)) for s in _modes.SIGNALS
+    }
+    return _modes.entry_modes(bc.mode, overrides, default_mode, support)
+
+
+def _signals(
+    bc: BackendConfig,
+    spec: Optional[BackendSpec],
+    wire: Optional[_Wire],
+    default_mode: Optional[str] = None,
+) -> Dict[str, bool]:
+    """Which signals the entry exports: those whose mode writes
+    (:func:`signal_modes`). For a ``signals_from_resolver`` type a signal is
+    also off when the resolver named no endpoint for it (Victoria: the store
+    is not configured)."""
+    modes = signal_modes(bc, default_mode)
+    out = {s: _modes.writes(modes[s]) for s in _modes.SIGNALS}
     if wire is not None and spec is not None and spec.signals_from_resolver:
-        metrics = metrics and wire.metrics_endpoint is not None
-        logs = logs and wire.logs_endpoint is not None
-    # Traces are the primary signal for every backend. ``False`` is opt-in for
-    # query-only/dashboard-only entries that should not receive span exports
-    # (for example, querying Tempo directly while exporting through a Collector).
-    return {"traces": True if bc.traces is None else bc.traces, "metrics": metrics, "logs": logs}
+        out["metrics"] = out["metrics"] and wire.metrics_endpoint is not None
+        out["logs"] = out["logs"] and wire.logs_endpoint is not None
+    return out
 
 
-def signals_for(bc: BackendConfig) -> Dict[str, bool]:
-    """Which signals this entry exports: the entry's ``traces`` / ``metrics`` /
-    ``logs`` when set, else the type's support. A type whose resolver decides
-    (Victoria: a signal is on only when its store is named) is asked; if that
-    entry cannot resolve, the plain rule answers."""
+def signals_for(bc: BackendConfig, default_mode: Optional[str] = None) -> Dict[str, bool]:
+    """Which signals this entry exports (:func:`_signals`). A type whose
+    resolver decides (Victoria: a signal is on only when its store is named)
+    is asked; if that entry cannot resolve, the plain rule answers."""
     spec = spec_for(bc.type)
     wire = None
     if spec is not None and spec.signals_from_resolver:
@@ -1054,7 +1075,7 @@ def signals_for(bc: BackendConfig) -> Dict[str, bool]:
             wire = _RESOLVERS.get(spec.type, _resolve_plain)(bc, spec)
         except ValueError:
             pass
-    return _signals(bc, spec, wire)
+    return _signals(bc, spec, wire, default_mode)
 
 
 _SDK_TEMPORALITY_ENV = "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE"
@@ -1097,7 +1118,7 @@ def _entry_endpoint(raw: Optional[str]) -> Optional[str]:
     return value or None
 
 
-def resolve(bc: BackendConfig) -> _ResolvedBackend:
+def resolve(bc: BackendConfig, default_mode: Optional[str] = None) -> _ResolvedBackend:
     """Resolve a declared ``BackendConfig`` into a ready-to-wire backend.
 
     The resolver builds the endpoint and headers; an entry's own
@@ -1121,8 +1142,9 @@ def resolve(bc: BackendConfig) -> _ResolvedBackend:
         # a gRPC channel has none, so a helper's token would silently expire.
         raise ValueError("headers_helper needs protocol: http/protobuf; gRPC cannot refresh it")
     wire = _RESOLVERS.get(spec.type, _resolve_plain)(bc, spec)
-    signals = _signals(bc, spec, wire)
+    signals = _signals(bc, spec, wire, default_mode)
     return _ResolvedBackend(
+        modes=signal_modes(bc, default_mode),
         type=spec.type,
         endpoint=wire.endpoint,
         display_name=bc.name or spec.display_name,
@@ -1147,7 +1169,7 @@ def resolve(bc: BackendConfig) -> _ResolvedBackend:
     )
 
 
-def resolve_from_env() -> Optional[_ResolvedBackend]:
+def resolve_from_env(default_mode: Optional[str] = None) -> Optional[_ResolvedBackend]:
     """Try each backend in ``ENV_PRIORITY`` order; return the first one whose
     required env vars are fully satisfied (a type with an ``env_opt_in`` needs
     one of those variables set first, #255). Returns ``None`` when no backend
@@ -1158,7 +1180,7 @@ def resolve_from_env() -> Optional[_ResolvedBackend]:
         if spec.env_opt_in and not any(_set(name) for name in spec.env_opt_in):
             continue
         try:
-            rb = resolve(BackendConfig(type=backend_type))
+            rb = resolve(BackendConfig(type=backend_type), default_mode)
         except ValueError:
             continue
         # No ``resource_attributes`` overlay in env-var mode: a type that routes

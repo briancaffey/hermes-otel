@@ -2,7 +2,7 @@
 
 Two things used to run synchronously inside the hook thread, that is inside
 the agent loop: the turn-end force-flush of every backend and a SQLite commit
-per live-store row. (A third, LangSmith's run-tree client, went with #415.)
+per local-store row. (A third, LangSmith's run-tree client, went with #415.)
 These tests put a collector that never answers behind each path and assert
 the hook returns promptly anyway, so a regression is visible.
 """
@@ -18,7 +18,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, Spa
 
 import hermes_otel.tracer as tracer_mod
 from hermes_otel.hooks import on_session_end, on_session_start
-from hermes_otel.live_store import LiveStore
+from hermes_otel.local_store import LocalStore
 from hermes_otel.plugin_config import HermesOtelConfig
 from hermes_otel.testing import attach_pipeline
 from hermes_otel.tracer import HermesOTelPlugin
@@ -57,7 +57,7 @@ def stuck_plugin():
     provider.add_span_processor(processor)
     plugin = HermesOTelPlugin()
     plugin.config = HermesOtelConfig(
-        force_flush_on_session_end=True, force_flush_wait_ms=100, dashboard_live=False
+        force_flush_on_session_end=True, force_flush_wait_ms=100, local_store_enabled=False
     )
     attach_pipeline(plugin, tracer=provider.get_tracer("test"), span_processors=[processor])
     tracer_mod._tracer = plugin
@@ -87,7 +87,7 @@ class TestTurnEndFlush:
     def test_wait_is_short_when_the_flush_is_fast(self, stuck_plugin):
         exporter, plugin = stuck_plugin
         plugin.config = HermesOtelConfig(
-            force_flush_on_session_end=True, force_flush_wait_ms=2000, dashboard_live=False
+            force_flush_on_session_end=True, force_flush_wait_ms=2000, local_store_enabled=False
         )
         fast = MagicMock()
         fast.force_flush.return_value = True
@@ -106,7 +106,7 @@ class TestTurnEndFlush:
         # made a ``< 0.05 s`` bound flaky (#564).
         exporter, plugin = stuck_plugin
         plugin.config = HermesOtelConfig(
-            force_flush_on_session_end=True, force_flush_wait_ms=0, dashboard_live=False
+            force_flush_on_session_end=True, force_flush_wait_ms=0, local_store_enabled=False
         )
         queued = MagicMock(wraps=plugin.flusher.flush_async)
         waited = MagicMock(wraps=plugin.flusher.wait)
@@ -157,7 +157,9 @@ class TestTurnEndFlush:
 
     def test_no_flush_when_disabled(self, stuck_plugin):
         exporter, plugin = stuck_plugin
-        plugin.config = HermesOtelConfig(force_flush_on_session_end=False, dashboard_live=False)
+        plugin.config = HermesOtelConfig(
+            force_flush_on_session_end=False, local_store_enabled=False
+        )
         on_session_start(session_id="s2", model="gpt-4", platform="cli")
         on_session_end(
             session_id="s2", completed=True, interrupted=False, model="gpt-4", platform="cli"
@@ -165,9 +167,9 @@ class TestTurnEndFlush:
         assert not plugin.flusher.pending.is_set()
 
 
-class TestLiveStoreBatching:
+class TestLocalStoreBatching:
     def test_writes_do_not_commit_on_the_calling_thread(self, tmp_path):
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
         try:
             t0 = time.perf_counter()
             for i in range(500):
@@ -187,7 +189,7 @@ class TestLiveStoreBatching:
             assert store.stats()["spans"] == 500
             # … and another connection sees them once the writer has committed.
             store.flush()
-            other = LiveStore(db_path=str(tmp_path / "live.db"))
+            other = LocalStore(db_path=str(tmp_path / "live.db"))
             try:
                 assert other.stats()["spans"] == 500
             finally:
@@ -196,11 +198,11 @@ class TestLiveStoreBatching:
             store.close()
 
     def test_writer_thread_commits_without_a_read(self, tmp_path):
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
         store.flush_interval_s = 0.05
         try:
             store.add_metric("hermes.session.count", 1, {"platform": "cli"}, time.time_ns())
-            other = LiveStore(db_path=str(tmp_path / "live.db"))
+            other = LocalStore(db_path=str(tmp_path / "live.db"))
             try:
                 deadline = time.perf_counter() + 2.0
                 while time.perf_counter() < deadline and other.stats()["metrics"] == 0:
@@ -212,10 +214,10 @@ class TestLiveStoreBatching:
             store.close()
 
     def test_close_flushes_pending_rows(self, tmp_path):
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
         store.add_span({"name": "a"})
         store.close()
-        other = LiveStore(db_path=str(tmp_path / "live.db"))
+        other = LocalStore(db_path=str(tmp_path / "live.db"))
         try:
             assert [s["name"] for s in other.spans()] == ["a"]
         finally:

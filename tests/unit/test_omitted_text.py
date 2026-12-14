@@ -184,7 +184,7 @@ class TestRedactSpan:
             def flush(self):
                 pass
 
-        pipeline._LiveSpanProcessor(Store(), self.OMIT).on_end(span)
+        pipeline._LocalStoreSpanProcessor(Store(), self.OMIT).on_end(span)
         assert Store.rows == []
 
 

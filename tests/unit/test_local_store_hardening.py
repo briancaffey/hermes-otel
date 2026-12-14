@@ -1,4 +1,4 @@
-"""Live store hardening (#291): ok means no errors, partial traces, exact-ish
+"""Local store hardening (#291): ok means no errors, partial traces, exact-ish
 model filter, LIKE escaping, kinds, sessions paging, flush re-queue, corrupt
 file, in-place migration, host-sample cap, trim on open.
 """
@@ -8,13 +8,13 @@ from __future__ import annotations
 import sqlite3
 import threading
 
-from helpers.live import NOW  # noqa: E402
-from helpers.live import span as _span  # noqa: E402
+from helpers.local_store import NOW  # noqa: E402
+from helpers.local_store import span as _span  # noqa: E402
 
-from hermes_otel import live_store as ls
-from hermes_otel import live_store_registry as reg
-from hermes_otel.live_store import HOST_SAMPLE_MAX_ROWS, SCHEMA_VERSION, LiveStore
-from hermes_otel.live_summary import root_of, summarize_trace, trace_totals
+from hermes_otel import local_store as ls
+from hermes_otel import local_store_registry as reg
+from hermes_otel.local_store import HOST_SAMPLE_MAX_ROWS, SCHEMA_VERSION, LocalStore
+from hermes_otel.local_summary import root_of, summarize_trace, trace_totals
 
 
 class TestStatusAndPartial:
@@ -161,7 +161,7 @@ class TestBuckets:
 class TestDurability:
     def test_terminal_close_keeps_failed_batch_retryable(self, tmp_path):
         path = str(tmp_path / "terminal-lock.db")
-        store = LiveStore(db_path=path)
+        store = LocalStore(db_path=path)
         store._stop.set()  # keep the repro on this thread
         store._conn().execute("PRAGMA busy_timeout=50")
         other = sqlite3.connect(path)
@@ -188,7 +188,7 @@ class TestDurability:
 
     def test_commit_failure_holds_the_batch(self, tmp_path):
         path = str(tmp_path / "locked.db")
-        s = LiveStore(db_path=path)
+        s = LocalStore(db_path=path)
         try:
             s._stop.set()  # flush on this thread only (no writer thread, no 3 s wait)
             s._conn().execute("PRAGMA busy_timeout=50")
@@ -208,7 +208,7 @@ class TestDurability:
     def test_held_rows_are_bounded(self, tmp_path, monkeypatch):
         monkeypatch.setattr(ls, "MAX_PENDING_ROWS", 10)
         path = str(tmp_path / "locked.db")
-        s = LiveStore(db_path=path)
+        s = LocalStore(db_path=path)
         try:
             s._stop.set()
             s._conn().execute("PRAGMA busy_timeout=20")
@@ -228,7 +228,7 @@ class TestDurability:
     def test_corrupt_file_is_reported_not_hidden(self, tmp_path):
         path = tmp_path / "corrupt.db"
         path.write_bytes(b"this is not a sqlite file" * 100)
-        s = LiveStore(db_path=str(path))
+        s = LocalStore(db_path=str(path))
         try:
             st = s.stats()
             assert st["spans"] == 0 and "open_error" in st
@@ -245,7 +245,7 @@ class TestDurability:
         logged = []
         monkeypatch.setattr("hermes_otel.debug_utils.debug_log", lambda msg: logged.append(msg))
         path = tmp_path / "live.db"
-        s = LiveStore(db_path=str(path))
+        s = LocalStore(db_path=str(path))
         s.add_span(_span("t", "agent", "r", None))
         s.flush()
         # Drop only the current connection: ``close()`` is terminal now, so
@@ -262,7 +262,7 @@ class TestDurability:
             "next_before_ns": None,
         }
         assert len(logged) == 1
-        assert logged[0].startswith(f"live store: read from {path} failed (DatabaseError")
+        assert logged[0].startswith(f"local store: read from {path} failed (DatabaseError")
         assert s.spans() == [] and s.cursor() == 0  # the others answer empty too
         s.close()
 
@@ -288,7 +288,7 @@ class TestMigration:
     def test_v2_is_kept_and_stamped_v3(self, tmp_path):
         path = str(tmp_path / "v2.db")
         self._v2_file(path)
-        s = LiveStore(db_path=path)
+        s = LocalStore(db_path=path)
         try:
             assert s.stats()["spans"] == 1 and s.query_traces()["total"] == 1
             assert int(sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0]) == 3
@@ -298,7 +298,7 @@ class TestMigration:
     def test_newer_file_is_read_but_never_restamped(self, tmp_path):
         path = str(tmp_path / "v9.db")
         self._v2_file(path, version=SCHEMA_VERSION + 6)
-        s = LiveStore(db_path=path)
+        s = LocalStore(db_path=path)
         try:
             assert s.stats()["spans"] == 1
             assert (
@@ -312,11 +312,11 @@ class TestMigration:
 class TestBounds:
     def test_trim_on_open_bounds_a_file_nobody_trimmed(self, tmp_path):
         path = str(tmp_path / "grow.db")
-        w = LiveStore(db_path=path, max_rows=1000)
+        w = LocalStore(db_path=path, max_rows=1000)
         for i in range(30):  # fewer than 64: never trimmed by the writer
             w.add_span(_span(f"t{i}", "agent", f"r{i}", None))
         w.close()
-        r = LiveStore(db_path=path, max_rows=10)
+        r = LocalStore(db_path=path, max_rows=10)
         try:
             assert r.stats()["spans"] == 10
             assert r.spans(limit=1)[0]["name"] == "agent" and r.query_traces()["total"] == 10
@@ -324,7 +324,7 @@ class TestBounds:
             r.close()
 
     def test_host_samples_cannot_evict_turn_metrics(self, tmp_path):
-        s = LiveStore(db_path=str(tmp_path / "h.db"), max_rows=50)
+        s = LocalStore(db_path=str(tmp_path / "h.db"), max_rows=50)
         try:
             for i in range(5):
                 s.add_metric("hermes.token.usage", 10, {"token_type": "input"}, NOW - i)
@@ -341,24 +341,32 @@ class TestBounds:
             s.close()
 
     def test_reader_uses_the_configured_limits(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(reg, "_LIVE_STORE", None)
+        monkeypatch.setattr(reg, "_LOCAL_STORE", None)
         monkeypatch.setattr(reg, "_STORES_BY_PATH", {})
-        monkeypatch.setenv("HERMES_OTEL_LIVE_DB", str(tmp_path / "cfg.db"))
+        monkeypatch.setenv("HERMES_OTEL_LOCAL_STORE_PATH", str(tmp_path / "cfg.db"))
         monkeypatch.setattr(
             reg,
             "_configured_limits",
             lambda: {"max_rows": 123, "retention_hours": 0},
         )
-        st = reg.get_live_store_for_home()
+        st = reg.get_local_store_for_home()
         try:
             assert st is not None and st.max_rows == 123 and st.retention_ns == 0
         finally:
             st.close()
 
     def test_configured_limits_read_the_plugin_config(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("HERMES_OTEL_DASHBOARD_LIVE_MAX_SPANS", "77")
-        monkeypatch.setenv("HERMES_OTEL_DASHBOARD_LIVE_RETENTION_HOURS", "2")
-        assert reg._configured_limits() == {"max_rows": 77, "retention_hours": 2.0}
+        monkeypatch.setenv("HERMES_OTEL_LOCAL_STORE_MAX_ROWS", "77")
+        monkeypatch.setenv("HERMES_OTEL_LOCAL_STORE_RETENTION_HOURS", "2")
+        assert reg._configured_limits() == {
+            "max_rows": 77,
+            "retention_hours": 2.0,
+            "read_only": False,
+        }
+
+    def test_read_only_mode_reaches_the_reader(self, monkeypatch):
+        monkeypatch.setenv("HERMES_OTEL_LOCAL_STORE_MODE", "read_only")
+        assert reg._configured_limits()["read_only"] is True
 
 
 class TestCloseWindow:
@@ -369,7 +377,7 @@ class TestCloseWindow:
         lets the terminal flush write it.
         """
         db_path = str(tmp_path / "window.db")
-        s = LiveStore(db_path=db_path)
+        s = LocalStore(db_path=db_path)
         entered = threading.Event()
         release = threading.Event()
         real_flush = s._flush_pending
@@ -398,14 +406,14 @@ class TestCloseWindow:
 
     def test_row_after_close_is_refused_and_counted(self, tmp_path):
         """Post-close rows cannot be kept; the drop is counted, not silent."""
-        s = LiveStore(db_path=str(tmp_path / "after.db"))
+        s = LocalStore(db_path=str(tmp_path / "after.db"))
         assert s.close() is True
         s.add_span({"name": "too-late"})
         assert s.dropped_after_close == 1
 
     def test_final_empty_check_and_closed_transition_are_atomic(self, tmp_path):
         """A row cannot slip between the final queue check and ``_closed``."""
-        s = LiveStore(db_path=str(tmp_path / "atomic-finalize.db"))
+        s = LocalStore(db_path=str(tmp_path / "atomic-finalize.db"))
         original_lock = s._pending_lock
         final_check_released = threading.Event()
         inserted = threading.Event()
@@ -444,7 +452,7 @@ class TestCloseWindow:
 
     def test_public_flush_cannot_race_terminal_finalization(self, tmp_path):
         """A public flush cannot requeue rows after close reports success."""
-        s = LiveStore(db_path=str(tmp_path / "flush-finalize.db"))
+        s = LocalStore(db_path=str(tmp_path / "flush-finalize.db"))
         terminal_drained = threading.Event()
         allow_close = threading.Event()
         public_flush_in_conn = threading.Event()
@@ -495,7 +503,7 @@ class TestCloseWindow:
 
     def test_failed_close_retries_after_transient_error(self, tmp_path):
         """A bounded failed close leaves the row for a later successful close."""
-        s = LiveStore(db_path=str(tmp_path / "retry.db"))
+        s = LocalStore(db_path=str(tmp_path / "retry.db"))
         s.add_span({"name": "transient"})
         original_flush = s._flush_pending
         calls = {"n": 0}
@@ -517,7 +525,7 @@ class TestCloseWindow:
 
     def test_close_does_not_block_forever_on_another_threads_flush_lock(self, tmp_path):
         """Cross-thread flush lock contention is visible, not an infinite wait."""
-        s = LiveStore(db_path=str(tmp_path / "held-flush.db"))
+        s = LocalStore(db_path=str(tmp_path / "held-flush.db"))
         entered = threading.Event()
         release = threading.Event()
         real_flush = s._flush_pending
@@ -548,7 +556,7 @@ class TestCloseWindow:
         closing successfully would let a failed commit requeue that batch into
         a closed store, where it can never be written.
         """
-        s = LiveStore(db_path=str(tmp_path / "lock-timeout.db"))
+        s = LocalStore(db_path=str(tmp_path / "lock-timeout.db"))
         s.close_lock_timeout_s = 0.05
         assert s._flush_lock.acquire()
         try:

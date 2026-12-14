@@ -1,6 +1,6 @@
 """The metric instrument table (#95): one source of truth for creation and
 recording, consistent value handling, the GenAI gate applied once, and the
-OTLP name mirrored into the live store.
+OTLP name mirrored into the local store.
 """
 
 from __future__ import annotations
@@ -263,8 +263,8 @@ class TestRecording:
 
     def test_unknown_key_is_dropped_with_a_debug_line(self, plugin, monkeypatch):
         store = MagicMock()
-        monkeypatch.setattr("hermes_otel.live_store_registry.get_live_store", lambda **kw: store)
-        plugin.pipeline.live_active = True
+        monkeypatch.setattr("hermes_otel.local_store_registry.get_local_store", lambda **kw: store)
+        plugin.pipeline.local_store_active = True
         lines = []
         monkeypatch.setattr("hermes_otel.tracer.debug_log", lines.append)
         plugin.record_metric("not_a_metric", 1, {})
@@ -289,20 +289,20 @@ class TestRecording:
         p.config = HermesOtelConfig()
         p.record_metric("token_usage", 5, {})  # nothing to do, nothing raised
 
-    def test_live_store_gets_the_otlp_name(self, plugin, monkeypatch):
+    def test_local_store_gets_the_otlp_name(self, plugin, monkeypatch):
         store = MagicMock()
-        monkeypatch.setattr("hermes_otel.live_store_registry.get_live_store", lambda **kw: store)
-        plugin.pipeline.live_active = True
+        monkeypatch.setattr("hermes_otel.local_store_registry.get_local_store", lambda **kw: store)
+        plugin.pipeline.local_store_active = True
         plugin.record_metric("token_usage", 3, {"token_type": "output"})
         name, value, attrs, ts = store.add_metric.call_args.args
         assert name == "hermes.token.usage" and value == 3
         assert attrs == {"profile": "default", "token_type": "output"}
         assert isinstance(ts, int)
 
-    def test_live_store_respects_the_genai_gate(self, plugin, monkeypatch):
+    def test_local_store_respects_the_genai_gate(self, plugin, monkeypatch):
         store = MagicMock()
-        monkeypatch.setattr("hermes_otel.live_store_registry.get_live_store", lambda **kw: store)
-        plugin.pipeline.live_active = True
+        monkeypatch.setattr("hermes_otel.local_store_registry.get_local_store", lambda **kw: store)
+        plugin.pipeline.local_store_active = True
         plugin.config = HermesOtelConfig(emit_genai_metrics=False)
         plugin.record_metric("gen_ai.client.token.usage", 3, {})
         store.add_metric.assert_not_called()

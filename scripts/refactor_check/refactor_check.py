@@ -8,7 +8,7 @@
 For the working tree and for ``--base``, in turn: install that side's
 ``hermes_otel/`` package into the profile's plugin directory (the original is
 backed up and restored afterwards), run the scenario harness's cli turns through a real
-Hermes, score every telemetry source with ``scenarios/check.py`` (live store and
+Hermes, score every telemetry source with ``scenarios/check.py`` (local store and
 each configured backend through the plugin's own query CLI), and dump the live
 store's spans, metric names and logs for the batch in a normalised form. Then
 diff the two sides.
@@ -273,7 +273,7 @@ def check_batch(manifest: Path, wait: float, log: Path) -> Dict[str, Any]:
     return json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
 
 
-# ── the live store, normalised ─────────────────────────────────────────
+# ── the local store, normalised ─────────────────────────────────────────
 
 
 def _marker_id(
@@ -358,15 +358,15 @@ def dump_live(
     lands in ``unmarked`` instead: an auxiliary call that started after its
     turn's root ended (#577).
 
-    The live store keeps the last ``dashboard_live_max_spans`` rows of each
+    The local store keeps the last ``local_store.max_rows`` rows of each
     kind for the whole profile, so a DB-wide metric-name list flaps as earlier
     sessions' points are evicted between the two sides (#532); only names whose
     newest point falls inside the batch count.
     """
     sys.path.insert(0, str(REPO))
-    from hermes_otel.live_store import LIVE_DB_FILENAME, LiveStore
+    from hermes_otel.local_store import LOCAL_STORE_FILENAME, LocalStore
 
-    store = LiveStore(db_path=str(profile_home(profile) / LIVE_DB_FILENAME))
+    store = LocalStore(db_path=str(profile_home(profile) / LOCAL_STORE_FILENAME))
     try:
         page = store.query_traces(text=token, limit=200)
         ids = [t["traceId"] for t in page.get("traces", [])]

@@ -43,6 +43,11 @@
   "metrics_endpoint": null,
   "metrics_headers": null,
   "metrics_temporality": "delta",
+  "modes": {
+   "logs": "read_write",
+   "metrics": "read_only",
+   "traces": "read_write"
+  },
   "protocol": "http/protobuf",
   "resource_attributes": null,
   "root_usage": false,
@@ -70,22 +75,30 @@
    "source": "entry",
    "value": "delta"
   },
+  "mode": "read_write",
+  "mode_source": "top-level mode",
   "name": "laminar-entry",
   "query_fields": {},
   "signals": {
    "logs": {
     "configured": "auto",
     "exported": true,
+    "mode": "read_write",
+    "readable": true,
     "supported": true
    },
    "metrics": {
     "configured": "auto",
     "exported": false,
+    "mode": "read_only",
+    "readable": true,
     "supported": false
    },
    "traces": {
     "configured": "auto",
     "exported": true,
+    "mode": "read_write",
+    "readable": true,
     "supported": true
    }
   },

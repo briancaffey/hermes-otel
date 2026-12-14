@@ -75,7 +75,7 @@ class TestTracerLogsTheHint:
             caplog.at_level(logging.INFO, logger="hermes_otel"),
         ):
             assert plugin.init() is True
-            assert mock_otlp.call_args[0][1] == []  # live-only, nothing exported
+            assert mock_otlp.call_args[0][1] == []  # local-store-only, nothing exported
         lines = [r.getMessage() for r in caplog.records if "not exporting" in r.getMessage()]
         assert len(lines) == 1
         assert "HONEYCOMB_API_KEY is set" in lines[0] and lines[0].startswith("[hermes-otel] ")

@@ -53,7 +53,7 @@ def config_for(mode: str, **over: Any) -> HermesOtelConfig:
     pc._reconcile_content_capture(values)
     values.update(
         emit_genai_metrics=True,
-        dashboard_live=False,
+        local_store_enabled=False,
         force_flush_on_session_end=False,
         host_metrics=False,
         capture_logs=False,

@@ -774,7 +774,7 @@ _LOG_COLUMNS = LogColumns(
 
 
 def _log_record(sp: Dict[str, Any]) -> Dict[str, Any]:
-    """One ``log:*`` row → the live store's record shape: the attributes plus
+    """One ``log:*`` row → the local store's record shape: the attributes plus
     the body and the ids the row carries beside them (see :func:`log_row`).
 
     Standalone log rows carry a synthetic trace id of their own; only a log

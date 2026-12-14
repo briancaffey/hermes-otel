@@ -1,4 +1,4 @@
-"""One tracer, live store and debug log per Hermes home in one process (#720).
+"""One tracer, local store and debug log per Hermes home in one process (#720).
 
 A plugin installed through the ``hermes_agent.plugins`` entry point is imported
 once for the process; a multiplexed gateway then registers it once per profile
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from hermes_otel import debug_utils
-from hermes_otel import live_store_registry as registry
+from hermes_otel import local_store_registry as registry
 from hermes_otel import tracer as tracer_mod
 from hermes_otel.testing import install_singleton
 from hermes_otel.tracer import HermesOTelPlugin
@@ -130,13 +130,13 @@ class TestWriterForHome:
 
     def test_each_home_writes_to_its_own_file(self, db_for):
         a = registry.get_writer_for_home()
-        assert a is registry.get_live_store() and a.db_path == db_for("a")
+        assert a is registry.get_local_store() and a.db_path == db_for("a")
         path_b = db_for("b")
         b = registry.get_writer_for_home()
         assert b is not a and b.db_path == path_b
         assert registry.get_writer_for_home() is b
         # the dashboard's per-home reader is the same object, not a second connection
-        assert registry.get_live_store_for_home() is b
+        assert registry.get_local_store_for_home() is b
         db_for("a")
         assert registry.get_writer_for_home() is a
 
@@ -146,7 +146,7 @@ class TestWriterForHome:
         b = registry.get_writer_for_home()
         monkeypatch.setattr(registry, "MAX_READERS", 0)
         db_for("c")
-        registry.get_live_store_for_home()  # a reader for a third home: evicts readers only
+        registry.get_local_store_for_home()  # a reader for a third home: evicts readers only
         assert registry._STORES_BY_PATH.get(path_b) is b
         b.add_metric("m", 1, {}, 1)  # still open
         b.flush()
@@ -155,7 +155,7 @@ class TestWriterForHome:
         registry.get_writer_for_home()
         path_b = db_for("b")
         b = registry.get_writer_for_home()
-        assert registry.release_live_store(b) is True
+        assert registry.release_local_store(b) is True
         assert path_b not in registry._STORES_BY_PATH and path_b not in registry._WRITER_PATHS
         assert registry.get_writer_for_home() is not b
 

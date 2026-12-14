@@ -2,7 +2,7 @@
 
 Mounted at ``/api/plugins/hermes_otel/*`` by the Hermes dashboard.
 Thin router — all backend-specific logic lives in the sibling
-``backends`` package, and the live-store routes in ``live_api``.
+``backends`` package, and the local-store routes in ``local_api``.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def _ensure_plugin_package_importable() -> None:
     ``honcho-ai`` SDK). Once imported, ``hermes_otel`` finds its submodules
     through ``hermes_otel.__path__``. A package that is already imported is
     left alone: re-importing would give the router a second copy of the
-    live-store singleton.
+    local-store singleton.
     """
     if "hermes_otel" in sys.modules:
         return
@@ -63,6 +63,9 @@ from hermes_otel.dashboard.backends import (  # noqa: E402  (after the import ch
     adapters,
     backend_label,
     candidate_config_paths,
+    default_mode,
+    entry_mode_label,
+    entry_modes,
     resolve_adapter,
 )
 from hermes_otel.dashboard.backends.base import (  # noqa: E402
@@ -76,7 +79,7 @@ from hermes_otel.dashboard.backends.base import (  # noqa: E402
 )
 from hermes_otel.dashboard.backends.metrics_math import otlp_metric_name  # noqa: E402
 from hermes_otel.dashboard.backends.paging import LOG_PAGE_SLACK, log_page  # noqa: E402
-from hermes_otel.dashboard.live_api import router as _live_router  # noqa: E402
+from hermes_otel.dashboard.local_api import router as _local_router  # noqa: E402
 from hermes_otel.dashboard.route_helpers import (  # noqa: E402
     check_bucket_count,
     plugin_module,
@@ -84,8 +87,8 @@ from hermes_otel.dashboard.route_helpers import (  # noqa: E402
 )
 
 router = APIRouter()
-# The live-store routes (``/live/*``) live in ``live_api``; same URLs.
-router.include_router(_live_router)
+# The local-store routes (``/local/*``) live in ``local_api``; same URLs.
+router.include_router(_local_router)
 
 
 # ── Backend routes: one error shape (#290) ───────────────────────────────
@@ -172,7 +175,16 @@ def _adapter_for(backend: str, need: str = "traces"):
             raise BackendError(
                 503, f"Backend {backend!r} has no dashboard adapter for its type", "config"
             )
-        raise BackendError(503, "No trace backend configured", "config")
+        raise BackendError(503, "No readable trace backend configured", "config")
+    # 2.0 modes: a signal the entry does not let the readers read is refused,
+    # whatever the adapter could serve.
+    mode = entry_modes(adapter.cfg).get(need, "off")
+    if mode not in ("read_write", "read_only"):
+        raise BackendError(
+            503,
+            f"Backend {backend_label(adapter.cfg)!r} is {mode} for {need}: the readers do not read it",
+            "config",
+        )
     if need == "metrics" and not adapter.supports_metrics:
         raise BackendError(
             503, f"Backend {backend_label(adapter.cfg)!r} does not serve metrics", "config"
@@ -182,6 +194,23 @@ def _adapter_for(backend: str, need: str = "traces"):
             503, f"Backend {backend_label(adapter.cfg)!r} does not serve logs", "config"
         )
     return adapter
+
+
+def _local_store_caps() -> Dict[str, Any]:
+    """The local store's place in ``/status``: its mode and whether the
+    readers may open it (2.0). A store that is ``write_only`` or switched off
+    is not a source."""
+    try:
+        from hermes_otel.plugin_config import load_config_with_sources
+
+        cfg = load_config_with_sources(warn=False)[0]
+    except Exception:  # pragma: no cover: the defaults read the store
+        return {"mode": "read_write", "readable": True, "enabled": True}
+    return {
+        "mode": cfg.local_store_effective_mode(),
+        "readable": cfg.local_store_reads(),
+        "enabled": bool(cfg.local_store_enabled),
+    }
 
 
 def _public_endpoint(endpoint: Any) -> Any:
@@ -214,6 +243,17 @@ def settings(
     return mod.build_settings_report(reveal=reveal)
 
 
+@router.get("/about")
+def about() -> Dict[str, Any]:
+    """Versions (plugin, Hermes, OTel SDK, semantic conventions), the active
+    mode, every destination with what it writes and reads, the config file,
+    and the docs links. See ``hermes_otel.settings_report.about_report``."""
+    mod = plugin_module("settings_report")
+    if mod is None:
+        raise HTTPException(status_code=503, detail="hermes_otel package not importable")
+    return mod.about_report()
+
+
 @router.get("/status")
 @_backend_route
 def status(
@@ -236,13 +276,21 @@ def status(
         # and a Loki, which the class alone cannot know.
         inst = _instantiate(b, cfg_path)
         st = inst.status() if inst is not None else {"metrics": False, "logs": False}
+        modes = entry_modes(b)
+        reads = {s: m in ("read_write", "read_only") for s, m in modes.items()}
         row = {
             "type": b.get("type"),
             "name": backend_label(b),
             "endpoint": _public_endpoint(b.get("endpoint")),
             "supported": inst is not None,
-            "metrics": bool(st["metrics"]),
-            "logs": bool(st["logs"]),
+            # What the readers may read from this entry: the adapter can serve
+            # it AND the entry's mode reads it (2.0).
+            "traces": reads["traces"],
+            "metrics": bool(st["metrics"]) and reads["metrics"],
+            "logs": bool(st["logs"]) and reads["logs"],
+            "mode": entry_mode_label(b),
+            "modes": modes,
+            "origin": "relay" if b.get("relay") else "config",
         }
         if inst is not None:
             row["filters"] = st["filters"]
@@ -250,6 +298,8 @@ def status(
 
     backend_list = [_caps(b) for b in backends]
     out: Dict[str, Any] = {
+        "mode": default_mode(),
+        "local_store": _local_store_caps(),
         "configured": adapter is not None,
         "backends": backend_list,
         "available": backend_list,
@@ -403,7 +453,7 @@ def get_trace(trace_id: str, backend: str = Query("")) -> Dict[str, Any]:
     return out
 
 
-# ── backend metrics and logs (#182): same shapes as the live endpoints ───
+# ── backend metrics and logs (#182): same shapes as the local store's endpoints ───
 
 
 @router.get("/metrics/names")

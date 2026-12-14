@@ -248,11 +248,11 @@ class TestGreptimeMetricExporterHeaders:
             ),
         )
         monkeypatch.setattr(
-            "hermes_otel.live_store._default_db_path", lambda: str(tmp_path / "l.db")
+            "hermes_otel.local_store._default_db_path", lambda: str(tmp_path / "l.db")
         )
         cfg = HermesOtelConfig(
             backends=[BackendConfig(type="greptime", endpoint="http://127.0.0.1:9", db="otel")],
-            dashboard_live=False,
+            local_store_enabled=False,
             host_metrics=False,
         )
         plugin = tracer_mod.HermesOTelPlugin(config=cfg)

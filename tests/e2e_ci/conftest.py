@@ -127,8 +127,8 @@ def hermes_home(
             ],
             # Events on, so a turn produces hermes.turn.* / hermes.tool.call records.
             "logs": {"capture": True, "level": "INFO", "events": {"enabled": True}},
-            # The receiver is the oracle; no live-store database in the home.
-            "dashboard_live": False,
+            # The receiver is the oracle; no local-store database in the home.
+            "local_store": False,
         }
     )
     setup_profile.write_yaml(home / "hermes_otel.yaml", otel)

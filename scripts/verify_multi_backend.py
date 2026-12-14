@@ -225,7 +225,7 @@ def main() -> int:
     pipeline = tracer.pipeline
     print(f"→ trace processors: {len(pipeline.span_processors)}")
     print(f"→ metric readers:   {len(pipeline.metric_readers)}")
-    # The logs signal (#265): one provider carries the live store and every
+    # The logs signal (#265): one provider carries the local store and every
     # log-capable backend; a line logged during the session below is exported
     # with that session's trace id. Reported, not queried (each backend's log
     # query API differs; the smoke tests cover OpenObserve).

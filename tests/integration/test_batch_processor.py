@@ -54,18 +54,18 @@ def real_init_plugin(tmp_path_factory):
     """One real init() per test module — verifies the _init_otlp wiring."""
     from _helpers import clear_backend_env
 
-    import hermes_otel.live_store as live_store_mod
-    import hermes_otel.live_store_registry as registry
+    import hermes_otel.local_store as local_store_mod
+    import hermes_otel.local_store_registry as registry
 
     # Module-scoped, so a MonkeyPatch context (not the function fixture) —
     # the developer's real OTEL_* vars come back when the module finishes.
-    # This runs BEFORE the per-test autouse reset, so the live-store path must
+    # This runs BEFORE the per-test autouse reset, so the local-store path must
     # be redirected here too or init() writes hermes_otel/live.db into the tree.
     mp = pytest.MonkeyPatch()
     clear_backend_env(mp)
     mp.setenv("OTEL_PHOENIX_ENDPOINT", "http://fake-collector/v1/traces")
-    live_dir = tmp_path_factory.mktemp("live-store-module")
-    mp.setattr(live_store_mod, "_default_db_path", lambda: str(live_dir / "live.db"))
+    live_dir = tmp_path_factory.mktemp("local-store-module")
+    mp.setattr(local_store_mod, "_default_db_path", lambda: str(live_dir / "live.db"))
 
     cfg = HermesOtelConfig(
         span_batch_schedule_delay_ms=50,
@@ -86,10 +86,10 @@ def real_init_plugin(tmp_path_factory):
         plugin.pipeline.span_processors[0].shutdown()
     except Exception:
         pass
-    store = registry._LIVE_STORE
+    store = registry._LOCAL_STORE
     if store is not None:
         store.close()
-        registry._LIVE_STORE = None
+        registry._LOCAL_STORE = None
     mp.undo()
 
 

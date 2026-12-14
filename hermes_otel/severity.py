@@ -1,7 +1,7 @@
 """The package's one log-severity vocabulary (#521).
 
 Three spellings of a level meet in this plugin: Python's :mod:`logging`
-levels (10..50: the stdlib bridge, the ``logs:`` block, the live store's
+levels (10..50: the stdlib bridge, the ``logs:`` block, the local store's
 ``level`` column), OTel severity numbers (1..24: what every record carries
 and every backend stores) and the level *names* people and backends write
 (``WARN`` / ``WARNING``, ``FATAL`` / ``CRITICAL``, ``TRACE``). These three

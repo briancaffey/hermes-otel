@@ -148,7 +148,7 @@ class TestConfig:
 
 
 class TestInitWiring:
-    """``init()`` (live-only, zero-config) puts the live store behind the filter."""
+    """``init()`` (local-store-only, zero-config) puts the local store behind the filter."""
 
     def _init_live_only(self, monkeypatch, suppress: bool):
         for var in (
@@ -161,15 +161,15 @@ class TestInitWiring:
             "OTEL_TEMPO_ENDPOINT",
         ):
             monkeypatch.delenv(var, raising=False)
-        import hermes_otel.live_store_registry as ls
+        import hermes_otel.local_store_registry as ls
 
-        if ls._LIVE_STORE is not None:
+        if ls._LOCAL_STORE is not None:
 
-            ls._LIVE_STORE.close()
+            ls._LOCAL_STORE.close()
 
-        ls._LIVE_STORE = None
+        ls._LOCAL_STORE = None
         plugin = HermesOTelPlugin(
-            config=HermesOtelConfig(dashboard_live=True, suppress_mcp_ping_spans=suppress)
+            config=HermesOtelConfig(local_store_enabled=True, suppress_mcp_ping_spans=suppress)
         )
         # The global-provider install is patched out so the test never mutates
         # process-wide OTel state; the plugin keeps its own provider object.
@@ -180,8 +180,8 @@ class TestInitWiring:
         return provider, ls
 
     @pytest.mark.parametrize("suppress", [True, False])
-    def test_live_store_respects_setting(self, monkeypatch, tmp_path, suppress):
-        import hermes_otel.live_store as ls_mod
+    def test_local_store_respects_setting(self, monkeypatch, tmp_path, suppress):
+        import hermes_otel.local_store as ls_mod
 
         monkeypatch.setattr(ls_mod, "_default_db_path", lambda: str(tmp_path / "live.db"))
         provider, ls = self._init_live_only(monkeypatch, suppress)
@@ -191,15 +191,15 @@ class TestInitWiring:
             _emit_mcp_request(tracer, "ping")
             _emit_mcp_request(tracer, "ping", error=True)
             _emit_mcp_request(tracer, "tools/list")
-            names = sorted(s["name"] for s in ls.get_live_store().spans())
+            names = sorted(s["name"] for s in ls.get_local_store().spans())
             if suppress:
                 assert names == ["MCP send ping", "MCP send tools/list"]  # only the FAILED ping
-                statuses = {s["name"]: s["status"] for s in ls.get_live_store().spans()}
+                statuses = {s["name"]: s["status"] for s in ls.get_local_store().spans()}
                 assert statuses["MCP send ping"] == "ERROR"
             else:
                 assert names == ["MCP send ping", "MCP send ping", "MCP send tools/list"]
         finally:
             provider.shutdown()
-            if ls._LIVE_STORE is not None:
-                ls._LIVE_STORE.close()
-            ls._LIVE_STORE = None
+            if ls._LOCAL_STORE is not None:
+                ls._LOCAL_STORE.close()
+            ls._LOCAL_STORE = None

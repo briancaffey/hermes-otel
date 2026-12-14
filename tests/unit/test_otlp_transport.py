@@ -440,7 +440,7 @@ def test_plugin_exports_to_http_with_a_global_ca_set(monkeypatch, tmp_path):
         type="jaeger", name="jaeger-local", endpoint="http://127.0.0.1:9/v1/traces"
     )
     plugin = HermesOTelPlugin(
-        config=HermesOtelConfig(backends=(entry,), dashboard_live=False, probe_backends=False)
+        config=HermesOtelConfig(backends=(entry,), local_store_enabled=False, probe_backends=False)
     )
     try:
         assert plugin.init()

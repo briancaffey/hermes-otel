@@ -1,7 +1,7 @@
 """Shared, bounded telemetry store for the zero-config dashboard.
 
 The plugin's hooks run in the **gateway** process; the dashboard is served by a
-**separate** ``hermes dashboard`` process. They don't share memory, so the live
+**separate** ``hermes dashboard`` process. They don't share memory, so the local
 store is backed by a small **SQLite** file (WAL mode) that both processes open:
 the gateway writes recent spans / metrics / logs, the dashboard reads them.
 
@@ -41,12 +41,12 @@ from . import semconv as _sc
 from . import span_names as SN
 from .buckets import bucketize
 from .coerce import optional_number
-from .live_summary import _session_of, summarize_trace, top_level_turns
+from .local_summary import _session_of, summarize_trace, top_level_turns
 from .severity import python_level
 
 T = TypeVar("T")
 
-LIVE_DB_FILENAME = "hermes_otel_live.db"
+LOCAL_STORE_FILENAME = "hermes_otel_local.db"
 SCHEMA_VERSION = 3  # v3 (#266): log rows carry OTel severity spelling, span_id, attributes
 # Rows a failed commit may hold back for the next attempt (#291); beyond this
 # the oldest are dropped so a backend that stays locked cannot grow memory.
@@ -90,12 +90,12 @@ def _restrict_to_owner(path: str) -> None:
 
 
 def default_db_path_for(home: Path) -> str:
-    """The live store file for a given ``HERMES_HOME`` (pure; tests use this)."""
-    return str(Path(home) / LIVE_DB_FILENAME)
+    """The local store file for a given ``HERMES_HOME`` (pure; tests use this)."""
+    return str(Path(home) / LOCAL_STORE_FILENAME)
 
 
 def _default_db_path() -> str:
-    """``$HERMES_HOME/hermes_otel_live.db`` (override with ``HERMES_OTEL_LIVE_DB``).
+    """``$HERMES_HOME/hermes_otel_local.db`` (override with ``HERMES_OTEL_LOCAL_STORE_PATH``).
 
     Both the gateway and the dashboard process resolve the same ``HERMES_HOME``,
     so they share the file. It used to live next to this module inside the
@@ -109,7 +109,38 @@ def _default_db_path() -> str:
     return default_db_path_for(hermes_home())
 
 
-class LiveStore:
+def file_stats(path: str) -> Dict[str, Any]:
+    """What a settings view shows for a local store file, without opening a
+    store: whether it exists, its size in bytes (with the WAL sidecar), and
+    its row count per signal read through a read-only connection. Never
+    raises; ``error`` says why rows are missing."""
+    out: Dict[str, Any] = {"path": path, "exists": os.path.exists(path), "size_bytes": None}
+    out.update(spans=None, metrics=None, logs=None)
+    if not out["exists"]:
+        return out
+    try:
+        out["size_bytes"] = sum(
+            os.path.getsize(p) for p in (path, path + "-wal") if os.path.exists(p)
+        )
+        uri = Path(path).resolve().as_uri() + "?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=1.0)
+        try:
+            counts = dict(
+                conn.execute("SELECT kind, COUNT(*) FROM events GROUP BY kind").fetchall()
+            )
+        finally:
+            conn.close()
+        out.update(
+            spans=int(counts.get("span", 0)),
+            metrics=int(counts.get("metric", 0)),
+            logs=int(counts.get("log", 0)),
+        )
+    except Exception as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
+class LocalStore:
     """Bounded, cross-process telemetry store backed by SQLite (WAL)."""
 
     # How long close() waits for a public flush or the writer to release
@@ -122,8 +153,13 @@ class LiveStore:
         db_path: Optional[str] = None,
         max_rows: int = 4000,
         retention_hours: float = 168.0,
+        read_only: bool = False,
     ) -> None:
         self.db_path = db_path or _default_db_path()
+        # ``local_store.mode: read_only`` (2.0): open an existing file for the
+        # readers and write nothing: no file is created, no schema is touched,
+        # nothing is trimmed, and every row offered is dropped.
+        self.read_only = bool(read_only)
         self.max_rows = max(10, int(max_rows))
         self.retention_ns = int(max(0.0, float(retention_hours)) * 3600 * 1e9)
         self._local = threading.local()
@@ -247,13 +283,18 @@ class LiveStore:
 
     def _conn(self, *, allow_closed: bool = False) -> sqlite3.Connection:
         if (self._closed or self._closing) and not allow_closed:
-            raise RuntimeError("LiveStore is closed")
+            raise RuntimeError("LocalStore is closed")
         c = getattr(self._local, "conn", None)
         if c is None:
+            if self.read_only and not os.path.exists(self.db_path):
+                raise FileNotFoundError(self.db_path)  # never create the file
             c = sqlite3.connect(self.db_path, timeout=5.0, check_same_thread=False)
             try:
-                _restrict_to_owner(self.db_path)  # before WAL: sidecars inherit this mode
-                c.execute("PRAGMA journal_mode=WAL")
+                if self.read_only:
+                    c.execute("PRAGMA query_only=ON")
+                else:
+                    _restrict_to_owner(self.db_path)  # before WAL: sidecars inherit this mode
+                    c.execute("PRAGMA journal_mode=WAL")
                 c.execute("PRAGMA busy_timeout=3000")
                 c.execute("PRAGMA synchronous=NORMAL")
             except Exception:
@@ -271,7 +312,7 @@ class LiveStore:
                         c.close()
                     except Exception:  # pragma: no cover
                         pass
-                    raise RuntimeError("LiveStore is closed")
+                    raise RuntimeError("LocalStore is closed")
                 # A thread-local connection outlives its thread (sqlite3
                 # connections can't be weakref'd, and _conns keeps them
                 # alive). Close the ones whose owner thread has exited, or a
@@ -309,6 +350,12 @@ class LiveStore:
     )
 
     def _init_db(self) -> None:
+        if self.read_only:
+            if not os.path.exists(self.db_path):
+                self.open_error = (
+                    f"no local store file at {self.db_path} (local_store.mode is read_only)"
+                )
+            return
         try:
             c = self._conn()
             version = int(c.execute("PRAGMA user_version").fetchone()[0])
@@ -362,7 +409,7 @@ class LiveStore:
             c.commit()
         except Exception as e:  # never break the agent; say why instead
             self.open_error = f"{type(e).__name__}: {e}"
-            self._log_error(f"live store: cannot open {self.db_path}: {self.open_error}")
+            self._log_error(f"local store: cannot open {self.db_path}: {self.open_error}")
 
     def _log_error(self, msg: str) -> None:
         """One debug-log line per 30 s at most; never raises."""
@@ -416,18 +463,16 @@ class LiveStore:
         After the store is closed there is nowhere to keep the row, so it is
         refused and counted in ``dropped_after_close``.
         """
+        if self.read_only:
+            return
+        # The row is serialised to JSON on the writer thread (_materialize),
+        # not here: json.dumps is most of what a row costs, and this runs on
+        # the agent's hook path.
+        self._queue((kind, ts or time.time_ns(), data, tuple(cols.keys()), tuple(cols.values())))
+
+    def _queue(self, row: Any) -> None:
         if self._closed:
             self.dropped_after_close += 1
-            return
-        try:
-            row = (
-                kind,
-                int(ts or time.time_ns()),
-                json.dumps(data, default=str),
-                tuple(cols.keys()),
-                tuple(cols.values()),
-            )
-        except Exception:  # pragma: no cover
             return
         with self._pending_lock:
             if self._closed:
@@ -439,6 +484,52 @@ class LiveStore:
         if n >= self.batch_rows:
             self._wake.set()
 
+    def add_span_deferred(self, build: Callable[[], Optional[Dict[str, Any]]]) -> None:
+        """Queue a span whose dict is built later, on the writer thread.
+
+        ``build`` returns the span dict (what :meth:`add_span` takes) or
+        ``None`` to skip it. The span pipeline passes the redaction and
+        conversion of a finished OTel span here, so ``span.end()`` on the
+        agent's thread costs one append (measured in
+        ``scripts/bench_local_store.py``)."""
+        if self.read_only:
+            return
+        self._queue(build)
+
+    @staticmethod
+    def _span_row(span: Dict[str, Any]) -> Tuple[str, int, Dict[str, Any], Tuple[str, ...], tuple]:
+        attrs = span.get("attributes") or {}
+        start = int(span.get("start_time_unix_nano") or 0) or None
+        end = int(span.get("end_time_unix_nano") or 0) or None
+        cols = {
+            "trace_id": span.get("trace_id"),
+            "span_id": span.get("span_id"),
+            "parent_span_id": span.get("parent_span_id"),
+            "session_id": _session_of(attrs) if isinstance(attrs, dict) else None,
+            "name": span.get("name"),
+            "status": span.get("status"),
+            "start_ns": start,
+            "end_ns": end,
+            "duration_ms": optional_number(span.get("duration_ms")),
+        }
+        return ("span", end or start or time.time_ns(), span, tuple(cols), tuple(cols.values()))
+
+    def _materialize(self, row: Any) -> Optional[Tuple[str, int, str, tuple, tuple]]:
+        """A queued row as ``(kind, ts, json, names, values)``; ``None`` to skip
+        (a deferred span whose builder returned nothing or raised)."""
+        try:
+            if callable(row):
+                span = row()
+                if span is None:
+                    return None
+                row = self._span_row(span)
+            kind, ts, data, names, values = row
+            if not isinstance(data, str):
+                data = json.dumps(data, default=str)
+            return (kind, int(ts), data, names, values)
+        except Exception:
+            return None
+
     def _ensure_writer(self) -> None:
         if self._closed or self._closing:
             return
@@ -446,7 +537,7 @@ class LiveStore:
             return
         if self._stop.is_set():
             return
-        t = threading.Thread(target=self._writer_loop, name="hermes-otel-live-store", daemon=True)
+        t = threading.Thread(target=self._writer_loop, name="hermes-otel-local-store", daemon=True)
         self._writer = t
         t.start()
 
@@ -477,7 +568,10 @@ class LiveStore:
             if (self._closed or self._closing) and not allow_closed:
                 return 0
             with self._pending_lock:
-                rows, self._pending = self._pending, []
+                queued, self._pending = self._pending, []
+            if not queued:
+                return 0
+            rows = [r for r in (self._materialize(q) for q in queued) if r is not None]
             if not rows:
                 return 0
             try:
@@ -514,30 +608,16 @@ class LiveStore:
                     self._pending = (rows + self._pending)[-MAX_PENDING_ROWS:]
                     held = len(self._pending)
                 self._log_error(
-                    f"live store: commit to {self.db_path} failed ({self.last_write_error}); "
+                    f"local store: commit to {self.db_path} failed ({self.last_write_error}); "
                     f"{held} rows held for the next attempt"
                 )
                 self._wake.set()
         return written
 
     def add_span(self, span: Dict[str, Any]) -> None:
-        attrs = span.get("attributes") or {}
-        start = int(span.get("start_time_unix_nano") or 0) or None
-        end = int(span.get("end_time_unix_nano") or 0) or None
-        self._insert(
-            "span",
-            span,
-            ts=end or start,
-            trace_id=span.get("trace_id"),
-            span_id=span.get("span_id"),
-            parent_span_id=span.get("parent_span_id"),
-            session_id=_session_of(attrs) if isinstance(attrs, dict) else None,
-            name=span.get("name"),
-            status=span.get("status"),
-            start_ns=start,
-            end_ns=end,
-            duration_ms=optional_number(span.get("duration_ms")),
-        )
+        if self.read_only:
+            return
+        self._queue(self._span_row(span))
 
     def add_metric(self, name: str, value: float, attributes: Dict[str, Any], ts_ns: int) -> None:
         self._insert(
@@ -579,7 +659,7 @@ class LiveStore:
             return fn(self._conn())
         except Exception as e:
             self._log_error(
-                f"live store: read from {self.db_path} failed ({type(e).__name__}: {e})"
+                f"local store: read from {self.db_path} failed ({type(e).__name__}: {e})"
             )
             return default
 

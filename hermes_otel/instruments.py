@@ -20,7 +20,7 @@ except ImportError:  # pragma: no cover — plugin is unusable without OTel
 
 
 # One table drives both instrument creation and ``record_metric``: the
-# hook-side key, the OTLP name every backend and the live store see, the
+# hook-side key, the OTLP name every backend and the local store see, the
 # instrument kind, the unit, the description, how the value is applied, and
 # whether the instrument is part of the OTel GenAI conventions (gated by
 # ``emit_genai_metrics``). The routing decisions that read these fields are
@@ -78,7 +78,7 @@ class InstrumentSpec:
         return self.enabled(config)
 
     def exported(self, key: str, config: Any) -> bool:
-        """Whether the point reaches the OTLP instrument (the live store is
+        """Whether the point reaches the OTLP instrument (the local store is
         not an export). ``key`` is this spec's hook-side key.
 
         The exclusive compat mode (``metric_name_compat`` set to a family's
@@ -485,7 +485,7 @@ _INSTRUMENTS: Dict[str, InstrumentSpec] = {
     # with Claude Code's units and label names, so a Grafana / Datadog
     # dashboard built for Claude Code reads Hermes as one more agent. Created
     # only when ``metric_name_compat`` is ``claude_code`` or ``both``; never
-    # written to the live store (the plugin's dashboard keeps reading the
+    # written to the local store (the plugin's dashboard keeps reading the
     # ``hermes.*`` twins). Units are Claude Code's literal ones (``tokens``,
     # ``USD``, ``s``) because Prometheus-family stores put them in the series
     # name: ``claude_code_token_usage_tokens_total``,

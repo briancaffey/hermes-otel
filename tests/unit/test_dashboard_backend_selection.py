@@ -100,8 +100,12 @@ class TestStatusAndRoutes:
             "name": "phx",
             "endpoint": "http://localhost:6006",
             "supported": True,
+            "traces": True,
             "metrics": False,
             "logs": False,
+            "mode": "read_write",
+            "modes": {"traces": "read_write", "metrics": "read_only", "logs": "read_only"},
+            "origin": "config",
         }
         # The adapter's declared search-bar support rides along (#292).
         assert phx_filters["model"] == "server" and phx_filters["service"] == "none"
@@ -112,9 +116,15 @@ class TestStatusAndRoutes:
             "name": "hc",
             "endpoint": "https://api.honeycomb.io",
             "supported": False,
+            "traces": True,
             "metrics": False,
             "logs": False,
+            "mode": "read_write",
+            "modes": {"traces": "read_write", "metrics": "read_write", "logs": "read_write"},
+            "origin": "config",
         }
+        assert st["mode"] == "read_write"
+        assert st["local_store"]["readable"] is True
         assert st["metrics"] is True and st["logs"] is True
         assert st["filters"]["free_text"] == "server"  # the active (oo) adapter's
 
@@ -254,7 +264,7 @@ class TestBucketHelpers:
         samples = [(1, 10.0, "a"), (2, 15.0, "a"), (3, 3.0, "a"), (1, 100.0, "b"), (2, 100.0, "b")]
         assert counter_increases(samples) == [(2, 5.0, "a"), (3, 3.0, "a"), (2, 0.0, "b")]
 
-    def test_bucketize_matches_the_live_store_shape(self):
+    def test_bucketize_matches_the_local_store_shape(self):
         s = 1_020_000_000_000  # a multiple of the 60 s bucket
         out = bucketize(
             [(s + 5e9, 1, "x"), (s + 65e9, 2, "x"), (s + 70e9, 4, "y")], s, s + 120e9, 60

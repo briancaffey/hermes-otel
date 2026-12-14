@@ -6,7 +6,7 @@
 #   status_semantics root | any   what `status=error` means for this backend
 #                    (root: the root span errored; any: any span in the trace).
 #                    Every backend filters the root span (roots-only search);
-#                    only the live store means "any span errored".
+#                    only the local store means "any span errored".
 #   start_tolerance_ms  how far a list row's start may sit from the live root's (default 5)
 #   loggers          false when the backend keeps no logger (scope) field, so L4 is a SKIP
 #   quirks           free text copied into the report

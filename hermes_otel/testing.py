@@ -1,7 +1,7 @@
 """The supported test seam (#411).
 
 Tests used to reach into the package's private names (the tracer singleton,
-the context-var parent stack, the live-store singleton, the redaction cache)
+the context-var parent stack, the local-store singleton, the redaction cache)
 and the package kept aliases that existed only for them. This module is the
 one place tests go instead; it ships with the plugin so a downstream
 project's tests can use it too.
@@ -30,12 +30,12 @@ from .tracer import HermesOTelPlugin
 
 
 def reset_state() -> None:
-    """Forget the plugin singleton, the parent-stack ContextVar, the live-store
+    """Forget the plugin singleton, the parent-stack ContextVar, the local-store
     singleton, the redaction cache and the ``TRACEPARENT`` the kanban hooks
     set. Shuts down a previous plugin's pipeline
     (exporter threads, log handler) and host sampler so nothing retries
     against a dead endpoint."""
-    from . import live_store_registry as _ls
+    from . import local_store_registry as _ls
     from . import redaction as _red
     from . import span_tracker as _st
     from . import tracer as _tr
@@ -61,13 +61,13 @@ def reset_state() -> None:
     _tr._tracers.clear()
     _tr._tracer = None
     _st._PARENT_STACK.set(None)
-    store = _ls._LIVE_STORE
+    store = _ls._LOCAL_STORE
     if store is not None:
         try:
             store.close()
         except Exception:
             pass
-    _ls._LIVE_STORE = None
+    _ls._LOCAL_STORE = None
     for other in list(_ls._STORES_BY_PATH.values()):
         try:
             other.close()
@@ -97,7 +97,7 @@ def install_singleton(plugin: Optional[HermesOTelPlugin]) -> Optional[HermesOTel
 def attach_pipeline(plugin: HermesOTelPlugin, **fields: Any) -> Pipeline:
     """Give ``plugin`` a bare :class:`Pipeline` built from ``fields`` (a test's
     stand-ins: fake span processors, a ``MagicMock`` meter or provider, a
-    ``tracer``, ``live_active``), so ``is_enabled`` is true without ``init()``.
+    ``tracer``, ``local_store_active``), so ``is_enabled`` is true without ``init()``.
     With a ``meter`` the instrument table is created on it, as
     ``build_pipeline`` does. Returns the pipeline."""
     pipeline = Pipeline(**fields)

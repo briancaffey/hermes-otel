@@ -7,7 +7,7 @@ the hermes-otel plugin, ``nemorelay`` = NeMo Relay), named in ``DIR/parity_meta.
 
 - OpenObserve: traces and logs from the arm's stream, metrics by service
 - Phoenix: the arm's project's spans that started inside the run's window
-- hermes-otel's live store (the plugin's own record) and Relay's ATOF file
+- hermes-otel's local store (the plugin's own record) and Relay's ATOF file
 
 The window is the run manifest's first turn minus 15 seconds to now. Exporters
 batch and OpenObserve ingests with a lag: on the first quick run Relay's last
@@ -202,7 +202,7 @@ def main() -> int:
     if atof.exists():
         shutil.copy(atof, data / "relay_atof.jsonl")
         summary["nemorelay"]["atof_events"] = sum(1 for _ in atof.open())
-    db = exp / "home" / "hermes_otel_live.db"
+    db = exp / "home" / "hermes_otel_local.db"
     if db.exists():
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
         con.row_factory = sqlite3.Row
@@ -217,8 +217,8 @@ def main() -> int:
                 row["data"] = json.loads(row["data"])
             except (TypeError, ValueError, KeyError):
                 pass
-        (data / "live_store_events.json").write_text(json.dumps(rows, default=str))
-        summary["hermesotel"]["live_store_events"] = len(rows)
+        (data / "local_store_events.json").write_text(json.dumps(rows, default=str))
+        summary["hermesotel"]["local_store_events"] = len(rows)
     if meta:
         (data / "parity_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     (data / "export_summary.json").write_text(json.dumps(summary, indent=2))

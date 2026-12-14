@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, TextIO, Tupl
 from . import semconv as _sc
 from . import span_names as SN
 from .coerce import optional_number
-from .live_summary import trace_totals
+from .local_summary import trace_totals
 
 TREE_BAR_WIDTH = 16
 
@@ -169,7 +169,7 @@ _SESSION_COLUMNS = [
 
 
 def render_sessions(rows: List[Dict[str, Any]], out: TextIO) -> None:
-    """The ``sessions`` table: one live-store session row per line."""
+    """The ``sessions`` table: one local-store session row per line."""
     table = [
         {
             "session": str(r.get("session") or ""),

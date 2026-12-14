@@ -129,7 +129,9 @@ class TestPluginWiresItUp:
         import os
         import tempfile
 
-        monkeypatch.setenv("HERMES_OTEL_LIVE_DB", os.path.join(tempfile.mkdtemp(), "live.db"))
+        monkeypatch.setenv(
+            "HERMES_OTEL_LOCAL_STORE_PATH", os.path.join(tempfile.mkdtemp(), "live.db")
+        )
         for var in (
             "OTEL_PHOENIX_ENDPOINT",
             "OTEL_EXPORTER_OTLP_ENDPOINT",
@@ -140,7 +142,7 @@ class TestPluginWiresItUp:
         from hermes_otel.plugin_config import HermesOtelConfig
         from hermes_otel.tracer import HermesOTelPlugin
 
-        plugin = HermesOTelPlugin(config=HermesOtelConfig(dashboard_live=True))
+        plugin = HermesOTelPlugin(config=HermesOtelConfig(local_store_enabled=True))
         assert plugin.init() is True
         target = logging.getLogger("opentelemetry")
         assert any(getattr(h, du._SDK_HANDLER_MARKER, False) for h in target.handlers)

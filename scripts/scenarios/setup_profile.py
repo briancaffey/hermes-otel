@@ -18,11 +18,11 @@ What it does, every time (idempotent):
   own) and the plugin enabled.
 * the working tree's ``hermes_otel/`` copied to ``<profile>/plugins/hermes_otel``,
   so a run tests the code in this checkout.
-* ``hermes_otel.yaml``: live store and logs on; ``backends:`` and
+* ``hermes_otel.yaml``: local store and logs on; ``backends:`` and
   ``query_backend`` copied from ``--backends-from`` when given (with any
   ``${VAR}`` the entries name, copied from that profile's ``.env``; nothing
   else, so no bot token reaches the harness profile). Without it the profile
-  is live-store only.
+  is local-store only.
 * one bundled skill (``systematic-debugging``) for the skill-load scenario.
 
 ``--second-profile`` builds a sibling profile the same way with a different
@@ -144,7 +144,7 @@ def otel_config(project: str, backends_from: Optional[Path]) -> tuple[Dict[str, 
         "logs": {"capture": True, "level": "INFO"},
         # A full run writes a few thousand log rows; the default cap (1000 per
         # kind) would evict the first scenarios' records before check.py reads them.
-        "dashboard_live_max_spans": 20000,
+        "local_store": {"max_rows": 20000},
     }
     needed: List[str] = []
     if backends_from is not None:
@@ -220,7 +220,7 @@ def build(
     print(f"  model     {model.get('provider')} / {model.get('default')}")
     print(f"  plugin    {REPO / 'hermes_otel'} → plugins/hermes_otel")
     backends = [b.get("name") or b.get("type") for b in otel.get("backends") or []]
-    print(f"  backends  {', '.join(backends) if backends else 'none (live store only)'}")
+    print(f"  backends  {', '.join(backends) if backends else 'none (local store only)'}")
     if copied:
         print(f"  .env      {', '.join(copied)}")
     if not skill:
@@ -236,7 +236,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument(
         "--backends-from",
         default=None,
-        help="profile whose hermes_otel.yaml backends to copy (default: none, live store only)",
+        help="profile whose hermes_otel.yaml backends to copy (default: none, local store only)",
     )
     ap.add_argument("--approvals-timeout", type=int, default=20)
     ap.add_argument("--second-profile", default=None, help="also build this sibling profile")

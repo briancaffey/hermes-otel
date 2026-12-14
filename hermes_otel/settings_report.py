@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import backends as _backends
+from . import modes as _modes
 from . import plugin_config as pc
 from .backend_config import BackendConfig
 from .backend_specs import SPECS, spec_for
@@ -232,17 +233,27 @@ def _ui_link(bc: BackendConfig, raw: Dict[str, Any]) -> Dict[str, Any]:
     return none("a generic OTLP collector has no UI")
 
 
-def _signal_report(bc: BackendConfig) -> Dict[str, Dict[str, Any]]:
-    """Per signal: whether the type accepts it, what the entry says, and what
-    the exporter does with it (``backends.signals_for``)."""
+def _signal_report(
+    bc: BackendConfig, default_mode: Optional[str] = None
+) -> Dict[str, Dict[str, Any]]:
+    """Per signal: whether the type accepts it, what the entry says (``auto``,
+    ``on`` / ``off``, or a mode), its resolved mode, whether the exporter
+    sends it (``backends.signals_for``) and whether the readers may read it."""
     support = _backends.signal_support(bc.type or "")
-    exported = _backends.signals_for(bc)
+    exported = _backends.signals_for(bc, default_mode)
+    modes = _backends.signal_modes(bc, default_mode)
     out: Dict[str, Dict[str, Any]] = {}
-    for signal, override in (("traces", bc.traces), ("metrics", bc.metrics), ("logs", bc.logs)):
+    for signal in _modes.SIGNALS:
+        override = getattr(bc, f"{signal}_mode", None)
+        if override is None:
+            flag = getattr(bc, signal)
+            override = "auto" if flag is None else ("on" if flag else "off")
         out[signal] = {
             "supported": support[signal],
-            "configured": "auto" if override is None else ("on" if override else "off"),
+            "configured": override,
+            "mode": modes[signal],
             "exported": exported[signal],
+            "readable": _modes.reads(modes[signal]),
         }
     return out
 
@@ -254,7 +265,11 @@ def _temporality_report(bc: BackendConfig, top_level: Optional[str]) -> Dict[str
 
 
 def _backend_summary(
-    bc: BackendConfig, raw: Dict[str, Any], reveal: bool, top_temporality: Optional[str] = None
+    bc: BackendConfig,
+    raw: Dict[str, Any],
+    reveal: bool,
+    top_temporality: Optional[str] = None,
+    default_mode: Optional[str] = None,
 ) -> Dict[str, Any]:
     t = (bc.type or "").strip().lower()
     spec = spec_for(t)
@@ -280,7 +295,9 @@ def _backend_summary(
         "known_type": spec is not None,
         "docs_path": spec.docs_path if spec is not None else None,
         "ui": _ui_link(bc, raw),
-        "signals": _signal_report(bc),
+        "mode": bc.mode or default_mode or _modes.READ_WRITE,
+        "mode_source": "entry" if bc.mode else "top-level mode",
+        "signals": _signal_report(bc, default_mode),
         "metrics_temporality": _temporality_report(bc, top_temporality),
         "fields": fields,
         "query_fields": query_fields,
@@ -346,6 +363,7 @@ def _display_value(
     reveal: bool,
     raw_backends: Any,
     top_temporality: Optional[str] = None,
+    default_mode: Optional[str] = None,
 ) -> Any:
     if value is None:
         return None
@@ -357,6 +375,7 @@ def _display_value(
                 raws[i] if i < len(raws) and isinstance(raws[i], dict) else {},
                 reveal,
                 top_temporality,
+                default_mode,
             )
             for i, bc in enumerate(value)
         ]
@@ -408,6 +427,105 @@ def _plugin_version() -> Optional[str]:
     return m.group(1).strip() if m else None
 
 
+def _plugin_homepage() -> Optional[str]:
+    """``homepage`` in plugin.yaml: the docs site the About links hang off."""
+    try:
+        text = (Path(__file__).resolve().parent / "plugin.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    m = re.search(r"^homepage:\s*[\"']?([^\"'\n]+)", text, re.M)
+    return m.group(1).strip().rstrip("/") if m else None
+
+
+#: The source repository (plugin.yaml has no key for it; Hermes' manifest
+#: schema allows ``homepage`` only).
+REPOSITORY = "https://github.com/briancaffey/hermes-otel"
+
+
+def _dist_version(name: str) -> Optional[str]:
+    try:
+        from importlib.metadata import version
+
+        return version(name)
+    except Exception:
+        return None
+
+
+def _hermes_version() -> Optional[str]:
+    """The running Hermes' version (``hermes_cli.__version__``), or ``None``
+    when the plugin runs outside Hermes."""
+    try:
+        import hermes_cli  # type: ignore[import-not-found]
+
+        value = getattr(hermes_cli, "__version__", None)
+        return str(value) if value else None
+    except Exception:
+        return None
+
+
+def _semconv_schema() -> Optional[str]:
+    """The newest semantic-conventions schema URL the installed
+    ``opentelemetry-semantic-conventions`` package knows."""
+    try:
+        from opentelemetry.semconv.schemas import Schemas
+
+        return list(Schemas)[-1].value
+    except Exception:
+        return None
+
+
+def about_report() -> Dict[str, Any]:
+    """What the Desktop and Dashboard About views show: versions read from the
+    running process, the active mode, every destination with what is written
+    and read, the config file in use, and the links (from plugin.yaml's
+    ``homepage`` and :data:`REPOSITORY`)."""
+    path = pc.resolve_config_path()
+    yaml_data = pc.load_yaml(path) if path is not None else {}
+    effective, _sources = pc.resolve_fields(
+        pc.normalize_yaml_data(yaml_data, notice=False), warn=False
+    )
+    reports, _ = field_reports(yaml_data)
+    docs = _plugin_homepage()
+    return {
+        "versions": {
+            "plugin": _plugin_version(),
+            "hermes": _hermes_version(),
+            "opentelemetry_sdk": _dist_version("opentelemetry-sdk"),
+            "opentelemetry_semconv": _dist_version("opentelemetry-semantic-conventions"),
+            "semconv_schema_url": _semconv_schema(),
+            "python": sys.version.split()[0],
+        },
+        "mode": effective.mode,
+        "destinations": destinations(effective, reports),
+        "config": {
+            "path": str(path) if path else None,
+            "path_source": config_path_source(path),
+            "exists": bool(path and path.exists()),
+            "fingerprint": effective.fingerprint()[: pc.SHORT_FINGERPRINT_CHARS],
+        },
+        "hermes_home": str(hermes_home()),
+        "links": [
+            link
+            for link in (
+                {"label": "Documentation", "url": docs + "/"} if docs else None,
+                {"label": "GitHub repository", "url": REPOSITORY},
+                (
+                    {"label": "NeMo Relay and parity", "url": docs + "/guides/nemo-relay"}
+                    if docs
+                    else None
+                ),
+                (
+                    {"label": "Migrating to 2.0", "url": docs + "/guides/migrating-to-2"}
+                    if docs
+                    else None
+                ),
+                {"label": "Changelog", "url": REPOSITORY + "/blob/main/CHANGELOG.md"},
+            )
+            if link
+        ],
+    }
+
+
 def field_reports(
     yaml_data: Dict[str, Any], reveal: bool = False
 ) -> Tuple[List[Dict[str, Any]], HermesOtelConfig]:
@@ -456,7 +574,9 @@ def field_reports(
                 ),
                 "env_invalid": src.env_invalid,
                 "derived_from": list(src.derived_from) if src.derived_from else None,
-                "value": _display_value(kind, key, value, reveal, raw_backends, top_temporality),
+                "value": _display_value(
+                    kind, key, value, reveal, raw_backends, top_temporality, effective.mode
+                ),
                 "changed": value != default,
             }
         )
@@ -470,7 +590,7 @@ KNOWN_ENV_VARS: Tuple[Tuple[str, str, str], ...] = (
     (
         "HERMES_HOME",
         "plugin",
-        "Hermes home; the config file, live store and debug log live under it",
+        "Hermes home; the config file, local store and debug log live under it",
     ),
     (
         "HERMES_OTEL_CONFIG",
@@ -491,11 +611,6 @@ KNOWN_ENV_VARS: Tuple[Tuple[str, str, str], ...] = (
         "HERMES_OTEL_TRACESTATE",
         "plugin",
         "W3C tracestate carried with `HERMES_OTEL_TRACEPARENT`",
-    ),
-    (
-        "HERMES_OTEL_LIVE_DB",
-        "plugin",
-        "Path of the live store SQLite file (default `$HERMES_HOME/hermes_otel_live.db`)",
     ),
     ("OTEL_PROJECT_NAME", "plugin", "Phoenix project name when `project_name` is not set"),
     (
@@ -565,6 +680,9 @@ def env_inventory(reveal: bool = False) -> List[Dict[str, Any]]:
             add(pc.ENV_PREFIX + key.upper(), "override", FIELD_DOCS.get(key, ""), maps_to=key)
     for name, group, description in KNOWN_ENV_VARS:
         add(name, group, description)
+    for old, new in pc.RENAMED_ENV.items():
+        if os.environ.get(old, "").strip():
+            add(old, "other", f"Renamed in 2.0 and ignored: use `{new}`")
     for name in sorted(os.environ):
         if name.startswith(("HERMES_OTEL_", "OTEL_")) and name not in seen:
             add(name, "other", "Set in the environment but not read by this plugin version")
@@ -653,8 +771,8 @@ def effective_yaml(reports: List[Dict[str, Any]], config_path: Optional[Path]) -
     """
     doc: Dict[str, Any] = {}
     sources: Dict[str, str] = {}
-    logs_block: Dict[str, Any] = {}
-    logs_sources: set = set()
+    blocks: Dict[str, Dict[str, Any]] = {}
+    block_sources: Dict[str, set] = {}
     for r in reports:
         key, value = r["key"], r["value"]
         if r["source"] == "env":
@@ -663,15 +781,16 @@ def effective_yaml(reports: List[Dict[str, Any]], config_path: Optional[Path]) -
             src = "file"
         else:
             src = "default"
-        if key in pc.LOGS_FLAT_TO_BLOCK:
-            # The logs: block is the preferred spelling (#266): render the flat
-            # fields under it so the text pastes back as the block.
-            path = pc.LOGS_FLAT_TO_BLOCK[key]
-            node = logs_block
+        if key in pc.FLAT_TO_BLOCK:
+            # The logs: and local_store: blocks are the preferred spelling
+            # (#266, 2.0): render the flat fields under them so the text
+            # pastes back as the block.
+            block_key, path = pc.FLAT_TO_BLOCK[key]
+            node = blocks.setdefault(block_key, {})
             for part in path[:-1]:
                 node = node.setdefault(part, {})
             node[path[-1]] = list(value) if isinstance(value, tuple) else value
-            logs_sources.add(src)
+            block_sources.setdefault(block_key, set()).add(src)
             continue
         if r["kind"] == "backends":
             if value:
@@ -679,11 +798,10 @@ def effective_yaml(reports: List[Dict[str, Any]], config_path: Optional[Path]) -
         else:
             doc[key] = value
         sources[key] = src
-    if logs_block:
-        doc[pc.LOGS_BLOCK_KEY] = logs_block
-        sources[pc.LOGS_BLOCK_KEY] = (
-            next(iter(logs_sources)) if len(logs_sources) == 1 else "file, env and defaults"
-        )
+    for block_key, block in blocks.items():
+        doc[block_key] = block
+        srcs = block_sources[block_key]
+        sources[block_key] = next(iter(srcs)) if len(srcs) == 1 else "file, env and defaults"
     body = _yaml_dump(doc)
     lines = []
     for line in body.splitlines():
@@ -708,10 +826,14 @@ def _backend_as_yaml(b: Dict[str, Any]) -> Dict[str, Any]:
     out.update(b.get("fields") or {})
     if b.get("ui", {}).get("source") == "file":
         out["ui_url"] = b["ui"]["url"]
+    if b.get("mode_source") == "entry":
+        out["mode"] = b["mode"]
     for signal, state in (b.get("signals") or {}).items():
         configured = state.get("configured") if isinstance(state, dict) else state
-        if configured != "auto":
+        if configured in ("on", "off"):
             out[signal] = configured == "on"
+        elif configured not in (None, "auto"):
+            out[signal] = configured
     if b.get("log_overrides"):
         out["logs"] = b["log_overrides"]  # the mapping form implies the signal is on
     if b.get("metrics_temporality", {}).get("source") == "entry":
@@ -759,7 +881,10 @@ def build_settings_report(reveal: bool = False) -> Dict[str, Any]:
     ]
     # The flat spellings of the ``logs:`` block are read from the file as
     # written (normalisation folds the block onto them).
-    deprecated = _deprecated_keys(raw_yaml)
+    deprecated = _deprecated_keys(raw_yaml) + [
+        {"key": old, "note": f"renamed in 2.0 and ignored; use {new}"}
+        for old, new in pc.renamed_keys_in(raw_yaml).items()
+    ]
     # Counts are of values written somewhere; a field derived from another
     # (content_capture and its legacy flags) is not counted twice.
     written = [r for r in reports if not r.get("derived_from")]
@@ -812,7 +937,90 @@ def build_settings_report(reveal: bool = False) -> Dict[str, Any]:
             ),
         },
         "capture_summary": capture_summary(effective),
+        "mode": effective.mode,
+        "destinations": destinations(effective, reports),
     }
+
+
+# ── Destinations: the local store beside the backends (2.0) ──────────────
+
+
+def _local_store_destination(cfg: HermesOtelConfig) -> Dict[str, Any]:
+    """The local store as a destination, with the same status fields as a backend."""
+    from .local_store import file_stats
+    from .local_store_registry import configured_path
+
+    mode = cfg.local_store_effective_mode()
+    path = configured_path(cfg.local_store_path or None)
+    stats = file_stats(path)
+    written = cfg.local_store_writes()
+    readable = cfg.local_store_reads()
+    return {
+        "kind": "local_store",
+        "name": "Local store",
+        "type": "local_store",
+        "enabled": bool(cfg.local_store_enabled),
+        "mode": mode,
+        "signals": {s: {"written": written, "readable": readable} for s in _modes.SIGNALS},
+        "rows": {"traces": stats["spans"], "metrics": stats["metrics"], "logs": stats["logs"]},
+        "size_bytes": stats["size_bytes"],
+        "path": path,
+        "exists": stats["exists"],
+        "error": stats.get("error"),
+    }
+
+
+def destinations(
+    cfg: HermesOtelConfig, reports: Optional[List[Dict[str, Any]]] = None
+) -> List[Dict[str, Any]]:
+    """Every place telemetry goes or is read from: the local store first, then
+    each backend entry, each with ``enabled``, ``mode``, per-signal
+    ``written`` / ``readable``, ``rows``, ``size_bytes`` and ``path`` (a
+    backend's rows and size are not known to the plugin: ``None``). Entries
+    added from NeMo Relay's file (``relay_config``) are marked ``origin: relay``."""
+    out = [_local_store_destination(cfg)]
+    backends_report: List[Dict[str, Any]] = []
+    for r in reports or []:
+        if r.get("key") == "backends" and isinstance(r.get("value"), list):
+            backends_report = r["value"]
+    if reports is None and cfg.backends:
+        backends_report = [_backend_summary(bc, {}, False, None, cfg.mode) for bc in cfg.backends]
+    for b in backends_report:
+        sig = b.get("signals") or {}
+        endpoint = (b.get("fields") or {}).get("endpoint")
+        out.append(
+            {
+                "kind": "backend",
+                "name": b.get("name"),
+                "type": b.get("type"),
+                "enabled": any(
+                    (s or {}).get("exported") or (s or {}).get("readable") for s in sig.values()
+                ),
+                "mode": _modes.overall(
+                    {k: (v or {}).get("mode", "off") for k, v in sig.items()},
+                    [
+                        k
+                        for k, v in sig.items()
+                        if (v or {}).get("supported") or (v or {}).get("configured") != "auto"
+                    ],
+                ),
+                "signals": {
+                    k: {
+                        "written": bool((v or {}).get("exported")),
+                        "readable": bool((v or {}).get("readable")),
+                    }
+                    for k, v in sig.items()
+                },
+                "rows": None,
+                "size_bytes": None,
+                "path": endpoint,
+                "origin": "config",
+            }
+        )
+    from .relay_config import relay_destinations
+
+    out.extend(relay_destinations(cfg))
+    return out
 
 
 def capture_summary(cfg: HermesOtelConfig) -> Dict[str, Any]:

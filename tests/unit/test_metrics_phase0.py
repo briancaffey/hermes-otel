@@ -323,7 +323,7 @@ class TestTemporality:
             ),
         )
         monkeypatch.setattr(
-            "hermes_otel.live_store._default_db_path", lambda: str(tmp_path / "l.db")
+            "hermes_otel.local_store._default_db_path", lambda: str(tmp_path / "l.db")
         )
         cfg = HermesOtelConfig(
             backends=[
@@ -333,7 +333,7 @@ class TestTemporality:
                     metrics=True,
                 )
             ],
-            dashboard_live=False,
+            local_store_enabled=False,
             host_metrics=False,
         )
         plugin = tracer_mod.HermesOTelPlugin(config=cfg)

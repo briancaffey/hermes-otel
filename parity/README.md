@@ -155,8 +155,8 @@ tree the report runs from.
 | `cli.stats_counts_relay_turns` | #742 | `otel.py stats` over the adapters counts Relay's turns, sessions (one per trace) and tokens, not zeros |
 | `ui.relay_span_kinds_classified` | #743 | The plugin's kind map classifies every Relay span (GenAI and OpenInference names), none as `other` |
 | `ui.relay_io_panes_filled` | #743 | Every Relay model-call and tool span, as the adapter returns it, has the keys the inspector's input and output panes read |
-| `live.tokens_match_chat_spans` | #744 | The live store's trace total equals the sum of its main-loop model calls (2.0 exports only) |
-| `live.turn_cards_match_backend` | #744 | The OpenObserve adapter's trace rows match the live store's summary of the same trace (2.0 exports only) |
+| `live.tokens_match_chat_spans` | #744 | The local store's trace total equals the sum of its main-loop model calls (2.0 exports only) |
+| `live.turn_cards_match_backend` | #744 | The OpenObserve adapter's trace rows match the local store's summary of the same trace (2.0 exports only) |
 | `ui.relay_sessions_listed` | #745 | Relay rows group into sessions, each trace its own session marked as such when no span carries a session id |
 | `ui.metrics_scoped_to_service` | #746 | An OpenObserve source charts only its configured service's metric samples (repo, fake backend) |
 | `ui.relay_log_rows_have_text` | #747 | Every Relay log row has a message or an event name to show |
@@ -172,7 +172,7 @@ and shows each check can pass on a synthetic 2.0 tree.
 The `ui.*`, `cli.*`, `live.*` and `tools.*` checks (#742 to #749) score the plugin's
 readers rather than its exporter: they feed an export through the OpenObserve and
 Phoenix adapters (`fake_backends.py` serves the export's rows as those backends
-would), the live store's trace arithmetic and `otel.py`, with the same checks on
+would), the local store's trace arithmetic and `otel.py`, with the same checks on
 hermes-otel's data and on Relay's. They follow the working tree, not the recording;
 the baseline report records them as the code stood before milestone B.
 

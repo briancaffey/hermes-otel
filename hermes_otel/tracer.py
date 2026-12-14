@@ -155,10 +155,10 @@ class HermesOTelPlugin:
         # built from (``HermesOtelConfig.fingerprint``; None without one).
         self.config: HermesOtelConfig = config if config is not None else load_config()
         self.config_fingerprint: Optional[str] = None
-        # Pipelines whose providers are shut down but whose shared live-store
+        # Pipelines whose providers are shut down but whose shared local-store
         # release failed. Keep them reachable so a later shutdown/atexit call
         # can retry without treating a dead pipeline as active.
-        self._pending_live_store_releases: List[Pipeline] = []
+        self._pending_local_store_releases: List[Pipeline] = []
         # The home and profile this instance serves. Captured here, while the
         # profile's scope is active (Hermes imports the plugin once per
         # profile, inside that profile's home override), so a multiplexed
@@ -207,7 +207,7 @@ class HermesOTelPlugin:
         # Debug mode also captures what the SDK's exporters log (#167).
         install_sdk_log_forwarding()
         try:
-            backends = self._resolve_backends(endpoint)
+            backends = self._writers_or_none(self._resolve_backends(endpoint))
             pipeline = (
                 None
                 if backends is None
@@ -242,8 +242,8 @@ class HermesOTelPlugin:
             self.host_metrics = HostMetrics(
                 self.config,
                 meter=pipeline.meter,
-                live_active=pipeline.live_active,
-                live_store=pipeline.live_store,
+                local_store_active=pipeline.local_store_active,
+                local_store=pipeline.local_store,
             )
             self.host_metrics.start()
         return True
@@ -281,16 +281,16 @@ class HermesOTelPlugin:
         # shut down: a pipeline built after a failed release shares that store
         # (the registry kept it), so closing it first would refuse the final
         # records this pipeline's providers emit while they drain.
-        pending_releases, self._pending_live_store_releases = (
-            self._pending_live_store_releases,
+        pending_releases, self._pending_local_store_releases = (
+            self._pending_local_store_releases,
             [],
         )
         if pipeline is not None:
             if not pipeline.shutdown(self.config.log_attach_logger):
-                self._pending_live_store_releases.append(pipeline)
+                self._pending_local_store_releases.append(pipeline)
         for pending in pending_releases:
-            if not pending.release_live_store():
-                self._pending_live_store_releases.append(pending)
+            if not pending.release_local_store():
+                self._pending_local_store_releases.append(pending)
         self.spans.end_all()
         self.spans.clear_turns()
         self.sessions.clear()
@@ -301,15 +301,15 @@ class HermesOTelPlugin:
 
     def _resolve_backends(self, endpoint: str = None) -> Optional[List[_ResolvedBackend]]:
         """The backends to build the pipeline for, or ``None`` when there is
-        nothing to do (OTel missing, disabled, no valid backend and no live store).
+        nothing to do (OTel missing, disabled, no valid backend and no local store).
 
         Resolution order:
           1. ``config.backends`` non-empty → every valid entry (fan-out); with
-             none valid, live-only like step 3.
+             none valid, local-store-only like step 3.
           2. Explicit ``endpoint`` arg → single Phoenix backend.
           3. Legacy env-var detection (single backend, first match wins, in
              the order of ``backend_specs.ENV_PRIORITY``); with none set and
-             the live store on, ``[]`` (live-only).
+             the local store on, ``[]`` (local-store-only).
         """
         if not _OTEL_AVAILABLE:
             logger.error("[hermes-otel] ✗ OpenTelemetry packages not available")
@@ -324,7 +324,7 @@ class HermesOTelPlugin:
             backends: List[_ResolvedBackend] = []
             for bc in self.config.backends:
                 try:
-                    rb = _backends.resolve(bc)
+                    rb = _backends.resolve(bc, self.config.mode)
                 except Exception as e:
                     logger.warning(f"[hermes-otel] ✗ backend {bc.type!r} skipped: {e}")
                     continue
@@ -332,14 +332,18 @@ class HermesOTelPlugin:
                     backends.append(rb)
             if not backends:
                 logger.warning("[hermes-otel] ✗ config.backends had no valid entries")
-                # Same as an empty config (#610): the live store keeps the
+                # Same as an empty config (#610): the local store keeps the
                 # dashboard working, so one bad entry does not hide the turn.
-                return self._live_only_or_none()
+                return self._local_store_only_or_none()
             return backends
 
         # 2. Explicit endpoint arg → single Phoenix backend.
         if endpoint:
-            return [_backends.resolve(BackendConfig(type="phoenix", endpoint=endpoint))]
+            return [
+                _backends.resolve(
+                    BackendConfig(type="phoenix", endpoint=endpoint), self.config.mode
+                )
+            ]
 
         # 3. Legacy env-var detection (single backend).
         return self._backends_from_env()
@@ -352,14 +356,14 @@ class HermesOTelPlugin:
         logs support, per-signal headers and resource attributes exactly
         like ``backends:`` entries do (#90).
         """
-        rb = _backends.resolve_from_env()
+        rb = _backends.resolve_from_env(self.config.mode)
         if rb is None:
             # Vendor SDK credentials that used to select a backend on their own
             # are ignored without an OTEL_* opt-in (#255); say so, once, so the
-            # switch to live-only mode is not silent (#259).
+            # switch to local-store-only mode is not silent (#259).
             for hint in _backends.env_opt_in_hints():
                 logger.info("[hermes-otel] %s", hint)
-            live = self._live_only_or_none()
+            live = self._local_store_only_or_none()
             if live is None:
                 types = ", ".join(ENV_PRIORITY)
                 logger.warning(
@@ -370,17 +374,39 @@ class HermesOTelPlugin:
             return live
         return [rb]
 
-    def _live_only_or_none(self) -> Optional[List[_ResolvedBackend]]:
-        """``[]`` (a live-only pipeline) when the live store is on, else ``None``.
+    def _writers_or_none(
+        self, backends: Optional[List[_ResolvedBackend]]
+    ) -> Optional[List[_ResolvedBackend]]:
+        """The backends the pipeline exports to, or ``None`` when nothing at all
+        is written (2.0 modes): every backend ``read_only`` or off and the local
+        store not written. Then no pipeline is built and no hook registers, so
+        a read-only install (NeMo Relay writes, the Dashboard reads) costs the
+        agent nothing; the readers open the destinations on their own."""
+        if backends is None:
+            return None
+        writers = [b for b in backends if b.writes_anything()]
+        for b in backends:
+            if not b.writes_anything():
+                logger.info(f"[hermes-otel] {b.display_name}: read_only, nothing exported to it")
+        if writers or self.config.local_store_writes():
+            return writers
+        logger.info(
+            "[hermes-otel] nothing to write (every destination is read_only or off): no export "
+            "pipeline and no hooks; the Dashboard, the Desktop page and otel.py still read"
+        )
+        return None
 
-        With no usable external backend the in-process live store still gives
+    def _local_store_only_or_none(self) -> Optional[List[_ResolvedBackend]]:
+        """``[]`` (a local-store-only pipeline) when the local store is on, else ``None``.
+
+        With no usable external backend the in-process local store still gives
         a working dashboard, so the plugin stays enabled and its hooks register.
         """
-        if not self.config.dashboard_live:
+        if not self.config.local_store_writes():
             return None
         logger.info(
             "[hermes-otel] No OTLP backend configured — running in "
-            "live-only mode (in-process dashboard store)."
+            "local-store-only mode (in-process dashboard store)."
         )
         return []
 
@@ -466,7 +492,7 @@ class HermesOTelPlugin:
         The innermost open span of the single session with a turn in flight
         (its root when nothing is nested), else ``None``: with several sessions
         active a line is left unattributed rather than attributed wrongly, the
-        policy the live store's handler already follows (#186).
+        policy the local store's handler already follows (#186).
         """
         try:
             found = self.spans.single_active_session()
@@ -509,13 +535,13 @@ class HermesOTelPlugin:
         One pipeline: the spec decides whether the point is recorded at all
         (``InstrumentSpec.recorded``: the GenAI gate and the compat family,
         applied here once rather than at every call site), the labels are
-        built and capped, the live store gets the point under the OTLP name
+        built and capped, the local store gets the point under the OTLP name
         (so the dashboard and the backends agree, with no MeterProvider at
         all on the zero-config path), and the spec applies the value to the
         instrument when it is exported (``exported``: the exclusive compat
         mode keeps a replaced ``hermes.*`` instrument out of the OTLP export
-        while the live store still sees it). Compat points never reach the
-        live store. A key missing from the table is dropped with a debug line.
+        while the local store still sees it). Compat points never reach the
+        local store. A key missing from the table is dropped with a debug line.
         """
         spec = _INSTRUMENTS.get(name)
         if spec is None:
@@ -539,14 +565,14 @@ class HermesOTelPlugin:
         if spec.compat and session_label and self.config.metric_name_compat_session_id:
             attributes[COMPAT_SESSION_LABEL] = str(session_label)
         attributes = self._bound_labels(attributes)
-        if pipeline.live_active and not spec.compat:
+        if pipeline.local_store_active and not spec.compat:
             with contextlib.suppress(Exception):  # never break the hot path
                 # This tracer's own store: a process can hold one per home (#720).
-                store = pipeline.live_store
+                store = pipeline.local_store
                 if store is None:
-                    from .live_store_registry import get_live_store
+                    from .local_store_registry import get_local_store
 
-                    store = get_live_store()
+                    store = get_local_store()
                 if store is not None:
                     store.add_metric(spec.name, value, attributes, time.time_ns())
 

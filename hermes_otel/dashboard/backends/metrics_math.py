@@ -1,6 +1,6 @@
 """Metric arithmetic shared by the adapters (#403): native name → plugin
 instrument name, one series identity, cumulative counter samples →
-increases, and points → the live store's bucket shape, so every source
+increases, and points → the local store's bucket shape, so every source
 renders the same chart. :func:`fold_samples` is the whole epilogue of a
 raw-sample ``metrics_query`` (#515); the adapters only fetch and label."""
 

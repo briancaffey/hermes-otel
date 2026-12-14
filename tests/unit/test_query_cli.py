@@ -1,6 +1,6 @@
 """The terminal query tool behind hermes_otel:observability (#215).
 
-A live store built in tmp_path with one synthetic turn shaped like the README
+A local store built in tmp_path with one synthetic turn shaped like the README
 tree (session → turn → skill, logical call → chat, execute_tool, approval,
 sub-agent session → turn → logical call → chat),
 an older cron turn, a metric and a log record; then every command through
@@ -21,7 +21,7 @@ import pytest
 
 from hermes_otel import query_cli, query_sources
 from hermes_otel import span_names as SN
-from hermes_otel.live_store import LiveStore
+from hermes_otel.local_store import LocalStore
 from hermes_otel.query_cli import compute_stats, main, parse_since
 from hermes_otel.query_render import (
     TREE_BAR_WIDTH,
@@ -235,7 +235,7 @@ def _cron_spans():
 @pytest.fixture()
 def db(tmp_path):
     path = tmp_path / "live.db"
-    store = LiveStore(db_path=str(path))
+    store = LocalStore(db_path=str(path))
     for sp in _turn_spans() + _cron_spans():
         store.add_span(sp)
     store.add_metric(
@@ -439,7 +439,7 @@ class TestTree:
         assert span_summary(human) == "clarify · answered · waited 4.20 s"
 
 
-# ── commands against the live store ───────────────────────────────────────
+# ── commands against the local store ───────────────────────────────────────
 
 
 class TestStatus:
@@ -454,8 +454,8 @@ class TestStatus:
         monkeypatch.setenv("HERMES_HOME", str(Path(db).parent))
         code, out, _ = run("status", "--json", db=db)
         info = json.loads(out)
-        assert info["live_store"]["spans"] == 16
-        assert info["live_store"]["exists"] is True
+        assert info["local_store"]["spans"] == 16
+        assert info["local_store"]["exists"] is True
         assert isinstance(info["backends"], list)
 
     def test_missing_store(self, tmp_path):
@@ -527,7 +527,7 @@ class TestTraces:
 
     def test_missing_store_is_an_error(self, tmp_path):
         code, out, err = run("traces", db=str(tmp_path / "nope.db"))
-        assert code == 1 and "no live store at" in err and out == ""
+        assert code == 1 and "no local store at" in err and out == ""
 
     def test_bad_since(self, db):
         code, _, err = run("traces", "--since", "soon", db=db)
@@ -538,7 +538,7 @@ class TestTrace:
     def test_last_renders_the_tree(self, db):
         code, out, _ = run("trace", "last", "--width", "160", db=db)
         assert code == 0
-        assert out.startswith(f"trace {T1} · source live · ")
+        assert out.startswith(f"trace {T1} · source local · ")
         assert "session sess-1" in out and f"model {MODEL}" in out
         assert "    ├── hermes.skill observability" in out
         assert "    ├── execute_tool bash" in out
@@ -570,7 +570,7 @@ class TestTrace:
         short = T2[:12]
         assert short in table and T2 not in table
         code, out, _ = run("trace", short, db=db)
-        assert code == 0 and out.startswith(f"trace {T2} · source live")
+        assert code == 0 and out.startswith(f"trace {T2} · source local")
 
     def test_prefix_is_case_insensitive_and_json_carries_the_whole_id(self, db):
         code, out, _ = run("trace", T1[:8].upper(), "--json", db=db)
@@ -578,7 +578,7 @@ class TestTrace:
 
     def test_prefix_of_no_trace(self, db):
         code, _, err = run("trace", "c0ffee", db=db)
-        assert code == 1 and "no trace id starting with c0ffee found in live" in err
+        assert code == 1 and "no trace id starting with c0ffee found in local" in err
 
     def test_prefix_too_short(self, db):
         code, _, err = run("trace", "aa", db=db)
@@ -586,14 +586,14 @@ class TestTrace:
 
     def test_ambiguous_prefix_lists_the_candidates(self, tmp_path):
         path = tmp_path / "live.db"
-        store = LiveStore(db_path=str(path))
+        store = LocalStore(db_path=str(path))
         ids = ["abcd" + "1" * 28, "abcd" + "2" * 28, "abce" + "3" * 28]
         for n, tid in enumerate(ids):
             store.add_span(_span(tid, f"agent{n}", f"r{n}", None, 100 - n, 500))
         store.flush()
         store.close()
         code, _, err = run("trace", "abcd", db=str(path))
-        assert code == 1 and "2 trace ids start with abcd in live" in err
+        assert code == 1 and "2 trace ids start with abcd in local" in err
         assert ids[0] in err and ids[1] in err and ids[2] not in err
         assert "agent0" in err and "agent1" in err
         code, out, _ = run("trace", "abcd2", db=str(path))
@@ -603,7 +603,7 @@ class TestTrace:
         def boom(self, *a, **k):
             raise AssertionError("prefix lookup for a whole id")
 
-        monkeypatch.setattr(LiveStore, "trace_ids_with_prefix", boom)
+        monkeypatch.setattr(LocalStore, "trace_ids_with_prefix", boom)
         code, _, _ = run("trace", T1, db=db)
         assert code == 0
 
@@ -781,7 +781,7 @@ class TestSql:
         code, _, err = run("sql", "select nope from events", db=db)
         assert code == 1 and "sqlite:" in err
         code, _, err = run("sql", "select 1", db=str(tmp_path / "nope.db"))
-        assert code == 1 and "no live store" in err
+        assert code == 1 and "no local store" in err
 
     def test_limit(self, db):
         _, out, _ = run("sql", "select seq from events", "--limit", "2", db=db)

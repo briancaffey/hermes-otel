@@ -1,8 +1,8 @@
-"""Time-bucket aggregation shared by the live store and the backend adapters.
+"""Time-bucket aggregation shared by the local store and the backend adapters.
 
-A leaf module (no plugin imports) so ``live_store`` and
+A leaf module (no plugin imports) so ``local_store`` and
 ``dashboard/backends/metrics_math`` can both use it: the backends package
-imports every adapter eagerly, so the live store must not import through it
+imports every adapter eagerly, so the local store must not import through it
 (#518). Every metrics source renders the same chart shape from here.
 """
 
@@ -21,7 +21,7 @@ def bucketize(
     """Fold ``(ts_ns, value, label)`` points into the dashboard's bucket shape.
 
     ``points`` counts every point given, including one outside the window or
-    one whose value is ``None`` (a live-store row whose value did not parse);
+    one whose value is ``None`` (a local-store row whose value did not parse);
     only the ones with a value inside the window land in a series. An empty
     label is the ungrouped series ``"_"``.
     """

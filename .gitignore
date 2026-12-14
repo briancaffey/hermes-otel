@@ -11,7 +11,7 @@ dashboard-ui/node_modules/
 node_modules/
 dashboard-ui/.esbuild/
 
-# Dashboard live store (shared SQLite ring buffer; runtime, per-machine)
+# Dashboard local store (shared SQLite ring buffer; runtime, per-machine)
 live.db
 live.db-wal
 live.db-shm

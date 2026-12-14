@@ -368,12 +368,12 @@ def _finish(tracer, name: str, attrs: Dict[str, Any], outcome: str, text_key: st
     attrs["hermes.kanban.outcome"] = outcome
     session_id, parent, root = _worker_turn(tracer)
     if session_id:
-        # session.id on the span itself: the live store and session-keyed
+        # session.id on the span itself: the local store and session-keyed
         # readers attach it to the worker's turn by this, not by the parent.
         attrs.update(_session_identity_attributes(session_id))
     if root is not None:
         # The worker's turn root learns which card it worked and how it ended,
-        # so span-only readers (the bundled dashboard's live store, a backend
+        # so span-only readers (the bundled dashboard's local store, a backend
         # that cannot filter on Resource attributes) can find it too.
         set_span_attributes(
             root,

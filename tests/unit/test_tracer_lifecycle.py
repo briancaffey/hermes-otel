@@ -36,15 +36,15 @@ _NO_BACKEND_ENV = (
 
 @pytest.fixture
 def live_only_plugin(monkeypatch, tmp_path):
-    """A plugin that init()s in live-only mode: no network, real pipeline."""
+    """A plugin that init()s in local-store-only mode: no network, real pipeline."""
     for var in _NO_BACKEND_ENV:
         monkeypatch.delenv(var, raising=False)
-    import hermes_otel.live_store as ls
+    import hermes_otel.local_store as ls
 
     monkeypatch.setattr(ls, "_default_db_path", lambda: str(tmp_path / "live.db"))
     import hermes_otel.tracer as tracer_mod
 
-    plugin = HermesOTelPlugin(config=HermesOtelConfig(dashboard_live=True, capture_logs=True))
+    plugin = HermesOTelPlugin(config=HermesOtelConfig(local_store_enabled=True, capture_logs=True))
     tracer_mod._tracer = plugin
     yield plugin
     plugin.shutdown()
@@ -88,7 +88,7 @@ class TestShutdownAndReinit:
 
         first_logger_provider = plugin.pipeline.logger_provider
         assert first_provider is not None and first_logger_provider is not None
-        assert len(ours()) == 1  # live-only: the log provider exists for the live sink
+        assert len(ours()) == 1  # local-store-only: the log provider exists for the live sink
 
         assert plugin.init() is True  # a reload with the same config: a no-op (#484)
         assert plugin.pipeline.tracer_provider is first_provider
@@ -266,7 +266,7 @@ class TestHeaderPrecedence:
         assert (
             rb(supports_metrics=False, supports_logs=True).describe_signals() == " (traces + logs)"
         )
-        # traces off: name what still exports; "query only" when nothing does (#608)
+        # traces off: name what still exports; "read only" when nothing does (#608, 2.0)
         assert rb(supports_traces=False).describe_signals() == " (metrics only)"
         assert (
             rb(supports_traces=False, supports_metrics=False, supports_logs=True).describe_signals()
@@ -276,7 +276,8 @@ class TestHeaderPrecedence:
             rb(supports_traces=False, supports_logs=True).describe_signals() == " (metrics + logs)"
         )
         assert (
-            rb(supports_traces=False, supports_metrics=False).describe_signals() == " (query only)"
+            rb(supports_traces=False, supports_metrics=False).describe_signals()
+            == " (read only: nothing exported)"
         )
 
 

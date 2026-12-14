@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple, Union
 
 from .debug_utils import logger
 from .instruments import _INSTRUMENTS, DISABLE_ALL, instrument_name
+from .modes import MODES
 from .redaction import is_header_secret_name, is_secret_name, is_secret_value
 
 if TYPE_CHECKING:  # the ``backends:`` list has its own loader (backend_config.py)
@@ -158,6 +159,13 @@ def _lower(text: str) -> str:
 
 def _upper(text: str) -> str:
     return text.strip().upper()
+
+
+def _mode_text(text: str) -> str:
+    from .modes import parse_mode
+
+    norm = text.strip().lower().replace("-", "_")
+    return parse_mode(norm) or norm
 
 
 def _field(default: Any, doc: str, group: str, **rule: Any) -> Any:
@@ -356,6 +364,19 @@ class HermesOtelConfig:
 
     enabled: bool = _field(
         True, "Master switch; `false` registers no hooks and exports nothing", "General"
+    )
+    mode: str = _field(
+        "read_write",
+        "`read_write` · `write_only` · `read_only`: the default mode of every destination (the local store and each backend). `read_only` everywhere exports nothing and registers no hooks; the readers still read. See [Read and write modes](/configuration/read-write-modes)",
+        "General",
+        choices=MODES,
+        normalize=_mode_text,
+    )
+    relay_config: str = _field(
+        "",
+        "Add NeMo Relay's own OTLP exporters as `read_only` backends: `true` finds Relay's plugins file (`HERMES_NEMO_RELAY_PLUGINS_TOML`, then the user file), or give its path. See [Relay and hermes-otel side by side](/guides/nemo-relay#configuring-backends-relay-and-hermes-otel-side-by-side)",
+        "Backends",
+        bool_as=("", "true"),
     )
     sample_rate: Optional[float] = _field(
         None,
@@ -635,12 +656,6 @@ class HermesOtelConfig:
         "Logs",
         bounds=(1, None),
     )
-    log_live_min_level: str = _field(
-        "INFO",
-        "Floor for the dashboard's live Logs tab (`INFO` default; the OTLP path keeps `log_level`); `logs.live_min_level`",
-        "Logs",
-        normalize=_upper,
-    )
     log_events: bool = _field(
         False,
         "Emit structured `hermes.*` / GenAI events (log records with an event name) from the hooks; `logs.events.enabled`, or `logs.events: true`",
@@ -732,25 +747,44 @@ class HermesOtelConfig:
         "Register a system-prompt section advertising `hermes_otel:observability` (changes what the model sees every turn; opt-in)",
         "Spans and metrics",
     )
-    # ── Live dashboard (local store) ────────────────────────────────────
-    # $HERMES_HOME/hermes_otel_live.db (or HERMES_OTEL_LIVE_DB): the gateway
-    # and dashboard processes see the same data, with NO external backend.
-    dashboard_live: bool = _field(
+    # ── Local store ─────────────────────────────────────────────────────
+    # A SQLite file ($HERMES_HOME/hermes_otel_local.db) the gateway writes
+    # and the dashboard process reads: the readers work with NO backend.
+    # The ``local_store:`` yaml block is flattened onto these fields.
+    local_store_enabled: bool = _field(
         True,
-        "Keep recent spans/metrics/logs in `$HERMES_HOME/hermes_otel_live.db` for the dashboard's Live mode",
-        "Dashboard",
+        "Keep recent spans, metrics and logs in a SQLite file on this machine for the Dashboard, the Desktop page and `otel.py`; `false` opens and writes no file. `local_store.enabled`, or `local_store: false`; see [Local store](/configuration/local-store)",
+        "Local store",
     )
-    dashboard_live_max_spans: int = _field(
+    local_store_path: str = _field(
+        "",
+        "The local store file; empty = `$HERMES_HOME/hermes_otel_local.db`; `local_store.path`",
+        "Local store",
+    )
+    local_store_max_rows: int = _field(
         1000,
-        "Rows kept per kind (spans, metrics, logs) in the live store",
-        "Dashboard",
+        "Rows kept per signal (spans, metrics, logs) in the local store; `local_store.max_rows`",
+        "Local store",
         bounds=(1, None),
     )
-    dashboard_live_retention_hours: float = _field(
+    local_store_retention_hours: float = _field(
         168.0,
-        "Rows older than this are dropped from the live store (`0` = only the row cap applies)",
-        "Dashboard",
+        "Rows older than this are dropped from the local store (`0` = only the row cap applies); `local_store.retention_hours`",
+        "Local store",
         bounds=(0.0, None),
+    )
+    local_store_mode: Optional[str] = _field(
+        None,
+        "`read_write` · `write_only` · `read_only`: whether the plugin writes the file and whether the readers open it; unset = the top-level `mode`; `local_store.mode`. See [Read and write modes](/configuration/read-write-modes)",
+        "Local store",
+        choices=MODES,
+        normalize=_mode_text,
+    )
+    local_store_log_min_level: str = _field(
+        "INFO",
+        "Floor for log records kept in the local store (`INFO` default; the OTLP path keeps `logs.level`); `local_store.log_min_level`",
+        "Local store",
+        normalize=_upper,
     )
     # ── Host metrics (CPU / GPU) ────────────────────────────────────────
     # Needs psutil (ships with hermes-agent); GPU readings additionally need
@@ -801,6 +835,21 @@ class HermesOtelConfig:
 
     # ── What content the hooks record (``content_capture``) ──────────────
     # The hooks ask these instead of reading the three pre-1.11 booleans.
+    # ── The local store's mode (2.0) ───────────────────────────────────
+    def local_store_effective_mode(self) -> str:
+        """``off`` when the store is switched off, else its own ``mode``, else the top-level one."""
+        if not self.local_store_enabled:
+            return "off"
+        return self.local_store_mode or self.mode or "read_write"
+
+    def local_store_writes(self) -> bool:
+        """Whether the plugin writes the local store file."""
+        return self.local_store_effective_mode() in ("read_write", "write_only")
+
+    def local_store_reads(self) -> bool:
+        """Whether the readers (Dashboard, Desktop, ``otel.py``) open the local store."""
+        return self.local_store_effective_mode() in ("read_write", "read_only")
+
     # The booleans stay as input spellings: in ``full`` mode they can still
     # keep one side as previews (``capture_full_responses: false``).
 
@@ -939,7 +988,7 @@ GROUP_ORDER: Tuple[str, ...] = (
     "Export and batching",
     "Spans and metrics",
     "Logs",
-    "Dashboard",
+    "Local store",
     "Host metrics",
     "Backends",
 )
@@ -1084,7 +1133,7 @@ def load_yaml(path: Path) -> Dict[str, Any]:
 
 
 ALLOWED_KEYS = {f.name for f in fields(HermesOtelConfig)}
-TOP_LEVEL_BLOCKS = ("logs",)  # yaml keys that are blocks, not fields
+TOP_LEVEL_BLOCKS = ("logs", "local_store")  # yaml keys that are blocks, not fields
 
 
 # ``${VAR_NAME}`` references inside config.yaml string values (headers, api
@@ -1131,7 +1180,6 @@ _LOGS_BLOCK: Dict[str, Any] = {
     "logger_levels": "log_logger_levels",
     "only_in_turn": "log_only_in_turn",
     "max_attribute_length": "log_max_attribute_length",
-    "live_min_level": "log_live_min_level",
     "batch": {
         "schedule_delay_ms": "log_batch_schedule_delay_ms",
         "max_queue_size": "log_batch_max_queue_size",
@@ -1147,35 +1195,135 @@ _LOGS_BLOCK: Dict[str, Any] = {
 #: Sub-blocks that also take a bare boolean, read as their ``enabled`` key
 #: (``logs.events: true``, #736).
 _LOGS_BOOL_BLOCKS: Dict[str, str] = {"events": "enabled"}
+
+# ── The ``local_store:`` block (2.0) ────────────────────────────────────────
+# Same shape as ``logs:``: flat ``local_store_*`` fields, one block in yaml.
+# ``local_store: false`` (a bare boolean) is ``enabled: false``.
+LOCAL_STORE_BLOCK_KEY = "local_store"
+_LOCAL_STORE_BLOCK: Dict[str, Any] = {
+    "enabled": "local_store_enabled",
+    "path": "local_store_path",
+    "max_rows": "local_store_max_rows",
+    "retention_hours": "local_store_retention_hours",
+    "mode": "local_store_mode",
+    "log_min_level": "local_store_log_min_level",
+}
+
+# block key -> (spec, sub-blocks that take a bare boolean)
+_BLOCKS: Dict[str, Tuple[Dict[str, Any], Dict[str, str]]] = {
+    LOGS_BLOCK_KEY: (_LOGS_BLOCK, _LOGS_BOOL_BLOCKS),
+    LOCAL_STORE_BLOCK_KEY: (_LOCAL_STORE_BLOCK, {}),
+}
+
+
+def _flat_to_block(block_key: str, spec: Dict[str, Any]) -> Dict[str, Tuple[str, ...]]:
+    out: Dict[str, Tuple[str, ...]] = {}
+    for k, v in spec.items():
+        if isinstance(v, dict):
+            for kk, vv in v.items():
+                out[vv] = (k, kk)
+        else:
+            out[v] = (k,)
+    return out
+
+
 # flat field -> ("block", "path") for rendering the effective yaml as a block
-LOGS_FLAT_TO_BLOCK: Dict[str, Tuple[str, ...]] = {}
-for _k, _v in _LOGS_BLOCK.items():
-    if isinstance(_v, dict):
-        for _kk, _vv in _v.items():
-            LOGS_FLAT_TO_BLOCK[_vv] = (_k, _kk)
-    else:
-        LOGS_FLAT_TO_BLOCK[_v] = (_k,)
+LOGS_FLAT_TO_BLOCK: Dict[str, Tuple[str, ...]] = _flat_to_block(LOGS_BLOCK_KEY, _LOGS_BLOCK)
 LOG_FIELDS: Tuple[str, ...] = tuple(LOGS_FLAT_TO_BLOCK)
+LOCAL_STORE_FLAT_TO_BLOCK: Dict[str, Tuple[str, ...]] = _flat_to_block(
+    LOCAL_STORE_BLOCK_KEY, _LOCAL_STORE_BLOCK
+)
+LOCAL_STORE_FIELDS: Tuple[str, ...] = tuple(LOCAL_STORE_FLAT_TO_BLOCK)
+#: flat field -> (block key, path inside it), for every block.
+FLAT_TO_BLOCK: Dict[str, Tuple[str, Tuple[str, ...]]] = {
+    **{f: (LOGS_BLOCK_KEY, path) for f, path in LOGS_FLAT_TO_BLOCK.items()},
+    **{f: (LOCAL_STORE_BLOCK_KEY, path) for f, path in LOCAL_STORE_FLAT_TO_BLOCK.items()},
+}
+
+# ── Keys 2.0 renamed (no backward compatibility; each warns once) ─────────
+#: An old yaml key -> the key that replaced it.
+RENAMED_KEYS: Dict[str, str] = {
+    "dashboard_live": "local_store.enabled",
+    "dashboard_live_max_spans": "local_store.max_rows",
+    "dashboard_live_retention_hours": "local_store.retention_hours",
+    "log_live_min_level": "local_store.log_min_level",
+    "logs.live_min_level": "local_store.log_min_level",
+}
+#: An old environment variable -> the variable that replaced it.
+RENAMED_ENV: Dict[str, str] = {
+    "HERMES_OTEL_DASHBOARD_LIVE": "HERMES_OTEL_LOCAL_STORE_ENABLED",
+    "HERMES_OTEL_DASHBOARD_LIVE_MAX_SPANS": "HERMES_OTEL_LOCAL_STORE_MAX_ROWS",
+    "HERMES_OTEL_DASHBOARD_LIVE_RETENTION_HOURS": "HERMES_OTEL_LOCAL_STORE_RETENTION_HOURS",
+    "HERMES_OTEL_LOG_LIVE_MIN_LEVEL": "HERMES_OTEL_LOCAL_STORE_LOG_MIN_LEVEL",
+    "HERMES_OTEL_LIVE_DB": "HERMES_OTEL_LOCAL_STORE_PATH",
+}
+_RENAMED_WARNED: set = set()
 
 
-def _flatten_logs_block(block: Any, flat: Dict[str, Any]) -> Dict[str, Any]:
-    """Turn ``logs: {...}`` into flat keys; the block wins over a flat alias and says so."""
+def renamed_keys_in(yaml_data: Any) -> Dict[str, str]:
+    """The 2.0-renamed keys ``yaml_data`` uses (``dashboard_live``, the
+    ``dashboard: {live: …}`` spelling, ``logs.live_min_level``), each mapped to
+    its replacement. Pure; the settings report lists them."""
+    found: Dict[str, str] = {}
+    if not isinstance(yaml_data, dict):
+        return found
+    for key in yaml_data:
+        if key in RENAMED_KEYS:
+            found[str(key)] = RENAMED_KEYS[key]
+    dash = yaml_data.get("dashboard")
+    if isinstance(dash, dict):
+        for k in dash:
+            old = f"dashboard_{k}"
+            if old in RENAMED_KEYS:
+                found[f"dashboard.{k}"] = RENAMED_KEYS[old]
+    logs = yaml_data.get(LOGS_BLOCK_KEY)
+    if isinstance(logs, dict) and "live_min_level" in logs:
+        found["logs.live_min_level"] = RENAMED_KEYS["logs.live_min_level"]
+    return found
+
+
+def renamed_env_set() -> Dict[str, str]:
+    """The 2.0-renamed environment variables that are set, mapped to their replacements."""
+    return {old: new for old, new in RENAMED_ENV.items() if os.environ.get(old, "").strip()}
+
+
+def warn_renamed(yaml_data: Any) -> None:
+    """One warning per renamed key or variable in use, naming its replacement.
+    The old spelling is ignored (2.0 keeps no aliases)."""
+    for old, new in {**renamed_keys_in(yaml_data), **renamed_env_set()}.items():
+        if old in _RENAMED_WARNED:
+            continue
+        _RENAMED_WARNED.add(old)
+        what = "environment variable" if old.startswith("HERMES_OTEL_") else "config key"
+        logger.warning(
+            f"[hermes-otel] {what} {old} was renamed in 2.0 and is ignored; use {new} "
+            "(see /guides/migrating-to-2#the-local-store)"
+        )
+
+
+def _flatten_block(block_key: str, block: Any, flat: Dict[str, Any]) -> Dict[str, Any]:
+    """Turn ``<block>: {...}`` into flat keys; the block wins over a flat alias and says so."""
+    spec, bool_blocks = _BLOCKS[block_key]
     out: Dict[str, Any] = {}
+    if isinstance(block, bool) and "enabled" in spec:
+        block = {"enabled": block}
     if not isinstance(block, dict):
-        logger.warning("[hermes-otel] config.yaml 'logs' must be a mapping; ignoring")
+        logger.warning(f"[hermes-otel] config.yaml '{block_key}' must be a mapping; ignoring")
         return out
 
-    def _walk(mapping: Dict[str, Any], spec: Dict[str, Any], prefix: str) -> None:
+    def _walk(mapping: Dict[str, Any], node: Dict[str, Any], prefix: str) -> None:
         for k, v in mapping.items():
-            target = spec.get(k)
+            target = node.get(k)
             if target is None:
+                if f"{prefix}{k}" in RENAMED_KEYS:
+                    continue  # warned about by warn_renamed, with its replacement
                 logger.warning(f"[hermes-otel] config.yaml {prefix}{k}: unknown key; ignoring")
                 continue
             if isinstance(target, dict):
                 if isinstance(v, dict):
                     _walk(v, target, f"{prefix}{k}.")
-                elif isinstance(v, bool) and k in _LOGS_BOOL_BLOCKS and spec is _LOGS_BLOCK:
-                    _walk({_LOGS_BOOL_BLOCKS[k]: v}, target, f"{prefix}{k}.")
+                elif isinstance(v, bool) and k in bool_blocks and node is spec:
+                    _walk({bool_blocks[k]: v}, target, f"{prefix}{k}.")
                 else:
                     logger.warning(
                         f"[hermes-otel] config.yaml {prefix}{k} must be a mapping; ignoring"
@@ -1184,24 +1332,39 @@ def _flatten_logs_block(block: Any, flat: Dict[str, Any]) -> Dict[str, Any]:
             if target in flat and flat[target] != v:
                 logger.warning(
                     f"[hermes-otel] config.yaml {target}={flat[target]!r} conflicts with "
-                    f"{prefix}{k}={v!r}; the logs: block wins"
+                    f"{prefix}{k}={v!r}; the {block_key}: block wins"
                 )
             out[target] = v
 
-    _walk(block, _LOGS_BLOCK, f"{LOGS_BLOCK_KEY}.")
+    _walk(block, spec, f"{block_key}.")
     return out
 
 
+def _flatten_logs_block(block: Any, flat: Dict[str, Any]) -> Dict[str, Any]:
+    """Turn ``logs: {...}`` into flat keys (see :func:`_flatten_block`)."""
+    return _flatten_block(LOGS_BLOCK_KEY, block, flat)
+
+
 def normalize_yaml_data(yaml_data: Dict[str, Any], *, notice: bool = True) -> Dict[str, Any]:
-    """Flatten the ``logs:`` block onto the flat fields (block wins; flat spellings noticed once).
+    """Flatten the ``logs:`` and ``local_store:`` blocks onto the flat fields
+    (block wins; flat ``log_*`` spellings noticed once) and drop the keys 2.0
+    renamed (``notice`` also warns about those, naming the replacement).
 
     Shared by :func:`load_config` and the settings report so both see the
     same flat view of the file.
     """
     data = dict(yaml_data or {})
+    if notice:
+        warn_renamed(data)
+    for old in RENAMED_KEYS:
+        data.pop(old, None)
+    dash = data.get("dashboard")
+    if isinstance(dash, dict) and all(f"dashboard_{k}" in RENAMED_KEYS for k in dash):
+        data.pop("dashboard")
     flat_log_keys = sorted(k for k in data if k in LOG_FIELDS)
-    if LOGS_BLOCK_KEY in data:
-        data.update(_flatten_logs_block(data.pop(LOGS_BLOCK_KEY), data))
+    for block_key in _BLOCKS:
+        if block_key in data:
+            data.update(_flatten_block(block_key, data.pop(block_key), data))
     if flat_log_keys and notice:
         logger.info(
             "[hermes-otel] %s %s the flat spelling; the logs: block is preferred "

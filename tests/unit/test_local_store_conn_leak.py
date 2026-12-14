@@ -1,4 +1,4 @@
-"""A LiveStore read/written from many short-lived threads must not keep one
+"""A LocalStore read/written from many short-lived threads must not keep one
 SQLite connection (2 fds: db + wal) per dead thread for the life of the process.
 
 The gateway serves dashboard reads and hook writes from transient worker
@@ -9,17 +9,17 @@ process started raising ValueError -> empty terminal output.
 
 import threading
 
-from hermes_otel.live_store import LiveStore
+from hermes_otel.local_store import LocalStore
 
 
-def _touch_from_new_thread(store: LiveStore) -> None:
+def _touch_from_new_thread(store: LocalStore) -> None:
     t = threading.Thread(target=lambda: store.spans(limit=1))
     t.start()
     t.join()
 
 
 def test_dead_thread_connections_are_reaped(tmp_path):
-    store = LiveStore(db_path=str(tmp_path / "live.db"))
+    store = LocalStore(db_path=str(tmp_path / "live.db"))
     try:
         for _ in range(50):
             _touch_from_new_thread(store)
@@ -31,7 +31,7 @@ def test_dead_thread_connections_are_reaped(tmp_path):
 
 
 def test_live_thread_connection_survives_reap(tmp_path):
-    store = LiveStore(db_path=str(tmp_path / "live.db"))
+    store = LocalStore(db_path=str(tmp_path / "live.db"))
     try:
         store.add_span({"name": "a"})
         mine = store._conn()

@@ -4,7 +4,7 @@
 # plugin captures, so the run's telemetry is predictable: run.py runs them in
 # series through `hermes -p <profile> chat -Q --yolo -q ...` (never `-z`: a
 # one-shot run disables Python logging, so it exports no logs), and check.py
-# then reads every source (live store + each configured backend) and compares
+# then reads every source (local store + each configured backend) and compares
 # what landed with the `expect:` block.
 #
 # Placeholders: {marker} is "<token>-<id>" (the run token plus the prompt id;

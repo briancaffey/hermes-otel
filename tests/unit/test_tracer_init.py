@@ -61,51 +61,51 @@ class TestInitPhoenix:
     def test_init_no_endpoint_returns_false(self, monkeypatch):
         _clear_backend_env(monkeypatch)
 
-        # With the live store disabled, no backend means truly nothing to do.
-        plugin = HermesOTelPlugin(config=HermesOtelConfig(dashboard_live=False))
+        # With the local store disabled, no backend means truly nothing to do.
+        plugin = HermesOTelPlugin(config=HermesOtelConfig(local_store_enabled=False))
         assert plugin.init() is False
         assert plugin.is_enabled is False
 
     def test_init_no_backend_live_only_succeeds(self, monkeypatch):
         _clear_backend_env(monkeypatch)
-        import hermes_otel.live_store_registry as ls
+        import hermes_otel.local_store_registry as ls
 
-        # Zero-config default: no backend, but the in-process live store keeps
-        # the plugin enabled (the dashboard's Live mode). Patch the global
+        # Zero-config default: no backend, but the in-process local store keeps
+        # the plugin enabled (the dashboard's Local store source). Patch the global
         # provider set so we don't mutate process-wide OTel state.
-        plugin = HermesOTelPlugin(config=HermesOtelConfig(dashboard_live=True))
+        plugin = HermesOTelPlugin(config=HermesOtelConfig(local_store_enabled=True))
         with patch("hermes_otel.pipeline.trace.set_tracer_provider"):
             try:
                 assert plugin.init() is True
                 assert plugin.is_enabled is True
-                assert plugin.pipeline.live_active is True
+                assert plugin.pipeline.local_store_active is True
             finally:
-                if ls._LIVE_STORE is not None:
-                    ls._LIVE_STORE.close()
-                ls._LIVE_STORE = None  # don't leak the singleton into other tests
+                if ls._LOCAL_STORE is not None:
+                    ls._LOCAL_STORE.close()
+                ls._LOCAL_STORE = None  # don't leak the singleton into other tests
 
     def test_all_invalid_backends_fall_back_to_live_only(self, monkeypatch, caplog):
-        """Every ``backends:`` entry invalid → live-only like an empty config,
+        """Every ``backends:`` entry invalid → local-store-only like an empty config,
         with the warning kept (#610)."""
         _clear_backend_env(monkeypatch)
-        import hermes_otel.live_store_registry as ls
+        import hermes_otel.local_store_registry as ls
 
         bad = [BackendConfig(type="nope", endpoint="http://x"), BackendConfig(type="langfuse")]
-        plugin = HermesOTelPlugin(config=HermesOtelConfig(backends=bad, dashboard_live=True))
+        plugin = HermesOTelPlugin(config=HermesOtelConfig(backends=bad, local_store_enabled=True))
         with patch("hermes_otel.pipeline.trace.set_tracer_provider"):
             try:
                 with caplog.at_level("INFO", logger="hermes_otel"):
                     assert plugin.init() is True
                 assert plugin.is_enabled is True
-                assert plugin.pipeline.live_active is True
+                assert plugin.pipeline.local_store_active is True
             finally:
                 plugin.shutdown()
-                if ls._LIVE_STORE is not None:
-                    ls._LIVE_STORE.close()
-                ls._LIVE_STORE = None
+                if ls._LOCAL_STORE is not None:
+                    ls._LOCAL_STORE.close()
+                ls._LOCAL_STORE = None
         messages = [r.getMessage() for r in caplog.records]
         assert any("config.backends had no valid entries" in m for m in messages)
-        assert any("live-only mode" in m for m in messages)
+        assert any("local-store-only mode" in m for m in messages)
 
     def test_one_valid_backend_is_kept_beside_an_invalid_one(self, monkeypatch):
         _clear_backend_env(monkeypatch)
@@ -113,7 +113,9 @@ class TestInitPhoenix:
             BackendConfig(type="nope", endpoint="http://x"),
             BackendConfig(type="jaeger", endpoint="http://localhost:4318/v1/traces"),
         ]
-        plugin = HermesOTelPlugin(config=HermesOtelConfig(backends=entries, dashboard_live=True))
+        plugin = HermesOTelPlugin(
+            config=HermesOtelConfig(backends=entries, local_store_enabled=True)
+        )
         with patch(_BUILD, return_value=Pipeline()) as mock_pipeline:
             assert plugin.init() is True
         assert [rb.type for rb in mock_pipeline.call_args[0][1]] == ["jaeger"]
@@ -214,8 +216,8 @@ class TestInitLangSmith:
         monkeypatch.setenv("LANGSMITH_TRACING", "true")
         monkeypatch.setenv("LANGSMITH_API_KEY", "lsv2_key")
 
-        # dashboard_live off so the assertion isolates the opt-in rule.
-        plugin = HermesOTelPlugin(config=HermesOtelConfig(dashboard_live=False))
+        # local_store_enabled off so the assertion isolates the opt-in rule.
+        plugin = HermesOTelPlugin(config=HermesOtelConfig(local_store_enabled=False))
         with caplog.at_level("INFO", logger="hermes_otel"):
             assert plugin.init() is False
         text = " ".join(r.getMessage() for r in caplog.records)

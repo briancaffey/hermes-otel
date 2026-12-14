@@ -25,9 +25,9 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture(autouse=True)
 def _reset_otel_state(monkeypatch, tmp_path_factory):
     """Reset plugin singletons between tests (``hermes_otel.testing.reset_state``)
-    and redirect every config location and the live store to temp paths, so a
+    and redirect every config location and the local store to temp paths, so a
     test never picks up the developer's real config or writes into the tree."""
-    import hermes_otel.live_store as live_store_mod
+    import hermes_otel.local_store as local_store_mod
     import hermes_otel.plugin_config as plugin_config_mod
     from hermes_otel.testing import reset_state
 
@@ -37,9 +37,9 @@ def _reset_otel_state(monkeypatch, tmp_path_factory):
         plugin_config_mod, "DURABLE_CONFIG_PATH", isolated / "nonexistent-durable.yaml"
     )
     monkeypatch.delenv(plugin_config_mod.CONFIG_PATH_ENV, raising=False)
-    live_dir = tmp_path_factory.mktemp("live-store")
-    monkeypatch.setattr(live_store_mod, "_default_db_path", lambda: str(live_dir / "live.db"))
-    monkeypatch.delenv("HERMES_OTEL_LIVE_DB", raising=False)
+    live_dir = tmp_path_factory.mktemp("local-store")
+    monkeypatch.setattr(local_store_mod, "_default_db_path", lambda: str(live_dir / "live.db"))
+    monkeypatch.delenv("HERMES_OTEL_LOCAL_STORE_PATH", raising=False)
 
     reset_state()
     yield

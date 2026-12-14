@@ -7,7 +7,7 @@ The checks in ``checks.py`` score the exports themselves. These score the
 the plugin's own trace arithmetic and query CLI. Relay's data is the one that
 broke in 1.35 (``0 tok`` on every row, every span ``other``, an empty Sessions
 view, hermes-otel's metrics under a Relay source, blank log lines); hermes-otel
-2.0's own data must read the same as it does in the live store.
+2.0's own data must read the same as it does in the local store.
 
 Each check works on any export with spans (a fixture, a live run, the synthetic
 tree of the unit tests), and skips when the side it reads has none. The
@@ -336,7 +336,7 @@ def ui_relay_io_panes_filled(ours: Export, relay: Export) -> Outcome:
     )
 
 
-# ── #744 the live store's arithmetic on the 2.0 tree ────────────────────
+# ── #744 the local store's arithmetic on the 2.0 tree ────────────────────
 
 
 def _is_2_0(exp: Export) -> bool:
@@ -400,7 +400,7 @@ def _live_dicts(spans: List[Span]) -> List[Dict[str, Any]]:
     "The live summary's tokens per trace equal its main-loop model calls'",
 )
 def live_tokens_match_chat_spans(ours: Export, relay: Export) -> Outcome:
-    from hermes_otel.live_summary import summarize_trace
+    from hermes_otel.local_summary import summarize_trace
 
     if ours.spans and not _is_2_0(ours):
         return skipped("our export is the 1.x tree; 2.0 reads only 2.0 names")
@@ -428,10 +428,10 @@ def live_tokens_match_chat_spans(ours: Export, relay: Export) -> Outcome:
 @check(
     "live.turn_cards_match_backend",
     744,
-    "A backend's trace row reads the same tokens, model and session as the live store's",
+    "A backend's trace row reads the same tokens, model and session as the local store's",
 )
 def live_turn_cards_match_backend(ours: Export, relay: Export) -> Outcome:
-    from hermes_otel.live_summary import summarize_trace
+    from hermes_otel.local_summary import summarize_trace
 
     if ours.spans and not _is_2_0(ours):
         return skipped("our export is the 1.x tree; 2.0 reads only 2.0 names")

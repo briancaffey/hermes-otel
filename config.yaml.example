@@ -83,6 +83,22 @@
 # Master kill switch. Set to false to disable the plugin without uninstalling.
 # enabled: true
 
+# Read and write modes (2.0): what the plugin does with each destination (the
+# local store and every backend). read_write (default) exports and lets the
+# Dashboard, the Desktop page and otel.py read; write_only exports only;
+# read_only exports nothing and only reads (another exporter, such as NeMo
+# Relay, writes the data). A backend entry's own `mode:` and per-signal
+# `traces:` / `metrics:` / `logs:` values win over this. With nothing written
+# anywhere the plugin registers no hooks. See /configuration/read-write-modes.
+# Also settable via HERMES_OTEL_MODE.
+# mode: read_write
+
+# Add NeMo Relay's own OTLP exporters (its plugins.toml) as read_only backends,
+# so the Dashboard reads what Relay wrote. `true` finds the file the way Relay
+# does (HERMES_NEMO_RELAY_PLUGINS_TOML, then ~/.config/nemo-relay/plugins.toml);
+# or give the path. See /guides/nemo-relay.
+# relay_config: ""
+
 # Sampling ratio (0.0 - 1.0). Leave unset or null for AlwaysOn (100%).
 # Set e.g. 0.1 to sample 10% of traces; ParentBased sampler preserves trace
 # consistency — if the root span is sampled, its descendants are too.
@@ -197,7 +213,7 @@
 # log_logger_levels, log_only_in_turn, log_max_attribute_length,
 # log_batch_schedule_delay_ms, log_batch_max_queue_size,
 # log_batch_max_export_batch_size, log_batch_export_timeout_ms,
-# log_live_min_level, log_events, log_events_content) and as
+# log_events, log_events_content) and as
 # HERMES_OTEL_<FIELD> environment variables; the flat spellings keep working.
 #
 # logs:
@@ -212,7 +228,6 @@
 #   logger_levels: {gateway.config: WARNING}   # per-logger floors
 #   only_in_turn: false            # drop lines the plugin cannot attribute to a session
 #   max_attribute_length: 4096     # longest exported string attribute
-#   live_min_level: INFO           # floor for the dashboard's live Logs tab
 #   batch:                         # BatchLogRecordProcessor knobs
 #     schedule_delay_ms: 1000
 #     max_queue_size: 2048
@@ -390,23 +405,25 @@
 # Also settable via HERMES_OTEL_DISCOVERY_PROMPT.
 # discovery_prompt: false
 
-# ── Live dashboard (local store) ──────────────────────────────────────────────
+# ── Local store ───────────────────────────────────────────────────────────────
 #
-# The built-in dashboard tab has a "Live" mode that renders your agent's recent
-# spans + metrics + logs from a small SQLite file the plugin keeps at
-# $HERMES_HOME/hermes_otel_live.db (override: HERMES_OTEL_LIVE_DB) — so the
-# dashboard works the instant you install the plugin, with NO external backend,
-# and the gateway and dashboard processes share it. Each kind (spans, metrics,
-# logs) keeps its last dashboard_live_max_spans rows, and rows older than
-# dashboard_live_retention_hours are dropped too (0 = only the row cap). It is
-# a recent-activity buffer, not a record: configure a backend for history.
-# Set dashboard_live: false to disable it entirely (the dashboard then needs a
-# configured backend to show anything). Also settable via
-# HERMES_OTEL_DASHBOARD_LIVE / HERMES_OTEL_DASHBOARD_LIVE_MAX_SPANS /
-# HERMES_OTEL_DASHBOARD_LIVE_RETENTION_HOURS.
-# dashboard_live: true
-# dashboard_live_max_spans: 1000
-# dashboard_live_retention_hours: 168
+# A SQLite file on this machine ($HERMES_HOME/hermes_otel_local.db) that keeps
+# the most recent spans, metrics and logs, so the Dashboard, the Desktop page
+# and otel.py work with NO backend. The gateway writes it, the dashboard
+# process reads it. Each signal keeps its last max_rows rows; rows older than
+# retention_hours are dropped (0 = only the row cap). A recent-activity buffer,
+# not a record: configure a backend for history. `local_store: false` opens
+# and writes no file. mode follows the top-level `mode` unless set here
+# (read_only: the readers open an existing file, nothing is written).
+# Env: HERMES_OTEL_LOCAL_STORE_ENABLED, _PATH, _MAX_ROWS, _RETENTION_HOURS,
+# _MODE, _LOG_MIN_LEVEL. See /configuration/local-store.
+# local_store:
+#   enabled: true
+#   path: ""                 # default $HERMES_HOME/hermes_otel_local.db
+#   max_rows: 1000           # per signal
+#   retention_hours: 168
+#   mode: read_write
+#   log_min_level: INFO      # floor for log records kept in the store
 
 # ── Host & GPU metrics (opt-in) ───────────────────────────────────────────────
 #

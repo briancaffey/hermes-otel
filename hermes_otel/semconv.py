@@ -16,7 +16,7 @@ What derives from this module:
   span-kind table for ``lib.ts``, written by ``scripts/gen_semconv.py``.
 * ``hermes_otel/dashboard/backends/_attrs.KNOWN_ATTRIBUTES`` is
   :data:`ATTRIBUTE_NAMES`.
-* ``live_summary.span_kind`` / ``live_store._kind_sql`` and the query CLI (``query_render``,
+* ``local_summary.span_kind`` / ``local_store._kind_sql`` and the query CLI (``query_render``,
   ``query_sources``) read the key chains and :data:`SPAN_KINDS` from here.
 
 Adding an attribute: emit it in a hook, add it to a :class:`Row` here (its own,
@@ -1562,7 +1562,7 @@ OUTPUT_CONTENT_KEYS: Tuple[str, ...] = (
 # Attributes that carry free text the agent, the user or a tool wrote, so a
 # credential can appear in them: the pipeline runs secret redaction over these
 # (and only these) on every span and span event before export and before the
-# live store (#653). Ids, model names, counts and enums are never touched.
+# local store (#653). Ids, model names, counts and enums are never touched.
 # ``tests/unit/test_semconv.py`` fails when a string row in the ``content``
 # group is missing here.
 SENSITIVE_ATTRIBUTES: frozenset = frozenset(
@@ -1592,7 +1592,7 @@ SENSITIVE_ATTRIBUTES: frozenset = frozenset(
 # Text a tool call or a failure leaves on spans and events in every
 # ``content_capture`` mode, each group behind its own switch (#669):
 # ``capture_tool_command`` / ``capture_tool_target`` / ``capture_error_message``.
-# A switched-off group is removed by the pipeline before the live store and
+# A switched-off group is removed by the pipeline before the local store and
 # every exporter, and from events before they are emitted.
 TOOL_COMMAND_KEYS: Tuple[str, ...] = ("hermes.tool.command", "hermes.turn.tool_commands")
 TOOL_TARGET_KEYS: Tuple[str, ...] = ("hermes.tool.target", "hermes.turn.tool_targets")
@@ -1652,7 +1652,7 @@ def first(attrs: Mapping[str, Any], keys: Sequence[str]) -> Any:
 
 # ── Span kinds ────────────────────────────────────────────────────────────
 #
-# The dashboard's icon and colour per span, the live store's ``kind=`` filter
+# The dashboard's icon and colour per span, the local store's ``kind=`` filter
 # and the query CLI agree on this table. A kind is recognised by the span
 # name's prefix (``exact`` names match whole), except where the span carries
 # ``hermes.span_kind`` (skill, approval and human_input spans, whose names

@@ -289,7 +289,7 @@ class TestLogs:
         assert parts[-1] == '_msg:~"it\'s\\\\ \\\\(100%\\\\)"'
         assert "event.name:*" in _adapter()._log_filters(LogFilter(events_only=True), T0, T0 + 1)
 
-    def test_rows_become_live_store_records(self, monkeypatch):
+    def test_rows_become_local_store_records(self, monkeypatch):
         a = _adapter()
         calls: List[str] = []
 

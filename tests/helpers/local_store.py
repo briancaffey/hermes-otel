@@ -1,4 +1,4 @@
-"""Live-store rows in the shape ``LiveStore.add_span`` / ``add_metric`` / ``add_log``
+"""Local-store rows in the shape ``LocalStore.add_span`` / ``add_metric`` / ``add_log``
 take, and a per-test ``store``."""
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 
 import pytest
 
-from hermes_otel.live_store import LiveStore
+from hermes_otel.local_store import LocalStore
 
 NOW = time.time_ns()
 S = 1_000_000_000
@@ -24,7 +24,7 @@ def span(
     end: Optional[int] = None,
     status: str = "OK",
 ) -> Dict[str, Any]:
-    """One finished span as the live store serialises it (2 s ago → 1 s ago by default)."""
+    """One finished span as the local store serialises it (2 s ago → 1 s ago by default)."""
     start = NOW - 2 * S if start is None else start
     end = NOW - 1 * S if end is None else end
     return {
@@ -54,6 +54,6 @@ def log(
 
 @pytest.fixture()
 def store(tmp_path):
-    s = LiveStore(db_path=str(tmp_path / "live.db"))
+    s = LocalStore(db_path=str(tmp_path / "live.db"))
     yield s
     s.close()

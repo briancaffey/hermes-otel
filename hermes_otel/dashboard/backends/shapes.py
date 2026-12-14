@@ -652,7 +652,7 @@ def card_needs_calls(card: Dict[str, Any]) -> bool:
     adapter makes no extra query for it."""
     from hermes_otel import semconv as sc
     from hermes_otel.coerce import optional_number
-    from hermes_otel.live_summary import looks_like_scope_value
+    from hermes_otel.local_summary import looks_like_scope_value
 
     attrs: Dict[str, Any] = {}
     for span_set in card.get("spanSets") or []:
@@ -668,14 +668,14 @@ def card_needs_calls(card: Dict[str, Any]) -> bool:
 
 def fill_from_calls(card: Dict[str, Any], rows: Sequence[SpanRow]) -> Dict[str, Any]:
     """A card whose root lacks a figure, completed from the trace's model
-    calls among ``rows`` (``live_summary.calls_summary``): the token sums when
+    calls among ``rows`` (``local_summary.calls_summary``): the token sums when
     the root has no positive total (marked :data:`CARD_USAGE_SOURCE`), the
     model, and the prompt and answer where the root has none or Relay's scope
     JSON. Values the root carries are kept. Cards of a widened search (the
     span set is a matched child) are left alone."""
     from hermes_otel import semconv as sc
     from hermes_otel.coerce import optional_number
-    from hermes_otel.live_summary import calls_summary, looks_like_scope_value
+    from hermes_otel.local_summary import calls_summary, looks_like_scope_value
 
     calls = calls_summary(_live_dict(r) for r in rows)
     if not calls["calls"]:

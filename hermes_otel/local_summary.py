@@ -1,4 +1,4 @@
-"""Pure trace arithmetic over stored span dicts: the trace-list row the live
+"""Pure trace arithmetic over stored span dicts: the trace-list row the local
 store, the dashboard API and the query CLI all build (``summarize_trace``),
 its root, totals and delegation roll-ups.
 

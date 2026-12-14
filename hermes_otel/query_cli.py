@@ -7,13 +7,13 @@ draws, sessions, window totals, metrics, logs, and raw read-only SQL.
 
 Sources
 -------
-* the **live store** (``$HERMES_HOME/hermes_otel_live.db``), the default: it is
+* the **local store** (``$HERMES_HOME/hermes_otel_local.db``), the default: it is
   on by default, local, and holds every span the plugin produced whether or not
   a backend is configured;
 * any **configured backend** that has a dashboard adapter (``--source
   <name|type>``), through the same adapters the dashboard tab uses.
 
-Only the standard library is needed for the live store. The adapters need
+Only the standard library is needed for the local store. The adapters need
 ``pyyaml`` to read the config file and the network; ``fastapi`` is optional
 (``dashboard/backends/base.py`` falls back to a stdlib exception).
 
@@ -39,8 +39,8 @@ from typing import Any, Dict, List, Optional, Sequence, TextIO, Tuple
 from . import query_sources
 from . import semconv as _sc
 from .coerce import optional_number
-from .live_store import LiveStore, _default_db_path
-from .live_summary import summarize_trace
+from .local_store import LocalStore, _default_db_path
+from .local_summary import summarize_trace
 from .query_render import (
     TURN_KINDS,
     fmt_cost,
@@ -54,7 +54,7 @@ from .query_render import (
     render_traces,
     render_tree,
 )
-from .query_sources import CliError, LiveSource, resolve_source
+from .query_sources import CliError, LocalSource, resolve_source
 
 _READ_ONLY_SQL = re.compile(r"^\s*(select|with|explain|pragma)\b", re.IGNORECASE)
 _SINCE_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([smhdw])$")
@@ -109,12 +109,12 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
     info: Dict[str, Any] = {
         "hermes_home": str(resolve_hermes_home()),
         "profile": resolve_profile_name(),
-        "live_store": {"path": path, "exists": Path(path).exists()},
+        "local_store": {"path": path, "exists": Path(path).exists()},
         "backends": [],
         "config_file": None,
     }
     if Path(path).exists():
-        store = LiveStore(db_path=path)
+        store = LocalStore(db_path=path)
         try:
             st = store.stats()
             c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
@@ -122,7 +122,7 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
                 lo, hi = c.execute("SELECT MIN(ts), MAX(ts) FROM events").fetchone()
             finally:
                 c.close()
-            info["live_store"].update(
+            info["local_store"].update(
                 {
                     "spans": st["spans"],
                     "metrics": st["metrics"],
@@ -162,21 +162,23 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
     if args.json:
         _emit_json(info, out)
         return 0
-    ls = info["live_store"]
+    ls = info["local_store"]
     out.write(f"hermes home   {info['hermes_home']}  (profile: {info['profile']})\n")
-    out.write(f"live store    {ls['path']}\n")
+    out.write(f"local store    {ls['path']}\n")
     if ls["exists"]:
         out.write(
             f"              {fmt_num(ls['spans'])} spans · {fmt_num(ls['metrics'])} metric points · "
             f"{fmt_num(ls['logs'])} logs · {ls['oldest']} → {ls['newest']} (UTC)\n"
         )
     else:
-        out.write("              (missing: no turn recorded yet, or dashboard_live is false)\n")
+        out.write(
+            "              (missing: no turn recorded yet, or local_store_enabled is false)\n"
+        )
     out.write(f"config file   {info['config_file'] or '(none found: env vars only)'}\n")
     if info.get("backends_error"):
         out.write(f"backends      unavailable: {info['backends_error']}\n")
     elif not info["backends"]:
-        out.write("backends      none configured (the live store is the only source)\n")
+        out.write("backends      none configured (the local store is the only source)\n")
     else:
         out.write("backends\n")
         for b in info["backends"]:
@@ -263,7 +265,7 @@ def _resolve_trace_id(
             return ref
         hint = (
             ""
-            if isinstance(src, LiveSource)
+            if isinstance(src, LocalSource)
             else " among the traces of the window (widen --since, or pass the whole id)"
         )
         raise CliError(f"no trace id starting with {ref} found in {src.label}{hint}")
@@ -324,7 +326,7 @@ def cmd_trace(args: argparse.Namespace, out: TextIO) -> int:
 def cmd_span(args: argparse.Namespace, out: TextIO) -> int:
     src = resolve_source(args)
     span: Optional[Dict[str, Any]] = None
-    if isinstance(src, LiveSource):
+    if isinstance(src, LocalSource):
         row = None
         try:
             c = sqlite3.connect(f"file:{src.store.db_path}?mode=ro", uri=True)
@@ -336,7 +338,7 @@ def cmd_span(args: argparse.Namespace, out: TextIO) -> int:
             finally:
                 c.close()
         except sqlite3.Error as exc:
-            raise CliError(f"live store query failed: {exc}")
+            raise CliError(f"local store query failed: {exc}")
         span = json.loads(row[0]) if row else None
     elif args.trace:
         trace_id = _resolve_trace_id(src, args.trace, args)
@@ -706,12 +708,12 @@ def cmd_logs(args: argparse.Namespace, out: TextIO) -> int:
 
 
 def _follow_logs(src: Any, args: argparse.Namespace, out: TextIO) -> int:
-    """Print new records as they arrive, oldest first, until interrupted (live store only)."""
-    if not isinstance(src, LiveSource):
-        raise CliError("--follow reads the live store; drop --source to follow")
+    """Print new records as they arrive, oldest first, until interrupted (local store only)."""
+    if not isinstance(src, LocalSource):
+        raise CliError("--follow reads the local store; drop --source to follow")
     seen: set = set()
     start_ns = time.time_ns() - 60 * 1_000_000_000  # start with the last minute
-    out.write("following the live store (Ctrl-C to stop)\n")
+    out.write("following the local store (Ctrl-C to stop)\n")
     out.flush()
     try:
         while True:
@@ -745,7 +747,7 @@ def cmd_sql(args: argparse.Namespace, out: TextIO) -> int:
         )
     path = getattr(args, "db", None) or _default_db_path()
     if not Path(path).exists():
-        raise CliError(f"no live store at {path}")
+        raise CliError(f"no local store at {path}")
     try:
         c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     except sqlite3.Error as exc:
@@ -784,7 +786,7 @@ def cmd_mcp_config(args: argparse.Namespace, out: TextIO) -> int:
     cfg_path, configured, pin = backends.load_config()
     results = mc.classify(configured)
     wanted = (getattr(args, "source", None) or "").strip() or None
-    if wanted and wanted.lower() == "live":
+    if wanted and wanted.lower() in ("local", "live"):
         wanted = None
     target = mc.pick_target(results, wanted=wanted, pin=pin)
     name = getattr(args, "name", None) or mc.DEFAULT_SERVER_NAME
@@ -881,10 +883,12 @@ def _add_common(
 ) -> None:
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument(
-        "--source", default="live", help="live (default) or a configured backend's name/type"
+        "--source",
+        default="local",
+        help="local (the local store, default) or a configured backend's name/type",
     )
     p.add_argument(
-        "--db", default=None, help="live store file (default $HERMES_HOME/hermes_otel_live.db)"
+        "--db", default=None, help="local store file (default $HERMES_HOME/hermes_otel_local.db)"
     )
     if window:
         p.add_argument("--since", default=None, help="30m, 2h, 3d, 1w or an ISO date/time (UTC)")
@@ -896,7 +900,7 @@ def _add_common(
 def _add_trace_filters(p: argparse.ArgumentParser) -> None:
     p.add_argument("--session", default=None, help="exact session id")
     p.add_argument("--status", choices=["ok", "error"], default=None)
-    p.add_argument("--model", default=None, help="model name substring (live) / exact (backend)")
+    p.add_argument("--model", default=None, help="model name substring (local) / exact (backend)")
     p.add_argument(
         "--tool", default=None, help="tool name, e.g. bash (matches turns that called it)"
     )
@@ -904,7 +908,7 @@ def _add_trace_filters(p: argparse.ArgumentParser) -> None:
         "--name", default=None, help='span name substring, e.g. "hermes.skill observability"'
     )
     p.add_argument(
-        "--text", default=None, help="free text anywhere in the span (live: attributes JSON)"
+        "--text", default=None, help="free text anywhere in the span (local: attributes JSON)"
     )
     p.add_argument(
         "--min-duration", dest="min_duration", type=float, default=None, help="milliseconds"
@@ -914,12 +918,12 @@ def _add_trace_filters(p: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="otel.py",
-        description="Query hermes-otel telemetry from the terminal: the live store or a configured backend.",
+        description="Query hermes-otel telemetry from the terminal: the local store or a configured backend.",
     )
     sub = p.add_subparsers(dest="command", metavar="command")
     sub.required = True
 
-    s = sub.add_parser("status", help="live store fill and the configured backends")
+    s = sub.add_parser("status", help="local store fill and the configured backends")
     _add_common(s, window=False)
 
     s = sub.add_parser("traces", help="recent turns (one row per trace)")
@@ -992,7 +996,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--follow",
         action="store_true",
-        help="keep printing new records as they arrive (live store only; Ctrl-C to stop)",
+        help="keep printing new records as they arrive (local store only; Ctrl-C to stop)",
     )
     s.add_argument(
         "--interval", type=float, default=2.0, help="poll interval for --follow, seconds"
@@ -1015,7 +1019,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--force", action="store_true", help="with --apply: replace an existing server of that name"
     )
-    s = sub.add_parser("sql", help="read-only SQL against the live store (table `events`)")
+    s = sub.add_parser("sql", help="read-only SQL against the local store (table `events`)")
     s.add_argument("query")
     s.add_argument("--json", action="store_true")
     s.add_argument("--db", default=None)

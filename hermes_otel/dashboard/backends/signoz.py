@@ -2,7 +2,7 @@
 
 Traces, metrics and logs all go through the same query-builder endpoint
 (``dataSource`` selects the signal); metric names come from the
-autocomplete API. Everything is normalised to the live store's shapes so
+autocomplete API. Everything is normalised to the local store's shapes so
 the dashboard and the ``observability`` skill render SigNoz like any
 other source (#194).
 
@@ -748,7 +748,7 @@ _ENTRY_COLUMNS = (
 
 
 def _log_record(entry: Dict[str, Any]) -> Dict[str, Any]:
-    """One SigNoz log entry → the live store's record shape (#268: with span id,
+    """One SigNoz log entry → the local store's record shape (#268: with span id,
     severity number, event name and every attribute, the resource's under
     ``resource.``)."""
     row = entry.get("data") or {}

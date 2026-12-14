@@ -1,15 +1,15 @@
 """Integration: the live span processor + record_metric tap feed the store.
 
-Mirrors conftest's in-memory plugin wiring but adds a ``_LiveSpanProcessor`` and
-flips ``_live_active`` on — the same shape the zero-config (no-backend) path
+Mirrors conftest's in-memory plugin wiring but adds a ``_LocalStoreSpanProcessor`` and
+flips ``_local_store_active`` on — the same shape the zero-config (no-backend) path
 produces in ``_init_otlp_pipeline``.
 """
 
 import pytest
 
 from hermes_otel import hooks
-from hermes_otel.live_store import LiveStore
-from hermes_otel.live_store_registry import get_live_store
+from hermes_otel.local_store import LocalStore
+from hermes_otel.local_store_registry import get_local_store
 from hermes_otel.plugin_config import HermesOtelConfig
 
 
@@ -18,21 +18,21 @@ def live_plugin(tmp_path):
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
 
-    import hermes_otel.live_store_registry as ls
+    import hermes_otel.local_store_registry as ls
     import hermes_otel.tracer as tracer_mod
-    from hermes_otel.pipeline import _LiveSpanProcessor
+    from hermes_otel.pipeline import _LocalStoreSpanProcessor
     from hermes_otel.testing import attach_pipeline
     from hermes_otel.tracer import HermesOTelPlugin
 
-    ls._LIVE_STORE = LiveStore(db_path=str(tmp_path / "live.db"))  # fresh tmp store
-    store = get_live_store()
+    ls._LOCAL_STORE = LocalStore(db_path=str(tmp_path / "live.db"))  # fresh tmp store
+    store = get_local_store()
 
     provider = TracerProvider(resource=Resource.create({"service.name": "live-test"}))
-    provider.add_span_processor(_LiveSpanProcessor(store))
+    provider.add_span_processor(_LocalStoreSpanProcessor(store))
 
     plugin = HermesOTelPlugin()
-    attach_pipeline(plugin, tracer=provider.get_tracer("live-test"), live_active=True)
-    plugin.config = HermesOtelConfig(dashboard_live=True)
+    attach_pipeline(plugin, tracer=provider.get_tracer("live-test"), local_store_active=True)
+    plugin.config = HermesOtelConfig(local_store_enabled=True)
 
     prev = tracer_mod._tracer
     tracer_mod._tracer = plugin
@@ -40,16 +40,16 @@ def live_plugin(tmp_path):
         yield store, plugin
     finally:
         tracer_mod._tracer = prev
-        if ls._LIVE_STORE is not None:
-            ls._LIVE_STORE.close()
-        ls._LIVE_STORE = None
+        if ls._LOCAL_STORE is not None:
+            ls._LOCAL_STORE.close()
+        ls._LOCAL_STORE = None
         provider.shutdown()
 
 
 class TestLivePipeline:
     def test_span_processor_shutdown_leaves_store_for_other_signals(self, monkeypatch):
-        import hermes_otel.live_store_registry as registry
-        from hermes_otel.pipeline import _LiveSpanProcessor
+        import hermes_otel.local_store_registry as registry
+        from hermes_otel.pipeline import _LocalStoreSpanProcessor
 
         class Store:
             closed = False
@@ -58,26 +58,26 @@ class TestLivePipeline:
                 self.closed = True
 
         store = Store()
-        monkeypatch.setattr(registry, "_LIVE_STORE", store)
+        monkeypatch.setattr(registry, "_LOCAL_STORE", store)
         monkeypatch.setattr(registry, "_STORES_BY_PATH", {"live.db": store})
-        _LiveSpanProcessor(store).shutdown()
+        _LocalStoreSpanProcessor(store).shutdown()
 
         # Pipeline.shutdown closes the shared store only after logs and metrics
         # have shut down; a span processor must not tear it down early.
         assert store.closed is False
-        assert registry._LIVE_STORE is store
+        assert registry._LOCAL_STORE is store
         assert registry._STORES_BY_PATH == {"live.db": store}
 
     def test_pipeline_releases_store_after_logger_shutdown(self, monkeypatch, tmp_path):
         import sqlite3
 
-        import hermes_otel.live_store_registry as registry
-        from hermes_otel.live_store import LiveStore
+        import hermes_otel.local_store_registry as registry
+        from hermes_otel.local_store import LocalStore
         from hermes_otel.pipeline import Pipeline
 
-        store = LiveStore(db_path=str(tmp_path / "shutdown-order.db"))
-        other_store = LiveStore(db_path=str(tmp_path / "other.db"))
-        monkeypatch.setattr(registry, "_LIVE_STORE", store)
+        store = LocalStore(db_path=str(tmp_path / "shutdown-order.db"))
+        other_store = LocalStore(db_path=str(tmp_path / "other.db"))
+        monkeypatch.setattr(registry, "_LOCAL_STORE", store)
         monkeypatch.setattr(registry, "_STORES_BY_PATH", {"other.db": other_store})
         logger_state = {}
 
@@ -94,15 +94,15 @@ class TestLivePipeline:
         pipeline = Pipeline(
             tracer_provider=Provider("traces"),
             logger_provider=Provider("logs"),
-            live_active=True,
-            live_store=store,
+            local_store_active=True,
+            local_store=store,
         )
         pipeline.shutdown()
         pipeline.shutdown()
 
         assert logger_state["store_was_open"] is True
         assert store._closed is True
-        assert registry._LIVE_STORE is None
+        assert registry._LOCAL_STORE is None
         assert registry._STORES_BY_PATH == {"other.db": other_store}
         with sqlite3.connect(store.db_path) as conn:
             (body,) = conn.execute(
@@ -112,7 +112,7 @@ class TestLivePipeline:
         other_store.close()
 
     def test_pipeline_retries_failed_store_release_on_repeated_shutdown(self, monkeypatch):
-        import hermes_otel.live_store_registry as registry
+        import hermes_otel.local_store_registry as registry
         from hermes_otel.pipeline import Pipeline
 
         class Store:
@@ -123,26 +123,26 @@ class TestLivePipeline:
                 return self.close_calls > 1
 
         store = Store()
-        monkeypatch.setattr(registry, "_LIVE_STORE", store)
+        monkeypatch.setattr(registry, "_LOCAL_STORE", store)
         monkeypatch.setattr(registry, "_STORES_BY_PATH", {"live.db": store})
-        pipeline = Pipeline(live_active=True, live_store=store)
+        pipeline = Pipeline(local_store_active=True, local_store=store)
 
         pipeline.shutdown()
         assert store.close_calls == 1
-        assert pipeline.live_store is store
-        assert registry._LIVE_STORE is store
+        assert pipeline.local_store is store
+        assert registry._LOCAL_STORE is store
 
         pipeline.shutdown()
         assert store.close_calls == 2
-        assert pipeline.live_store is None
-        assert pipeline.live_active is False
-        assert registry._LIVE_STORE is None
+        assert pipeline.local_store is None
+        assert pipeline.local_store_active is False
+        assert registry._LOCAL_STORE is None
         assert registry._STORES_BY_PATH == {}
 
     def test_plugin_retries_store_release_after_the_current_pipeline_drains(self, monkeypatch):
         """A pipeline built after a failed release shares that store, so the
         retry must not close it before this pipeline's providers shut down."""
-        import hermes_otel.live_store_registry as registry
+        import hermes_otel.local_store_registry as registry
         from hermes_otel.pipeline import Pipeline
         from hermes_otel.tracer import HermesOTelPlugin
 
@@ -161,23 +161,25 @@ class TestLivePipeline:
                 events.append("logs.shutdown")
 
         store = Store()
-        monkeypatch.setattr(registry, "_LIVE_STORE", store)
+        monkeypatch.setattr(registry, "_LOCAL_STORE", store)
         monkeypatch.setattr(registry, "_STORES_BY_PATH", {"live.db": store})
         plugin = HermesOTelPlugin()
-        plugin.pipeline = Pipeline(live_active=True, live_store=store)
+        plugin.pipeline = Pipeline(local_store_active=True, local_store=store)
         plugin.shutdown()  # the release fails; the old pipeline is retained
         events.clear()
 
-        plugin.pipeline = Pipeline(logger_provider=Provider(), live_active=True, live_store=store)
+        plugin.pipeline = Pipeline(
+            logger_provider=Provider(), local_store_active=True, local_store=store
+        )
         plugin.shutdown()
 
         assert events[0] == "logs.shutdown"
         assert "store.close" in events[1:]
-        assert registry._LIVE_STORE is None
-        assert plugin._pending_live_store_releases == []
+        assert registry._LOCAL_STORE is None
+        assert plugin._pending_local_store_releases == []
 
     def test_plugin_retries_store_release_after_pipeline_is_forgotten(self, monkeypatch):
-        import hermes_otel.live_store_registry as registry
+        import hermes_otel.local_store_registry as registry
         from hermes_otel.pipeline import Pipeline
         from hermes_otel.tracer import HermesOTelPlugin
 
@@ -189,20 +191,20 @@ class TestLivePipeline:
                 return self.close_calls > 1
 
         store = Store()
-        monkeypatch.setattr(registry, "_LIVE_STORE", store)
+        monkeypatch.setattr(registry, "_LOCAL_STORE", store)
         monkeypatch.setattr(registry, "_STORES_BY_PATH", {"live.db": store})
         plugin = HermesOTelPlugin()
-        pipeline = Pipeline(live_active=True, live_store=store)
+        pipeline = Pipeline(local_store_active=True, local_store=store)
         plugin.pipeline = pipeline
 
         plugin.shutdown()
         assert store.close_calls == 1
         assert plugin.pipeline is None
-        assert registry._LIVE_STORE is store
+        assert registry._LOCAL_STORE is store
 
         plugin.shutdown()
         assert store.close_calls == 2
-        assert registry._LIVE_STORE is None
+        assert registry._LOCAL_STORE is None
         assert registry._STORES_BY_PATH == {}
 
     def test_full_turn_lands_in_store(self, live_plugin):
@@ -232,8 +234,8 @@ class TestLivePipeline:
         assert tool["trace_id"] == agent["trace_id"]
 
     def test_metrics_tapped_without_meterprovider(self, live_plugin):
-        # No MeterProvider is wired (live-only), yet record_metric still feeds
-        # the live store because the tap runs before the meter guard.
+        # No MeterProvider is wired (local-store-only), yet record_metric still feeds
+        # the local store because the tap runs before the meter guard.
         store, plugin = live_plugin
         assert plugin.pipeline.meter is None
         hooks.on_session_start(session_id="s2", model="gpt-4", platform="cli")

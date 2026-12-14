@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from helpers.live import span as _span
+from helpers.local_store import span as _span
 
 from hermes_otel import semconv as sc
 from hermes_otel.dashboard.backends import openobserve, phoenix
@@ -20,7 +20,7 @@ from hermes_otel.dashboard.backends.shapes import (
     fill_from_calls,
     otlp_attrs_to_dict,
 )
-from hermes_otel.live_summary import (
+from hermes_otel.local_summary import (
     call_prompt,
     calls_summary,
     looks_like_scope_value,

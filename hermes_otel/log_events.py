@@ -4,7 +4,7 @@ An event is an OTel log record with ``event_name`` set, emitted through
 ``Logger.emit`` on the plugin's own instrumentation scope (``hermes_otel``,
 version = the plugin version), never through the stdlib ``logging`` bridge. So
 events work with ``logs.capture: false`` as long as a log-capable backend or
-the live store exists, and ``logs.events.enabled`` (default off) is the only
+the local store exists, and ``logs.events.enabled`` (default off) is the only
 switch. Each event carries the same attribute names as the span it mirrors
 (``reference/span-attributes.md``), the turn's trace context, and the session
 attributes; the enrichment processor then redacts it like any other record.

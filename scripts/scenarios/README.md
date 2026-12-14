@@ -1,7 +1,7 @@
 # Scenario harness
 
 Real Hermes runs, each exercising a known slice of the hook contract, with
-expectations checked against the plugin's live store and every configured
+expectations checked against the plugin's local store and every configured
 backend. It replaces `scripts/turn_batch` (#278). The docs page is
 [Scenario harness](https://briancaffey.github.io/hermes-otel/development/scenarios).
 
@@ -9,7 +9,7 @@ backend. It replaces `scripts/turn_batch` (#278). The docs page is
 make scenarios                       # quick suite: cli + resume turns, a few minutes
 make scenarios-full                  # every mode: gateway, approvals, cron, kanban, sub-agents
 make scenarios ONLY=shell-echo,resume-three-turns
-make scenarios BACKENDS_FROM=        # live store only
+make scenarios BACKENDS_FROM=        # local store only
 ```
 
 Both targets run three steps you can also run by hand:
@@ -154,6 +154,6 @@ a scenario's expectations fail if the hook stops producing its telemetry;
    `suite`, a prompt that reliably produces the shape on a small model, and
    hard expectations. Put `{marker}` in text you expect to find back.
 2. `make scenarios ONLY=<id>` (or `run.py --only <id>` then `check.py`).
-3. A scenario is merged once it passes on the live store and one backend.
+3. A scenario is merged once it passes on the local store and one backend.
 4. New expectation keys go in `check.py` (`evaluate` / `evaluate_run`), the
    tables above, and `tests/unit/test_scenarios.py`.

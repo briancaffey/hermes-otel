@@ -1,14 +1,14 @@
-"""Live store v2: indexed columns, server-side queries, retention, migration (#184)."""
+"""Local store v2: indexed columns, server-side queries, retention, migration (#184)."""
 
 from __future__ import annotations
 
 import sqlite3
 
-from helpers.live import NOW  # noqa: E402
-from helpers.live import span as _span  # noqa: E402
+from helpers.local_store import NOW  # noqa: E402
+from helpers.local_store import span as _span  # noqa: E402
 
-from hermes_otel.live_store import SCHEMA_VERSION, LiveStore
-from hermes_otel.live_summary import span_kind, summarize_trace, trace_totals
+from hermes_otel.local_store import SCHEMA_VERSION, LocalStore
+from hermes_otel.local_summary import span_kind, summarize_trace, trace_totals
 
 
 class TestSchema:
@@ -49,7 +49,7 @@ class TestSchema:
         c.execute("INSERT INTO events(kind, ts, data) VALUES('span', 1, '{}')")
         c.commit()
         c.close()
-        s = LiveStore(db_path=path)
+        s = LocalStore(db_path=path)
         try:
             assert s.stats()["spans"] == 0
             s.add_span(_span("t", "hermes.turn", "r", None))
@@ -58,7 +58,7 @@ class TestSchema:
             s.close()
 
     def test_retention_by_age(self, tmp_path):
-        s = LiveStore(db_path=str(tmp_path / "r.db"), retention_hours=1)
+        s = LocalStore(db_path=str(tmp_path / "r.db"), retention_hours=1)
         try:
             old = NOW - 2 * 3600 * 1_000_000_000
             s.add_span(_span("old", "agent", "r0", None, start=old, end=old + 1))
@@ -265,7 +265,7 @@ class TestLogAttribution:
         from opentelemetry.sdk._logs import LoggerProvider
         from opentelemetry.sdk.resources import Resource
 
-        from hermes_otel.log_handler import HermesLogProcessor, LiveLogProcessor
+        from hermes_otel.log_handler import HermesLogProcessor, LocalStoreLogProcessor
 
         def resolve():
             found = tracker.single_active_session()
@@ -276,7 +276,7 @@ class TestLogAttribution:
 
         provider = LoggerProvider(resource=Resource.create({}))
         provider.add_log_record_processor(HermesLogProcessor(resolve=resolve, tracker=tracker))
-        provider.add_log_record_processor(LiveLogProcessor(store))
+        provider.add_log_record_processor(LocalStoreLogProcessor(store))
         handler = logging_handler(level=logging.INFO, logger_provider=provider)
         lg = logging.getLogger(f"test.live.{logger_name}")
         previous = (lg.propagate, lg.level)

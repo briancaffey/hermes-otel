@@ -1,7 +1,7 @@
 """Integration tests: host metrics reach the OTel metrics pipeline.
 
 The sampler is not started (no thread); readings are injected into its ring so
-the observable-instrument callbacks and the live-store mirror can be asserted
+the observable-instrument callbacks and the local-store mirror can be asserted
 deterministically.
 """
 
@@ -98,8 +98,8 @@ class TestObservableInstruments:
         assert _metric(reader, "hw.power").unit == "W"
 
     def test_no_meter_registers_nothing(self):
-        # The live-only pipeline has no meter: the sampler still exists for
-        # the live-store mirror and the per-tool window attributes.
+        # The local-store-only pipeline has no meter: the sampler still exists for
+        # the local-store mirror and the per-tool window attributes.
         host = HostMetrics(_config(), meter=None)
         assert host.sampler is not None and host.running is False
 
@@ -140,20 +140,22 @@ class TestLifecycle:
         from hermes_otel.tracer import HermesOTelPlugin
 
         plugin = HermesOTelPlugin(
-            config=_config(dashboard_live=True, host_metrics_interval_ms=50, capture_logs=False)
+            config=_config(
+                local_store_enabled=True, host_metrics_interval_ms=50, capture_logs=False
+            )
         )
         with patch("hermes_otel.pipeline.trace.set_tracer_provider"):
-            assert plugin.init() is True  # live-only: no meter, the sampler still runs
+            assert plugin.init() is True  # local-store-only: no meter, the sampler still runs
         try:
             assert plugin.host_metrics is not None and plugin.host_metrics.running
-            assert plugin.host_metrics.live_active is True
+            assert plugin.host_metrics.local_store_active is True
         finally:
             plugin.shutdown()
         assert plugin.host_metrics is None and plugin.pipeline is None
 
 
-class TestLiveStoreMirror:
-    def test_readings_are_mirrored_when_live_store_active(
+class TestLocalStoreMirror:
+    def test_readings_are_mirrored_when_local_store_active(
         self, inmemory_otel_with_metrics, monkeypatch
     ):
         _exporter, _reader, plugin = inmemory_otel_with_metrics
@@ -163,10 +165,10 @@ class TestLiveStoreMirror:
             def add_metric(self, name, value, attrs, ts):
                 seen.append((name, value, ts))
 
-        import hermes_otel.live_store_registry as ls
+        import hermes_otel.local_store_registry as ls
 
-        monkeypatch.setattr(ls, "get_live_store", lambda: _Store())
-        host = HostMetrics(_config(), live_active=True)
+        monkeypatch.setattr(ls, "get_local_store", lambda: _Store())
+        host = HostMetrics(_config(), local_store_active=True)
         host.mirror_sample(_sample(gpus=[GpuReading(0, 0.75, None, None)]))
         assert seen == [
             ("process.cpu.utilization", 0.3, 1_700_000_000_000_000_000),
@@ -175,7 +177,7 @@ class TestLiveStoreMirror:
         ]
 
     def test_mirror_is_noop_when_live_inactive(self):
-        HostMetrics(_config(), live_active=False).mirror_sample(_sample())  # must not raise
+        HostMetrics(_config(), local_store_active=False).mirror_sample(_sample())  # must not raise
 
 
 class TestResourceHostName:

@@ -1,4 +1,4 @@
-"""Cost and tokens per agent in the live store's trace rows (#447).
+"""Cost and tokens per agent in the local store's trace rows (#447).
 
 The parent's root keeps only the parent's own calls; each sub-agent session span
 carries its child's whole subtree. A row therefore reports the root's figures
@@ -8,9 +8,9 @@ grandchildren twice.
 
 from __future__ import annotations
 
-from helpers.live import span
+from helpers.local_store import span
 
-from hermes_otel.live_summary import subagent_totals, summarize_trace, top_level_subagents
+from hermes_otel.local_summary import subagent_totals, summarize_trace, top_level_subagents
 
 ROOT = {"hermes.session_id": "p", "gen_ai.usage.total_tokens": 100, "hermes.cost.usage": 0.01}
 

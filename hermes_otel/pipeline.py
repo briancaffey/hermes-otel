@@ -1,5 +1,5 @@
 """The export pipeline: the Resource, one ``BatchSpanProcessor`` per backend
-behind the common-attributes, live-store and MCP-ping-filter processors, one metric reader per
+behind the common-attributes, local-store and MCP-ping-filter processors, one metric reader per
 backend that takes metrics, and the logs pipeline.
 
 :func:`build_pipeline` wires it all from the config and the resolved backends
@@ -13,6 +13,7 @@ patch ``hermes_otel.pipeline``.
 from __future__ import annotations
 
 import contextlib
+import functools
 import os
 import threading
 import time
@@ -105,14 +106,14 @@ def _set_global_once(api_module: Any, kind: str, provider: Any) -> bool:
 
 
 def _attr_value(v: Any) -> Any:
-    """Make a span attribute value JSON-friendly for the live store."""
+    """Make a span attribute value JSON-friendly for the local store."""
     if isinstance(v, (list, tuple)):
         return [str(x) for x in v]
     return v
 
 
 def _serialize_span(span: Any) -> Dict[str, Any]:
-    """Compact dict for the live dashboard — the trace tree + attributes."""
+    """Compact dict for the local store: the trace tree + attributes."""
     ctx = span.get_span_context()
     parent = getattr(span, "parent", None)
     start = span.start_time or 0
@@ -135,7 +136,7 @@ def _serialize_span(span: Any) -> Dict[str, Any]:
 
 
 _redacted_lock = threading.Lock()
-# span -> (omit, its redacted copy). The live processor and every backend's exporter see
+# span -> (omit, its redacted copy). The local store's processor and every backend's exporter see
 # the same span object, so the redactor runs once per span however many
 # backends there are; weak keys drop an entry when the SDK lets the span go.
 _redacted: "weakref.WeakKeyDictionary[Any, Any]" = weakref.WeakKeyDictionary()
@@ -213,7 +214,7 @@ def redact_span(span: Any, omit: frozenset = frozenset()) -> Any:
     those names are removed from the span and its events, and the status
     description is emptied with ``error.message`` (#669). A span with nothing
     to change is returned as the same object. The result is cached per span
-    (*omit* is fixed for the life of a pipeline), so the live store and every
+    (*omit* is fixed for the life of a pipeline), so the local store and every
     backend share one pass. Masking fails open, like the log formatter: on
     failure the span goes out unmasked. Omission does not: a span that cannot
     be rebuilt while something is omitted is dropped rather than exported with
@@ -358,7 +359,7 @@ class _LoggingExporter(_DelegatingExporter):
 if _OTEL_AVAILABLE:
 
     class _ContentRedactingExporter(_DelegatingExporter, SpanExporter):
-        """Redact content attributes and drop the omitted ones before export; :func:`redact_span` caches the result per span, so this pass is shared with the live store and every other backend."""
+        """Redact content attributes and drop the omitted ones before export; :func:`redact_span` caches the result per span, so this pass is shared with the local store and every other backend."""
 
         def __init__(self, inner: Any, omit: frozenset = frozenset()) -> None:
             super().__init__(inner)
@@ -378,15 +379,15 @@ if _OTEL_AVAILABLE:
         same way. Bound to one backend's exporter, this wrapper rebuilds each
         roll-up span without ``gen_ai.usage.*`` / ``llm.token_count.*``
         (``hermes.cost.*`` and everything else stay) so only that backend's
-        copy changes; every other exporter and the live store still get the
+        copy changes; every other exporter and the local store still get the
         roll-up (#327).
         """
 
         def export(self, spans: Any) -> Any:
             return self._inner.export(strip_root_usage(spans))
 
-    class _LiveSpanProcessor(SpanProcessor):
-        """SpanProcessor that mirrors finished spans into the in-process LiveStore."""
+    class _LocalStoreSpanProcessor(SpanProcessor):
+        """SpanProcessor that mirrors finished spans into the in-process LocalStore."""
 
         def __init__(self, store: Any, omit: frozenset = frozenset()) -> None:
             self._store = store
@@ -395,11 +396,17 @@ if _OTEL_AVAILABLE:
         def on_start(self, span: Any, parent_context: Any = None) -> None:  # noqa: D401
             pass
 
+        def _build(self, span: Any) -> Optional[Dict[str, Any]]:
+            redacted = redact_span(span, self._omit)
+            return _serialize_span(redacted) if redacted is not None else None
+
         def on_end(self, span: Any) -> None:
             try:
-                redacted = redact_span(span, self._omit)
-                if redacted is not None:
-                    self._store.add_span(_serialize_span(redacted))
+                # Redaction and conversion run on the store's writer thread
+                # (2.0): span.end() on the agent's thread only queues. A
+                # finished span is read-only, so building it later sees the
+                # same values.
+                self._store.add_span_deferred(functools.partial(self._build, span))
                 if getattr(span, "parent", None) is None:
                     # A root span ending is the end of a turn. Commit now rather
                     # than on the writer thread's next tick: a one-shot process
@@ -429,7 +436,7 @@ if _OTEL_AVAILABLE:
         plugin installs. Hermes sends ``ping`` on every idle keepalive interval,
         per MCP connection, so each one surfaces as a standalone single-span
         ``MCP send ping`` trace that carries no agent activity (#62). Skipping
-        them at ``on_end`` keeps them out of the OTLP exporters *and* the live
+        them at ``on_end`` keeps them out of the OTLP exporters *and* the local
         dashboard store alike. Pings that failed (``StatusCode.ERROR``) are
         passed through — that is the one case where the span is diagnostic.
         """
@@ -482,7 +489,7 @@ if _OTEL_AVAILABLE:
             return True
 
 else:  # pragma: no cover — plugin is unusable without OTel
-    _LiveSpanProcessor = None  # type: ignore[assignment, misc]
+    _LocalStoreSpanProcessor = None  # type: ignore[assignment, misc]
     _MCPPingFilterProcessor = None  # type: ignore[assignment, misc]
     CommonAttributesProcessor = None  # type: ignore[assignment, misc]
 
@@ -658,8 +665,8 @@ class Pipeline:
     The providers are the plugin's own (independent of the OTel globals,
     which can only be set once per process; see :func:`build_pipeline`).
     ``span_processors`` and ``metric_readers`` are the OTLP fan-out, one per
-    backend; ``instruments`` the metric table on ``meter``; ``live_active``
-    whether the in-process live store is attached and ``live_store`` the exact
+    backend; ``instruments`` the metric table on ``meter``; ``local_store_active``
+    whether the in-process local store is attached and ``local_store`` the exact
     store owned by this pipeline. A test may build one
     from stand-ins (``hermes_otel.testing.attach_pipeline``): with no
     ``tracer_provider`` the processors and readers are shut down one by one.
@@ -675,8 +682,8 @@ class Pipeline:
     instruments: Dict[str, Any] = field(default_factory=dict)
     logger_provider: Any = None
     log_processors: List[Any] = field(default_factory=list)
-    live_active: bool = False
-    live_store: Any = None
+    local_store_active: bool = False
+    local_store: Any = None
     # Reachability probe (#481): the thread and its results, filled shortly
     # after init; [] until then or when the probe is off.
     probe_thread: Any = None
@@ -735,7 +742,7 @@ class Pipeline:
         """Stop every worker thread and detach the log handler. Never raises.
 
         Shutting a provider down shuts every attached processor down (the
-        live store's, the MCP filter wrappers', the OTLP batchers'); the
+        local store's, the MCP filter wrappers', the OTLP batchers'); the
         handler ``attach_logger`` names (``config.log_attach_logger``) is
         uninstalled, restoring the logger level it lowered.
         """
@@ -752,21 +759,21 @@ class Pipeline:
                 from . import log_handler
 
                 log_handler.uninstall_handler(attach_logger)
-        return self.release_live_store()
+        return self.release_local_store()
 
-    def release_live_store(self) -> bool:
-        """Release the shared live store, retaining the handle on failure."""
-        if not self.live_active or self.live_store is None:
+    def release_local_store(self) -> bool:
+        """Release the shared local store, retaining the handle on failure."""
+        if not self.local_store_active or self.local_store is None:
             return True
         try:
-            from .live_store_registry import release_live_store
+            from .local_store_registry import release_local_store
 
-            if not release_live_store(self.live_store):
+            if not release_local_store(self.local_store):
                 return False
         except Exception:
             return False
-        self.live_store = None
-        self.live_active = False
+        self.local_store = None
+        self.local_store_active = False
         return True
 
 
@@ -847,7 +854,7 @@ def build_pipeline(
     single-active-session resolver the log records are correlated with.
 
     Returns ``None`` when nothing could be wired: a configuration error in
-    the Resource, or neither an OTLP backend nor the live store active.
+    the Resource, or neither an OTLP backend nor the local store active.
     """
     try:
         resource = build_resource(config, profile_name, backends)
@@ -871,32 +878,33 @@ def build_pipeline(
 
     def _attach(processor: Any) -> None:
         # Every processor sits behind the same MCP keepalive filter so
-        # the OTLP backends and the live dashboard agree on what a
+        # the OTLP backends and the local store agree on what a
         # trace list looks like. See _MCPPingFilterProcessor.
         if config.suppress_mcp_ping_spans:
             processor = _MCPPingFilterProcessor(processor)
         provider.add_span_processor(processor)
 
     # ``common_attributes`` go on before any processor sees a span, so the
-    # live store and every backend read the same stamped span (#480).
+    # local store and every backend read the same stamped span (#480).
     if config.common_attributes:
         provider.add_span_processor(CommonAttributesProcessor(config.common_attributes))
 
-    # In-process live store for the zero-config dashboard. Added ahead of
+    # In-process local store for the zero-config dashboard. Added ahead of
     # the OTLP processors; it renders the agent's activity even with no OTLP
     # backend configured — install the plugin, open the tab, see traces.
-    if config.dashboard_live and _LiveSpanProcessor is not None:
-        from .live_store_registry import get_writer_for_home
+    if config.local_store_writes() and _LocalStoreSpanProcessor is not None:
+        from .local_store_registry import get_writer_for_home
 
         store = get_writer_for_home(
-            max_rows=config.dashboard_live_max_spans,
-            retention_hours=config.dashboard_live_retention_hours,
+            max_rows=config.local_store_max_rows,
+            retention_hours=config.local_store_retention_hours,
+            path=config.local_store_path or None,
         )
         if store is not None:
-            _attach(_LiveSpanProcessor(store, config.omitted_attributes()))
-            pipeline.live_active = True
-            pipeline.live_store = store
-            # The live Logs tab is wired in init_logs_pipeline (same provider
+            _attach(_LocalStoreSpanProcessor(store, config.omitted_attributes()))
+            pipeline.local_store_active = True
+            pipeline.local_store = store
+            # The local store's log sink is wired in init_logs_pipeline (same provider
             # as the OTLP exporters, #265).
 
     for b in backends:
@@ -919,9 +927,9 @@ def build_pipeline(
         else:
             logger.info(f"[hermes-otel] ✓ {b.display_name} at {b.endpoint}{b.describe_signals()}")
 
-    # Proceed when *either* an OTLP backend or the live store is active.
-    # (Live-only = the zero-config dashboard with no external collector.)
-    if not pipeline.span_processors and not pipeline.live_active:
+    # Proceed when *either* an OTLP backend or the local store is active.
+    # (Local-store-only = the zero-config dashboard with no external collector.)
+    if not pipeline.span_processors and not pipeline.local_store_active:
         return None
 
     # The OTel globals can be set once per process: on a re-init the
@@ -996,10 +1004,10 @@ def build_pipeline(
             f"({len(pipeline.span_processors)} collectors, "
             f"{len(pipeline.metric_readers)} with metrics)"
         )
-    if pipeline.live_active:
+    if pipeline.local_store_active:
         logger.info(
-            "[hermes-otel] ✓ Live dashboard store active"
-            + ("" if pipeline.span_processors else " (no OTLP backend — live-only)")
+            "[hermes-otel] ✓ Local store active"
+            + ("" if pipeline.span_processors else " (no OTLP backend — local-store-only)")
         )
     if config.probe_backends and backends:
         # One TCP connect per endpoint on a background thread (#481): a
@@ -1051,10 +1059,10 @@ def init_logs_pipeline(
     """Wire a :class:`LoggerProvider` onto ``pipeline`` when ``capture_logs`` or
     ``log_events`` is on (the stdlib handler only with ``capture_logs``).
 
-    One provider carries the enrichment processor, the live store sink
-    (when ``pipeline.live_active``) and one exporter per log-capable
+    One provider carries the enrichment processor, the local store sink
+    (when ``pipeline.local_store_active``) and one exporter per log-capable
     backend (#265). Skipped silently when both are off, with a warning when
-    the SDK logs module is unavailable; with no log-capable backend the live
+    the SDK logs module is unavailable; with no log-capable backend the local
     store alone still gets the records. Failures in individual backend
     exporters are logged but do not block pipeline init.
     """
@@ -1089,20 +1097,20 @@ def init_logs_pipeline(
         content_mode=content_mode(config),
         preview_chars=config.preview_max_chars,
     )
-    live_store = None
-    if pipeline.live_active:
-        live_store = pipeline.live_store  # this home's own (#720)
-        if live_store is None:
+    local_store = None
+    if pipeline.local_store_active:
+        local_store = pipeline.local_store  # this home's own (#720)
+        if local_store is None:
             try:
-                from .live_store_registry import get_live_store
+                from .local_store_registry import get_local_store
 
-                live_store = get_live_store(create=False)
+                local_store = get_local_store(create=False)
             except Exception:  # pragma: no cover
-                live_store = None
+                local_store = None
     if not processors:
         backend_types = ", ".join(b.type for b in backends) or "none"
         what = "logs.capture" if capture else "logs.events"
-        if live_store is None:
+        if local_store is None:
             logger.warning(
                 f"[hermes-otel] ⚠ {what} is on but no configured backend "
                 f"accepts OTLP logs ({backend_types}); add a signoz/otlp backend "
@@ -1110,15 +1118,15 @@ def init_logs_pipeline(
             )
             return
         logger.info(
-            f"[hermes-otel] Logs → live store only (no configured backend accepts "
+            f"[hermes-otel] Logs → local store only (no configured backend accepts "
             f"OTLP logs: {backend_types})"
         )
 
     level = python_level(config.log_level)
-    # The live tail has its own floor (``logs.live_min_level``, INFO by
+    # The local store has its own log floor (``local_store.log_min_level``, INFO by
     # default) so Hermes's DEBUG firehose cannot evict useful lines from
     # the bounded buffer; OTLP keeps ``log_level``.
-    live_level = max(level, python_level(config.log_live_min_level))
+    local_level = max(level, python_level(config.local_store_log_min_level))
     pipeline.logger_provider = log_handler.install_handler(
         resource=pipeline.resource,
         processors=processors,
@@ -1126,8 +1134,8 @@ def init_logs_pipeline(
         attach_logger=config.log_attach_logger,
         context_resolver=context_resolver,
         tracker=tracker,
-        live_store=live_store,
-        live_min_level=live_level,
+        local_store=local_store,
+        local_min_level=local_level,
         rules=rules,
         max_attribute_length=config.log_max_attribute_length,
         attach_handler=capture,
@@ -1138,7 +1146,7 @@ def init_logs_pipeline(
 
     pipeline.log_processors = [p for p, _b in processors]
     if processors:
-        sinks = f"{len(processors)} backend(s){', live store' if live_store is not None else ''}"
+        sinks = f"{len(processors)} backend(s){', local store' if local_store is not None else ''}"
         if capture:
             target = config.log_attach_logger or "root"
             logger.info(

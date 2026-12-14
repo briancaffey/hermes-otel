@@ -8,7 +8,7 @@
 A detached tmux session of a fixed size runs `asciinema rec` on a clean demo shell.
 The script then types each step into the pane one character at a time
 (`tmux send-keys -l`) and waits for Hermes to finish a turn before typing the next
-message. Turn end = a new `agent` root span in the profile's hermes-otel live store
+message. Turn end = a new `agent` root span in the profile's hermes-otel local store
 (the plugin writes it when the turn ends) and then a quiet screen.
 
     tools/record.py scenes/span-tree.yaml            # -> casts/span-tree.raw.cast + .timeline.json
@@ -142,7 +142,7 @@ def main() -> int:
     cols, rows = int(scene.get("cols", 120)), int(scene.get("rows", 30))
     profile = scene.get("profile", "promo")
     hermes_home = Path(os.path.expanduser(f"~/.hermes/profiles/{profile}"))
-    db = hermes_home / "hermes_otel_live.db"
+    db = hermes_home / "hermes_otel_local.db"
     workdir = Path(os.path.expanduser(scene.get("workdir", str(REPO))))
     typist = Typist(float(scene.get("cps", 16)), int(scene.get("seed", 7)))
 

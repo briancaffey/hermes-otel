@@ -244,13 +244,13 @@ class TestRecordMetric:
         finally:
             pipe.shutdown()
 
-    def test_live_store_points_carry_the_keys(self):
+    def test_local_store_points_carry_the_keys(self):
         from hermes_otel.testing import attach_pipeline
 
         plugin = __import__("hermes_otel.tracer", fromlist=["HermesOTelPlugin"]).HermesOTelPlugin(
             config=HermesOtelConfig(common_attributes={"team": "otel"})
         )
-        attach_pipeline(plugin, live_active=True)
+        attach_pipeline(plugin, local_store_active=True)
         seen = []
 
         class Store:
@@ -259,7 +259,7 @@ class TestRecordMetric:
 
         from unittest.mock import patch
 
-        with patch("hermes_otel.live_store_registry.get_live_store", return_value=Store()):
+        with patch("hermes_otel.local_store_registry.get_local_store", return_value=Store()):
             plugin.record_metric("session_count", 1, {"platform": "cli"})
         assert seen == [
             ("hermes.session.count", {"profile": "default", "team": "otel", "platform": "cli"})

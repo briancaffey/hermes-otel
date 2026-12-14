@@ -31,7 +31,6 @@ logs:
   logger_levels: {gateway.config: WARNING}
   only_in_turn: true
   max_attribute_length: 100
-  live_min_level: error
   batch:
     schedule_delay_ms: 250
     max_queue_size: 100
@@ -40,6 +39,8 @@ logs:
   events:
     enabled: true
     content: off
+local_store:
+  log_min_level: error
 """,
             )
         )
@@ -48,7 +49,7 @@ logs:
         assert cfg.log_exclude_loggers == ("noisy", "other.lib")
         assert cfg.log_logger_levels == {"gateway.config": "WARNING"}
         assert cfg.log_only_in_turn is True and cfg.log_max_attribute_length == 100
-        assert cfg.log_live_min_level == "ERROR"
+        assert cfg.local_store_log_min_level == "ERROR"
         assert (
             cfg.log_batch_schedule_delay_ms,
             cfg.log_batch_max_queue_size,
@@ -379,10 +380,10 @@ class TestSeveritySpelling:
     def test_store_schema_is_v3(self, tmp_path):
         import sqlite3
 
-        from hermes_otel.live_store import SCHEMA_VERSION, LiveStore
+        from hermes_otel.local_store import SCHEMA_VERSION, LocalStore
 
         assert SCHEMA_VERSION == 3
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
         store.close()
         with sqlite3.connect(str(tmp_path / "live.db")) as c:
             assert c.execute("PRAGMA user_version").fetchone()[0] == 3

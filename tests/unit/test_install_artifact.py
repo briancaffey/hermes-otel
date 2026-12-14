@@ -71,9 +71,9 @@ class TestArtifactContents:
             "pipeline_env.py",
             "plugin_config.py",
             "backends.py",
-            "live_store.py",
-            "live_store_registry.py",
-            "live_summary.py",
+            "local_store.py",
+            "local_store_registry.py",
+            "local_summary.py",
             "buckets.py",
             "log_handler.py",
             "debug_utils.py",
@@ -194,10 +194,10 @@ class TestArtifactHasNoDevFiles:
         assert (ui / "src" / "desktop" / "plugin.tsx").exists()
         assert "../hermes_otel/desktop/plugin.js" in (ui / "build.mjs").read_text(encoding="utf-8")
 
-    def test_live_store_default_is_outside_the_plugin_dir(self, tmp_path):
+    def test_local_store_default_is_outside_the_plugin_dir(self, tmp_path):
         # The root fixture monkeypatches ``_default_db_path`` itself (so real
         # init() writes to a temp dir); check the pure computation instead.
-        from hermes_otel import live_store
+        from hermes_otel import local_store
 
-        assert live_store.default_db_path_for(tmp_path) == str(tmp_path / "hermes_otel_live.db")
-        assert not live_store.default_db_path_for(tmp_path).startswith(str(ARTIFACT))
+        assert local_store.default_db_path_for(tmp_path) == str(tmp_path / "hermes_otel_local.db")
+        assert not local_store.default_db_path_for(tmp_path).startswith(str(ARTIFACT))

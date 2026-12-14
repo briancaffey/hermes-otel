@@ -352,7 +352,7 @@ class _LangfuseTracesApi(_LangfuseApi):
                     raise ConfigError(
                         "This Langfuse runs v4 in events_only mode, which has no "
                         "/api/public/traces for the dashboard to query (#246). Use the "
-                        "Live source, or a Langfuse with the tracing API enabled."
+                        "Local store source, or a Langfuse with the tracing API enabled."
                     )
                 raise
             for t in items:

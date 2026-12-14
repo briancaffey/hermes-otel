@@ -2,7 +2,7 @@
 
 Hermes formats every file log through ``agent.redact.RedactingFormatter``, so
 a credential that appears in a log line never reaches ``agent.log``. The
-plugin's exported records and live-store rows must be at least as careful,
+plugin's exported records and local-store rows must be at least as careful,
 so :func:`redact_text` applies Hermes's own redactor when the plugin runs
 inside Hermes (lazy import; it honours ``security.redact_secrets`` /
 ``HERMES_REDACT_SECRETS``, including per-profile overrides) and falls back to
