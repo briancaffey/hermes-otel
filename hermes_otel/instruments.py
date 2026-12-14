@@ -408,7 +408,7 @@ _INSTRUMENTS: Dict[str, InstrumentSpec] = {
         deprecated=True,
     ),
     # Seconds-based successors of the ``ms`` histograms above (#233). The
-    # ``ms`` ones stay, marked deprecated, until they are removed in 2.0.
+    # ``ms`` ones stay, marked deprecated and still exported in 2.0.
     "tool_duration_s": InstrumentSpec(
         "gen_ai.execute_tool.duration",
         "histogram",

@@ -6,11 +6,11 @@ description: "Complete config.yaml schema, field by field."
 
 # Config schema
 
-Every key of the plugin's config file. The plugin reads the first file it finds: the path in `HERMES_OTEL_CONFIG`, then `~/.hermes/hermes_otel.yaml`, then the legacy `~/.hermes/plugins/hermes_otel/config.yaml` (which a reinstall deletes). See [`config.yaml`](/configuration/yaml) for a guided tour.
+Every key of the plugin's config file. The plugin reads the first file it finds: the path in `HERMES_OTEL_CONFIG`, then `~/.hermes/hermes_otel.yaml`, then the legacy `~/.hermes/plugins/hermes_otel/config.yaml` (a reinstall deletes it). For a guided tour, see [`hermes_otel.yaml`](/configuration/yaml).
 
-The field table below is generated from `HermesOtelConfig` by `scripts/gen_config_docs.py`, and a test fails if it drifts from the code.
+The field table is generated from `HermesOtelConfig` by `scripts/gen_config_docs.py`.
 
-A numeric field's **Bounds** are checked at load (#487). A value outside them, in the yaml or an env override, logs a warning naming the field, and the default is used instead. An export batch size larger than its queue size is lowered to the queue size. (Before 1.30.1 such a value reached the OpenTelemetry SDK, which raised during startup, so every backend logged `traces init failed` and nothing was exported.)
+A numeric field's **Bounds** are checked at load. A value outside them logs a warning that names the field, and the default is used. An export batch size larger than its queue size is lowered to the queue size.
 
 ## Top level
 
@@ -83,7 +83,7 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | `remote_parent` | bool | `true` | Parent the turn root under the span named by `HERMES_OTEL_TRACEPARENT` (+ `HERMES_OTEL_TRACESTATE`) when an outer process exported them; `false` ignores the variables. The kanban worker hand-off (`TRACEPARENT`) is separate |
 | `probe_backends` | bool | `true` | At init, open one TCP connection to each backend endpoint on a background thread and log reachable / unreachable per backend; once, never periodic, no bytes sent, exports never wait for it |
 | `discovery_prompt` | bool | `false` | Register a system-prompt section advertising `hermes_otel:observability` (changes what the model sees every turn; opt-in) |
-| `local_store_enabled` | bool | `true` | Keep recent spans, metrics and logs in a SQLite file on this machine for the Dashboard, the Desktop page and `otel.py`; `false` opens and writes no file. `local_store.enabled`, or `local_store: false`; see [Local store](/configuration/local-store) |
+| `local_store_enabled` | bool | `true` | Keep recent spans, metrics and logs in a SQLite file on this machine for Hermes Desktop, the web dashboard and `otel.py`; `false` opens and writes no file. `local_store.enabled`, or `local_store: false`; see [Local store](/configuration/local-store) |
 | `local_store_path` | string | `""` | The local store file; empty = `$HERMES_HOME/hermes_otel_local.db`; `local_store.path` |
 | `local_store_max_rows` | int | `1000` | Rows kept per signal (spans, metrics, logs) in the local store; `local_store.max_rows`. Bounds: ≥ 1 |
 | `local_store_retention_hours` | float | `168.0` | Rows older than this are dropped from the local store (`0` = only the row cap applies); `local_store.retention_hours`. Bounds: ≥ 0.0 |
@@ -97,7 +97,7 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 
 [//]: # (generated:config-fields:end)
 
-When `backends:` holds at least one usable entry, single-backend env-var detection is skipped. If every entry is dropped while loading (an entry with no `type`, for example), env-var detection runs after all.
+When `backends:` has at least one usable entry, env-var backend detection is skipped. If every entry is dropped while loading (for example, no `type`), env-var detection runs.
 
 ## `backends[]` entries
 
@@ -114,21 +114,23 @@ Shared fields (all optional unless noted):
 | `certificate_file` | string | PEM CA bundle for server verification; unset uses SDK CERTIFICATE env vars or system trust |
 | `client_certificate_file` | string | PEM client certificate chain for mTLS; gRPC requires `client_key_file` too |
 | `client_key_file` | string | PEM client private key for mTLS; requires `client_certificate_file` |
-| `ui_url` | string | Where the backend's web UI is, for the dashboard's Settings tab to link its card to. Optional. Without it the tab works the link out from the type: the `endpoint` origin for types whose UI is served there, `query_port` for Jaeger and SigNoz, the known SaaS UI for Honeycomb, W&B Weave and LangSmith, and no link for `otlp` and `elastic`. It never guesses a port |
+| `ui_url` | string | The backend's web UI, for the Settings view's link. Without it, the link comes from the type: the `endpoint` origin, `query_port` for Jaeger and SigNoz, the SaaS UI for Honeycomb, Weave and LangSmith, none for `otlp` and `elastic` |
 | `traces` | bool or mode | `true` keeps the entry's mode; `false` (or bare `off`) is `off`, neither exported nor read; or a mode (`read_only` for a dashboard/query-only entry). `trace` is accepted as an alias. |
 | `metrics` | bool | Override metrics-export default for this backend |
 | `metrics_temporality` | string | `cumulative` or `delta` for this backend's metric reader; overrides the top-level default and the type preset (`signoz`, `uptrace`, `elastic` → `delta`) |
-| `root_usage` | bool | Send the turn's token roll-up (`gen_ai.usage.*` / `llm.token_count.*` on the session span and `hermes.turn`) to this backend. Preset `false` for `opik` and `langwatch`, which sum usage over every span and would count the turn's tokens more than once ([#327](https://github.com/briancaffey/hermes-otel/issues/327)); `true` everywhere else. Only this entry's exporter is affected: the spans are rebuilt without those keys on its way out, the `chat` spans and `hermes.cost.*` stay |
+| `root_usage` | bool | Send the turn's token roll-up (`gen_ai.usage.*` / `llm.token_count.*` on the session span and `hermes.turn`) to this backend. Preset `false` for `opik` and `langwatch`, which sum usage over every span and would count the turn twice; `true` elsewhere. Only this entry's export changes; `chat` spans and `hermes.cost.*` stay |
 | `logs` | bool or map | Override the logs-export default. On for `signoz`, `greptime`, `clickstack`, `victoria` (with `logs_endpoint`), `aspire`, `gigapipe`, `uptrace`, `openobserve`, `parseable`, `honeycomb`, `elastic`, `openlit`, `laminar`, `langwatch`, `lgtm` and `otlp`; off for the rest. A mapping (`level`, `exclude_loggers`, `logger_levels`, `only_in_turn`, `events`) turns logs on with per-backend overrides |
 | `headers` | map | Per-backend HTTP headers / gRPC metadata (merged onto top-level `headers`; gRPC names are lowercased) |
-| `headers_helper` | string | A command (argv string, no shell) whose stdout, a JSON object or `Name=value` lines, mints headers merged over `headers` and the type's own auth header on every signal of this entry; on a 401/403 it is re-run once and the batch retried once ([short-lived credentials](/configuration/short-lived-credentials), [#483](https://github.com/briancaffey/hermes-otel/issues/483)) |
+| `headers_helper` | string | A command (argv string, no shell) whose stdout, a JSON object or `Name=value` lines, mints headers merged over `headers` and the type's own auth header on every signal of this entry; on a 401/403 it is re-run once and the batch retried once ([short-lived credentials](/configuration/short-lived-credentials)) |
 | `headers_helper_timeout_ms` | int | How long one helper run may take; default `5000` |
 
 TLS paths support `~` and `${VAR_NAME}`. Explicit paths override signal-specific SDK environment variables, then global variables. Invalid files or TLS credentials on a plaintext endpoint are rejected. See [gRPC and TLS](/backends/otlp#grpc-and-tls) for examples, environment variables and certificate rotation.
 
 ### Type-specific fields
 
-Keys marked "Dashboard read path" are read only by the dashboard tab and the query tool, never by the exporter. Where a `service_name` defaults to the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`, the named profile comes in between when `service_name_from_profile: true`.
+Keys marked "Dashboard read path" are read only by Hermes Desktop, the web dashboard and the query tool, never by the exporter.
+
+**Exported service name.** Where a read-path `service_name` has no value, it defaults to the service the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` (or the profile's name with `service_name_from_profile`).
 
 #### `phoenix`
 
@@ -169,7 +171,7 @@ When an ingestion key is set, the plugin adds the `signoz-ingestion-key` header.
 | `endpoint` | string | **Required.** e.g. `http://localhost:4318/v1/traces`. Traces only (metrics/logs off) |
 | `query_port` | int | Dashboard read path: the Jaeger UI/query port. Default: the `endpoint`'s own port, else `16686`, so with an OTLP endpoint on `4318` set this to `16686` |
 | `query_api` | string | Dashboard read path: `v1` (classic `/api/traces`), `v3` (Jaeger v2's `/api/v3`), or `auto` (default: probed once per query URL) |
-| `service_name` | string | Dashboard read path: the service every search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
+| `service_name` | string | Dashboard read path: the service every search names (default: the exported service name) |
 
 #### `zipkin`
 
@@ -177,7 +179,7 @@ When an ingestion key is set, the plugin adds the `signoz-ingestion-key` header.
 |---|---|---|
 | `endpoint` | string | **Required.** The Zipkin origin, e.g. `http://localhost:9411` (a `/v1/traces` suffix is added; `/v1/metrics` or `/v1/logs` is rewritten). Also via `OTEL_ZIPKIN_ENDPOINT`. Traces only (metrics/logs off). Needs the `zipkin-otel` image: stock Zipkin has no OTLP endpoint |
 | `query_port` | int | Dashboard read path: the port serving API v2 and the UI (default: the endpoint's port, else `9411`) |
-| `service_name` | string | Dashboard read path: the service every search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
+| `service_name` | string | Dashboard read path: the service every search names (default: the exported service name) |
 | `api_key` / `api_key_env` | string | Dashboard read path: a bearer token for an authenticating proxy in front of Zipkin; none upstream |
 
 See [Zipkin](/backends/zipkin).
@@ -195,7 +197,7 @@ See [Zipkin](/backends/zipkin).
 | `search_fetch` | int | Dashboard read path: traces asked for per search before the page is cut here (default `500`; GreptimeDB's `limit` keeps arbitrary traces, not the newest) |
 | `logs_table` | string | Dashboard read path: the OTLP logs table (default `opentelemetry_logs`) |
 | `metrics_match` | string | Dashboard read path: a PromQL series selector narrowing the metric list (default: the plugin's namespaces) |
-| `service_name` | string | Dashboard read path: the service every trace search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
+| `service_name` | string | Dashboard read path: the service every trace search names (default: the exported service name) |
 
 See [GreptimeDB](/backends/greptime).
 
@@ -212,7 +214,7 @@ See [GreptimeDB](/backends/greptime).
 | `traces_table`, `logs_table` | string | Dashboard read path: table names (defaults `otel_traces`, `otel_logs`) |
 | `metrics_match` | string | Dashboard read path: a regular expression on metric names (default: the plugin's namespaces) |
 | `ui_url` | string | Dashboard read path: the HyperDX UI origin for the "open in" search link |
-| `service_name` | string | Dashboard read path: the service every trace search names (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
+| `service_name` | string | Dashboard read path: the service every trace search names (default: the exported service name) |
 
 See [ClickStack](/backends/clickstack).
 
@@ -242,7 +244,7 @@ See [VictoriaMetrics family](/backends/victoria).
 | `query_port` | int | Dashboard read path: the UI port serving `/api/telemetry/*` (default `18888`) |
 | `ui_url` | string | Dashboard read path: the UI origin for the `/traces/detail/{traceId}` link (default: the query URL) |
 | `search_fetch`, `logs_fetch` | int | Dashboard read path: traces and log records fetched per query before the window and filters are applied client-side (defaults `500`, `5000`) |
-| `service_name` | string | Dashboard read path: the service whose Aspire resources (one per Hermes process, resolved through `/api/telemetry/resources`) the API is asked for (default: the `service.name` the plugin exports under: `resource_attributes.service.name`, else `OTEL_SERVICE_NAME`, else the top-level `service_name`, else `hermes-agent` or the profile's name with `service_name_from_profile`) |
+| `service_name` | string | Dashboard read path: the service whose Aspire resources (one per Hermes process, resolved through `/api/telemetry/resources`) the API is asked for (default: the exported service name) |
 
 See [Aspire Dashboard](/backends/aspire).
 
@@ -475,17 +477,13 @@ headers:
   x-honeycomb-team: ${HONEYCOMB_API_KEY}
 ```
 
-A missing env var logs a startup warning and the literal `${VAR}` is sent (which fails auth, but visibly so).
+A missing variable logs a warning at startup, and the literal `${VAR}` is sent, so auth fails visibly.
 
-Header *names* are not expanded. The dashboard expands `${VAR}` in each backend entry the same way before it queries the backend, so a credential written as `${VAR}` works for both exporting and reading back.
+Header *names* are not expanded. The readers expand `${VAR}` the same way, so one credential works for export and for reading back.
 
 ## Precedence
 
-For every field, precedence (highest → lowest) is:
-
-1. `HERMES_OTEL_*` env var (if applicable — see [Env var reference](/reference/env-vars))
-2. `config.yaml` value
-3. Built-in default
+A `HERMES_OTEL_*` variable wins over the file, which wins over the default. See [Environment variables](/configuration/environment-variables).
 
 ## Validation
 
@@ -496,4 +494,4 @@ On startup the plugin validates the config and:
 - Logs a warning and ignores the file if it exists but `pyyaml` is not installed in the Hermes venv
 - Logs a warning and skips a `backends:` entry it cannot resolve (missing endpoint, unknown type)
 
-The plugin never crashes Hermes because of config — at worst it disables itself with a clear log line.
+A config error never crashes Hermes. At worst the plugin disables itself and logs why.

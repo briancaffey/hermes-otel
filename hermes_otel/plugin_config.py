@@ -763,7 +763,7 @@ class HermesOtelConfig:
     # The ``local_store:`` yaml block is flattened onto these fields.
     local_store_enabled: bool = _field(
         True,
-        "Keep recent spans, metrics and logs in a SQLite file on this machine for the Dashboard, the Desktop page and `otel.py`; `false` opens and writes no file. `local_store.enabled`, or `local_store: false`; see [Local store](/configuration/local-store)",
+        "Keep recent spans, metrics and logs in a SQLite file on this machine for Hermes Desktop, the web dashboard and `otel.py`; `false` opens and writes no file. `local_store.enabled`, or `local_store: false`; see [Local store](/configuration/local-store)",
         "Local store",
     )
     local_store_path: str = _field(

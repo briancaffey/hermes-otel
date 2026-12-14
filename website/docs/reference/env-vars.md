@@ -6,11 +6,11 @@ description: "Every environment variable the plugin reads, grouped by purpose."
 
 # Env var reference
 
-Complete list. See [Environment variables](/configuration/environment-variables) for where to set them and how precedence works. The `HERMES_OTEL_*` table is generated from `HermesOtelConfig` by `scripts/gen_config_docs.py`; a test fails if it drifts.
+Every environment variable the plugin reads. Where to set them and how they combine with the file: [Environment variables](/configuration/environment-variables).
 
 ## Backend selection
 
-Generated from `hermes_otel/backend_specs.py` by `scripts/gen_config_docs.py`; a test fails if it drifts. The `OTEL_*` spelling of a vendor's key is the env-var-mode opt-in ([why](/configuration/environment-variables)); the vendor's own variable is a fallback value.
+These select one backend, and only when the file has no `backends:` list. The `OTEL_*` spelling of a vendor's key opts in; the vendor's own variable is only a fallback value. Generated from `hermes_otel/backend_specs.py`.
 
 [//]: # (generated:backend-env-vars:start)
 
@@ -121,7 +121,12 @@ Generated from `hermes_otel/backend_specs.py` by `scripts/gen_config_docs.py`; a
 
 ## `HERMES_OTEL_*` overrides
 
-Every scalar or list field of the config file can be overridden by `HERMES_OTEL_<FIELD>` (upper-case field name). A list field takes a comma-separated value (`HERMES_OTEL_DISABLE_SPANS=tool,approval`); whitespace around each entry is stripped and empty entries are dropped. Maps (`headers`, `global_tags`, `resource_attributes`, `common_attributes`, `log_logger_levels`) and `backends` are yaml-only. An empty variable counts as unset. A value that cannot be parsed as the field's type logs a warning and is ignored.
+`HERMES_OTEL_<FIELD>` (the field name in upper case) overrides one scalar or list field of the file. Generated from `HermesOtelConfig`.
+
+- A list takes a comma-separated value: `HERMES_OTEL_DISABLE_SPANS=tool,approval`.
+- Maps (`headers`, `global_tags`, `resource_attributes`, `common_attributes`, `log_logger_levels`) and `backends` are file-only.
+- An empty variable counts as unset.
+- A value that does not parse logs a warning and is ignored.
 
 [//]: # (generated:env-overrides:start)
 
@@ -204,20 +209,20 @@ Every scalar or list field of the config file can be overridden by `HERMES_OTEL_
 
 | Var | Effect |
 |---|---|
-| `HERMES_OTEL_TRACEPARENT` | A W3C `traceparent` (`00-<trace id>-<span id>-<flags>`) exported by whatever launched Hermes (a CI job, a script, another agent). Every turn root of the process is parented under that span, so the Hermes run shows up inside the launcher's trace, with `hermes.trace.remote_parent=true` on the root. A malformed value is reported once and ignored. `remote_parent: false` turns this off. The kanban worker hand-off uses plain `TRACEPARENT` and only inside a worker; the two do not interact (#474) |
+| `HERMES_OTEL_TRACEPARENT` | A W3C `traceparent` (`00-<trace id>-<span id>-<flags>`) set by whatever launched Hermes (a CI job, a script, another agent). Every turn root of the process becomes a child of that span, with `hermes.trace.remote_parent=true`. A malformed value is reported once and ignored. `remote_parent: false` turns this off. The kanban worker hand-off uses plain `TRACEPARENT`, only inside a worker; the two do not interact |
 | `HERMES_OTEL_TRACESTATE` | A W3C `tracestate` carried along with the parent above |
 
 ## Paths
 
 | Var | Effect |
 |---|---|
-| `HERMES_OTEL_CONFIG` | Explicit path to the config file; highest precedence — see [Where does the config live?](/configuration/overview) |
-| `HERMES_HOME` | Hermes' home (default `~/.hermes`); the plugin resolves `hermes_otel.yaml`, the local store and the debug log under it. Inside a multiplexed gateway each profile's plugin uses that profile's home instead, via Hermes's own resolver ([profiles](/configuration/profiles)) |
-| `HERMES_OTEL_LOCAL_STORE_PATH` | Path of the [local store](/configuration/local-store) file (default `$HERMES_HOME/hermes_otel_local.db`); the same as `local_store.path` |
+| `HERMES_OTEL_CONFIG` | Path to the config file. Wins over every other location. See [Configuration overview](/configuration/overview) |
+| `HERMES_HOME` | Hermes's home (default `~/.hermes`). The config file, the local store and the debug log are under it. In a gateway that serves several profiles, each profile uses its own home ([profiles](/configuration/profiles)) |
+| `HERMES_OTEL_LOCAL_STORE_PATH` | Path of the [local store](/configuration/local-store) file (default `$HERMES_HOME/hermes_otel_local.db`). Same as `local_store.path` |
 
 ## Renamed in 2.0
 
-Each of these is ignored, with one warning at startup naming its replacement.
+Each is ignored, with one warning at startup that names its replacement. See [Migrating to 2.0](/guides/migrating-to-2).
 
 | Old variable | Use instead |
 |---|---|
@@ -231,15 +236,15 @@ Each of these is ignored, with one warning at startup naming its replacement.
 
 | Var | Effect |
 |---|---|
-| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_HEADERS`, `OTEL_EXPORTER_OTLP_LOGS_HEADERS` | **Ignored** since 1.30.1 (#472). The SDK adds them to every exporter built without headers, so a token exported for another tool reached every credential-less backend in a multi-backend file. Put headers in the file instead: top-level `headers:` for all backends, a backend entry's `headers:` for one |
-| `OTEL_SERVICE_NAME` | **No effect.** The plugin sets `service.name` itself (`hermes-agent`, or the profile name with [`service_name_from_profile`](/configuration/profiles#one-service-per-profile)), and explicit resource attributes win over the SDK's environment detector. To rename the service set `resource_attributes: {service.name: my-name}` in `hermes_otel.yaml`, which wins over both; the Settings tab marks the variable as overridden |
-| `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` | Metric temporality (`cumulative` / `delta`) for a backend when neither its entry, its type preset nor the top-level `metrics_temporality` sets one; read by the OTLP exporter itself and shown on the Settings tab |
+| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_HEADERS`, `OTEL_EXPORTER_OTLP_LOGS_HEADERS` | **Ignored.** The SDK would add them to every exporter, so a token meant for one tool would reach every backend. Put headers in the file: top-level `headers:` for all backends, an entry's `headers:` for one |
+| `OTEL_SERVICE_NAME` | Sets `service.name`. Order, first that is set: `OTEL_SERVICE_NAME`, `service_name`, the profile name (with [`service_name_from_profile`](/configuration/profiles#one-service-per-profile)), `hermes-agent`. `resource_attributes: {service.name: …}` wins over all of them |
+| `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` | Metric temporality (`cumulative` / `delta`) when neither the entry, its type nor the top-level `metrics_temporality` sets one |
 
 ## Debug
 
 | Var | Value | Effect |
 |---|---|---|
-| `HERMES_OTEL_DEBUG` | `true` / `1` / `yes` / `on` | Writes a verbose debug log to `$HERMES_HOME/plugins/hermes_otel/debug.log` (`~/.hermes` by default). Any other value leaves it off |
+| `HERMES_OTEL_DEBUG` | `true` / `1` / `yes` / `on` | Writes a verbose log to `$HERMES_HOME/plugins/hermes_otel/debug.log`. Any other value leaves it off |
 
 ## Boolean accepted values
 
@@ -247,4 +252,4 @@ Each of these is ignored, with one warning at startup naming its replacement.
 |---|---|
 | `true` / `1` / `yes` / `on` | `false` / `0` / `no` / `off` |
 
-Case-insensitive. An empty value counts as unset. Anything else logs a warning naming the variable and is ignored (the yaml value or default is kept).
+Case-insensitive. An empty value counts as unset. Any other value logs a warning and is ignored; the file value or the default applies.

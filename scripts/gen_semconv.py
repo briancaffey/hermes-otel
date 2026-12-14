@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import List, Tuple
@@ -132,8 +133,23 @@ def _row_convention(row: semconv.Row) -> str:
     return " / ".join(owners)
 
 
+# The registry's descriptions keep issue numbers and release notes for the code's
+# readers; the reference page leaves that history out.
+_HISTORY = (
+    re.compile(r"\s*\(since \d[\d.]*;[^)]*\)"),
+    re.compile(r",\s*#\d+(?=\))"),
+    re.compile(r"\s*\(#\d+(?:,\s*#\d+)*\)"),
+)
+
+
+def _doc_text(text: str) -> str:
+    for pattern in _HISTORY:
+        text = pattern.sub("", text)
+    return text
+
+
 def _cell(text: str) -> str:
-    return text.replace("|", "\\|")
+    return _doc_text(text).replace("|", "\\|")
 
 
 def render_table(where: str) -> str:
