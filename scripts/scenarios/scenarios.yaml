@@ -94,6 +94,19 @@ scenarios:
       output_contains: "{marker}-three"
       logs_min: 6
 
+  - id: second-model
+    why: a plain turn on a second NVIDIA model, so a backend holds two `chat <model>` names
+    suite: extra
+    config:
+      model: {default: "nvidia/nemotron-3-ultra-550b-a55b", provider: nvidia}
+    prompt: "Reply with exactly this text and nothing else: {marker}-second"
+    expect:
+      status: ok
+      llm_calls_min: 1
+      tools_max: 0
+      output_contains: "{marker}-second"
+      logs_min: 1
+
   - id: parallel-tools
     why: several tool calls issued in one model response; one tool span per call, each with its own call id, all after the same api.* span
     prompt: "Make all three of these terminal tool calls together in your next single response, not one per response: (1) echo {marker}-p1 (2) echo {marker}-p2 (3) echo {marker}-p3. Then reply with the three outputs."
