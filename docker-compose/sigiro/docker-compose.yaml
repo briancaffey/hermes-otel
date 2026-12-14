@@ -32,7 +32,7 @@
 
 services:
   sigiro:
-    image: ghcr.io/sigiroai/sigiro:${SIGIRO_VERSION:-latest}
+    image: ghcr.io/sigiroai/sigiro:0.1.0
     container_name: hermes-otel-sigiro
     restart: unless-stopped
     volumes:

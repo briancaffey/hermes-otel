@@ -44,7 +44,7 @@
 
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:24.4.1
+    image: clickhouse/clickhouse-server:24.4.4.113
     container_name: hermes-otel-openlit-clickhouse
     restart: unless-stopped
     environment:
@@ -65,7 +65,7 @@ services:
       start_period: 20s
 
   openlit:
-    image: ghcr.io/openlit/openlit:${OPENLIT_VERSION:-latest}
+    image: ghcr.io/openlit/openlit:2.2.0
     container_name: hermes-otel-openlit
     restart: unless-stopped
     depends_on:
