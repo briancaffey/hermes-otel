@@ -22,7 +22,7 @@ make parity                # both
 
 A live run needs the Phoenix (:6006) and OpenObserve (:5080) compose stacks from `docker-compose/`, `hermes` on the `PATH`, and an NVIDIA API key: the `NVIDIA_API_KEY` line of `PARITY_ENV` (default `~/.hermes/profiles/minimal/.env`) is copied into the scratch home. The experiment directory is `$PARITY_DIR`, default `.parity/` in the repository root.
 
-Each report is written to `parity/reports/<date>-<short sha>.json` with a Markdown table next to it. `STRICT=1` makes `parity-report` exit non-zero when a check that ran failed.
+Each report is written to `parity/reports/<date>-<short sha>.json` with a Markdown table next to it. `make parity-docs` regenerates the tables of [hermes-otel 2.0 and NeMo Relay](/guides/nemo-relay) from the newest full-run report (`parity/docs_tables.py`); `tests/unit/test_parity_docs_tables.py` fails when the page has drifted. `STRICT=1` makes `parity-report` exit non-zero when a check that ran failed.
 
 ## What the checks measure
 

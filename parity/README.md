@@ -18,6 +18,7 @@ make parity-report             # score the live export in .parity/
 make parity                    # parity-run then parity-report
 make parity-run VARIANT=session && make parity-report VARIANT=session   # trace_scope: session
 make parity-run VARIANT=chunks && make parity-report VARIANT=chunks     # stream-chunk log events
+make parity-docs               # regenerate the guide's tables from the newest report
 ```
 
 A `VARIANT` run uses its own directory, `.parity-<variant>/`, and only the four
@@ -57,6 +58,12 @@ Where things go: hermes-otel to Phoenix project `parity-hermes-otel` and OpenObs
 stream `parity_hermesotel`; Relay to Phoenix project `parity-nemo-relay`
 (OpenInference projection) and stream `parity_nemorelay` (GenAI projection, logs
 and metrics too).
+
+`make parity-docs` (`docs_tables.py`) renders the tables of
+`website/docs/guides/nemo-relay.md` between its `[//]: # (generated:parity-*)` markers
+from the newest full-run report (`<date>-<sha>.json`), its `-session` and `-chunks`
+variants, the 1.35 baseline and the 2.0 fixture; `tests/unit/test_parity_docs_tables.py`
+fails when the page has drifted. Re-run it after committing a new report.
 
 ## How a report is scored
 

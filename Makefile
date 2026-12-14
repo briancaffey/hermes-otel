@@ -80,7 +80,7 @@ FIXTURE ?=
 STRICT ?=
 VARIANT ?=
 PARITY_RUN_DIR = $(or $(PARITY_DIR),$(if $(VARIANT),.parity-$(VARIANT),.parity))
-.PHONY: parity parity-run parity-report
+.PHONY: parity parity-run parity-report parity-docs
 parity-run:
 	python3 parity/setup_home.py --dir "$(PARITY_RUN_DIR)" --env-file "$(PARITY_ENV)" $(if $(VARIANT),--variant $(VARIANT))
 	python3 parity/run.py --dir "$(PARITY_RUN_DIR)" $(if $(VARIANT),--subset variant_scenarios,$(if $(QUICK),--quick)) $(if $(FRESH),--fresh)
@@ -88,6 +88,11 @@ parity-run:
 
 parity-report:
 	uv run --extra dev python -m parity.report $(if $(FIXTURE),--fixture $(FIXTURE),--exp "$(PARITY_RUN_DIR)") $(if $(STRICT),--strict)
+
+# Regenerate the tables of website/docs/guides/nemo-relay.md from the newest
+# report in parity/reports (parity/docs_tables.py; --check is in the tests).
+parity-docs:
+	uv run --extra dev python -m parity.docs_tables
 
 parity: parity-run parity-report
 
