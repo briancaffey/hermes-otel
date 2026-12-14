@@ -23,7 +23,7 @@ Or via env var:
 export HERMES_OTEL_CONTENT_CAPTURE=off
 ```
 
-`capture_previews: false`, the pre-1.11 spelling, still works and means the same thing. The middle setting, `content_capture: preview`, keeps clipped previews (1,200 characters by default) but drops the complete prompts and responses that `full`, the default, records on `api.*` spans.
+`capture_previews: false`, the pre-1.11 spelling, still works and means the same thing. The middle setting, `content_capture: preview`, keeps clipped previews (1,200 characters by default) but drops the complete prompts and responses that `full`, the default, records on `chat` spans.
 
 ## What gets suppressed
 

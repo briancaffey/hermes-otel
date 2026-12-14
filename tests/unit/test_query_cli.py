@@ -1,7 +1,8 @@
 """The terminal query tool behind hermes_otel:observability (#215).
 
 A live store built in tmp_path with one synthetic turn shaped like the README
-tree (agent → skill, llm → api → tool, approval, subagent → agent → llm → api),
+tree (session → turn → skill, logical call → chat, execute_tool, approval,
+sub-agent session → turn → logical call → chat),
 an older cron turn, a metric and a log record; then every command through
 ``main([...])`` with captured output.
 """

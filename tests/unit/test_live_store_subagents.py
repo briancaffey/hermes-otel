@@ -1,6 +1,6 @@
 """Cost and tokens per agent in the live store's trace rows (#447).
 
-The parent's root keeps only the parent's own calls; each ``subagent.*`` span
+The parent's root keeps only the parent's own calls; each sub-agent session span
 carries its child's whole subtree. A row therefore reports the root's figures
 plus the top-level delegations, and never sums a nested orchestrator's
 grandchildren twice.

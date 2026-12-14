@@ -1,6 +1,6 @@
 """``content_conventions``: the full prompt and response in one convention (#697).
 
-By default an ``api.*`` span carries the request and the response twice: in
+By default a ``chat`` span carries the request and the response twice: in
 the OTel GenAI shape (``gen_ai.input.messages`` / ``gen_ai.output.messages``)
 and in OpenInference's (``input.value`` / ``output.value``). ``genai`` and
 ``openinference`` keep one of the two, and only drop a copy where the other
@@ -262,7 +262,7 @@ class TestOnlyADuplicateIsDropped:
 
 
 class TestOtherSpansAreUntouched:
-    """``llm.*``, ``tool.*`` and the root span carry previews, not the full
+    """The turn, ``execute_tool`` and session spans carry previews, not the full
     content, and readers of either convention use them: they keep both."""
 
     @pytest.mark.parametrize("mode", ("genai", "openinference"))

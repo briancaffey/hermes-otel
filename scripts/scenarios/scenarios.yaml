@@ -31,7 +31,7 @@ suites:
 scenarios:
   # ── Turn shapes (cli) ──────────────────────────────────────────────────
   - id: shell-echo
-    why: one terminal tool call; the simplest full turn (agent → llm → api → tool)
+    why: one terminal tool call; the simplest full turn (session → turn → logical call → chat, execute_tool)
     prompt: "Run exactly this shell command and reply with only its output: echo {marker}-out"
     expect:
       status: ok

@@ -1,6 +1,6 @@
 """Integration tests for API error / retry telemetry (issue #28).
 
-A failed provider API request must close the in-flight ``api.{model}`` span as
+A failed provider API request must close the in-flight ``chat {model}`` span as
 ERROR (with a recorded exception event + retry metadata) instead of leaving it
 to end OK via the orphan sweep.
 """

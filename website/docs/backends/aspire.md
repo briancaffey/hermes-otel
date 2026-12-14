@@ -30,7 +30,7 @@ backends:
 capture_logs: true
 ```
 
-The startup banner reads `✓ Aspire Dashboard at http://localhost:4418/v1/traces`. Open http://localhost:18888: Traces, Structured logs and Metrics, and on an `api.*` span the GenAI visualizer shows the prompt and the response the plugin captured.
+The startup banner reads `✓ Aspire Dashboard at http://localhost:4418/v1/traces`. Open http://localhost:18888: Traces, Structured logs and Metrics, and on a `chat` span the GenAI visualizer shows the prompt and the response the plugin captured.
 
 For a dashboard elsewhere, point `endpoint` at its OTLP/HTTP port (18890 by default) and `query_port` at its UI port.
 

@@ -312,7 +312,7 @@ One per human-in-the-loop (or smart-guardian) approval prompt, named `hermes.app
 
 ## `human_input.*`
 
-One per wait on the person (a `clarify` question, a password prompt), named `human_input.<kind>` and nested under the turn's in-flight span; an approval wait is only counted, since it has its own `approval.*` span. The prompt Hermes passes is already redacted.
+One per wait on the person (a `clarify` question, a password prompt), named `human_input.<kind>` and nested under the turn's in-flight span; an approval wait is only counted, since it has its own `hermes.approval` span. The prompt Hermes passes is already redacted.
 
 [//]: # (generated:human-input:start)
 

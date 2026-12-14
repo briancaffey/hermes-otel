@@ -59,7 +59,7 @@ This matters because every backend has a "error rate" widget that reads `StatusC
 
 ## Char caps
 
-Every string in the summary (`hermes.turn.tools`, `tool_targets`, `tool_commands`, `tool_outcomes`, `skills`) is capped at 500 characters; a longer list is cut and ends with `...`. That rarely matters for tool names, but a turn that touches many files or runs many commands fills `tool_targets` and `tool_commands` quickly, so the later entries are the ones dropped. The individual `tool.*` spans always carry their own target and command.
+Every string in the summary (`hermes.turn.tools`, `tool_targets`, `tool_commands`, `tool_outcomes`, `skills`) is capped at 500 characters; a longer list is cut and ends with `...`. That rarely matters for tool names, but a turn that touches many files or runs many commands fills `tool_targets` and `tool_commands` quickly, so the later entries are the ones dropped. The individual `execute_tool` spans always carry their own target and command.
 
 ## Aggregation rule
 

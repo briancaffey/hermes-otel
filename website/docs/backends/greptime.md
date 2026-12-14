@@ -68,7 +68,7 @@ export OTEL_PROJECT_NAME=hermes-otel-greptime
 
 ## What you'll see
 
-- **Traces**: one row per span in `opentelemetry_traces`, with every attribute flattened to a column (`"span_attributes.gen_ai.usage.input_tokens"`, quoted in SQL because of the dots), `parent_span_id` null on the `agent` root, `span_kind`, `span_status_code`, `duration_nano`, `span_events` as JSON. The companion tables `opentelemetry_traces_services` and `_operations` feed the Jaeger-compatible API.
+- **Traces**: one row per span in `opentelemetry_traces`, with every attribute flattened to a column (`"span_attributes.gen_ai.usage.input_tokens"`, quoted in SQL because of the dots), `parent_span_id` null on the root span, `span_kind`, `span_status_code`, `duration_nano`, `span_events` as JSON. The companion tables `opentelemetry_traces_services` and `_operations` feed the Jaeger-compatible API.
 - **Metrics**: one table per metric in Prometheus spelling (`hermes_token_usage_total`, `gen_ai_client_token_usage_sum` / `_count` / `_bucket`), `greptime_timestamp` in milliseconds, `greptime_value`, one TAG column per label (`model`, `token_type`, `service_instance_id`, …).
 - **Logs**: `opentelemetry_logs` with `timestamp` (ns), `severity_text` / `severity_number`, `body`, `scope_name` (the Python logger), `trace_id` and `span_id` for records written inside a span, and `log_attributes` as JSON (`hermes.session_id`, `code.file.path`, …).
 

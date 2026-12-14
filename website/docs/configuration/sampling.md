@@ -34,7 +34,7 @@ The plugin configures [`ParentBased(TraceIdRatioBased(rate))`](https://opentelem
 - The **root span** of each trace is evaluated against the rate (a random decision seeded by the trace ID).
 - **Descendant spans** inherit the root's decision — if the root is sampled, they all are; if it isn't, none of them are.
 
-You never see a partial trace where half the children were sampled and half weren't. Either the whole `agent → llm → api → tool` tree reaches the backend or none of it does.
+You never see a partial trace where half the children were sampled and half weren't. Either the whole session → turn → logical call → `chat` / `execute_tool` tree reaches the backend or none of it does.
 
 When the turn root joins an outer trace (`HERMES_OTEL_TRACEPARENT`, see [`remote_parent`](/configuration/yaml#joining-an-outer-trace-and-the-startup-probe)), the outer span's sampled flag decides instead of the rate.
 
