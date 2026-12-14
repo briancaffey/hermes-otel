@@ -24,7 +24,7 @@
 
 services:
   langfuse-web:
-    image: docker.io/langfuse/langfuse:${LANGFUSE_VERSION:-3}
+    image: docker.io/langfuse/langfuse:${LANGFUSE_VERSION:-3.227.1}
     depends_on:
       postgres:
         condition: service_healthy
@@ -75,7 +75,7 @@ services:
       start_period: 60s
 
   langfuse-worker:
-    image: docker.io/langfuse/langfuse-worker:${LANGFUSE_VERSION:-3}
+    image: docker.io/langfuse/langfuse-worker:${LANGFUSE_VERSION:-3.227.1}
     depends_on:
       postgres:
         condition: service_healthy
@@ -105,7 +105,7 @@ services:
       ENCRYPTION_KEY: "aa160eadd7cecc6731bd08b554dfbd4110866bd08eb748b67fad728ef974ad51"
 
   postgres:
-    image: docker.io/postgres:17
+    image: docker.io/postgres:17.12
     environment:
       POSTGRES_DB: langfuse
       POSTGRES_USER: langfuse
@@ -119,7 +119,7 @@ services:
       - /var/lib/postgresql/data
 
   redis:
-    image: docker.io/redis:7
+    image: docker.io/redis:7.4.12
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -129,7 +129,7 @@ services:
       - /data
 
   clickhouse:
-    image: docker.io/clickhouse/clickhouse-server
+    image: docker.io/clickhouse/clickhouse-server:26.3.77.6
     environment:
       CLICKHOUSE_USER: default
       CLICKHOUSE_PASSWORD: clickhouse-test-password

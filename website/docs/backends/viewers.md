@@ -20,7 +20,7 @@ no read API; the viewer's JSON-RPC is a follow-up if anyone asks). Issue #367.
 | Ports in the repo | UI **3070** (upstream 8000), OTLP/HTTP **4428** (upstream 4318) | OTLP/HTTP **4438** (upstream 4318) |
 | Signals | traces, metrics, logs | traces, metrics (no exponential histograms), logs |
 | Storage | DuckDB; the compose file passes `--db` so a named volume keeps it | memory; fixed caps (1000 spans per service, 1000 logs, 3000 metrics) |
-| Verified | v0.5.0 (2026-08-24), 263 MB image, ~105 MB resident | 0.7.5 (2026-09-12), 144 MB image, ~30 MB resident |
+| Verified | v0.9.1 (2026-12-14) | 0.7.5 (2026-09-12), 144 MB image, ~30 MB resident |
 | Licence | Apache-2.0 | Apache-2.0 |
 
 ## otel-desktop-viewer
@@ -41,32 +41,27 @@ logs:
   capture: true   # send Python log lines as OTel logs too
 ```
 
-One real `hermes` turn (2026-10-11, hermes-otel 1.24.0 branch) stored one trace
-of 5 spans (1.x names: `agent` root, `llm.*`, two `api.*`, `tool.terminal`), 27 log
-records and 13 metric names; a later turn whose `tool.read_file` failed showed
-`errorCount: 2` on its trace summary. Read it back without the UI:
+One run (2026-12-14, hermes-otel 2.0 unreleased branch, v0.9.1; four turns on
+two models, one with three tool calls) stored 4 traces of 28 spans, 148 log
+records (43 with a trace id) and 17 metric names; the 2.0 tree, span kinds,
+status and chat-span tokens read back over SQL equal the plugin's local record.
+Read it back without the UI:
 
 ```bash
-NOW=$(python3 -c 'import time; print(int(time.time()*1e9))')     # times are Unix nanoseconds
 curl -s -X POST http://localhost:3070/rpc -H 'Content-Type: application/json' \
-  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"searchTraces\",\"params\":{\"startTime\":0,\"endTime\":$NOW}}"
-# → [{"traceID", "rootSpan": {"serviceName", "name"}, "startTime", "durationNs", "spanCount", "errorCount"}, …]
-curl -s -X POST http://localhost:3070/rpc -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"searchSpans","params":{"traceID":"<trace id>"}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"query","params":{"sql":"select name, kind, status_code from spans limit 20","limit":20}}'
 ```
 
-What to know (details and the full method list in the folder's
+What to know (details in the folder's
 [README](https://github.com/briancaffey/hermes-otel/blob/main/docker-compose/otel-desktop-viewer/README.md)):
 
-- **The `query` parameter is the UI's parsed tree, not a string.** `name = agent`
-  as a string answers `Invalid query`. Filter in the UI, or filter the
-  `searchTraces` result client-side.
-- **No OTLP JSON export and no SQL in v0.5.0.** Upstream `main` documents
-  `GET /export/traces/{id}` and a read-only `query` method; the v0.5.0 image has
-  neither (unknown `GET` paths return the app's HTML with `200`). Pin
-  `ODV_VERSION` when they ship.
+- **v0.9 replaced the read API.** `searchTraces` and `searchSpans` are gone;
+  `query` runs read-only DuckDB SQL over `spans`, `logs` and the metric tables,
+  and `rpc.discover` lists the rest (`searchTraceSummaries`, `getTraceView`).
+- In SQL, `trace_id` is a UUID and span ids are integers: format them with
+  `printf('%016x', span_id)`; attributes come out with `variant_extract`.
 - Logs from outside a turn (plugin start-up, shutdown) carry no trace id.
-- v0.5.0 changed the on-disk schema upstream: `down -v` when changing versions.
+- The on-disk schema changes between releases: `down -v` when changing versions.
 
 ## otel-tui
 

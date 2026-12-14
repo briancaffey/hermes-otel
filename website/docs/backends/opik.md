@@ -11,7 +11,7 @@ description: "Comet Opik as a Hermes trace backend — OTLP/HTTP traces into a s
 **Signals:** traces only. **Deployment:** self-hosted (docker compose, seven containers, about 2.1 GB resident), the official Helm chart, or Comet cloud. **Cost:** open source; the cloud has a free tier.
 
 :::tip Verified live
-One real `hermes` turn through `type: opik` into the bundled compose stack (Opik 2.2.90, 2026-10-08) exported 3 spans in one `SUCCESS` batch; Opik's API returned the trace in the project named by the `projectName` header, `thread_id` = the Hermes session id, three spans typed `general` / `llm` / `llm` with model, provider and token usage. See [Verified behavior](#verified-behavior).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Opik 2.4.18.** Read back: 28 spans typed `general` (session, turn), `llm` (logical, chat) and `tool`; the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; each trace's usage equals the sum of its chat spans.
 :::
 
 ## Quick start

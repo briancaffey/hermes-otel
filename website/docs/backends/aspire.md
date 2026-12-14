@@ -11,7 +11,7 @@ The standalone [Aspire Dashboard](https://aspire.dev/dashboard/standalone/) (MIT
 **Signals:** traces + metrics + logs. **Deployment:** local (single container) · any container host. **Cost:** open source, no account.
 
 :::tip Verified live
-One real `hermes` turn through `type: aspire` into the bundled compose stack (13.6.1, 2026-10-11) stored one trace of 7 spans and 28 log records, the resource reported `hasMetrics: true`, and the dashboard-verify harness read traces and logs back through the adapter. See [Verified behavior](#verified-behavior).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Aspire Dashboard 13.6.5.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; logs: the line count per turn equals the local record. Aspire has no metrics read API. Dashboard adapter: every trace and log check passed.
 :::
 
 ## Quick start

@@ -19,7 +19,7 @@
 
 services:
   jaeger:
-    image: jaegertracing/all-in-one:latest
+    image: jaegertracing/all-in-one:1.76.0
     container_name: hermes-otel-jaeger
     ports:
       - "16686:16686"  # UI

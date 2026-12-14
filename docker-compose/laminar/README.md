@@ -58,4 +58,5 @@ docker exec hermes-otel-laminar-clickhouse clickhouse-client --user ch_user --pa
   (8000 is the most contested dev port).
 - `LAMINAR_TELEMETRY_DISABLED=true` is set; upstream sends anonymised usage
   telemetry otherwise.
-- Images are `latest` (no release tags published for the containers).
+- app-server and frontend stay on `latest` (`LAMINAR_VERSION`): upstream publishes
+  only commit-sha tags for them, so Dependabot cannot track them.

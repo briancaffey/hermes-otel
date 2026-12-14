@@ -10,6 +10,10 @@ description: "Send Hermes traces to Langfuse Cloud (free tier) or self-hosted La
 
 **Signals:** traces only. **Deployment:** local (docker compose) or cloud. **Cost:** OSS (self-host) / free tier + paid (cloud).
 
+:::tip Verified live
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Langfuse 3.227.1.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record. Langfuse keeps observation types, not span kinds. Dashboard adapter: tree and model filter match; trace cards show no model (open).
+:::
+
 ## Cloud (fastest)
 
 Sign up at [cloud.langfuse.com](https://cloud.langfuse.com), create a project, and grab the public + secret keys from Settings → API Keys.

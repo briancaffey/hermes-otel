@@ -11,9 +11,7 @@ description: "Send Hermes traces to Zipkin through the zipkin-otel image — the
 **Signals:** traces only. **Deployment:** local (single container). **Cost:** OSS, no account.
 
 :::tip Verified live
-One real `hermes` turn through `type: zipkin` into the bundled compose stack (`ghcr.io/openzipkin-contrib/zipkin-otel:0.3.0`, Zipkin 3.6.0, 2026-10-11) stored one trace of 7 spans: the `agent` root, `llm.*`, three `api.*`, `tool.terminal` and `tool.read_file`. The dashboard adapter read it back with every filter. See [Verified behavior](#verified-behavior).
-
-Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **zipkin-otel 0.3.0.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; span kinds kept. Dashboard adapter: every check passed.
 :::
 
 ## Quick start

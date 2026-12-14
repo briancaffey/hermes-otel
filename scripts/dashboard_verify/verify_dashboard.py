@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -87,9 +88,18 @@ class Host:
         self.api_base = self.base + "/api/plugins/hermes_otel"
         self.profile = profile if profile not in ("", "default") else ""
         self.timeout = timeout
-        html = urllib.request.urlopen(self.base + "/", timeout=30).read().decode("utf-8", "replace")
-        m = re.search(r'__HERMES_SESSION_TOKEN__="([^"]+)"', html)
-        self.token = m.group(1) if m else ""
+        # Hermes 1.x no longer injects the token into the page; a dashboard
+        # started with HERMES_DASHBOARD_SESSION_TOKEN set uses that value, so
+        # the same variable in this process authenticates the API calls.
+        self.token = os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "")
+        if not self.token:
+            html = (
+                urllib.request.urlopen(self.base + "/", timeout=30)
+                .read()
+                .decode("utf-8", "replace")
+            )
+            m = re.search(r'__HERMES_SESSION_TOKEN__="([^"]+)"', html)
+            self.token = m.group(1) if m else ""
 
     def url(self, path: str, params: Optional[Dict[str, Any]] = None) -> str:
         q = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
@@ -213,10 +223,128 @@ def span_facts(spans: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             "parent": s.get("parent_span_id") or "",
             "name": s.get("name"),
             "error": str(s.get("status") or "").upper() == "ERROR",
+            "status": str(s.get("status") or "UNSET").upper(),
             "attrs": s.get("attributes") or {},
         }
         for s in spans
     ]
+
+
+SESSION_SPAN = "invoke_agent hermes.session"
+TURN_SPAN = "hermes.turn"
+LOGICAL_SPAN = "hermes.logical_llm_call"
+# Every OTLP kind spelling a backend may hand back → the enum name.
+_KINDS = {
+    "1": "INTERNAL",
+    "2": "SERVER",
+    "3": "CLIENT",
+    "4": "PRODUCER",
+    "5": "CONSUMER",
+}
+
+
+def norm_kind(k: Any) -> str:
+    """``3`` / ``"SPAN_KIND_CLIENT"`` / ``"client"`` → ``"CLIENT"``; ``""`` when absent."""
+    if k in (None, "", 0, "0"):
+        return ""
+    s = str(k).upper().replace("SPAN_KIND_", "")
+    return _KINDS.get(s, s)
+
+
+def raw_kinds(det: Dict[str, Any]) -> Dict[str, str]:
+    """span id → normalised kind, from an adapter's OTLP-shaped detail."""
+    out: Dict[str, str] = {}
+    for batch in det.get("batches") or det.get("resourceSpans") or []:
+        for scope in batch.get("scopeSpans") or []:
+            for sp in scope.get("spans") or []:
+                kind = norm_kind(sp.get("kind"))
+                if kind:
+                    out[str(sp.get("spanId"))] = kind
+    return out
+
+
+def _tok(attrs: Dict[str, Any], key: str) -> float:
+    try:
+        return float(attrs.get(key) or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def tree_v2_problems(
+    spans: List[Dict[str, Any]], kinds: Dict[str, str], live: List[Dict[str, Any]]
+) -> Tuple[List[str], str]:
+    """Check the hermes-otel 2.0 span tree in one backend trace.
+
+    ``invoke_agent hermes.session`` → ``hermes.turn`` → ``hermes.logical_llm_call``
+    → ``chat <model>``, ``execute_tool <tool>`` under the turn; provider calls
+    CLIENT and nothing else CLIENT (when the backend returns kinds); and the
+    input/output tokens on the chat spans equal the live store's.
+    """
+    by_id = {s["span_id"]: s for s in spans}
+
+    def parent_name(s: Dict[str, Any]) -> str:
+        p = by_id.get(s["parent"])
+        return p["name"] if p else ""
+
+    probs: List[str] = []
+    roots = [s for s in spans if not s["parent"]]
+    if [r["name"] for r in roots] != [SESSION_SPAN]:
+        probs.append(f"root {[r['name'] for r in roots]} is not [{SESSION_SPAN!r}]")
+    turns = [s for s in spans if s["name"] == TURN_SPAN]
+    logical = [s for s in spans if s["name"] == LOGICAL_SPAN]
+    chats = [s for s in spans if str(s["name"]).startswith("chat ")]
+    tools = [s for s in spans if str(s["name"]).startswith("execute_tool ")]
+    if not turns or not logical or not chats:
+        probs.append(f"turn/logical/chat counts {len(turns)}/{len(logical)}/{len(chats)}")
+    for group, want in (
+        (turns, SESSION_SPAN),
+        (logical, TURN_SPAN),
+        (chats, LOGICAL_SPAN),
+        (tools, TURN_SPAN),
+    ):
+        bad = sorted(
+            {f"{s['name']} under {parent_name(s)!r}" for s in group if parent_name(s) != want}
+        )
+        if bad:
+            probs.append(f"misparented: {bad[:3]}")
+    kind_note = "kinds not returned"
+    if kinds and set(kinds.values()) == {"INTERNAL"}:
+        # Langfuse, Gigapipe: the answer carries no OTLP kind, every span reads
+        # INTERNAL; noted, not failed (the tree is what this check is about).
+        kind_note = "kinds not kept (every span INTERNAL)"
+    elif kinds:
+        wrong = sorted(
+            {
+                f"{s['name']}={kinds.get(s['span_id'], '?')}"
+                for s in spans
+                if (kinds.get(s["span_id"]) == "CLIENT") != str(s["name"]).startswith("chat ")
+                and s["span_id"] in kinds
+            }
+        )
+        if wrong:
+            probs.append(f"kinds: {wrong[:4]}")
+        kind_note = f"kinds ok ({len(kinds)}/{len(spans)} spans carry one)"
+    st_b = Counter(s.get("status", "") for s in spans)
+    st_l = Counter(s.get("status", "") for s in live)
+    if st_b != st_l:
+        probs.append(f"status {dict(st_b)} vs live {dict(st_l)}")
+    live_chats = [s for s in live if str(s["name"]).startswith("chat ")]
+    tb = [
+        sum(_tok(s["attrs"], k) for s in chats)
+        for k in ("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens")
+    ]
+    tl = [
+        sum(_tok(s["attrs"], k) for s in live_chats)
+        for k in ("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens")
+    ]
+    if tb != tl:
+        probs.append(f"chat tokens in/out {tb} vs live {tl}")
+    facts = (
+        f"session→turn({len(turns)})→logical({len(logical)})→chat({len(chats)}), "
+        f"{len(tools)} execute_tool under the turn; {kind_note}; status {dict(st_b)}; "
+        f"chat tokens in/out {int(tb[0])}/{int(tb[1])} = live"
+    )
+    return probs, facts
 
 
 def series_totals(resp: Dict[str, Any]) -> Dict[str, float]:
@@ -545,7 +673,24 @@ class Verifier:
             broots = [s for s in spans if not s["parent"]]
             if len(broots) == 1:
                 ra = broots[0]["attrs"]
-                rmodel = ra.get("gen_ai.request.model") or ra.get("llm.model_name") or ""
+                # 2.0: the session root carries no model; its turn does, and
+                # the card and header read it from there (describe_turn).
+                turn = next(
+                    (
+                        s
+                        for s in spans
+                        if s["name"] == TURN_SPAN and s["parent"] == broots[0]["span_id"]
+                    ),
+                    None,
+                )
+                ta = turn["attrs"] if turn else {}
+                rmodel = (
+                    ra.get("gen_ai.request.model")
+                    or ra.get("llm.model_name")
+                    or ta.get("gen_ai.request.model")
+                    or ta.get("llm.model_name")
+                    or ""
+                )
                 if rmodel != (lrow.get("model") or ""):
                     probs.append(f"root model {rmodel!r} vs live {lrow.get('model')!r}")
                 rtok_raw = ra.get("gen_ai.usage.total_tokens") or ra.get("llm.token_count.total")
@@ -567,6 +712,10 @@ class Verifier:
                 ),
             )
             o["backend_spans"] = spans
+            # T8: the 2.0 tree as the backend hands it back
+            if spans:
+                probs, facts = tree_v2_problems(spans, raw_kinds(det or {}), o["spans"])
+                self.r.add("T8", not probs, f"{rid}: " + ("; ".join(probs) if probs else facts))
             # T4: trace_url
             url = (det or {}).get("ui_url") if isinstance(det, dict) else None
             want_ui = self.expect.get(self.entry.get("type"), {}).get("ui", True)
@@ -688,9 +837,17 @@ class Verifier:
         if lvl == "none" or not model:
             self.r.add("T6", None, f"model filter: level={lvl} model={model}")
         else:
+            # The batch may run a second model (second-model): only the turns
+            # on this model must come back, and none of the others.
+            want_ids = {
+                o["trace_id"] for o in self.oracle.values() if o["row"].get("model") == model
+            }
             got = {r["traceId"] for r in self.search(model=model, limit=200)}
             self.r.add(
-                "T6", ids <= got, f"model={model} ({lvl}) → {len(ids & got)}/{len(ids)} batch turns"
+                "T6",
+                want_ids <= got and not ((ids - want_ids) & got),
+                f"model={model} ({lvl}) → {len(want_ids & got)}/{len(want_ids)} turns on it, "
+                f"{len((ids - want_ids) & got)} on another model",
             )
         lvl = self.level("min_duration")
         if lvl == "none":
@@ -785,20 +942,24 @@ class Verifier:
         if not all(res.values()):
             self.r.add("M2", False, "cannot compare: instrument missing")
             return
-        # Live oracle totals
+        # Live oracle totals. Buckets are epoch-aligned, so one window-wide
+        # bucket can start before the window and pull in an earlier batch the
+        # live store still holds (a fresh backend has none): read the live
+        # store in one-second buckets, which the window bounds exactly.
+        live_bucket = 1 if self.end_s - self.start_s < 4000 else bucket
         _, lt = self.h.get(
             "/local/metrics/query",
             {
                 "name": "hermes.token.usage",
                 "agg": "sum",
                 "group_by": "token_type",
-                "bucket_s": bucket,
+                "bucket_s": live_bucket,
                 **win,
             },
         )
         _, lc = self.h.get(
             "/local/metrics/query",
-            {"name": "hermes.model.usage", "agg": "count", "bucket_s": bucket, **win},
+            {"name": "hermes.model.usage", "agg": "count", "bucket_s": live_bucket, **win},
         )
         live_tokens = series_totals(lt or {})
         live_calls = sum(series_totals(lc or {}).values())

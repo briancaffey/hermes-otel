@@ -11,9 +11,7 @@ description: "OpenLIT — self-hosted, OTel-native LLM observability for Hermes 
 **Signals:** traces + metrics + logs. **Deployment:** local (docker compose, two containers, about 560 MB resident) or Kubernetes via the official Helm chart. **Cost:** open source, no account.
 
 :::tip Verified live
-One real `hermes` turn through `type: openlit` into the bundled compose stack (OpenLIT 2.1.0, hermes-otel 1.23 branch, 2026-10-08) stored 5 spans (`agent`, `llm.*`, two `api.*`, `tool.terminal`), 43 log records carrying the trace id, 4 sum and 7 histogram metric names, all read back from ClickHouse. See [Verified behavior](#verified-behavior).
-
-Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **OpenLIT 2.2.0 with ClickHouse 24.4.4.113.** Read back: ClickHouse SQL: 28 spans (the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record), 147 log records, 123 sum and 118 histogram metric rows (for example `hermes.model.usage`).
 :::
 
 ## Quick start

@@ -1,4 +1,3 @@
-version: "3"
 x-common: &common
   networks:
     - signoz-net
@@ -9,7 +8,7 @@ x-common: &common
       max-file: "3"
 x-clickhouse-defaults: &clickhouse-defaults
   !!merge <<: *common
-  image: clickhouse/clickhouse-server:25.5.6
+  image: clickhouse/clickhouse-server:25.12.11.4
   tty: true
   labels:
     signoz.io/scrape: "true"
@@ -39,7 +38,7 @@ x-clickhouse-defaults: &clickhouse-defaults
     - CLICKHOUSE_SKIP_USER_SETUP=1
 x-zookeeper-defaults: &zookeeper-defaults
   !!merge <<: *common
-  image: signoz/zookeeper:3.7.1
+  image: signoz/zookeeper:3.9.3
   user: root
   labels:
     signoz.io/scrape: "true"
@@ -60,7 +59,7 @@ x-db-depend: &db-depend
 services:
   init-clickhouse:
     !!merge <<: *common
-    image: clickhouse/clickhouse-server:25.5.6
+    image: clickhouse/clickhouse-server:25.12.11.4
     container_name: signoz-init-clickhouse
     command:
       - bash
@@ -109,7 +108,7 @@ services:
       # - ./common/clickhouse/storage.xml:/etc/clickhouse-server/config.d/storage.xml
   signoz:
     !!merge <<: *db-depend
-    image: signoz/signoz:${VERSION:-v0.119.0}
+    image: signoz/signoz:v0.154.0
     container_name: signoz
     ports:
       # SigNoz UI — upstream default is 8080, changed here to avoid the
@@ -135,7 +134,7 @@ services:
       retries: 3
   otel-collector:
     !!merge <<: *db-depend
-    image: signoz/signoz-otel-collector:${OTELCOL_TAG:-v0.144.2}
+    image: signoz/signoz-otel-collector:v0.166.0
     container_name: signoz-otel-collector
     entrypoint:
       - /bin/sh
@@ -166,7 +165,7 @@ services:
       - "${SIGNOZ_OTLP_HTTP_PORT:-4328}:4318" # OTLP HTTP receiver
   signoz-telemetrystore-migrator:
     !!merge <<: *db-depend
-    image: signoz/signoz-otel-collector:${OTELCOL_TAG:-v0.144.2}
+    image: signoz/signoz-otel-collector:v0.166.0
     container_name: signoz-telemetrystore-migrator
     environment:
       - SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_DSN=tcp://clickhouse:9000

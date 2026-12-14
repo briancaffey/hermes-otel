@@ -38,5 +38,5 @@ curl -s -X POST http://localhost:9999/v1/query --data-binary "SELECT metric_name
 - The query API accepts exactly one `SELECT` over an allow-list of tables
   (`sigiro_spans`, `sigiro_logs`, `sigiro_metrics_{gauge,sum,histogram,exp_histogram}`,
   `sigiro_profiles`, `sigiro_anomalies`); no `SHOW TABLES`, no CTEs.
-- Unpinned `latest` image, no release tags, no licence. Treat as a free binary.
+- Pinned to `0.1.0` (2026-12-14); no licence. Treat as a free binary.
 - OTLP is published on 4377/4378 (not 4317/4318) so it can run next to LGTM.

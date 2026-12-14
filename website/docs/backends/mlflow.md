@@ -11,7 +11,7 @@ description: "MLflow 3.6+ as a Hermes trace backend — OTLP/HTTP traces into an
 **Signals:** traces only. **Deployment:** self-hosted (one container with SQLite is enough), the official Helm chart, or Databricks-managed MLflow. **Cost:** open source, no account.
 
 :::tip Verified live
-One real `hermes` turn through `type: mlflow` into the bundled compose stack (MLflow 3.16.1, 2026-10-08) exported 5 spans in two batches, both `SUCCESS`; MLflow's search API returned the trace with `state: OK`, `mlflow.trace.session` set to the Hermes session id and `mlflow.trace.tokenUsage` computed from the span attributes (28 673 input, 125 output tokens). See [Verified behavior](#verified-behavior).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **MLflow v3.18.1.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record; `chat` spans are CLIENT; each trace's `mlflow.trace.tokenUsage` equals the sum of its chat spans.
 :::
 
 ## Quick start

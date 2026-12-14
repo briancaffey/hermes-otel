@@ -38,7 +38,7 @@ services:
     # 3.14.0, collector 0.160.0. Verified 2026-09-26 to listen on exactly the
     # ports mapped below (the collector's own exporters use 4417/4418/9099
     # inside the container; they are not receivers). Bump deliberately.
-    image: docker.io/grafana/otel-lgtm:0.34.0
+    image: docker.io/grafana/otel-lgtm:0.43.0
     container_name: hermes-otel-lgtm
     restart: unless-stopped
     environment:

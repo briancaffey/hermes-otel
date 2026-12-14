@@ -65,4 +65,4 @@ docker exec hermes-otel-langwatch-clickhouse clickhouse-client --password langwa
   8 GB for the full stack.
 - Evaluations, topic clustering and the optimisation studio need the dropped
   `langwatch_nlp` / `langevals` services.
-- `latest` image tag (upstream publishes digests only).
+- Pinned to `3.35.0` (2026-12-14); Dependabot bumps it. On 3.35.0 `mint-api-key.py` does not finish: use the UI (Settings → API keys), not checked on 3.35.0; see QUIRKS.md.

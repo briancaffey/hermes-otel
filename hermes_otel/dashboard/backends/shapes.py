@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 # The attributes a trace-list card carries, in the order the adapters ask a
@@ -540,7 +540,7 @@ def card_from_trace(
         elif root.parent_id:
             return None
         else:
-            card = root if ok(root) else None
+            card = root if ok(root) or ok(_root_as_turn(root, rows)) else None
         if card is None:
             return None
         row = card.card(len(rows))
@@ -551,6 +551,19 @@ def card_from_trace(
     if f.name_prefix:
         return matched.card(len(rows))
     return as_root_row(matched.card(len(rows)), root)
+
+
+def _root_as_turn(root: SpanRow, rows: Sequence[SpanRow]) -> SpanRow:
+    """The 2.0 session root with the attributes of its turn that it lacks
+    (the model above all), so a roots-only re-check of ``model=`` passes
+    where the list row shows that model (``describe_turn``). Any other root
+    is returned as is."""
+    if root.name not in SESSION_SPANS:
+        return root
+    turn = next((r for r in rows if r.name == TURN_SPAN and r.parent_id == root.span_id), None)
+    if turn is None:
+        return root
+    return replace(root, attrs={**turn.attrs, **root.attrs})
 
 
 def as_root_row(row: Dict[str, Any], root: SpanRow) -> Dict[str, Any]:

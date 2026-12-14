@@ -221,8 +221,8 @@ metric and log exporters.
 - There is no default admin: you create the first one through the setup flow
   at `http://localhost:3301` (see *First-run setup*). The JWT secret is pinned to `secret` in the compose
   file for local use — do not expose this stack to the public internet.
-- `VERSION` and `OTELCOL_TAG` env vars pin the SigNoz image and collector
-  versions (`v0.119.0` / `v0.144.2` at time of import).
+- The SigNoz image and collector are pinned in the compose file
+  (`v0.154.0` / `v0.166.0` since 2026-12-14); Dependabot bumps them.
 
 ## Quirks
 - Nothing is accepted until an admin exists (see *First-run setup*): the

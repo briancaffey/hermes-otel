@@ -11,7 +11,7 @@ description: "LangWatch as a Hermes backend — OTLP/HTTP traces, metrics and lo
 **Signals:** traces + metrics + logs. **Deployment:** self-hosted (the trimmed compose, five containers, about 1.9 GB resident, five minutes to first health), the official Helm chart, or LangWatch cloud. **Cost:** open source; the cloud has a free tier.
 
 :::tip Verified live
-One real `hermes` turn through `type: langwatch` into the bundled compose stack (2026-10-08): three span batches and eight log batches all `SUCCESS`, one metrics flush; LangWatch's ClickHouse then held 5 stored spans, 39 log records and 73 metric data points, and its search API returned the trace with `thread_id` = the Hermes session id. See [Verified behavior](#verified-behavior).
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **LangWatch 3.35.0.** Read back: nothing. The stack started (health 204), but `mint-api-key.py` no longer finishes on 3.35.0 and the project key is no longer readable from Postgres, so no turn was sent (see Quirks).
 :::
 
 ## Quick start

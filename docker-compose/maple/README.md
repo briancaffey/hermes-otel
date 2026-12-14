@@ -49,5 +49,5 @@ Verified 2026-10-05: 6 spans, 40 logs, 40 sum + 42 histogram rows from one turn.
 - The `ai_trace_index` view was still empty 6 s after ingest, so whether Maple's
   AI views pick up the plugin's attributes is unverified.
 - Column names are PascalCase (`TraceId`, `SpanName`, `ServiceName`).
-- Pinned to release v0.0.23 via `MAPLE_VERSION`; the Dockerfile supports
+- Pinned to release v0.6.4 via `MAPLE_VERSION`; the Dockerfile supports
   amd64 and arm64.
