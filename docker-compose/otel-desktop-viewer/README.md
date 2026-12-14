@@ -9,7 +9,7 @@ OTLP/HTTP receivers with no auth, so the plugin talks to them with the generic
 |---|---|---|
 | What | a browser UI on an embedded DuckDB, with a JSON-RPC read API | a terminal UI, in memory, no read API |
 | This folder | `docker-compose.yaml` (one container) | a `docker run` line below; it only works attached to a terminal |
-| Version verified | v0.5.0 image (2026-08-24), 263 MB, ~105 MB resident | 0.7.5 image (2026-09-12), 144 MB, ~30 MB resident |
+| Version verified | v0.9.1 image (2026-12-14) | 0.7.5 image (2026-09-12), 144 MB, ~30 MB resident |
 | Signals | traces, metrics, logs | traces, metrics, logs |
 | Licence | Apache-2.0 | Apache-2.0 |
 
@@ -47,49 +47,32 @@ The startup banner reads `✓ otel-desktop-viewer at http://localhost:4428/v1/tr
 `export otel-desktop-viewer: N span(s) -> SUCCESS` and the same for logs.
 
 ### Verify (JSON-RPC 2.0 at `POST /rpc`)
-Parameters are named; times are Unix **nanoseconds** as numbers or decimal
-strings. `getStats` takes none:
+`getStats` counts everything; `query` runs read-only DuckDB SQL (new in v0.9):
 ```bash
-NOW=$(python3 -c 'import time; print(int(time.time()*1e9))')
 curl -s -X POST http://localhost:3070/rpc -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"getStats","params":{}}'
-# the newest traces in a window: traceID, rootSpan {serviceName, name}, startTime, durationNs, spanCount, errorCount
 curl -s -X POST http://localhost:3070/rpc -H 'Content-Type: application/json' \
-  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"searchTraces\",\"params\":{\"startTime\":0,\"endTime\":$NOW}}"
-# every span of one trace, attributes typed ({key, value, type})
-curl -s -X POST http://localhost:3070/rpc -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"searchSpans","params":{"traceID":"<trace id>"}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"query","params":{"sql":"select name, kind, status_code from spans limit 20","limit":20}}'
 ```
-Other methods in v0.5.0: `getTraceSpanCount`, `searchLogs` (`startTime`,
-`endTime`, `query`), `getLog`, `searchMetricSummaries`, `getMetric`,
-`getMetricAggregate`, `getTraceAttributes` / `getLogAttributes` /
-`getMetricAttributes`, `searchAttributes`, `getAttributesByTraceID`, and the
-`clear*` / `delete*` methods. An unknown method answers
-`JSON RPC method not found`; a wrong parameter name is spelled out in the error.
+`rpc.discover` lists every method (`searchTraceSummaries`, `getTraceView`, …).
+In SQL, `trace_id` is a UUID and span ids are integers (`printf('%016x', span_id)`
+gives the hex id); read attributes with `variant_extract(attributes, '<key>')`.
 
-Verified 2026-10-11 (v0.5.0, hermes-otel 1.24.0 branch): one Hermes turn stored
-one trace of 5 spans (1.x span names: `agent` root, `llm.*`, two `api.*`, `tool.terminal`), 27
-log records and 13 metric names (74 data points); a later turn whose
-`tool.read_file` failed showed `errorCount: 2` on its trace summary. The three
-turns together: 3 traces, 26+ spans, 97 log records.
+Verified 2026-12-14 (v0.9.1, hermes-otel 2.0 unreleased branch): four turns on
+two models stored 4 traces of 28 spans, 148 log records (43 with a trace id)
+and 17 metric names (241 data points); the 2.0 span tree, kinds, status and
+chat-span tokens read back over `query` equal the plugin's local record.
 
 ### Caveats
 - **Generic type**: `type: otlp` with the full `/v1/traces` URL; the plugin
   derives `/v1/metrics` and `/v1/logs` from it. All three signals default on.
-- **The `query` parameter is not a string.** `searchTraces`, `searchSpans` and
-  `searchLogs` take the UI's *parsed* query tree (JSON); a query string such as
-  `name = agent` answers `Invalid query`. The grammar the UI parses is
-  `field operator value` with `and` / `or` / parentheses, operators `=`, `!=`,
-  `<`, `>`, `=~`, `contains`, `in`, `regexp`. Search in the UI, or filter the
-  `searchTraces` result client-side (`rootSpan.name`, `errorCount`).
-- **No OTLP JSON export and no SQL in v0.5.0.** The current `main` documents
-  `GET /export/traces/{id}` and a read-only `query` method; the v0.5.0 image
-  has neither (an unknown `GET` path returns the app's HTML with `200`; `query`
-  is `method not found`). Change the pinned tag in the compose file when they ship.
+- **v0.9 replaced the v0.5 read API.** `searchTraces` and `searchSpans` are
+  gone (`method not found`, or named parameters refused); use `query` or
+  `searchTraceSummaries` / `getTraceView`.
 - Logs emitted outside a turn (plugin start-up, shutdown) carry no trace id.
 - Storage is per container volume; `down -v` wipes it. The upstream release
-  notes say v0.5.0 changed the on-disk schema, so wipe the volume when
-  changing the image tag.
+  notes change the on-disk schema between releases, so wipe the volume
+  when changing the image tag.
 - Port 3070 and 4428 collide with nothing else in this directory.
 
 ## otel-tui (no compose file)

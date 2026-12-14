@@ -37,4 +37,4 @@ curl -s 'http://localhost:16686/api/traces?service=hermes-agent&limit=1' | head 
 - Traces only; metrics and logs are off for the `jaeger` type.
 - Binds **4318**, the same OTLP/HTTP port as the LGTM stack; run one of the two.
 - In-memory: everything is gone when the container stops.
-- `all-in-one:latest` will never move past 1.76.0; upstream development is on v2.
+- Pinned to `all-in-one:1.76.0`, the last v1 release; upstream development is on v2.

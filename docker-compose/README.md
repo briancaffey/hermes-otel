@@ -213,9 +213,9 @@ footprint) is in [`QUIRKS.md`](QUIRKS.md). The ones below are the first you meet
   keys. The plugin's Jaeger and Langfuse dashboard adapters handle the newer
   APIs: Jaeger's probes for `/api/v3` (#245) and Langfuse's reads the v2
   observations (#246).
-- **Released images that need help.** OpenLIT 2.1.0 needs the Collector config
-  mounted or nothing listens on 4318; Laminar's published frontend skips
-  creating its Quickwit indexes; Langtrace's upstream ClickHouse healthcheck
+- **Released images that need help.** OpenLIT 2.1.0 needed the Collector config
+  mounted or nothing listened on 4318 (2.2.0 has its own receiver); Laminar's
+  published frontend skips creating its Quickwit indexes; Langtrace's upstream ClickHouse healthcheck
   never passes (`localhost` → `::1`). Each folder carries the fix.
 - **Anonymous telemetry** is switched off in every file where upstream has a
   knob (OpenLIT, Opik, Laminar, Langtrace, Tempo, Grafana, Parseable).

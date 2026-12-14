@@ -33,16 +33,14 @@ logs:
 docker exec hermes-otel-openlit-clickhouse clickhouse-client --user default --password OPENLIT -d openlit \
   -q "SELECT 'traces',count() FROM otel_traces UNION ALL SELECT 'logs',count() FROM otel_logs UNION ALL SELECT 'hist',count() FROM otel_metrics_histogram"
 ```
-Verified 2026-10-05: 6 spans, 41 logs, 7 sum + 7 histogram metric names from one
-Hermes turn.
+Verified 2026-12-14 (2.2.0, hermes-otel 2.0 unreleased branch): four turns
+stored 28 spans, 147 logs, 123 sum and 118 histogram metric rows.
 
 ## Caveats
-- **The mounted `otel-collector-config.yaml` is required** with the released
-  image (2.1.0, what `latest` resolved to on 2026-10-05): it runs an embedded
-  Collector under an OpAMP supervisor that reads `/etc/otel/otel-collector-config.yaml`.
-  Without the mount nothing listens on 4317/4318 and exports fail with
-  "connection reset by peer". Upstream main replaced the Collector with a
-  first-party receiver (PR #1588); when that ships, the mount is simply unused.
+- **The mounted `otel-collector-config.yaml` was required up to 2.1.0**: that
+  image ran an embedded Collector that read it, and without the mount nothing
+  listened on 4317/4318. 2.2.0 (pinned since 2026-12-14) runs its own
+  `otlp-receiver` instead and took all three signals; the mount is now unused.
 - The UI logs `Unknown table … otel_traces` errors until the first span creates
   the tables; harmless.
 - `TELEMETRY_ENABLED` is forced to `false` here (upstream defaults it on).
