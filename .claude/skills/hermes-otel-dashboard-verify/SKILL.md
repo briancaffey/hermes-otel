@@ -77,8 +77,9 @@ backend in that window shows up as a mismatch.
 
 ### The checks
 
-Every check has an id; the report lists them in this order. "Live" means the
-local store of the same profile, read through `/local/*`.
+Every check has an id; the report lists them in this order. "Live" (the
+`live` row of the report) is the oracle: the local store of the same profile,
+read through `/local/*`.
 
 **S — status and contract**
 - `S1` the source is in `/status.available` with `supported: true`; its

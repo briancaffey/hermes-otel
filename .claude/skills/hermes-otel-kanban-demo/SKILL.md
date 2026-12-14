@@ -40,7 +40,7 @@ Resource (from `HERMES_KANBAN_TASK` / `_BOARD` / `_RUN_ID`, #357).
 
 ```bash
 # backend running (see hermes-otel-backends); the profile's hermes_otel.yaml
-# lists it. The dispatcher AND the workers run under this profile, so one live
+# lists it. The dispatcher AND the workers run under this profile, so one local
 # store and one backend receive everything.
 uv run --extra dev python scripts/kanban_demo/run_demo.py --profile minimal \
     --jaeger-url http://localhost:16686

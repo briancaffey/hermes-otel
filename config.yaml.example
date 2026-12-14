@@ -95,7 +95,7 @@
 # mode: read_write
 
 # Add NeMo Relay's own OTLP exporters (its plugins.toml) as read_only backends,
-# so the Dashboard reads what Relay wrote. `true` finds the file the way Relay
+# so Hermes Desktop reads what Relay wrote. `true` finds the file the way Relay
 # does (HERMES_NEMO_RELAY_PLUGINS_TOML, then ~/.config/nemo-relay/plugins.toml);
 # or give the path. See /guides/nemo-relay.
 # relay_config: ""
@@ -168,7 +168,7 @@
 
 # Tool commands, tool targets and error text are recorded in every
 # content_capture mode, `off` included. Set one to false to leave that text
-# out of every span and event, for every backend and the dashboard's store:
+# out of every span and event, for every backend and the local store:
 #   capture_tool_command   hermes.tool.command, hermes.turn.tool_commands
 #   capture_tool_target    hermes.tool.target (file path or URL),
 #                          hermes.turn.tool_targets
@@ -200,7 +200,7 @@
 #
 # Opt-in: forward Python `logging` records to every log-capable backend
 # (SigNoz, Loki via LGTM, OpenObserve, Uptrace, Parseable, Honeycomb, any
-# OTLP collector) and to the dashboard's Logs tab. One processor runs ahead
+# OTLP collector) and to the local store (the Logs view). One processor runs ahead
 # of every sink: it stamps the trace/span ids of the turn the line belongs to
 # (exactly, never by guessing), adds the session attributes, drops Hermes'
 # host-internal record attributes and redacts secrets with Hermes' own
@@ -409,8 +409,8 @@
 # ── Local store ───────────────────────────────────────────────────────────────
 #
 # A SQLite file on this machine ($HERMES_HOME/hermes_otel_local.db) that keeps
-# the most recent spans, metrics and logs, so the Dashboard, the Desktop page
-# and otel.py work with NO backend. The gateway writes it, the dashboard
+# the most recent spans, metrics and logs, so Hermes Desktop, the web dashboard
+# and otel.py work with NO backend. The gateway writes it, the plugin API
 # process reads it. Each signal keeps its last max_rows rows; rows older than
 # retention_hours are dropped (0 = only the row cap). A recent-activity buffer,
 # not a record: configure a backend for history. `local_store: false` opens
@@ -581,7 +581,7 @@
 # roll-up. Preset off for `opik` and `langwatch`, which sum usage over every
 # span and would show the turn's tokens more than once (#327); `true` overrides.
 #
-# `ui_url:` links the entry's card in the dashboard's Settings tab to the
+# `ui_url:` links the entry's card in the Setup view to the
 # backend's web UI (needed where the UI is not on the OTLP origin, e.g.
 # Grafana for `lgtm`, Jaeger's :16686, SigNoz's :8080).
 #

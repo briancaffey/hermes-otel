@@ -11,21 +11,20 @@ description: >-
 
 # Observability for your Hermes agent
 
-This skill is shipped by the **hermes-otel** plugin and registered as
-`hermes_otel:observability`. The plugin records every turn as one
-OpenTelemetry trace: the session, each model call, each API round-trip, each
-tool call, approvals, loaded skills and delegated sub-agents, plus token, cost
-and latency metrics and (optionally) logs. Spans go to the backends you
-configured **and** to a local SQLite local store, so there is always something
-to query, even with no backend at all.
+The **hermes-otel** plugin ships this skill as `hermes_otel:observability`.
+The plugin records every turn as one OpenTelemetry trace: the session, each
+model call, each tool call, approvals, loaded skills and sub-agents, plus
+token, cost and latency metrics and, optionally, logs. Spans go to the
+configured backends and to the local store (a SQLite file), so there is
+always something to query, even with no backend.
 
-> 🪞 Opening this skill emits a `hermes.skill observability` span in the very trace you
-> are about to inspect. Observability, observing itself.
+Loading this skill adds a `hermes.skill observability` span to the current
+trace.
 
 ## The tool: `otel.py`
 
-A terminal query tool ships next to this skill. Run it with the `terminal`
-tool; it needs only Python 3 and the standard library for the local store:
+A query tool ships next to this skill. Run it with the `terminal` tool. It
+needs only Python 3 for the local store:
 
 ```bash
 python3 ${HERMES_SKILL_DIR}/scripts/otel.py <command> [options]
@@ -73,9 +72,9 @@ retried), and the `execute_tool <tool>` spans. A skill load is
 `hermes.skill <name>`, an approval `hermes.approval <pattern>`, and a sub-agent's
 run is its own `invoke_agent hermes.session` under the turn that delegated it.
 
-Each line: the span name with the tree guides from the README, its duration,
-where it sits in the turn, and what matters for its kind. A span whose status
-is `ERROR` ends with `ERROR: <message>`.
+Each line shows the span name, its duration, where it sits in the turn, and
+a summary for its kind. A span with status `ERROR` ends with
+`ERROR: <message>`.
 
 ## Recipes
 
@@ -109,20 +108,17 @@ python3 ${HERMES_SKILL_DIR}/scripts/otel.py sql "select name, json_extract(data,
 ## Traces over MCP
 
 If tools named `mcp__otel__*` (or `<server>__search_traces`, `get_llm_usage`,
-`find_errors`, `get_trace`, …) are available, an `opentelemetry-mcp` server is
-registered and reads the same Jaeger or Tempo backend the plugin exports to.
-Prefer those tools for cross-session trace search, error hunting and per-model
-token totals when the user asks about traces in that backend; use `otel.py` for
-metrics, logs, SQL, the local store and any backend the server does not read.
-Caveats to state when you report their numbers: `opentelemetry-mcp` 0.2.2 was
-checked against hermes-otel 1.x, whose spans had other names; with 2.0's
-names (`chat <model>` for a model call, `execute_tool <tool>` for a tool) its
-model-call counts and `get_trace` have not been re-checked, so cross-check a
-count with `otel.py stats --source <backend>` before reporting it.
-`list_llm_tools_tool` fails in 0.2.2; use `search_spans_tool` with
-`operation_name: "execute_tool <name>"`. Without the server
-nothing here changes: `otel.py` is complete on its own, and `mcp-config` prints
-the registration for the user.
+`find_errors`, `get_trace`, …) are available, an `opentelemetry-mcp` server
+reads the same Jaeger or Tempo backend the plugin exports to. Use those tools
+for trace search, errors and per-model token totals in that backend. Use
+`otel.py` for metrics, logs, SQL, the local store and other backends.
+
+Caveats for `opentelemetry-mcp` 0.2.2: its model-call counts and `get_trace`
+are not verified with the 2.0 span names (`chat <model>`, `execute_tool <tool>`).
+Cross-check a count with `otel.py stats --source <backend>` before you report
+it. `list_llm_tools_tool` fails; use `search_spans_tool` with
+`operation_name: "execute_tool <name>"`. Without the server, `otel.py` is
+complete on its own, and `mcp-config` prints the registration for the user.
 
 ## Report evidence, not impressions
 
@@ -142,8 +138,9 @@ the registration for the user.
 - **Backends lag.** A trace can take seconds to appear in a backend after the
   turn ends, and Prometheus-style metrics go stale a few minutes after the
   process exits. The local store is immediate.
-- **Logs need `capture_logs: true`.** An empty `logs` result is usually that,
-  not an absence of problems.
+- **Logs need `logs.capture: true`** (or `logs.events.enabled: true` for
+  events). An empty `logs` result usually means that, not that nothing went
+  wrong.
 
 ## If a command fails
 
@@ -172,14 +169,15 @@ backends:
     user_env: OPENOBSERVE_USER
     password_env: OPENOBSERVE_PASSWORD
     metrics: true                                    # traces + metrics + logs
-capture_logs: true
+logs:
+  capture: true
 ```
 
 At startup the log prints one `[hermes-otel] ✓ <Backend> at <endpoint>` line
 per configured backend (and `✓ Multi-backend fan-out active` when there are two
 or more). Knobs that change what this tool can show: `local_store.enabled`
 (the local store; on by default), `local_store.max_rows` and
-`local_store.retention_hours` (how much it keeps), `capture_logs` (logs),
+`local_store.retention_hours` (how much it keeps), `logs.capture` (logs),
 `content_capture` (`full`, `preview` or `off`: how much of prompts, responses
 and tool I/O is recorded), `skill_spans` (the `hermes.skill <name>` spans),
 `host_metrics` (CPU/GPU per tool call). The full list, every backend and the

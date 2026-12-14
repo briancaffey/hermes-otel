@@ -123,3 +123,23 @@ configuration pages:
   milestone report (Desktop page screenshots, the Azure trace screenshots).
 - `CHANGELOG.md` is generated and keeps its history.
 - No 2.0 re-measurement of the backend "Verified" blocks or the MCP query server page.
+
+## 2026-12-14: after the docs edit for 2.0
+
+Second audit, after the local-store rename, read and write modes, the About view and the
+docs edit. Same `git grep` method; excluded as above plus `scripts/dashboard_verify/out/`
+(recorded runs).
+
+| Question | Result |
+|---|---|
+| "live store" as the current name | 0 lines in `website/docs` outside the backend pages; the migration guide names it once as the 1.x term. Still in `website/docs/backends/{aspire,gigapipe,langsmith,latitude,mlflow,opik,victoria,quirks}.md`, `docker-compose/QUIRKS.md:295,551` and two comments in `scripts/dashboard_verify/verify_dashboard.py` (the harness still calls its oracle "live"). |
+| `dashboard_live*` / `HERMES_OTEL_DASHBOARD_LIVE*` | Only in the rename tables (migration guide, env-var reference, local-store page, README banner), `plugin_config.py` (the rename map) and tests. |
+| Web dashboard as the main UI | Fixed in the docs, README, `config.yaml.example` and the `local_store_enabled` field text. Hermes Desktop is the main UI; the dashboard page is titled "deprecated by Hermes". |
+| `latest` image tags | None in the pages outside `website/docs/backends/`. In the backend paths: `viewers.md:74` and `docker-compose/otel-desktop-viewer/README.md:86` (`otel-tui:latest`, a `docker run` line); dated records in `agenta.md:80`, `azure-monitor.md:122`, `phoenix.md:71`, `quirks.md:553`, `docker-compose/QUIRKS.md:549`. |
+| 1.x span names in backend pages | 46 lines in `website/docs/backends/*.md` and 30 in `docker-compose/**` still quote 1.x names (mostly the dated "Verified" blocks); left to the backend agent. |
+| Counts | Hooks: 35 everywhere (`plugin.yaml` `provides_hooks`). Backend types: 26 plus generic OTLP (`backend_specs.SPECS` = 27 with `otlp`). Parity checks: 57 (`parity.checks.REGISTRY`). Metric instruments: 41, 37 recorded by default, plus 5 host metrics (`instruments._INSTRUMENTS`, `InstrumentSpec.recorded`); the parity run's "30 metric families" is what one export held, and the metrics page says so. Query adapters: 14 classes (`dashboard.backends._ADAPTERS`). |
+| Deprecated ms histograms | Docs and `instruments.py:411` said "removed in 2.0"; they are still exported (`deprecated=True` at `instruments.py:243,293,408`). Fixed in the docs and the comment. |
+| `OTEL_SERVICE_NAME` | The env-var reference said "No effect"; `pipeline.py:556-563` uses it first. Fixed. |
+
+Checks: `cd website && npm run build` exit 0; generators (`gen_config_docs.py`,
+`gen_semconv.py --check`, `parity.docs_tables --check`) report no drift.
