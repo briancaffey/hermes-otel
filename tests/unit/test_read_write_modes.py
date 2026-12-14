@@ -23,17 +23,25 @@ class TestParse:
             ("ro", "read_only"),
             ("wo", "write_only"),
             ("rw", "read_write"),
-            ("off", None),
+            ("off", "off"),
+            ("false", "off"),
+            (False, "off"),
             ("nonsense", None),
             (True, None),
+            (1, None),
             (None, None),
         ],
     )
     def test_parse_mode(self, raw, expected):
         assert modes.parse_mode(raw) == expected
 
-    def test_off_only_where_allowed(self):
-        assert modes.parse_mode("off", allow_off=True) == "off"
+    @pytest.mark.parametrize("raw", [True, "true", "On", "yes", "inherit"])
+    def test_true_inherits(self, raw):
+        assert modes.inherits(raw)
+
+    @pytest.mark.parametrize("raw", [False, None, "off", "read_only", 1])
+    def test_other_values_do_not_inherit(self, raw):
+        assert not modes.inherits(raw)
 
     def test_reads_and_writes(self):
         assert modes.writes("read_write") and modes.reads("read_write")
@@ -43,10 +51,17 @@ class TestParse:
 
 
 class TestSignalRule:
-    def test_false_keeps_the_read_half(self):
-        """1.x ``traces: false`` (a query-only entry) still reads."""
-        assert modes.signal_mode("read_write", False) == "read_only"
-        assert modes.signal_mode("write_only", False) == "off"
+    @pytest.mark.parametrize("base", ["read_write", "write_only", "read_only"])
+    def test_false_is_off(self, base):
+        """``logs: false`` and YAML's bare ``logs: off`` mean what they say:
+        neither exported nor read."""
+        assert modes.signal_mode(base, False) == "off"
+        assert modes.signal_mode(base, "false") == "off"
+
+    @pytest.mark.parametrize("base", ["read_write", "write_only", "read_only"])
+    def test_true_inherits_the_entry_mode(self, base):
+        assert modes.signal_mode(base, True) == base
+        assert modes.signal_mode(base, "on") == base
 
     def test_a_mode_string_replaces_the_entry_mode(self):
         assert modes.signal_mode("read_only", "write_only") == "write_only"
@@ -118,6 +133,60 @@ class TestConfigSurface:
         monkeypatch.setenv("HERMES_OTEL_MODE", "ro")
         assert pc.load_config(path=f).mode == "read_only"
 
+    @pytest.mark.parametrize(
+        "text,expected",
+        [("off", "off"), ("false", "off"), ("on", "read_write"), ("true", "read_write")],
+    )
+    def test_bare_booleans_at_the_top_level(self, tmp_path, text, expected):
+        f = tmp_path / "hermes_otel.yaml"
+        f.write_text(f"mode: {text}\n", encoding="utf-8")
+        assert pc.load_config(path=f).mode == expected
+
+    @pytest.mark.parametrize("env,expected", [("false", "off"), ("on", "read_write")])
+    def test_boolean_words_in_the_env(self, tmp_path, monkeypatch, env, expected):
+        monkeypatch.setenv("HERMES_OTEL_MODE", env)
+        assert pc.load_config(path=tmp_path / "none.yaml").mode == expected
+
+    @pytest.mark.parametrize(
+        "text,expected",
+        [("off", "off"), ("false", "off"), ("on", "write_only"), ("true", "write_only")],
+    )
+    def test_bare_booleans_in_the_local_store_block(self, tmp_path, text, expected):
+        f = tmp_path / "hermes_otel.yaml"
+        f.write_text(f"mode: write_only\nlocal_store:\n  mode: {text}\n", encoding="utf-8")
+        cfg = pc.load_config(path=f)
+        assert cfg.local_store_effective_mode() == expected
+
+    def test_top_level_off_writes_and_reads_nothing(self):
+        cfg = HermesOtelConfig(mode="off")
+        bc = BackendConfig(type="jaeger", endpoint="http://localhost:4318/v1/traces")
+        assert set(signal_modes(bc, cfg.mode).values()) == {"off"}
+        assert not cfg.local_store_writes() and not cfg.local_store_reads()
+
+    @pytest.mark.parametrize(
+        "text,expected", [("off", "off"), ("false", "off"), ("on", "read_only")]
+    )
+    def test_bare_booleans_on_a_backend_entry(self, text, expected, caplog):
+        import yaml
+
+        raw = yaml.safe_load(
+            f"- {{type: jaeger, endpoint: 'http://localhost:4318/v1/traces', mode: {text}}}"
+        )
+        with caplog.at_level(logging.WARNING, logger="hermes_otel"):
+            (bc,) = coerce_backends(raw)
+        assert set(signal_modes(bc, "read_only").values()) == {expected}
+        assert "is not one of" not in caplog.text
+
+    @pytest.mark.parametrize("text", ["off", "false"])
+    def test_bare_off_on_a_signal_is_off(self, text):
+        import yaml
+
+        raw = yaml.safe_load(
+            f"- {{type: jaeger, endpoint: 'http://localhost:4318/v1/traces', traces: {text}}}"
+        )
+        (bc,) = coerce_backends(raw)
+        assert signal_modes(bc)["traces"] == "off"
+
     def test_local_store_mode_follows_the_top_level(self):
         cfg = HermesOtelConfig(mode="write_only")
         assert cfg.local_store_effective_mode() == "write_only"
@@ -161,10 +230,19 @@ class TestDashboardReaders:
         assert db.readable(by_name["in"]) and not db.readable(by_name["out"])
         assert db.entry_modes(by_name["in"])["traces"] == "read_only"
 
-    def test_query_only_spelling_still_reads(self, home):
+    @pytest.mark.parametrize("value", [False, "false", "off"])
+    def test_false_signal_is_neither_read_nor_written(self, home, value):
         from hermes_otel.dashboard import backends as db
 
-        entry = {"type": "jaeger", "endpoint": "http://localhost:4318/v1/traces", "traces": False}
+        entry = {"type": "jaeger", "endpoint": "http://localhost:4318/v1/traces", "traces": value}
+        assert db.entry_modes(entry)["traces"] == "off"
+        assert not db.readable(entry)
+
+    @pytest.mark.parametrize("value", [True, "true", "on"])
+    def test_true_signal_inherits(self, home, value):
+        from hermes_otel.dashboard import backends as db
+
+        entry = {"type": "jaeger", "mode": "read_only", "traces": value}
         assert db.entry_modes(entry)["traces"] == "read_only"
 
     def test_top_level_mode_from_the_file(self, home):

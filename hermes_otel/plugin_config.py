@@ -162,10 +162,19 @@ def _upper(text: str) -> str:
 
 
 def _mode_text(text: str) -> str:
-    from .modes import parse_mode
+    """A mode as written (``ro``, ``false`` …) as its name; ``true`` / ``on``
+    become ``inherit`` (the field's ``bool_as`` does the same for a bare bool)."""
+    from .modes import inherits, parse_mode
 
     norm = text.strip().lower().replace("-", "_")
-    return parse_mode(norm) or norm
+    return "inherit" if inherits(norm) else parse_mode(norm) or norm
+
+
+def _top_mode_text(text: str) -> str:
+    """The top-level ``mode``: as :func:`_mode_text`, with nothing above it to
+    inherit, so ``true`` is the default ``read_write``."""
+    out = _mode_text(text)
+    return "read_write" if out == "inherit" else out
 
 
 def _field(default: Any, doc: str, group: str, **rule: Any) -> Any:
@@ -367,10 +376,11 @@ class HermesOtelConfig:
     )
     mode: str = _field(
         "read_write",
-        "`read_write` · `write_only` · `read_only`: the default mode of every destination (the local store and each backend). `read_only` everywhere exports nothing and registers no hooks; the readers still read. See [Read and write modes](/configuration/read-write-modes)",
+        "`read_write` · `write_only` · `read_only` · `off`: the default mode of every destination (the local store and each backend). `read_only` everywhere exports nothing and registers no hooks; the readers still read. A bare `false` / `off` is `off`, `true` / `on` is `read_write`. See [Read and write modes](/configuration/read-write-modes)",
         "General",
         choices=MODES,
-        normalize=_mode_text,
+        normalize=_top_mode_text,
+        bool_as=("off", "read_write"),
     )
     relay_config: str = _field(
         "",
@@ -775,10 +785,11 @@ class HermesOtelConfig:
     )
     local_store_mode: Optional[str] = _field(
         None,
-        "`read_write` · `write_only` · `read_only`: whether the plugin writes the file and whether the readers open it; unset = the top-level `mode`; `local_store.mode`. See [Read and write modes](/configuration/read-write-modes)",
+        "`read_write` · `write_only` · `read_only` · `off`: whether the plugin writes the file and whether the readers open it; unset, `true` or `inherit` = the top-level `mode`, `false` = `off`; `local_store.mode`. See [Read and write modes](/configuration/read-write-modes)",
         "Local store",
-        choices=MODES,
+        choices=MODES + ("inherit",),
         normalize=_mode_text,
+        bool_as=("off", "inherit"),
     )
     local_store_log_min_level: str = _field(
         "INFO",
@@ -840,7 +851,8 @@ class HermesOtelConfig:
         """``off`` when the store is switched off, else its own ``mode``, else the top-level one."""
         if not self.local_store_enabled:
             return "off"
-        return self.local_store_mode or self.mode or "read_write"
+        own = self.local_store_mode if self.local_store_mode != "inherit" else None
+        return own or self.mode or "read_write"
 
     def local_store_writes(self) -> bool:
         """Whether the plugin writes the local store file."""

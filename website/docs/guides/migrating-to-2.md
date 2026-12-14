@@ -117,7 +117,7 @@ New log events (with `logs.events` on), named as NeMo Relay names its marks: `sk
 - **`disable_spans` family names**: `tool`, `api`, `llm`, `approval`, `skill`, `subagent`, `kanban`, `auxiliary`, `human_input`. `api` switches off the `chat` spans, `llm` the logical calls, `tool` the `execute_tool` spans and `subagent` a sub-agent's session span. A config file needs no change.
 - **Session ids**, `session.id` / `gen_ai.conversation.id` on every span, and the trace-per-turn default.
 - **Log records and event names** from 1.x.
-- **Backend configuration**: the `backends:` list from 1.x loads unchanged. `traces: false` on an entry still means "query only": in 2.0 terms the entry's traces are `read_only`. The local store's keys did change: see the next section.
+- **Backend configuration**: the `backends:` list from 1.x loads unchanged. One meaning changed: `traces: false` on an entry no longer means "query only". It now means `off`, neither exported nor read. Write `mode: read_only` (or `traces: read_only`) on a query-only entry. The local store's keys did change: see the next section.
 
 ## The local store
 
@@ -280,3 +280,4 @@ after:  FROM traces-* | WHERE name == "hermes.turn"
 5. If you counted "agent" spans by OpenInference kind, count `hermes.turn` instead.
 6. If you set `OTEL_SERVICE_NAME` in Hermes's environment for another tool, check that `service.name` is still what your backend filters on.
 7. Rename the local store keys and variables ([table above](#the-local-store)); delete the old `hermes_otel_live.db`.
+8. On a query-only backend entry, replace `traces: false` (and `metrics: false`, `logs: false`) with `mode: read_only`: `false` now means off.

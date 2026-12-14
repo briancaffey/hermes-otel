@@ -87,7 +87,8 @@
 # local store and every backend). read_write (default) exports and lets the
 # Dashboard, the Desktop page and otel.py read; write_only exports only;
 # read_only exports nothing and only reads (another exporter, such as NeMo
-# Relay, writes the data). A backend entry's own `mode:` and per-signal
+# Relay, writes the data); off does neither (so does false, or a bare off;
+# true or on keeps the inherited mode). A backend entry's own `mode:` and per-signal
 # `traces:` / `metrics:` / `logs:` values win over this. With nothing written
 # anywhere the plugin registers no hooks. See /configuration/read-write-modes.
 # Also settable via HERMES_OTEL_MODE.
@@ -567,10 +568,11 @@
 
 # [//]: # (generated:backend-types:end)
 #
-# `traces: false`, `metrics: false`, or `logs: false` per entry opt a backend
-# out of that signal. This is useful when an entry is dashboard/query-only
-# (for example Tempo query URL) while trace export still goes through an OTel
-# Collector entry. `trace: false` is accepted as a friendly alias.
+# `traces: false`, `metrics: false`, or `logs: false` per entry switch that
+# signal off for the backend: neither exported nor read. For a
+# dashboard/query-only entry (for example a Tempo query URL while export goes
+# through an OTel Collector entry), write `mode: read_only` instead.
+# `trace: false` is accepted as a friendly alias.
 #
 # `root_usage: false` sends this backend the session span and hermes.turn
 # without the turn's token roll-up (`gen_ai.usage.*` / `llm.token_count.*`);

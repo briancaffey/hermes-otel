@@ -26,7 +26,7 @@
  "mcp": {
   "backend_type": "weave",
   "name": "weave-entry",
-  "reason": "traces are not served over a Jaeger or Tempo query API"
+  "reason": "traces are off on this entry (mode)"
  },
  "path": "signal_overrides",
  "preset_temporality": null,
@@ -49,7 +49,7 @@
   "modes": {
    "logs": "read_write",
    "metrics": "read_write",
-   "traces": "read_only"
+   "traces": "off"
   },
   "protocol": "http/protobuf",
   "resource_attributes": {
@@ -117,9 +117,9 @@
    "traces": {
     "configured": "off",
     "exported": false,
-    "mode": "read_only",
+    "mode": "off",
     "override": false,
-    "readable": true,
+    "readable": false,
     "supported": true
    }
   },

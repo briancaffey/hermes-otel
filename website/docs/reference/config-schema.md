@@ -19,7 +19,7 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `enabled` | bool | `true` | Master switch; `false` registers no hooks and exports nothing |
-| `mode` | string | `"read_write"` | `read_write` · `write_only` · `read_only`: the default mode of every destination (the local store and each backend). `read_only` everywhere exports nothing and registers no hooks; the readers still read. See [Read and write modes](/configuration/read-write-modes) |
+| `mode` | string | `"read_write"` | `read_write` · `write_only` · `read_only` · `off`: the default mode of every destination (the local store and each backend). `read_only` everywhere exports nothing and registers no hooks; the readers still read. A bare `false` / `off` is `off`, `true` / `on` is `read_write`. See [Read and write modes](/configuration/read-write-modes) |
 | `relay_config` | string | `""` | Add NeMo Relay's own OTLP exporters as `read_only` backends: `true` finds Relay's plugins file (`HERMES_NEMO_RELAY_PLUGINS_TOML`, then the user file), or give its path. See [Relay and hermes-otel side by side](/guides/nemo-relay#configuring-backends-relay-and-hermes-otel-side-by-side) |
 | `sample_rate` | float \| null | `null` | Parent-based trace-ID ratio 0.0–1.0; `null` = AlwaysOn (no sampling). Bounds: 0.0–1.0 |
 | `root_span_ttl_ms` | int | `600000` | Orphan-sweep TTL: a turn root with no end hook and no span started or ended for this long is closed. Bounds: ≥ 1 |
@@ -87,7 +87,7 @@ A numeric field's **Bounds** are checked at load (#487). A value outside them, i
 | `local_store_path` | string | `""` | The local store file; empty = `$HERMES_HOME/hermes_otel_local.db`; `local_store.path` |
 | `local_store_max_rows` | int | `1000` | Rows kept per signal (spans, metrics, logs) in the local store; `local_store.max_rows`. Bounds: ≥ 1 |
 | `local_store_retention_hours` | float | `168.0` | Rows older than this are dropped from the local store (`0` = only the row cap applies); `local_store.retention_hours`. Bounds: ≥ 0.0 |
-| `local_store_mode` | string \| null | *(unset)* | `read_write` · `write_only` · `read_only`: whether the plugin writes the file and whether the readers open it; unset = the top-level `mode`; `local_store.mode`. See [Read and write modes](/configuration/read-write-modes) |
+| `local_store_mode` | string \| null | *(unset)* | `read_write` · `write_only` · `read_only` · `off`: whether the plugin writes the file and whether the readers open it; unset, `true` or `inherit` = the top-level `mode`, `false` = `off`; `local_store.mode`. See [Read and write modes](/configuration/read-write-modes) |
 | `local_store_log_min_level` | string | `"INFO"` | Floor for log records kept in the local store (`INFO` default; the OTLP path keeps `logs.level`); `local_store.log_min_level` |
 | `host_metrics` | bool | `false` | Sample CPU/GPU and emit `process.*` / `system.*` / `hw.*` metrics; see [Host & GPU metrics](/configuration/host-metrics) |
 | `host_metrics_gpu` | string | `"auto"` | `auto` · `amd` · `nvidia` · `off` — which GPU SDK to probe |
@@ -115,7 +115,7 @@ Shared fields (all optional unless noted):
 | `client_certificate_file` | string | PEM client certificate chain for mTLS; gRPC requires `client_key_file` too |
 | `client_key_file` | string | PEM client private key for mTLS; requires `client_certificate_file` |
 | `ui_url` | string | Where the backend's web UI is, for the dashboard's Settings tab to link its card to. Optional. Without it the tab works the link out from the type: the `endpoint` origin for types whose UI is served there, `query_port` for Jaeger and SigNoz, the known SaaS UI for Honeycomb, W&B Weave and LangSmith, and no link for `otlp` and `elastic`. It never guesses a port |
-| `traces` | bool | Override trace-export default (`true`). Set `false` for dashboard/query-only backends that should not receive span exports. `trace` is accepted as an alias. |
+| `traces` | bool or mode | `true` keeps the entry's mode; `false` (or bare `off`) is `off`, neither exported nor read; or a mode (`read_only` for a dashboard/query-only entry). `trace` is accepted as an alias. |
 | `metrics` | bool | Override metrics-export default for this backend |
 | `metrics_temporality` | string | `cumulative` or `delta` for this backend's metric reader; overrides the top-level default and the type preset (`signoz`, `uptrace`, `elastic` → `delta`) |
 | `root_usage` | bool | Send the turn's token roll-up (`gen_ai.usage.*` / `llm.token_count.*` on the session span and `hermes.turn`) to this backend. Preset `false` for `opik` and `langwatch`, which sum usage over every span and would count the turn's tokens more than once ([#327](https://github.com/briancaffey/hermes-otel/issues/327)); `true` everywhere else. Only this entry's exporter is affected: the spans are rebuilt without those keys on its way out, the `chat` spans and `hermes.cost.*` stay |

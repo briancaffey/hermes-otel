@@ -13,7 +13,7 @@ Each destination has a **mode**. A destination is the [local store](/configurati
 | `read_write` (default) | yes | yes, where a read adapter exists |
 | `write_only` | yes | no |
 | `read_only` | no | yes, where a read adapter exists |
-| `off` (per signal only) | no | no |
+| `off` | no | no |
 
 "Write" means the plugin exports that signal to that destination. "Read" means a reader may list and query it. Only types with a dashboard adapter can be read; see [which backends the Dashboard reads](/dashboard#which-backends-can-the-tab-query) for the signals each one serves.
 
@@ -33,12 +33,12 @@ backends:
     endpoint: http://localhost:5080/api/default/v1/traces
     traces: read_only         # per signal: read_write, write_only, read_only or off
     metrics: write_only
-    logs: "off"               # quoted: bare off is YAML for false
+    logs: off                 # or false: neither exported nor read
 ```
 
 Precedence, highest first: an entry's per-signal value, the entry's `mode`, the top-level `mode`. `signals: {traces: read_only, metrics: write_only}` is the same per-signal switch written as one mapping.
 
-The per-signal keys keep their 1.x booleans. `true` means "use the entry's mode". `false` stops the export and leaves reading as it was, so `traces: false` is still a query-only entry. A signal the backend type does not accept by default (`logs` on most types) is exported only when the entry names it with `true` or a writing mode.
+Booleans read the way they look, wherever a mode is accepted (the top level, `local_store.mode`, an entry's `mode`, a signal key). `false`, and YAML's bare `off`, is `off`: neither exported nor read. `true`, and bare `on`, keeps the mode that would apply anyway (at the top level, `read_write`). So `traces: false` no longer means a query-only entry as it did in 1.x; write `mode: read_only` (or `traces: read_only`) for that. A signal the backend type does not accept by default (`logs` on most types) is exported only when the entry names it with `true` or a writing mode.
 
 ## When nothing is written
 

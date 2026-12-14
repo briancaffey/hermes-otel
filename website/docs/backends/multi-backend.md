@@ -88,8 +88,8 @@ backends:
     logs: true
 
   # Read-only Tempo entry: the Dashboard, the Desktop page and otel.py read
-  # it, nothing is exported to it (2.0; `traces: false, metrics: false,
-  # logs: false` still means the same).
+  # it, nothing is exported to it (2.0; in 1.x this was `traces: false`, which
+  # now switches traces off entirely).
   - type: tempo
     name: tempo-query
     endpoint: http://tempo:3200
@@ -98,9 +98,9 @@ backends:
 ```
 
 Since 2.0 each entry also has a `mode` (`read_write`, the default, `write_only`
-or `read_only`), and each signal key takes a mode or `off` as well as a
-boolean (`traces: read_only`, `logs: "off"`, or `signals: {metrics: write_only}`).
-`false` stops the export and keeps reading. The top-level `mode` sets the
+`read_only` or `off`), and each signal key takes a mode as well as a boolean
+(`traces: read_only`, `logs: off`, or `signals: {metrics: write_only}`).
+`false` (or bare `off`) means neither exported nor read; `true` keeps the entry's mode. The top-level `mode` sets the
 default for every entry. See [read and write modes](/configuration/read-write-modes).
 
 `trace: false` is accepted as a friendly alias for `traces: false`; use the

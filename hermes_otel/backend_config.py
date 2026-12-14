@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .backend_specs import SPECS as _SPECS
 from .debug_utils import logger
-from .modes import SIGNALS, parse_mode
+from .modes import SIGNALS, inherits, parse_mode
 from .plugin_config import FIELD_RULES, _parse_scalar, expand_env_refs
 
 
@@ -191,19 +191,21 @@ def coerce_backends(value: Any) -> Optional[Tuple[BackendConfig, ...]]:
                 continue
             if k == "mode":
                 parsed_mode = parse_mode(v)
-                if parsed_mode is None:
+                if inherits(v):
+                    pass  # ``mode: true`` / bare ``on``: keep the top-level mode
+                elif parsed_mode is None:
                     logger.warning(
                         f"[hermes-otel] config.yaml backends[{idx}].mode: {v!r} is not one of "
-                        "read_write, write_only, read_only; using the top-level mode"
+                        "read_write, write_only, read_only, off; using the top-level mode"
                     )
                 else:
                     kwargs["mode"] = parsed_mode
                 continue
             sig = "traces" if k == "trace" else k
-            if sig in SIGNALS and isinstance(v, str) and parse_mode(v, allow_off=True):
+            if sig in SIGNALS and isinstance(v, str) and parse_mode(v):
                 # ``traces: read_only``: a per-signal mode (2.0)
                 if not (k == "trace" and "traces" in raw):
-                    kwargs[f"{sig}_mode"] = parse_mode(v, allow_off=True)
+                    kwargs[f"{sig}_mode"] = parse_mode(v)
                 continue
             if k == "trace":
                 # Friendly alias for users who naturally mirror the singular

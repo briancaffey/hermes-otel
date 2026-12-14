@@ -151,8 +151,8 @@ class TestSecrets:
             "override": False,
             "configured": "off",
             "exported": False,
-            "mode": "read_only",
-            "readable": True,
+            "mode": "off",
+            "readable": False,
         }
         lf = {c["field"]: c for c in backends["langfuse"]["credentials"]}
         assert lf["public_key"]["source"] == "file (inline)"
@@ -386,8 +386,8 @@ class TestBackendCards:
             "override": False,
             "configured": "off",
             "exported": False,
-            "mode": "read_only",
-            "readable": True,
+            "mode": "off",
+            "readable": False,
         }
 
     def test_signal_report_matches_the_resolver(self, cards):

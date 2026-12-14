@@ -8,7 +8,10 @@ what the plugin does with it, per signal:
 * ``write_only``: export only; the readers do not list it;
 * ``read_only``: nothing is exported to it; the readers may read it (another
   exporter, such as NeMo Relay, writes the data);
-* ``off`` (per signal only): neither.
+* ``off``: neither.
+
+A bare boolean reads the way it looks: ``false`` (and YAML's bare ``off``) is
+``off``; ``true`` (bare ``on``) keeps the mode it would inherit.
 
 The top-level ``mode`` is the default for every destination; an entry's own
 ``mode`` overrides it, and an entry's ``traces`` / ``metrics`` / ``logs`` (or
@@ -25,23 +28,39 @@ WRITE_ONLY = "write_only"
 READ_ONLY = "read_only"
 OFF = "off"
 
-#: Modes a destination (top level, an entry, the local store) may take.
-MODES: Tuple[str, ...] = (READ_WRITE, WRITE_ONLY, READ_ONLY)
-#: Modes one signal of an entry may take.
-SIGNAL_MODES: Tuple[str, ...] = MODES + (OFF,)
+#: Modes a destination (top level, an entry, the local store) or one signal may take.
+MODES: Tuple[str, ...] = (READ_WRITE, WRITE_ONLY, READ_ONLY, OFF)
 SIGNALS: Tuple[str, ...] = ("traces", "metrics", "logs")
 
-_ALIASES = {"rw": READ_WRITE, "readwrite": READ_WRITE, "ro": READ_ONLY, "wo": WRITE_ONLY}
+_ALIASES = {
+    "rw": READ_WRITE,
+    "readwrite": READ_WRITE,
+    "ro": READ_ONLY,
+    "wo": WRITE_ONLY,
+    "false": OFF,
+    "no": OFF,
+}
+_INHERIT_TEXT = ("true", "on", "yes", "inherit")
 
 
-def parse_mode(value: Any, *, allow_off: bool = False) -> Optional[str]:
-    """``value`` as a mode, or ``None`` when it is not one (bools are not modes)."""
-    if value is None or isinstance(value, bool) or not isinstance(value, str):
+def parse_mode(value: Any) -> Optional[str]:
+    """``value`` as a mode, or ``None`` when it is not one. ``false`` (YAML's
+    bare ``off``) is ``off``; ``true`` is not a mode (see :func:`inherits`)."""
+    if value is False:
+        return OFF
+    if not isinstance(value, str):
         return None
     text = value.strip().lower().replace("-", "_")
     text = _ALIASES.get(text, text)
-    allowed = SIGNAL_MODES if allow_off else MODES
-    return text if text in allowed else None
+    return text if text in MODES else None
+
+
+def inherits(value: Any) -> bool:
+    """Whether ``value`` says "keep the inherited mode": ``true`` (YAML's bare
+    ``on``), or the text ``true`` / ``on`` / ``yes`` / ``inherit``."""
+    if value is True:
+        return True
+    return isinstance(value, str) and value.strip().lower() in _INHERIT_TEXT
 
 
 def writes(mode: Optional[str]) -> bool:
@@ -62,23 +81,20 @@ def without_write(mode: str) -> str:
 def signal_mode(base: str, override: Any) -> str:
     """One signal's mode: ``base`` (the entry's mode) adjusted by the entry's
     per-signal value. ``None``, ``true`` or a mapping (``logs: {level: …}``)
-    keep ``base``; ``false`` stops the export and keeps reading as it was
-    (the 1.x meaning of ``traces: false``: a query-only entry); a mode string
-    replaces ``base``."""
-    if override is None or override is True or isinstance(override, Mapping):
+    keep ``base``; ``false`` is ``off`` (neither exported nor read); a mode
+    string replaces ``base``."""
+    if override is None or inherits(override) or isinstance(override, Mapping):
         return base
-    if override is False:
-        return without_write(base)
-    parsed = parse_mode(override, allow_off=True)
+    parsed = parse_mode(override)
     return parsed if parsed is not None else base
 
 
 def forces_write(override: Any) -> bool:
     """Whether the entry asked for the signal explicitly (``true`` or a writing
     mode), which exports it even where the type's preset leaves it off."""
-    if override is True or isinstance(override, Mapping):
+    if inherits(override) or isinstance(override, Mapping):
         return True
-    return writes(parse_mode(override, allow_off=True))
+    return writes(parse_mode(override))
 
 
 def entry_modes(

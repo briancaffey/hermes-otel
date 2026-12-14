@@ -182,7 +182,7 @@ def _raw_override(b: Dict[str, Any], signal: str) -> Any:
     block = b.get("signals")
     if value is None and isinstance(block, dict):
         value = block.get(signal)
-    if isinstance(value, str) and _modes.parse_mode(value, allow_off=True) is None:
+    if isinstance(value, str) and _modes.parse_mode(value) is None and not _modes.inherits(value):
         parsed = coerce_bool(value)
         return parsed if parsed is not None else None
     return value
