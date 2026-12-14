@@ -381,6 +381,10 @@ backends:
 
 The `ui.*`, `cli.*` and `tools.*` rows of the results table score this: they run the OpenObserve and Phoenix adapters, the local store and `otel.py` over Relay's data and over hermes-otel's. With Relay's data the trace list shows each trace's model, prompt preview and token total (Relay puts no totals on its root, so the reader sums its model calls); the waterfall classifies every Relay span and fills the input and output panes; the Sessions view lists each Relay trace as a session of its own, because Relay's spans carry no session id; the metrics view charts only the configured service; and every Relay log row has text to show.
 
+Relay's traces in Desktop, read from a `read_only` Phoenix entry (project `parity-nemo-relay`): each row shows the prompt, the answer, the model and the token total summed from the model calls.
+
+![Relay-written traces read through the plugin in Hermes Desktop](/img/desktop/relay-read.png)
+
 A hermes-otel 2.0 turn read from the local store in Hermes Desktop: one turn that delegated two tasks, 53 spans, with the tree described above (each logical call with a single attempt drawn as its `chat` row):
 
 ![A hermes-otel 2.0 trace in the Desktop waterfall, full screen](/img/desktop/trace-fullscreen.png)

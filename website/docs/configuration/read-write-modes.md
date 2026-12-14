@@ -69,6 +69,10 @@ backends:
     service_name: nemo-relay-arm     # Relay's service_name
 ```
 
+Relay puts no model, token total, prompt or answer on its root span: the root's input and output are scope JSON (`{"cwd": …}`, `{}`). The reader takes all four from the trace's model calls (`llm.model_name`, `llm.token_count.*`, their `input.value` and `output.value`), so a Relay trace lists like one hermes-otel wrote:
+
+![Relay-written traces in a read-only Phoenix entry, read through the plugin in Hermes Desktop](/img/desktop/relay-read.png)
+
 `relay_config: true` adds Relay's own exporters as `read_only` entries instead; see [Relay and hermes-otel side by side](/guides/nemo-relay#configuring-backends-relay-and-hermes-otel-side-by-side).
 
 **The plugin writes only**, with no reading at all (for a host without the Dashboard):
