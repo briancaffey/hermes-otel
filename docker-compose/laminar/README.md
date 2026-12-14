@@ -7,7 +7,7 @@ job that upstream's published images are missing. Plugin type: `laminar` (since
 hermes-otel 1.23, #223).
 
 ## Why pick it
-- Spans get Laminar's span types (LLM for `api.*`/`llm.*`, TOOL for `tool.*`),
+- Spans get Laminar's span types (on the verified 1.x turn: LLM for the model spans, TOOL for the tool spans),
   token counts, cost and model columns.
 - Stores logs as well as traces (verified: 40 log records from one turn), more
   than the docs promise.

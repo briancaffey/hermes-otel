@@ -58,7 +58,7 @@ bundled v2 stack).
 
 ## What you'll see
 
-Jaeger shows the plugin's spans as a standard trace tree — the service-map view picks up the parent/child relationships between the `agent` root and its `llm.*`, `api.*` and `tool.*` spans. Each span's attributes are rendered in the "Tags" panel (a long list with everything the plugin emitted).
+Jaeger shows the plugin's spans as a standard trace tree — the service-map view picks up the parent/child relationships between the `invoke_agent hermes.session` root and the `hermes.turn`, `hermes.logical_llm_call`, `chat` and `execute_tool` spans under it. Each span's attributes are rendered in the "Tags" panel (a long list with everything the plugin emitted).
 
 Jaeger is not LLM-specific, so:
 

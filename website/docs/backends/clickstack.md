@@ -79,7 +79,7 @@ export OTEL_PROJECT_NAME=hermes-otel-clickstack
 
 ## What you'll see
 
-HyperDX indexes whatever arrives: every span attribute is searchable (`SpanAttributes.gen_ai.usage.input_tokens:>1000`), the trace view shows the `agent` → `llm.*` → `api.*` / `tool.*` tree, and log lines written inside a span link to it through `TraceId` / `SpanId`. Nothing is LLM-specific; the plugin emits both the OpenInference (`llm.*`) and OTel GenAI (`gen_ai.*`) spellings, so either search works.
+HyperDX indexes whatever arrives: every span attribute is searchable (`SpanAttributes.gen_ai.usage.input_tokens:>1000`), the trace view shows the `invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat` tree with the `execute_tool` spans under the turn, and log lines written inside a span link to it through `TraceId` / `SpanId`. Nothing is LLM-specific; the plugin emits both the OpenInference (`llm.*`) and OTel GenAI (`gen_ai.*`) spellings, so either search works.
 
 In ClickHouse (`default` database):
 
@@ -99,6 +99,8 @@ The [Hermes dashboard's OTel tab](/dashboard) reads ClickHouse over its HTTP int
 - **Logs**: SQL on `otel_logs` with trace, span, logger, severity, text, session (`LogAttributes['hermes.session_id']`) and event (`LogAttributes['event.name']`) filters.
 
 ## Verified behavior
+
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
 
 | Check | Result |
 |---|---|

@@ -34,7 +34,7 @@ The [skill's terminal tool](/skill) reads the same home. `otel.py status` prints
 With `gateway.multiplex_profiles` on, one gateway process serves the default profile and every named profile. Hermes registers the plugin once **per profile** in that process, inside that profile's home, and dispatches a turn's hooks to the registration that belongs to the profile the message was routed to. A plugin installed into a profile's `plugins/` directory is also imported once per profile; one installed as a Python package (the `entrypoint` source in `hermes plugins list`) is imported once for the process and registered once per profile. Both give every profile its own tracer. Since 1.14 the plugin resolves its home through Hermes's scope-aware resolver rather than the process's `HERMES_HOME`, so in a multiplexed gateway:
 
 - each profile's tracer reads its own `hermes_otel.yaml`, writes its own live store and debug log, and exports to its own backends, with its own `service.name` when [`service_name_from_profile`](#one-service-per-profile) is on;
-- every root `agent` / `cron` span, the turn summary and every metric carry the profile's name;
+- every session span and `hermes.turn`, the turn summary and every metric carry the profile's name;
 - the profiles never share a tracer, a queue or a store, and one profile's failure to export never touches another's.
 
 Before 1.14 every copy resolved the default profile's home: they shared one config file and one live store, and nothing said which agent a trace came from.
@@ -47,7 +47,7 @@ One gateway per profile (`multiplex_profiles: false`, or `hermes -p <name> gatew
 
 | Where | Key | Value |
 |---|---|---|
-| Root span (`agent`, `cron`), at start and at end | `hermes.profile` | `default`, the profile's id (`coder`, `research-2`), or `custom` for a home outside `~/.hermes/profiles/` |
+| Session span and `hermes.turn`, at start and at end | `hermes.profile` | `default`, the profile's id (`coder`, `research-2`), or `custom` for a home outside `~/.hermes/profiles/` |
 | Resource (every span, metric and log the process exports) | `hermes.profile` | same |
 | Every metric | `profile` label | same |
 
@@ -82,7 +82,7 @@ Independently of the option, the turn root's `gen_ai.agent.name` is the active n
 The [A2A platform](https://github.com/NousResearch/hermes-agent/tree/main/plugins/platforms/a2a) can route an inbound task to a named profile. Hermes then runs that turn as a **fresh process** with that profile's environment (`hermes chat --source a2a` under the target profile's home). Two consequences:
 
 - The turn is traced by the *target* profile's plugin, with the target profile's settings. Variables that live only in the default profile's `.env` do not carry over; put the backend settings in the target profile too.
-- The trace is a new one. Linking it to the calling agent's `tool.a2a_call` span needs a `traceparent` header on the outbound call and its inbound counterpart, which Hermes does not yet expose to plugins; [#173](https://github.com/briancaffey/hermes-otel/issues/173) tracks that upstream hook. Until then, correlate by time and by the `hermes.profile` values on both sides.
+- The trace is a new one. Linking it to the calling agent's `execute_tool a2a_call` span needs a `traceparent` header on the outbound call and its inbound counterpart, which Hermes does not yet expose to plugins; [#173](https://github.com/briancaffey/hermes-otel/issues/173) tracks that upstream hook. Until then, correlate by time and by the `hermes.profile` values on both sides.
 
 Tasks handled by the default profile in the live gateway session are traced by the default profile's plugin as usual, with `hermes.platform = a2a`.
 

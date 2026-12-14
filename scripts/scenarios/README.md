@@ -53,10 +53,10 @@ Delete it with `hermes profile delete scenarios` (and `scenarios-b`).
 
 | mode | how the turns run | what it covers |
 |---|---|---|
-| `cli` | `hermes -p scenarios chat -Q --yolo -q "<prompt>"`, CWD a scratch `workdir/` | one turn: agent → llm → api → tool spans, logs, events |
+| `cli` | `hermes -p scenarios chat -Q --yolo -q "<prompt>"`, CWD a scratch `workdir/` | one turn: session → turn → logical call → `chat`, `execute_tool` spans, logs, events |
 | `resume` | turn 1 as `cli`, every later turn `chat -r <session>` in a new process | turn numbering across processes, one trace per turn, the same session id |
 | `gateway` | one gateway process per scenario, `sessions` × `turns` sent over `POST /v1/runs` (`concurrency` sessions at a time); `approval:` answers `/v1/runs/{id}/approval` with `once` / `deny`, or `timeout` leaves it unanswered | many sessions in one long-lived process, approvals over HTTP, `hermes.platform=api_server` |
-| `cron` | `cron create` a one-shot job (prompt carries the marker), `cron run`, `cron rm` | the `cron` root, `hermes.turn.trigger=cron`, `hermes.cron.job_id` |
+| `cron` | `cron create` a one-shot job (prompt carries the marker), `cron run`, `cron rm` | a cron turn (`hermes.span_kind=cron`), `hermes.turn.trigger=cron`, `hermes.cron.job_id` |
 | `kanban` | one card per profile in `kanban.profiles` on a scratch board (`HERMES_KANBAN_DB`), `kanban dispatch` passes until every card is terminal | `kanban.*` spans, one trace per run, workers in different profiles |
 
 Each turn's prompt gets a marker, `<token>-<id>` (or `<token>-<id>-s<session>t<turn>`
@@ -82,15 +82,15 @@ earliest turn root that carries the marker.
 | key | meaning |
 |---|---|
 | `status` | the parentless root's status, `ok` or `error` |
-| `llm_calls_min` | at least this many `api.*` spans |
-| `tools_min`, `tools_max` | bounds on `tool.*` spans |
+| `llm_calls_min` | at least this many `chat` spans |
+| `tools_min`, `tools_max` | bounds on `execute_tool` spans |
 | `tool_names_any` | some tool span's `tool.name` contains one of these |
-| `tools_per_response_min` | at least this many tool spans started after one `api.*` span (the calls one response asked for) |
+| `tools_per_response_min` | at least this many tool spans started after one `chat` span (the calls one response asked for) |
 | `tools_concurrent_min` | at least this many tool spans overlapped in time |
 | `span_names_any` | some span name contains one of these |
 | `span_prefix_count_min` | `{prefix: n}` spans whose name starts with prefix |
 | `output_contains` | some span attribute contains this text |
-| `root_attrs` | `{key: value}` exact on the turn root (the outermost `agent` / `cron` span) |
+| `root_attrs` | `{key: value}` exact on the turn (the outermost `hermes.turn`) |
 | `span_attrs_any` | `{key: text}` some span has the key with the text in its value (`""` = present) |
 | `attrs_absent` | no span sets these keys |
 | `attr_max_len` | `{key: n}` no span's value is longer |
@@ -125,21 +125,21 @@ a scenario's expectations fail if the hook stops producing its telemetry;
 
 | hook | scenario | evidence checked |
 |---|---|---|
-| `on_session_start` | every scenario | asserted: the `agent` / `cron` turn root (`root_attrs`, `status`) |
+| `on_session_start` | every scenario | asserted: the session span and turn (`root_attrs`, `status`) |
 | `on_session_end` | every scenario | asserted: the root ends with its status and turn summary (`hermes.turn.final_status` in `api-error-fatal`) |
 | `on_session_finalize` | every cli turn (process exit), each gateway stop | fires |
 | `on_session_reset` | none | not covered: needs `/new` or `/reset` on a messaging platform |
 | `post_compaction` | none | not covered: needs `compression.in_place: false` and a turn long enough to compact; unit tests in `tests/unit/test_post_compaction_rotation.py` |
-| `pre_llm_call` / `post_llm_call` | every scenario | asserted: `hermes.turn.number` (`resume-three-turns`, `gateway-five-sessions`), the `llm.*` span |
-| `pre_api_request` / `post_api_request` | every scenario | asserted: `api.*` spans (`llm_calls_min`), content modes (`content-*`) |
+| `pre_llm_call` / `post_llm_call` | every scenario | asserted: `hermes.turn.number` (`resume-three-turns`, `gateway-five-sessions`), the turn's input and output |
+| `pre_api_request` / `post_api_request` | every scenario | asserted: `chat` spans (`llm_calls_min`), content modes (`content-*`) |
 | `api_request_error` | `api-error-fatal` | asserted: root status `error` |
-| `pre_tool_call` / `post_tool_call` | `shell-echo` and every tool scenario | asserted: `tool.*` spans, names, call ids, outcomes; `cli-git-commit`: `hermes.tool.git_commit`, `hermes.commit.count`, the `commit` event |
+| `pre_tool_call` / `post_tool_call` | `shell-echo` and every tool scenario | asserted: `execute_tool` spans, names, call ids, outcomes; `cli-git-commit`: `hermes.tool.git_commit`, `hermes.commit.count`, the `commit` event |
 | `transform_terminal_output` | every terminal scenario | asserted in `shell-echo`: `hermes.terminal.output.chars` on the tool span |
 | `transform_llm_output` | every scenario | asserted in `shell-echo`: `hermes.llm.output.chars` on the root |
 | `pre_auxiliary_call` / `post_auxiliary_call` | every first turn (title generation); `moa-turn` | asserted in `moa-turn` (`hermes.auxiliary.task`) |
-| `subagent_start` / `subagent_stop` | `delegate-one`, `delegation-*` | asserted: `subagent.*` span, rejoined child root, depth |
-| `pre_approval_request` / `post_approval_response` | `approval-granted`, `-denied`, `-timeout` | asserted: `approval.*` span, `hermes.approval.choice` / `timed_out` |
-| `on_skill_lifecycle` | none asserted | only a metric (`skill_lifecycle_count`) when a skill is created, patched or used; the `skill.*` span `skill-load` asserts comes from the tool hooks |
+| `subagent_start` / `subagent_stop` | `delegate-one`, `delegation-*` | asserted: sub-agent session span, child turn under it, depth |
+| `pre_approval_request` / `post_approval_response` | `approval-granted`, `-denied`, `-timeout` | asserted: `hermes.approval` span, `hermes.approval.choice` / `timed_out` |
+| `on_skill_lifecycle` | none asserted | only a metric (`skill_lifecycle_count`) when a skill is created, patched or used; the `hermes.skill` span `skill-load` asserts comes from the tool hooks |
 | `kanban_task_claimed`, `kanban_task_completed`, `on_kanban_worker_spawned`, `on_kanban_worker_exited`, `on_kanban_dispatch_tick`, `on_kanban_task_updated` | `kanban-two-profiles` | asserted: `kanban.*` spans, one trace per run, two profiles |
 | `kanban_task_blocked`, `on_kanban_worker_stale_claim` | none here | covered by `scripts/kanban_demo` (block, crash, runaway cards) |
 | `agent_loop_stopped` | none | not covered: needs `/stop` on a running gateway turn |

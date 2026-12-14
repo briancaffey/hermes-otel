@@ -80,7 +80,7 @@ Add more in the YAML under `connectors.spanmetrics.dimensions` if you want to sl
 ## What you'll see in Grafana
 
 **Traces (Tempo):**
-Explore → Tempo. Search by `service.name=hermes-agent` or span name (`agent`, `tool.*`, `api.*`). Every span carries the OpenInference + GenAI attribute set and the plugin's `hermes.*` extensions.
+Explore → Tempo. Search by `service.name=hermes-agent` or span name (`invoke_agent hermes.session`, `hermes.turn`, `execute_tool <tool>`, `chat <model>`). Every span carries the OpenInference + GenAI attribute set and the plugin's `hermes.*` extensions.
 
 **Metrics (Prometheus):**
 Explore → Prometheus. Query any `hermes_*` metric (`hermes_session_count_total`, `hermes_token_usage_total`, `hermes_tool_duration_milliseconds_bucket`, ...) or any `traces_spanmetrics_*` derived metric. With `metric_name_compat: claude_code` the session, token, cost and active-time counters arrive as `claude_code_session_count_total`, `claude_code_token_usage_tokens_total`, `claude_code_cost_usage_USD_total` and `claude_code_active_time_seconds_total` instead ([metrics reference](/reference/metrics#claude-code-metric-name-compatibility)).

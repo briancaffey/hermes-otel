@@ -148,9 +148,9 @@ def name(span: Dict[str, Any]) -> str:
 
 
 def turn_root(spans: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """The turn's own root: the outermost ``agent`` / ``cron`` span (a kanban
-    run hangs the worker's ``agent`` under ``kanban.claim``, a delegation hangs
-    child ``agent`` spans under the parent's), else any parentless span."""
+    """The turn's own span: the outermost ``hermes.turn`` (a kanban run hangs
+    the worker's session and turn under ``kanban.claim``, a delegation hangs
+    the child's turn under the parent's), else any parentless span."""
     by_id = {s.get("span_id"): s for s in spans}
 
     def depth(s: Dict[str, Any]) -> int:

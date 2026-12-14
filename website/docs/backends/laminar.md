@@ -6,7 +6,7 @@ description: "Laminar as a Hermes backend — OTLP/HTTP traces and logs into a s
 
 # Laminar
 
-[Laminar](https://github.com/lmnr-ai/lmnr) (Apache-2.0) is an agent-focused observability platform with cloud and self-hosted editions that take OTLP over HTTP directly. It types the plugin's spans (LLM for `api.*` and `llm.*`, TOOL for `tool.*`), fills token and cost columns from the `gen_ai.usage.*` attributes, and, beyond what its docs promise, stores the plugin's log records next to the trace.
+[Laminar](https://github.com/lmnr-ai/lmnr) (Apache-2.0) is an agent-focused observability platform with cloud and self-hosted editions that take OTLP over HTTP directly. It types the plugin's spans (on the verified 1.x turn: LLM for the model spans, TOOL for the tool spans), fills token and cost columns from the `gen_ai.usage.*` attributes, and, beyond what its docs promise, stores the plugin's log records next to the trace.
 
 **Signals:** traces + logs. Metrics are **off by default** because Laminar's `/v1/metrics` answers 200 and stores nothing. **Deployment:** self-hosted (the "lite" compose, five containers, about 600 MB resident), the official Helm chart, or Laminar cloud. **Cost:** open source; the cloud has a free tier.
 
@@ -75,6 +75,8 @@ export OTEL_PROJECT_NAME=hermes-otel-laminar
 `LMNR_PROJECT_API_KEY` and `LMNR_BASE_URL` are used as fallbacks but never switch export on by themselves; `OTEL_LAMINAR_ENDPOINT` without a key is skipped.
 
 ## Verified behavior
+
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
 
 Read back from the stack's ClickHouse after one turn:
 

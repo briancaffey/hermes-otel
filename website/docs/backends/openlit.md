@@ -12,6 +12,8 @@ description: "OpenLIT — self-hosted, OTel-native LLM observability for Hermes 
 
 :::tip Verified live
 One real `hermes` turn through `type: openlit` into the bundled compose stack (OpenLIT 2.1.0, hermes-otel 1.23 branch, 2026-10-08) stored 5 spans (`agent`, `llm.*`, two `api.*`, `tool.terminal`), 43 log records carrying the trace id, 4 sum and 7 histogram metric names, all read back from ClickHouse. See [Verified behavior](#verified-behavior).
+
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
 :::
 
 ## Quick start
@@ -67,6 +69,8 @@ export OTEL_PROJECT_NAME=hermes-otel-openlit
 ```
 
 ## Verified behavior
+
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
 
 Read back from the stack's ClickHouse after one turn (`project_name: openlit-222`):
 

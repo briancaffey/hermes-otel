@@ -10,7 +10,7 @@ self-tracing collector. Plugin type: `opik` (since hermes-otel 1.23, #220).
 ## Why pick it
 - The best fit of the #232 batch for Hermes traces: `thread_id` = session id,
   per-span `type` (`llm` / `tool` / `general`), model, provider, usage and
-  `total_estimated_cost` on every `api.*` span, trace input/output.
+  `total_estimated_cost` on every `chat` span, trace input/output.
 - Explicit mapping rules for both GenAI semconv and OpenInference, so the
   plugin's dual-convention spans map without changes.
 - No login locally; the `projectName` header picks the project.
@@ -42,7 +42,8 @@ curl -s 'http://localhost:5173/api/v1/private/spans?project_name=hermes-agent&si
   `/logs` under the same prefix are 404.
 - **The root's token roll-up is not sent to Opik** (`root_usage: false` is the
   preset for this type since 1.24, #327): Opik sums usage over every span, and
-  the plugin's `agent` span carries the turn's roll-up, so a turn whose two API
+  the plugin's root (1.x `agent`; 2.0 the session span and `hermes.turn`)
+  carries the turn's roll-up, so a turn whose two API
   calls total 24 299 prompt tokens used to show 48 598 at trace level (cost doubled
   the same way). Per-span numbers are right.
 - Online evaluation rules that run Python need the dropped `python-backend`.

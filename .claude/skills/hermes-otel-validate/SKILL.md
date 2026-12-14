@@ -39,7 +39,7 @@ to the feature:
 | Testing… | Make the model… | Model hint |
 |---|---|---|
 | reasoning tokens | think | a reasoning model (Groq `qwen3.x`, OpenRouter `nvidia/nemotron-*`) — confirm it reports `completion_tokens_details.reasoning_tokens` |
-| skill spans (`skill.*`) | call `skill_view` | any model; prompt it to use an installed skill, or just `skill_view("<name>")` |
+| skill spans (`hermes.skill <name>`) | call `skill_view` | any model; prompt it to use an installed skill, or just `skill_view("<name>")` |
 | tool spans / metrics | run tools | "list the files here, then read README" |
 | api errors | fail | point at a bad key / rate-limited free tier |
 

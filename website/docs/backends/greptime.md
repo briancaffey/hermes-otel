@@ -84,6 +84,8 @@ The [Hermes dashboard's OTel tab](/dashboard) reads GreptimeDB on the same port 
 
 ## Verified behavior
 
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
+
 Read back after one turn (`project_name: greptime-363`, GreptimeDB v1.2.1):
 
 | Check | Result |

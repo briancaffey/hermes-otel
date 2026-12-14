@@ -40,7 +40,7 @@ curl -s 'http://localhost:18888/api/telemetry/traces?resource=hermes-agent&limit
 curl -s 'http://localhost:18888/api/telemetry/logs?resource=hermes-agent&limit=3' | head -c 400
 ```
 Verified 2026-10-11 (13.6.1, hermes-otel 1.24.0 branch): one Hermes turn stored
-one trace of 7 spans (`agent` root, `llm.*`, three `api.*`, `tool.terminal`,
+one trace of 7 spans (1.x span names: `agent` root, `llm.*`, three `api.*`, `tool.terminal`,
 `tool.read_file`), 28 log records (12 with a `traceId`) and the resource
 reported `hasMetrics: true`; every export in the plugin's debug log was a
 SUCCESS.

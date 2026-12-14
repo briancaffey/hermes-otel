@@ -81,11 +81,11 @@ Secrets should live in env vars (`*_env:` keys). Plaintext `public_key:` / `secr
 
 ## What you'll see
 
-Langfuse groups traces into sessions automatically. hermes-otel's `agent` / `cron` root spans show up as top-level traces; nested `llm.*` / `api.*` / `tool.*` appear as observations within.
+Langfuse groups traces into sessions automatically. hermes-otel's `invoke_agent hermes.session` root spans show up as top-level traces; `hermes.turn`, the logical calls, `chat` and `execute_tool` spans appear as observations within.
 
-- **User message** lands on `input.value` / `gen_ai.input.messages` on the `llm.*` span; the full request messages are on each `api.*` span (with the default `content_capture: full`).
+- **User message** lands on `input.value` / `gen_ai.input.messages` on `hermes.turn` (and the session span); the full request messages are on each `chat` span (with the default `content_capture: full`).
 - **Assistant response** lands on `output.value` / `gen_ai.output.messages`.
-- **Token counts** use `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` on `api.*` spans.
+- **Token counts** use `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` on `chat` spans.
 - **Tool calls** appear as child spans with inputs/outputs.
 
 ## Attribute convention
@@ -98,7 +98,7 @@ Langfuse doesn't accept OTLP metrics or logs — it's trace-only. The `langfuse`
 
 ## Dashboard
 
-A trace ingested through OTLP keeps its real root observation (the plugin's `agent` span); only when Langfuse holds no single parentless observation does the bundled dashboard build one top-level node from the trace record to hold the tree together. That node carries `synthetic: true` and a `synthetic.reason`, so it is never mistaken for a span the agent emitted.
+A trace ingested through OTLP keeps its real root observation (the plugin's `invoke_agent hermes.session` span); only when Langfuse holds no single parentless observation does the bundled dashboard build one top-level node from the trace record to hold the tree together. That node carries `synthetic: true` and a `synthetic.reason`, so it is never mistaken for a span the agent emitted.
 
 **Langfuse v3** keeps an OTLP-ingested observation's span attributes verbatim under `metadata.attributes`; the trace detail lifts them onto each span, so the attribute table shows what the plugin exported and the header reads the model and the turn's token roll-up from the `agent` root exactly as on every other backend. Langfuse's own derived fields (`model`, `usage`, `input`, `output`) are only the fallback for observations written through its SDKs, which carry no `metadata.attributes`; its `usage` object is skipped for OTLP observations because Langfuse zero-fills it on every non-GENERATION type, and a zero on the root used to make the header show `0` tokens while the `api.*` rows below carried the counts.
 

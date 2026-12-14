@@ -12,6 +12,8 @@ description: "Send Hermes traces to Zipkin through the zipkin-otel image — the
 
 :::tip Verified live
 One real `hermes` turn through `type: zipkin` into the bundled compose stack (`ghcr.io/openzipkin-contrib/zipkin-otel:0.3.0`, Zipkin 3.6.0, 2026-10-11) stored one trace of 7 spans: the `agent` root, `llm.*`, three `api.*`, `tool.terminal` and `tool.read_file`. The dashboard adapter read it back with every filter. See [Verified behavior](#verified-behavior).
+
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
 :::
 
 ## Quick start
@@ -52,7 +54,7 @@ Export also works through the [generic OTLP](/backends/otlp) type with `metrics:
 | `metrics` / `logs` / `traces` | Per-signal toggles. Metrics and logs default **off**; `metrics: true` only makes sense with a collector in front. |
 | `headers` | Extra headers on the OTLP requests, for a proxy. |
 
-No metric-temporality preset (no metrics), and the `agent` root keeps its token roll-up (Zipkin totals nothing itself).
+No metric-temporality preset (no metrics), and the root keeps its token roll-up (Zipkin totals nothing itself).
 
 ## Single backend (env vars)
 
@@ -77,6 +79,8 @@ What Zipkin changes on the way in (from the module's `SpanTranslator`, confirmed
 The [Hermes dashboard's OTel tab](/dashboard) reads Zipkin through API v2 on the same port: `/api/v2/traces` with `serviceName`, `annotationQuery` (`key=value and key2=value2`) for the model, session, tool and error-status filters, `spanName` (exact) and `minDuration`, inside an `endTs` + `lookback` window; `/api/v2/trace/{id}` for the detail. Numeric and boolean tag values are coerced back (except on id-like keys), annotations become span events again, and roots are the spans without a `parentId`. Because `annotationQuery` matches any span of a trace, a roots-only search re-checks the filter on the root, like the Jaeger adapter. `status = ok` and free text are not expressible (no negative or body search in API v2). Each trace links to Zipkin's own `/zipkin/traces/{id}` page.
 
 ## Verified behavior
+
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
 
 Read back from the stack after one turn (`project_name: zipkin-364`):
 

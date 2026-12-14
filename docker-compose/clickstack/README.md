@@ -53,7 +53,7 @@ curl -s -u api:api 'http://localhost:8124/' --data-binary "SELECT count(), count
 curl -s -u api:api 'http://localhost:8124/' --data-binary "SELECT MetricName, count() FROM default.otel_metrics_sum GROUP BY MetricName"
 ```
 Verified 2026-10-11 (all-in-one 2.40.0, ClickHouse 26.8, hermes-otel 1.24.0
-branch): one Hermes turn stored 7 spans (`agent` root with an empty
+branch): one Hermes turn stored 7 spans (1.x span names: `agent` root with an empty
 `ParentSpanId`, `llm.*`, three `api.*`, `tool.terminal`, `tool.read_file`),
 28 log rows (12 with a `TraceId`), 6 sum metrics (`hermes.token.usage`,
 `hermes.model.usage`, …) and 7 histograms (`hermes.tool.duration`,

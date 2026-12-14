@@ -96,7 +96,7 @@ export OTEL_WEAVE_BASE_URL="https://acme.wandb.io"
 
 The plugin emits Weave-friendly GenAI attributes while preserving Phoenix/OpenInference attributes:
 
-- Root `agent` / `cron` span: `gen_ai.operation.name=invoke_agent`, `gen_ai.agent.name=hermes-agent`, `gen_ai.conversation.id=<session_id>`, `wandb.thread_id=<session_id>`, `wandb.is_turn=true`.
+- Root `invoke_agent hermes.session` span: `gen_ai.operation.name=invoke_agent`, `gen_ai.agent.name=hermes-agent`, `gen_ai.conversation.id=<session_id>`, `wandb.thread_id=<session_id>`, `wandb.is_turn=true`.
 - LLM/API spans: `gen_ai.operation.name=chat`, model/provider attributes, usage attributes, and privacy-gated `gen_ai.input.messages` / `gen_ai.output.messages` when content capture is enabled.
 - Tool spans: `gen_ai.operation.name=execute_tool`, `gen_ai.tool.name`, `gen_ai.tool.call.id`, and privacy-gated tool arguments/results.
 - Sub-agent spans: `gen_ai.operation.name=invoke_agent` and `gen_ai.agent.name=<role>`.

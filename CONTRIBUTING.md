@@ -309,7 +309,7 @@ and cost are never compared; `scripts/refactor_check/allowlist.yaml` lists
 the keys that legitimately come and go, each with a reason. One difference
 is recognised rather than allowlisted: the auxiliary API call at the end of
 a cli turn races `on_session_end` (#552), so when a prompt's only difference
-is that auxiliary `api.*` span swept on one side and answered on the other
+is that auxiliary `chat` span (1.x `api.*`) swept on one side and answered on the other
 (plus the root's `hermes.turn.auxiliary.*` and `hermes.span.swept.count`),
 the verdict reports an "auxiliary race" line and the run does not fail on
 it. The report lands

@@ -65,8 +65,8 @@ source can be asked for exactly that turn:
 
 | id | exercises | expect |
 |---|---|---|
-| `shell-echo` | agent → llm → api → one `tool.terminal` span | status ok, 1 tool, logs ≥ 3 |
-| `no-tools` | agent → llm → api, no tool span | 0 tools |
+| `shell-echo` | session → turn → logical call → `chat`, one `execute_tool terminal` span | status ok, 1 tool, logs ≥ 3 |
+| `no-tools` | session → turn → logical call → `chat`, no tool span | 0 tools |
 | `missing-file` | a tool that fails inside a turn that succeeds | tool error text, root ok |
 | `multi-tool` | three tool calls, several api round-trips | ≥ 2 api spans, ≥ 3 tools |
 

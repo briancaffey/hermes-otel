@@ -92,8 +92,8 @@ cap (`--runaway-seconds`, default 45) and the dispatcher pass that notices.
 
 ## 4. Reading the report against a backend
 
-The report's worker traces are ordinary `agent → llm → api → tool.kanban_*`
-trees with the extra `kanban.complete` / `kanban.block` span, so any backend
+The report's worker traces are ordinary session → `hermes.turn` →
+logical call → `chat` trees with `execute_tool kanban_*` spans under the turn with the extra `kanban.complete` / `kanban.block` span, so any backend
 shows them like every other turn. Filter on `hermes.kanban.task_id` (a
 Resource attribute on the worker, a span attribute on every `kanban.*` span)
 to see one card's whole story: the dispatcher's claim and spawn, the worker's

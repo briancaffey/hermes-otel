@@ -71,7 +71,7 @@ git checkout -b feat/<short-slug>     # or fix/<slug>, docs/<slug>
   raise into the agent loop.
 - **Spans:** `tracer.start_span(name, key, kind, attributes, session_id, parent=, links=)`
   and `tracer.end_span(key, attributes, status, error_message)`. `kind` is one
-  of `_KIND_MAP` (`tool`/`llm`/`general`/`agent`). Pass `session_id` so the
+  of `_KIND_MAP` (`tool`/`llm`/`general`/`agent`/`chain`). Span names come from `span_names.py` (`SN.SESSION`, `SN.TURN`, `SN.chat(model)`, `SN.execute_tool(name)` …), never literals. Pass `session_id` so the
   orphan sweep can finalize the span. Use `parent=`/`links=` only for
   cross-context nesting (e.g. sub-agent rejoin).
 - **Attributes:** emit **dual convention** where applicable — OpenInference

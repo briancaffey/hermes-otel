@@ -35,7 +35,7 @@ curl -s 'http://localhost:9411/api/v2/traces?serviceName=hermes-agent&limit=1' |
 curl -s http://localhost:9411/health          # OpenTelemetryHttpCollector{} must be UP
 ```
 Verified 2026-10-11 (zipkin-otel 0.3.0, hermes-otel 1.24.0 branch): one Hermes
-turn stored one trace of 7 spans (`agent` root, `llm.*`, three `api.*`,
+turn stored one trace of 7 spans (1.x span names: `agent` root, `llm.*`, three `api.*`,
 `tool.terminal`, `tool.read_file`); `/v1/metrics` answered 404 and `/v1/logs`
 202 with nothing stored.
 

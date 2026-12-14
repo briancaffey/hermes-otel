@@ -167,7 +167,7 @@ When Hermes starts up, the plugin prints a startup banner:
 
 ```text
 [hermes-otel] ✓ Phoenix at http://localhost:6006/v1/traces (traces only)
-[hermes-otel] ✓ content_capture=full — complete prompts and responses on every api.* span (set content_capture: preview or off to reduce)
+[hermes-otel] ✓ content_capture=full — complete prompts and responses on every chat span (set content_capture: preview or off to reduce)
 [hermes-otel] ✓ Live dashboard store active
 [hermes-otel] ✓ Phoenix reachable at localhost:6006 (<n> ms)
 [hermes-otel] Registered 35 hooks

@@ -68,7 +68,7 @@ Other methods in v0.5.0: `getTraceSpanCount`, `searchLogs` (`startTime`,
 `JSON RPC method not found`; a wrong parameter name is spelled out in the error.
 
 Verified 2026-10-11 (v0.5.0, hermes-otel 1.24.0 branch): one Hermes turn stored
-one trace of 5 spans (`agent` root, `llm.*`, two `api.*`, `tool.terminal`), 27
+one trace of 5 spans (1.x span names: `agent` root, `llm.*`, two `api.*`, `tool.terminal`), 27
 log records and 13 metric names (74 data points); a later turn whose
 `tool.read_file` failed showed `errorCount: 2` on its trace summary. The three
 turns together: 3 traces, 26+ spans, 97 log records.

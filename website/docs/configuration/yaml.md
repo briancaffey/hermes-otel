@@ -101,7 +101,7 @@ See [Sampling](/configuration/sampling) for how to pick a rate.
 
 ```yaml
 # How much conversation content is recorded:
-#   full     (default) the complete request and response on every api.* span,
+#   full     (default) the complete request and response on every chat span,
 #            unclipped; clipped previews on the other spans
 #   preview  clipped previews only
 #   off      no content at all; names, timings, tokens and status only
@@ -109,7 +109,7 @@ See [Sampling](/configuration/sampling) for how to pick a rate.
 # Env: HERMES_OTEL_CONTENT_CAPTURE
 content_capture: "full"
 
-# Which convention carries the complete prompt and response on api.* spans
+# Which convention carries the complete prompt and response on chat spans
 # in full mode:
 #   both           (default) gen_ai.input.messages / gen_ai.output.messages
 #                  and input.value / output.value
@@ -131,8 +131,8 @@ llm_input_preview_max_chars: null
 llm_output_preview_max_chars: null
 
 # Also attach the conversation Hermes held at the start of the turn to the
-# llm.* span's input.value, as JSON. Mostly redundant with content_capture:
-# full, which already puts the complete request on each api.* span.
+# hermes.turn's input.value, as JSON. Mostly redundant with content_capture:
+# full, which already puts the complete request on each chat span.
 # Env: HERMES_OTEL_CAPTURE_CONVERSATION_HISTORY
 capture_conversation_history: false
 

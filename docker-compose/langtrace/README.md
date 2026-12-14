@@ -50,7 +50,7 @@ docker exec hermes-otel-langtrace-clickhouse clickhouse-client --user lt_clickho
 
 ## Caveats
 - **Partial attribute fidelity**: the ingest keeps string and int attribute
-  values only. Verified: 40 keys on the `agent` span, token counts intact, no
+  values only. Verified (hermes-otel 1.x): 40 keys on the `agent` root span, token counts intact, no
   bool or double attribute present (consistent with the source reading in
   #224). Only `resourceSpans[0]` of a batch is read.
 - The docs say JSON only; the protobuf the plugin sends was accepted (4.0.11).

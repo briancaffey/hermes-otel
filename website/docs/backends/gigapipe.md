@@ -75,6 +75,8 @@ The [Hermes dashboard's OTel tab](/dashboard) reads Gigapipe with the `lgtm` / `
 
 ## Verified behavior
 
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
+
 | Check | Result |
 |---|---|
 | Ingest | `/v1/traces` 200, `/v1/metrics` 200, `/v1/logs` 204 (protobuf) |

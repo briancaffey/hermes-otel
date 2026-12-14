@@ -83,6 +83,8 @@ export OTEL_PROJECT_NAME=hermes-otel-victoria
 
 ## Verified behavior
 
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
+
 | Check | Result |
 |---|---|
 | Ingest | `POST` to all three stores answers 200; no headers required |

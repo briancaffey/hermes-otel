@@ -43,7 +43,7 @@ curl -s -X POST http://localhost:3060/api/spans/query -H "$AUTH" \
   -d '{"formatting":{"focus":"span","format":"agenta"},"windowing":{"limit":20,"order":"descending"}}' | head -c 600
 ```
 Verified 2026-10-11 (api image `latest` = v0.122.x, hermes-otel 1.24.0 branch):
-one Hermes turn stored 7 spans (`agent` typed `agent`, `llm.*` and `api.*`
+one Hermes turn stored 7 spans (1.x span names: `agent` typed `agent`, `llm.*` and `api.*`
 typed `chat`, `tool.*` typed `tool`), each with Agenta's `ag.metrics.tokens`
 roll-up; the root's cumulative total equalled the sum of the `api.*` spans,
 so the plugin's `agent` roll-up is not double-counted here.

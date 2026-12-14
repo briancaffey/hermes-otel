@@ -185,7 +185,7 @@ docker rm -f hermes-otel-openobserve hermes-otel-lgtm                        # b
 | zipkin | no | `:9411` (the type appends `/v1/traces`) | ❌ 404 | ❌ annotations only | `type: zipkin`; `ghcr.io/openzipkin-contrib/zipkin-otel`; API v2 on the same port |
 | openlit | no | `:4338/v1/traces` | ✅ | ✅ | `type: otlp`; mounted collector config is required with the 2.1.0 image |
 | mlflow | no | `:5001/v1/traces` | ❌ 404 | ❌ 404 | `type: otlp` + header `x-mlflow-experiment-id: "0"` |
-| opik | no | `:5173/api/v1/private/otel/v1/traces` | ❌ 404 | ❌ 404 | `type: otlp`; first start ~1 min; trace usage double-counts the `agent` roll-up |
+| opik | no | `:5173/api/v1/private/otel/v1/traces` | ❌ 404 | ❌ 404 | `type: otlp`; first start ~1 min; under `type: otlp` trace usage counts the root roll-up again (the `opik` type presets `root_usage: false`) |
 | laminar | no | `:8100/v1/traces` | ❌ dropped | ✅ | `type: otlp` + bearer key from `laminar/mint-api-key.sh` |
 | langwatch | no | `:5560/api/otel/v1/traces` | ✅ | ✅ | `type: otlp` + bearer key; ~5 min to healthy; key needs the onboarding wizard |
 | langtrace | no | `:3040/api/trace` | ❌ | ❌ | `type: otlp` + `x-api-key`; drops bool/double attributes; 4.5 GB image |

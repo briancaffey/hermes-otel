@@ -84,8 +84,10 @@ Optional dataset overrides are `PARSEABLE_TRACES_DATASET`,
 ## Verify
 
 Run a Hermes invocation, then select `hermes-traces` under **Traces** or
-**Agents** in Parseable. A complete run contains a root `agent` span plus
-nested `llm.*`, `api.*`, `tool.*` and `skill.*` spans when applicable.
+**Agents** in Parseable. A complete run contains a root
+`invoke_agent hermes.session` span plus nested `hermes.turn`,
+`hermes.logical_llm_call`, `chat`, `execute_tool` and `hermes.skill` spans
+when applicable.
 
 Parseable also publishes a
 [Hermes Agent Observability dashboard](https://github.com/parseablehq/dashboards/tree/main/hermes-agent-observability)

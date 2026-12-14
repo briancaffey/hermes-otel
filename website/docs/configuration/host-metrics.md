@@ -11,7 +11,7 @@ pegged by inference?"*. When enabled, the plugin samples the Hermes process
 tree, the whole host, and any AMD / NVIDIA GPU on a fixed interval and exports
 the readings **through the same OTel pipeline as everything else**: as
 metrics on every backend that receives metrics, and as average / peak
-utilization attributes on each `tool.*` span. Nothing is written to disk
+utilization attributes on each `execute_tool` span. Nothing is written to disk
 except the copy in the dashboard's live store.
 
 **Off by default.** It costs one daemon thread per Hermes process (not per
@@ -75,7 +75,7 @@ The readings are also copied into the [live store](/dashboard#the-live-store) be
 
 ### Span attributes
 
-Each `tool.*` span additionally carries the utilization observed while the
+Each `execute_tool` span additionally carries the utilization observed while the
 tool ran:
 
 | Attribute | Type | Meaning |

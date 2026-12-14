@@ -49,7 +49,7 @@ see `[hermes-otel] ✓ Logs → 1 backend(s) (attached to root, level=INFO)`.
 ## What you get in Grafana
 
 - **Traces** — Explore → Tempo → search by service name `hermes-agent`
-  or span name (`agent`, `tool.*`, `api.*`). Each span shows the full
+  or span name (`invoke_agent hermes.session`, `hermes.turn`, `execute_tool <tool>`, `chat <model>`). Each span shows the full
   OpenInference + GenAI attribute set the plugin emits.
 - **Metrics** — Explore → Prometheus. Query any `hermes_*` metric the
   plugin emits (`hermes_session_count_total`, `hermes_token_usage_total`,

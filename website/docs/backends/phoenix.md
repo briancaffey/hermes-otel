@@ -51,10 +51,10 @@ backends:
 
 Phoenix is built around LLM-specific spans, so the UI understands the plugin's span types natively:
 
-- **`agent` / `cron`** root spans appear as top-level traces with the turn summary on them (tool count, skills, final status).
-- **`llm.*`** spans show the user message in the Input panel and the assistant response in the Output panel (pretty-printed JSON when [conversation capture](/configuration/conversation-capture) is on).
-- **`api.*`** spans carry the token counts (`llm.token_count.prompt`, `llm.token_count.completion`, `llm.token_count.total`), the `finish_reason`, and the HTTP duration.
-- **`tool.*`** spans show the arguments (Input) and the result (Output). Errors map to `StatusCode.ERROR` so the Phoenix error filter works.
+- **`invoke_agent hermes.session`** root spans appear as top-level traces; the **`hermes.turn`** under each carries the turn summary (tool count, skills, final status).
+- **`hermes.turn`** (and the session span) show the user message in the Input panel and the assistant response in the Output panel (pretty-printed JSON when [conversation capture](/configuration/conversation-capture) is on).
+- **`chat <model>`** spans carry the token counts (`llm.token_count.prompt`, `llm.token_count.completion`, `llm.token_count.total`), the `finish_reason`, and the HTTP duration.
+- **`execute_tool <tool>`** spans show the arguments (Input) and the result (Output). Errors map to `StatusCode.ERROR` so the Phoenix error filter works.
 
 ## Attribute convention
 
@@ -87,4 +87,4 @@ Phoenix 20 removed the `rootSpansOnly` / `orphanSpanAsRootSpan` arguments of `Pr
 
 **"Tokens show as zero"**
 
-- Phoenix reads `llm.token_count.*`. The plugin puts these on the `api.*` spans, not on `llm.*`. Check the child `api.*` span, not the parent.
+- Phoenix reads `llm.token_count.*`. The plugin puts these on the `chat` spans (and the turn's roll-up on `hermes.turn` and the session span), not on `hermes.logical_llm_call`. Check the `chat` span under the logical call.

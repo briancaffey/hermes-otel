@@ -47,7 +47,7 @@ curl -s -X POST http://localhost:9428/select/logsql/query -d 'query=*' -d 'limit
 ```
 Verified 2026-10-11 (VictoriaTraces v0.12.0, VictoriaLogs v1.53.0,
 VictoriaMetrics v1.153.0, hermes-otel 1.24.0 branch): one Hermes turn stored
-one trace of 7 spans (`agent` root, `llm.*`, three `api.*`, `tool.terminal`,
+one trace of 7 spans (1.x span names: `agent` root, `llm.*`, three `api.*`, `tool.terminal`,
 `tool.read_file`), 28 log records in one `{service.name="hermes-agent"}` stream
 (12 with a `trace_id`), and 27 metric names in Prometheus spelling
 (`hermes_token_usage_total`, `hermes_tool_duration_milliseconds_{sum,count,bucket}`, …).

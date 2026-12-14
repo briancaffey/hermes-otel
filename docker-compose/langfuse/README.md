@@ -7,7 +7,7 @@ attribution, prompt management. This stack is upstream's self-host compose
 an org, a project and API keys. Explicit plugin type: `langfuse`.
 
 ## Why pick it
-- Generation/observation view with token and cost columns per `api.*` span.
+- Generation/observation view with token and cost columns per `chat` span.
 - Pre-seeded keys, so no clicking before the first trace.
 - Same file runs **v3 or v4** (`LANGFUSE_VERSION`), which matters for the
   dashboard adapter (#246).

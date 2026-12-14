@@ -49,7 +49,7 @@ curl -s 'http://localhost:4398/v1/prometheus/api/v1/label/__name__/values'
 curl -s 'http://localhost:4398/v1/jaeger/api/traces?service=hermes-agent&limit=5' | head -c 400
 ```
 Verified 2026-10-11 (v1.2.1, hermes-otel 1.24.0 branch): one Hermes turn
-stored 7 spans in `opentelemetry_traces` (the `agent` root with
+stored 7 spans in `opentelemetry_traces` (1.x span names: the `agent` root with
 `parent_span_id` null, `llm.*`, three `api.*`, `tool.terminal`,
 `tool.read_file`), 28 rows in `opentelemetry_logs` with `trace_id` and
 `span_id` on the ones written inside a span, and 27 metric tables

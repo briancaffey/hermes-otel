@@ -80,8 +80,9 @@ are SaaS.
    can find it in the UI. Several backends can be listed at once; each gets its
    own export queue.
 3. **Run a turn.** `hermes chat -Q --yolo -q "list the files here, then read README.md"`
-   exercises an `agent` span, an `llm.*` span, two `api.*` spans and two
-   `tool.*` spans. Prefer a fast, cheap model in the scratch home. `hermes -z`
+   exercises the `invoke_agent hermes.session` root, `hermes.turn`, a
+   `hermes.logical_llm_call` and a `chat` span per model step, and two
+   `execute_tool` spans. Prefer a fast, cheap model in the scratch home. `hermes -z`
    (one-shot mode) works too, logs included: one-shot mode switches Python
    logging off, and the plugin lifts that for its own handler.
 4. **Read the plugin's debug log first.** With `HERMES_OTEL_DEBUG=true` in the
@@ -195,8 +196,8 @@ footprint) is in [`QUIRKS.md`](QUIRKS.md). The ones below are the first you meet
   both off, but through the generic `otlp` type (which defaults both on) turn
   them off per entry or the debug log fills with failures.
 - **Trace-level token totals used to double in Opik and LangWatch.** Both sum
-  usage over every span and the plugin's `agent` span carries the turn's
-  roll-up. Since 1.24 the `opik` and `langwatch` types send the root without
+  usage over every span and the plugin's root (1.x `agent`; 2.0 the session
+  span and `hermes.turn`) carries the turn's roll-up. Since 1.24 the `opik` and `langwatch` types send the root without
   that roll-up (`root_usage: false` preset, #327); set `root_usage: true` on
   the entry to keep it.
 - **Attribute truncation.** Tempo cuts attribute values at 2048 bytes by

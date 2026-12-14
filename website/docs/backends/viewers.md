@@ -42,7 +42,7 @@ logs:
 ```
 
 One real `hermes` turn (2026-10-11, hermes-otel 1.24.0 branch) stored one trace
-of 5 spans (`agent` root, `llm.*`, two `api.*`, `tool.terminal`), 27 log
+of 5 spans (1.x names: `agent` root, `llm.*`, two `api.*`, `tool.terminal`), 27 log
 records and 13 metric names; a later turn whose `tool.read_file` failed showed
 `errorCount: 2` on its trace summary. Read it back without the UI:
 

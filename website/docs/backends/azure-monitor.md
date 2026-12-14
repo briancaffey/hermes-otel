@@ -37,7 +37,8 @@ backends:
     metrics: false     # it does not forward metrics to Application Insights
 ```
 
-Observed with one Hermes turn (a model call and a terminal tool call): six
+Observed with one Hermes turn (a model call and a terminal tool call) on
+hermes-otel 1.x, so with 1.x span names: six
 spans in `dependencies` (`agent`, `llm.*`, three `api.*`, `tool.terminal`)
 under one `operation_Id`, log records in `traces`, `cloud_RoleName` of
 `<environment name>.hermes-agent`, and every span attribute in

@@ -67,7 +67,7 @@ export OTEL_PROJECT_NAME=hermes-otel-aspire
 
 ## What you'll see
 
-The Traces page lists the `agent` turn with its `llm.*`, `api.*` and `tool.*` children; the span details show every attribute in both conventions, and the GenAI visualizer renders `gen_ai.input.messages` / `gen_ai.output.messages` as a conversation. Structured logs carry the trace and span of the lines written inside a span and link to them. Metrics has the plugin's counters and histograms per resource.
+The Traces page lists the turn under its `invoke_agent hermes.session` root, with `hermes.turn`, the logical calls, `chat` and `execute_tool` spans below; the span details show every attribute in both conventions, and the GenAI visualizer renders `gen_ai.input.messages` / `gen_ai.output.messages` as a conversation. Structured logs carry the trace and span of the lines written inside a span and link to them. Metrics has the plugin's counters and histograms per resource.
 
 ## Dashboard adapter
 
@@ -81,6 +81,8 @@ The [Hermes dashboard's OTel tab](/dashboard) reads the dashboard's API on `quer
 - **Metrics**: no read route exists, so the source reports `metrics: false`; the Aspire UI shows them.
 
 ## Verified behavior
+
+Measured with hermes-otel 1.x, so the span names are the 1.x ones (`agent`, `llm.<model>`, `api.<model>`, `tool.<name>`); see [Migrating to 2.0](/guides/migrating-to-2) for the 2.0 names.
 
 | Check | Result |
 |---|---|
