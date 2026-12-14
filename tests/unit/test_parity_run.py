@@ -3,6 +3,7 @@ compaction evidence, and a config overlay that survives a killed run."""
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 from parity import run
@@ -59,3 +60,53 @@ def test_config_overlay_puts_back_what_a_killed_run_left(tmp_path):
 def test_to_yaml_nests_the_overlay():
     text = run.to_yaml({"auxiliary": {"compression": {"reasoning_effort": "none"}}})
     assert text == "auxiliary:\n  compression:\n    reasoning_effort: none\n"
+
+
+def test_summary_reads_every_number_from_the_reports(tmp_path):
+    from parity import summary
+
+    def rep(p, f, s, spans, tokens, variant=None):
+        side = {"spans": spans, "tokens": tokens}
+        return {
+            "source": {"variant": variant} if variant else {},
+            "summary": {"pass": p, "fail": f, "skipped": s},
+            "scenarios": {"hermes-otel": ["plain-chat"], "excluded_known_broken": {}},
+            "checks": [{"id": "x.y", "status": "fail", "reason": "why"}] if f else [],
+            "measures": {
+                "hermes-otel": side,
+                "relay": side,
+                "per_scenario": {
+                    "plain-chat": {
+                        "hermes-otel": {"tokens": tokens},
+                        "relay": {"tokens": tokens - 1},
+                    }
+                },
+            },
+        }
+
+    paths = {}
+    for name, data in {
+        "before": rep(12, 34, 7, 107, 7636),
+        "measured": rep(13, 33, 10, 107, 7636),
+        "after": rep(55, 1, 3, 901, 8245),
+        "session": rep(43, 1, 13, 38, 100, variant="session"),
+    }.items():
+        paths[name] = tmp_path / f"{name}.json"
+        paths[name].write_text(json.dumps(data))
+    out = tmp_path / "SUMMARY.md"
+    summary.main(
+        [
+            "--before", str(paths["before"]),
+            "--measured-before", str(paths["measured"]),
+            "--after", str(paths["after"]),
+            "--variant", str(paths["session"]),
+            "--out", str(out),
+        ]
+    )  # fmt: skip
+    text = out.read_text()
+    assert "| 1.35 baseline | 12 | 34 | 7 |" in text
+    assert "| 2.0 full run | 55 | 1 | 3 |" in text
+    assert "| 2.0 variant `session` | 43 | 1 | 13 |" in text
+    assert "| spans | 107 | 107 | 901 | 901 |" in text
+    assert "| single turn | 7636 / 7635 | 8245 / 8244 | 1 |" in text
+    assert "- `x.y`: why" in text
