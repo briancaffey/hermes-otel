@@ -39,8 +39,8 @@ FIXTURE = REPO / "parity" / "fixtures" / "2026-12-13"
 BASELINE_REPORT = REPO / "parity" / "reports" / "2026-12-13-baseline-1.35.0.json"
 #: The scenarios the 2026-12-13 recording left out (its meta.json says so).
 BROKEN = ("approval-deny", "approval-once", "compaction")
-#: The scenarios parity/scenarios.json marks known broken today (#754 fixed the two approval ones).
-KNOWN_BROKEN_NOW = ("compaction",)
+#: The scenarios parity/scenarios.json marks known broken today (#754 fixed all three).
+KNOWN_BROKEN_NOW = ()
 
 #: check id -> (status, the leading words of the reason)
 BASELINE = {

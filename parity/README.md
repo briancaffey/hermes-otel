@@ -189,7 +189,9 @@ single-turn basics, `gateway-two-turns` for the gateway, a second turn and an
 auxiliary call, and `secret-in-prompt` for redaction).
 A scenario that does not do what it is meant to (a model that never calls the tool,
 an approval that is never asked) gets `"known_broken": true` and a
-`known_broken_reason`; it keeps running and the report leaves it out.
+`known_broken_reason`; it keeps running and the report leaves it out. A scenario that
+works but not every time gets a `note` saying how often and why (the compaction
+scenario depends on a slow summarizer; see its note).
 
 ## Adding a check
 
