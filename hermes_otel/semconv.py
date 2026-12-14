@@ -1347,7 +1347,7 @@ ROWS: Tuple[Row, ...] = (
         "event",
         "session",
         "",
-        "`committed` on the `compaction.attempt` event: Hermes's `post_compaction` fires only for a committed compaction (#736)",
+        "`committed` on the `compaction` event: Hermes's `post_compaction` fires only for a committed compaction (#736)",
     ),
     Row(
         ("hermes.chunk.index", "hermes.chunk.kind", "hermes.chunk.chars"),
@@ -1775,7 +1775,7 @@ EVENT_INFERENCE_DETAILS = "gen_ai.client.inference.operation.details"
 EVENT_COMMIT = "commit"
 # Bare, as NeMo Relay names its marks for the same occurrences (#736).
 EVENT_SKILL_LOAD = "skill.load"
-EVENT_COMPACTION_ATTEMPT = "compaction.attempt"
+EVENT_COMPACTION = "compaction"
 EVENT_LLM_CHUNK = "llm.chunk"
 EVENT_NAMES: Tuple[str, ...] = (
     EVENT_TURN_START,
@@ -1791,7 +1791,7 @@ EVENT_NAMES: Tuple[str, ...] = (
     EVENT_INFERENCE_DETAILS,
     EVENT_COMMIT,
     EVENT_SKILL_LOAD,
-    EVENT_COMPACTION_ATTEMPT,
+    EVENT_COMPACTION,
     EVENT_LLM_CHUNK,
 )
 

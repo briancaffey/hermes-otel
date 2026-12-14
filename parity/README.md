@@ -128,7 +128,7 @@ tree the report runs from.
 | `scope.gateway_two_turns_one_trace[session]` | #735 | With `trace_scope: session`, the two gateway turns share one trace |
 | `scope.turn_default_unchanged` | #735 | With the default scope, each gateway turn is its own trace |
 | `logs.chunk_records[opt-in]` | #736 | With `logs.events.stream_chunks`, `llm.chunk` records exist and carry a trace id |
-| `logs.mark_names_match` | #736 | Relay's marks other than `llm.chunk` (`compaction.attempt`, `skill.load`) are among our event names |
+| `logs.mark_names_match` | #736 | Relay's marks other than `llm.chunk` (`compaction`, `skill.load`) are among our event names |
 | `logs.events_bool_accepted` | #736 | `logs: {events: true}` turns events on (repo) |
 | `logs.trace_correlated` | #736 | Our events and session-attributed log records all carry a trace id |
 | `metrics.relay_set_is_subset` | #737 | Every metric Relay sends is one of ours |

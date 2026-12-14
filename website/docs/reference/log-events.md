@@ -191,11 +191,11 @@ Relay parity: NeMo Relay's `skill.load` mark, under the same name; Relay puts it
 | `gen_ai.tool.name` |  |
 | `gen_ai.tool.call.id` |  |
 
-### `compaction.attempt`
+### `compaction`
 
 Emitted from **`post_compaction`**. Severity: INFO. Body: `compaction <kind> committed (<before> -> <after> tokens)`.
 
-Relay parity: NeMo Relay's `compaction.attempt` mark, under the same name. Hermes fires `post_compaction` only for a committed compaction, so `hermes.compaction.outcome` is always `committed`: the attempts Relay reports as `skipped` have no hook and no event here.
+Relay parity: NeMo Relay's `compaction` mark (the one it sends for a committed compaction), under the same name. Hermes fires `post_compaction` only for a committed compaction, so `hermes.compaction.outcome` is always `committed`: the attempts Relay reports as skipped, under its `compaction.attempt` mark, have no hook and no event here.
 
 | Attribute | Content-gated |
 |---|---|

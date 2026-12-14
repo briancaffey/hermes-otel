@@ -75,7 +75,7 @@ BASELINE = {
     "scope.gateway_two_turns_one_trace[session]": ("skipped", "needs the trace_scope: session"),
     "scope.turn_default_unchanged": ("pass", "2 turns in 2 traces"),
     "logs.chunk_records[opt-in]": ("skipped", "needs the logs.events.stream_chunks variant"),
-    "logs.mark_names_match": ("fail", "0 of 2 Relay marks present"),
+    "logs.mark_names_match": ("fail", "0 of 1 Relay marks present"),
     "logs.events_bool_accepted": ("pass", "logs.events: true turns events on"),
     "logs.trace_correlated": ("fail", "44 of 48 session records (a sample) have a trace id"),
     "metrics.relay_set_is_subset": ("fail", "1 of 1 Relay metrics missing"),
@@ -544,13 +544,13 @@ def _synthetic(*, session_scope: bool = False, chunks: bool = True):
     tid = format(ours_spans[0].context.trace_id, "032x")
     ours_logs = [
         LogRecord(name="llm.chunk", trace_id=tid),
-        LogRecord(name="compaction.attempt", trace_id=tid),
+        LogRecord(name="compaction", trace_id=tid),
         LogRecord(name="skill.load", trace_id=tid),
         LogRecord(logger="agent", trace_id=tid, attributes={"hermes.session_id": "s1"}),
     ]
     relay_logs = [
         LogRecord(name=n, logger="opentelemetry", trace_id="r")
-        for n in ("llm.chunk", "compaction.attempt", "skill.load")
+        for n in ("llm.chunk", "compaction", "skill.load")
     ]
     relay_logs.append(
         LogRecord(logger="opentelemetry", body=checks.PASSWORD_PROBE + " " + checks.API_KEY_PROBE)

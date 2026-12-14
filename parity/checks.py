@@ -1135,6 +1135,14 @@ def logs_chunk_records(ours: Export, relay: Export) -> Outcome:
     return failed(f"{n} llm.chunk records, {corr} of {len(recs)} with a trace id", **obs)
 
 
+#: Relay marks for occurrences Hermes fires no plugin hook for, so no plugin can
+#: send them; listed in ``observed`` instead of counted missing.
+MARKS_WITHOUT_A_HOOK = {
+    "compaction.attempt": "Relay's mark for a compaction it skipped; Hermes fires "
+    "post_compaction only for a committed one (Relay's `compaction` mark)",
+}
+
+
 @check(
     "logs.mark_names_match",
     736,
@@ -1144,13 +1152,20 @@ def logs_mark_names_match(ours: Export, relay: Export) -> Outcome:
     loggers = {r.logger for r in relay.logs if r.logger}
     marks = {k for k in relay.log_counts if k != "llm.chunk" and k not in loggers}
     marks |= {r.name for r in relay.logs if r.name and r.name != "llm.chunk"}
+    no_hook = sorted(marks & set(MARKS_WITHOUT_A_HOOK))
+    marks -= set(no_hook)
     if not marks:
-        return skipped("Relay sent no marks besides llm.chunk")
+        return skipped(
+            "Relay sent no marks besides llm.chunk"
+            + (f" and {', '.join(no_hook)} (no Hermes hook)" if no_hook else ""),
+            no_hermes_hook=no_hook,
+        )
     names = {r.name for r in ours.logs if r.name} | set(ours.log_counts)
     missing = sorted(marks - names)
     obs = dict(
         relay_marks=sorted(marks),
         missing=missing,
+        no_hermes_hook=no_hook,
         ours_event_names=sorted({r.name for r in ours.logs if r.name}),
         events_enabled=variants(ours).get("logs.events.enabled"),
     )

@@ -732,10 +732,12 @@ def on_session_reset(
 # continuation nests under it.
 
 
-def _emit_compaction_attempt(
+def _emit_compaction(
     tracer, session_id, old_id, kind, reason, before_tokens, after_tokens, messages_removed
 ) -> None:
-    """Relay's ``compaction.attempt`` mark for the same occurrence (#736).
+    """Relay's ``compaction`` mark for the same occurrence (#736): Relay sends
+    ``compaction`` for a committed compaction, ``compaction.attempt`` for one
+    it skipped.
 
     ``post_compaction`` fires once per *committed* compaction, so the outcome
     is always ``committed``; Hermes reports no skipped or failed attempt.
@@ -761,7 +763,7 @@ def _emit_compaction_attempt(
         )
     _emit_event(
         tracer,
-        EV.COMPACTION_ATTEMPT,
+        EV.COMPACTION,
         f"compaction {attrs.get('hermes.compaction.kind', '')} committed{tokens}".replace(
             "  ", " "
         ),
@@ -796,7 +798,7 @@ def on_post_compaction(
     if rotated and not tracer.migrate_session(old_id, new_id):
         debug_log("  no in-flight state under the old id; nothing to migrate")
         rotated = False
-    _emit_compaction_attempt(
+    _emit_compaction(
         tracer,
         new_id or old_id,
         old_id if old_id != new_id else "",

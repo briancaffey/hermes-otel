@@ -37,7 +37,7 @@ AUXILIARY_CALL = _sc.EVENT_AUXILIARY_CALL
 INFERENCE_DETAILS = _sc.EVENT_INFERENCE_DETAILS
 COMMIT = _sc.EVENT_COMMIT
 SKILL_LOAD = _sc.EVENT_SKILL_LOAD
-COMPACTION_ATTEMPT = _sc.EVENT_COMPACTION_ATTEMPT
+COMPACTION = _sc.EVENT_COMPACTION
 LLM_CHUNK = _sc.EVENT_LLM_CHUNK
 
 # Event-only attributes (the spans carry *_ms; events report seconds per semconv).
@@ -254,11 +254,11 @@ EVENTS: Dict[str, Dict[str, Any]] = {
             "gen_ai.tool.call.id",
         ),
     },
-    "compaction.attempt": {
+    "compaction": {
         "hook": "post_compaction",
         "severity": "INFO",
         "body": "compaction <kind> committed (<before> -> <after> tokens)",
-        "relay": "NeMo Relay's `compaction.attempt` mark, under the same name. Hermes fires `post_compaction` only for a committed compaction, so `hermes.compaction.outcome` is always `committed`: the attempts Relay reports as `skipped` have no hook and no event here",
+        "relay": "NeMo Relay's `compaction` mark (the one it sends for a committed compaction), under the same name. Hermes fires `post_compaction` only for a committed compaction, so `hermes.compaction.outcome` is always `committed`: the attempts Relay reports as skipped, under its `compaction.attempt` mark, have no hook and no event here",
         "attributes": (
             "hermes.compaction.outcome",
             "hermes.compaction.kind",

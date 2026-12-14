@@ -1,6 +1,6 @@
 """The logs superset of NeMo Relay (#736): ``logs.events: true`` as a boolean,
 Relay's mark names for the occurrences Hermes reports (``skill.load``,
-``compaction.attempt``, opt-in ``llm.chunk``), and trace ids on every
+``compaction``, opt-in ``llm.chunk``), and trace ids on every
 session-attributed record, including lines logged before the session's first
 span and after its last turn."""
 
@@ -153,7 +153,7 @@ class TestCompactionAttempt:
             after_tokens=30000,
             messages_removed=40,
         )
-        (rec,) = _named(exporter, "compaction.attempt")
+        (rec,) = _named(exporter, "compaction")
         a = rec.attributes
         assert a["hermes.compaction.outcome"] == "committed"
         assert a["hermes.compaction.kind"] == "summarize"
@@ -167,7 +167,7 @@ class TestCompactionAttempt:
         exporter = build()
         _start_turn("old")
         hooks.on_post_compaction(session_id="new", old_session_id="old", kind="summarize")
-        (rec,) = _named(exporter, "compaction.attempt")
+        (rec,) = _named(exporter, "compaction")
         assert rec.attributes["hermes.session.rotated_from"] == "old"
         assert rec.attributes["hermes.session_id"] == "new"
         _end_turn("new")
@@ -179,7 +179,7 @@ class TestCompactionAttempt:
         exporter = build(log_events=False)
         _start_turn()
         hooks.on_post_compaction(session_id="s", old_session_id="", kind="summarize")
-        assert _named(exporter, "compaction.attempt") == []
+        assert _named(exporter, "compaction") == []
 
 
 class TestStreamChunks:
