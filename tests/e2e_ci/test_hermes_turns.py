@@ -27,9 +27,17 @@ HELLO = "Hello from the scripted provider."
 
 
 def _root(receiver: OtlpReceiver, session_id: str, turn) -> Span:
-    """The session root span of ``session_id``: ``invoke_agent hermes.session``, no parent."""
+    """The session root span of ``session_id``: ``invoke_agent hermes.session``, no parent.
+
+    Hermes generates the session title after the turn has ended, so that
+    auxiliary call opens a session span of its own (``hermes.auxiliary.task``,
+    ``hermes.span.after_turn``, linked to the turn). It is not the turn's root."""
     spans = receiver.spans_for_session(session_id)
-    roots = [s for s in spans if s.name == SESSION and s.parent_span_id is None]
+    session_roots = [s for s in spans if s.name == SESSION and s.parent_span_id is None]
+    roots = [s for s in session_roots if "hermes.auxiliary.task" not in s.attributes]
+    for aux in session_roots:
+        if aux not in roots:
+            assert aux.attributes.get("hermes.span.after_turn") is True, turn.describe()
     assert len(roots) == 1, (
         f"expected one session root for {session_id}, got {[s.name for s in spans]}\n"
         + turn.describe()
