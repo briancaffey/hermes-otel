@@ -81,8 +81,32 @@ class TestTurnScope:
         assert all("hermes.session.end_reason" not in s.attributes for s in sessions)
         assert not plugin.spans.idle_scopes(-1.0)
 
+    def test_the_session_span_describes_its_one_turn(self, scoped):
+        # A backend's list, model filter and free-text search read the root.
+        from hermes_otel.semconv import TURN_DESCRIBING_KEYS
+
+        _, use = scoped
+        exporter = use()
+        _turn("s-desc", 1, first=True, tools=1)
+        (session,) = _sessions(exporter, "s-desc")
+        (turn,) = _turns(exporter, "s-desc")
+        copied = {k: turn.attributes[k] for k in TURN_DESCRIBING_KEYS if k in turn.attributes}
+        assert copied.get("llm.model_name")
+        for key, value in copied.items():
+            assert session.attributes.get(key) == value, key
+
 
 class TestSessionScope:
+    def test_the_session_span_keeps_no_turn_model(self, scoped):
+        # Several turns may differ, so no one turn describes the span.
+        _, use = scoped
+        exporter = use(trace_scope="session")
+        _turn("s-many", 1, first=True)
+        _turn("s-many", 2, first=False)
+        hooks.on_session_finalize(session_id="s-many", platform="api_server")
+        (session,) = _sessions(exporter, "s-many")
+        assert "llm.model_name" not in session.attributes
+
     def test_two_turns_one_trace_ended_by_finalize(self, scoped):
         plugin, use = scoped
         exporter = use(trace_scope="session")
