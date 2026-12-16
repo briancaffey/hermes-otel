@@ -157,6 +157,13 @@ class _ResolvedBackend:
         """Whether the pipeline exports any signal to this backend."""
         return bool(self.enabled_signals())
 
+    def is_off(self) -> bool:
+        """Neither exported to nor read, judged on the signals the type takes:
+        a Jaeger entry with ``traces: false`` is off, although the metrics and
+        logs it never had still resolve to the read half of the default."""
+        takes = [s for s, taken in signal_support(self.type).items() if taken]
+        return not self.writes_anything() and _modes.overall(self.modes, takes) == _modes.OFF
+
     def target(self, signal: str, global_headers: Optional[Dict[str, str]] = None) -> SignalTarget:
         """The endpoint and headers to build ``signal``'s exporter with.
 

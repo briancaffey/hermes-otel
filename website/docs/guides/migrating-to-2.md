@@ -95,13 +95,13 @@ The 1.x "live store" is the **local store** in 2.0. Each old key or variable sti
 | `otel.py --source live` | `otel.py --source local` (`--source live` is refused with a message naming `local`) |
 | plugin API routes `/live/*` | `/local/*` |
 
-The old file is **not migrated**. 2.0 starts a new, empty `hermes_otel_local.db` and never reads `hermes_otel_live.db`. The *Live* view keeps its name: it is the auto-refreshing activity feed, not the store. See [the local store](/configuration/local-store).
+The old file is **not migrated**. 2.0 starts a new, empty `hermes_otel_local.db` and never reads `hermes_otel_live.db`. The old file can hold prompts and responses, so 2.0 logs a warning with its path at each start until you delete it. The *Live* view keeps its name: it is the auto-refreshing activity feed, not the store. See [the local store](/configuration/local-store).
 
 ### Modes and `false`
 
 | 1.x | 2.0 |
 |---|---|
-| `traces: false` on a backend entry: query only, not exported | `false` (or bare `off`) is mode `off`: neither exported nor read. Write `mode: read_only` for a query-only entry |
+| `traces: false` on a backend entry: query only, not exported | `false` (or bare `off`) is mode `off`: neither exported nor read. Write `mode: read_only` for a query-only entry. When `traces: false` leaves an entry with nothing to export, 2.0 logs a warning at start |
 | `metrics: false`, `logs: false` on an entry | mode `off` for that signal |
 
 See [read and write modes](/configuration/read-write-modes).

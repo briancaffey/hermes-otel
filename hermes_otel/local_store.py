@@ -35,18 +35,21 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, TypeVar
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, TypeVar
 
 from . import semconv as _sc
 from . import span_names as SN
 from .buckets import bucketize
 from .coerce import optional_number
+from .debug_utils import logger
 from .local_summary import _session_of, summarize_trace, top_level_turns
 from .severity import python_level
 
 T = TypeVar("T")
 
 LOCAL_STORE_FILENAME = "hermes_otel_local.db"
+# The 1.x file, which 2.0 never opens (:func:`warn_old_store_files`).
+OLD_STORE_FILENAME = "hermes_otel_live.db"
 SCHEMA_VERSION = 3  # v3 (#266): log rows carry OTel severity spelling, span_id, attributes
 # Rows a failed commit may hold back for the next attempt (#291); beyond this
 # the oldest are dropped so a backend that stays locked cannot grow memory.
@@ -92,6 +95,35 @@ def _restrict_to_owner(path: str) -> None:
 def default_db_path_for(home: Path) -> str:
     """The local store file for a given ``HERMES_HOME`` (pure; tests use this)."""
     return str(Path(home) / LOCAL_STORE_FILENAME)
+
+
+_OLD_STORE_WARNED: Set[str] = set()
+
+
+def warn_old_store_files(home: Any, store_path: Optional[str] = None) -> None:
+    """Say, once per file and process, that a 1.x ``hermes_otel_live.db`` is
+    still on disk. 2.0 never opens it, so its retention no longer runs and the
+    prompts in it stay until the user deletes it. The plugin does not delete
+    it: a 1.x process may still be writing to it. Never raises."""
+    try:
+        chosen = os.environ.get("HERMES_OTEL_LOCAL_STORE_PATH", "").strip() or store_path or ""
+        in_use = os.path.abspath(os.path.expanduser(chosen)) if chosen else None
+        old_env = os.environ.get("HERMES_OTEL_LIVE_DB", "").strip()
+        candidates = [os.path.expanduser(old_env)] if old_env else []
+        if home:
+            candidates.append(str(Path(home) / OLD_STORE_FILENAME))
+        for candidate in candidates:
+            path = os.path.abspath(candidate)
+            if path == in_use or path in _OLD_STORE_WARNED or not os.path.isfile(path):
+                continue
+            _OLD_STORE_WARNED.add(path)
+            logger.warning(
+                f"[hermes-otel] ⚠ {path} is left over from 1.x. 2.0 does not read or clean it, and "
+                "it can hold prompts and responses. Stop Hermes, then delete it and its -wal and "
+                "-shm files (see /guides/migrating-to-2#the-local-store)"
+            )
+    except Exception:  # a notice must never stop the plugin from loading
+        pass
 
 
 def _default_db_path() -> str:

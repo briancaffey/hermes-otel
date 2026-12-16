@@ -57,6 +57,7 @@ from .instruments import (
     _INSTRUMENTS,
     COMPAT_SESSION_LABEL,
 )
+from .local_store import warn_old_store_files
 from .pipeline import _OTEL_AVAILABLE, Pipeline, build_pipeline
 from .plugin_config import SHORT_FINGERPRINT_CHARS, HermesOtelConfig, load_config
 from .semconv import SESSION_ROLLUP_PREFIXES, turn_describing_attributes
@@ -207,6 +208,8 @@ class HermesOTelPlugin:
         self.profile_name = resolve_profile_name()
         # Debug mode also captures what the SDK's exporters log (#167).
         install_sdk_log_forwarding()
+        if self.config.enabled:
+            warn_old_store_files(self.hermes_home, self.config.local_store_path)
         try:
             backends = self._writers_or_none(self._resolve_backends(endpoint))
             pipeline = (
@@ -337,6 +340,13 @@ class HermesOTelPlugin:
                     continue
                 if rb is not None:
                     backends.append(rb)
+                    if bc.traces is False and rb.is_off():
+                        logger.warning(
+                            f"[hermes-otel] ⚠ {rb.display_name}: traces: false turns this backend "
+                            "off in 2.0 (in 1.x it could still be read). To read it without "
+                            "exporting to it, set mode: read_only "
+                            "(see /guides/migrating-to-2#modes-and-false)"
+                        )
             if not backends:
                 logger.warning("[hermes-otel] ✗ config.backends had no valid entries")
                 # Same as an empty config (#610): the local store keeps the
@@ -394,7 +404,12 @@ class HermesOTelPlugin:
         writers = [b for b in backends if b.writes_anything()]
         for b in backends:
             if not b.writes_anything():
-                logger.info(f"[hermes-otel] {b.display_name}: read_only, nothing exported to it")
+                state = (
+                    "off, neither exported to nor read"
+                    if b.is_off()
+                    else "read_only, nothing exported to it"
+                )
+                logger.info(f"[hermes-otel] {b.display_name}: {state}")
         if writers or self.config.local_store_writes():
             return writers
         logger.info(

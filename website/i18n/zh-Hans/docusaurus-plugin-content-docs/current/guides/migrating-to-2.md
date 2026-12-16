@@ -95,13 +95,13 @@ span 名称定义在 [`hermes_otel/span_names.py`](https://github.com/briancaffe
 | `otel.py --source live` | `otel.py --source local`（`--source live` 会被拒绝，并提示改用 `local`） |
 | 插件 API 路由 `/live/*` | `/local/*` |
 
-旧文件**不会迁移**。2.0 会新建一个空的 `hermes_otel_local.db`，并且从不读取 `hermes_otel_live.db`。*Live* 视图保留原名：它是自动刷新的活动流，不是存储。参见[本地存储](/configuration/local-store)。
+旧文件**不会迁移**。2.0 会新建一个空的 `hermes_otel_local.db`，并且从不读取 `hermes_otel_live.db`。旧文件可能包含提示词和回复，因此在你删除它之前，2.0 每次启动都会记录一条带有其路径的警告。*Live* 视图保留原名：它是自动刷新的活动流，不是存储。参见[本地存储](/configuration/local-store)。
 
 ### 模式和 `false` {#modes-and-false}
 
 | 1.x | 2.0 |
 |---|---|
-| 后端条目上的 `traces: false`：只查询，不导出 | `false`（或单独的 `off`）表示模式 `off`：既不导出也不读取。只查询的条目请写 `mode: read_only` |
+| 后端条目上的 `traces: false`：只查询，不导出 | `false`（或单独的 `off`）表示模式 `off`：既不导出也不读取。只查询的条目请写 `mode: read_only`。如果 `traces: false` 使某个条目没有任何可导出的信号，2.0 会在启动时记录一条警告 |
 | 条目上的 `metrics: false`、`logs: false` | 该信号的模式为 `off` |
 
 参见[读写模式](/configuration/read-write-modes)。
