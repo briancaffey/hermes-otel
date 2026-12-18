@@ -88,7 +88,24 @@ Skip the bump only when nothing in `hermes_otel/` changed.
 
 ## PyPI
 
-hermes-otel is not published to PyPI.
+Each release publishes the sdist and the wheel to PyPI from the same workflow, using [PyPI trusted publishing](https://docs.pypi.org/trusted-publishers/) (OIDC): no API token is stored in this repository's secrets.
+
+- The `publish-pypi` job in `.github/workflows/release-please.yml` runs only when release-please created a release, checks out the release's sha, runs `uv build`, `twine check dist/*`, then `uv publish --trusted-publishing always`. PyPI adds PEP 740 attestations to the upload.
+- The job runs in a GitHub environment named `pypi`. Add required reviewers there to make the upload a manual approval step; nothing else in the workflow needs changing.
+- PyPI's trusted publisher for `hermes-otel` must name: owner `briancaffey`, repository `hermes-otel`, workflow `release-please.yml`, environment `pypi`. Register it once at <https://pypi.org/manage/account/publishing/>; the TestPyPI twin at <https://test.pypi.org/manage/account/publishing/> uses the same values with the environment `testpypi`.
+
+### TestPyPI dry run
+
+Before trusting the flow on a release, run it against TestPyPI from the Actions tab: **release-please → Run workflow**, tick `testpypi`, run it on `main`. The `publish-testpypi` job builds that commit, runs `uv build` and `twine check`, and uploads to `https://test.pypi.org/legacy/` in the `testpypi` environment. No GitHub release is cut and PyPI is not touched.
+
+TestPyPI is a separate index and often lags behind PyPI on dependency versions; to install the dry-run build, pin the index for dependencies:
+
+```bash
+pip install --index-url https://test.pypi.org/simple/ \
+  --extra-index-url https://pypi.org/simple/ hermes-otel==X.Y.Z
+```
+
+`uv publish --dry-run` (without `--trusted-publishing always`) also runs the whole build and metadata check locally without uploading.
 
 ## Manual release
 
