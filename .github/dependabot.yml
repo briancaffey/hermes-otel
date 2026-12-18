@@ -88,6 +88,11 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # typescript-eslint 8 supports TypeScript <6.1.0; TypeScript 7 does not
+    # install beside it. Drop this once the linter supports it.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         patterns: ["*"]
