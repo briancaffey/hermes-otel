@@ -37,7 +37,7 @@
 
 services:
   clickstack:
-    image: clickhouse/clickstack-all-in-one:2.48.0
+    image: clickhouse/clickstack-all-in-one:2.49.0
     container_name: hermes-otel-clickstack
     restart: unless-stopped
     environment:

@@ -4,7 +4,7 @@
 # declares that the image lacks, the plugin at a pinned ref, its config, and a
 # boot step that installs plugin and config into the data volume.
 ARG HERMES_IMAGE=docker.io/nousresearch/hermes-agent:v0.23.3
-FROM ghcr.io/astral-sh/uv:0.13.5 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM ${HERMES_IMAGE}
 

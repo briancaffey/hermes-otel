@@ -57,7 +57,7 @@ services:
       retries: 150
 
   redis:
-    image: redis:7.2.17-alpine
+    image: redis:7.4.12-alpine
     container_name: hermes-otel-opik-redis
     restart: unless-stopped
     command: redis-server --requirepass opik
@@ -145,7 +145,7 @@ services:
       "
 
   backend:
-    image: ghcr.io/comet-ml/opik/opik-backend:2.4.18
+    image: ghcr.io/comet-ml/opik/opik-backend:2.5.5
     container_name: hermes-otel-opik-backend
     hostname: backend
     restart: unless-stopped
@@ -196,7 +196,7 @@ services:
       retries: 200
 
   frontend:
-    image: ghcr.io/comet-ml/opik/opik-frontend:2.4.18
+    image: ghcr.io/comet-ml/opik/opik-frontend:2.5.5
     container_name: hermes-otel-opik-frontend
     hostname: frontend
     restart: unless-stopped

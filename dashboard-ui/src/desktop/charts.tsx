@@ -19,7 +19,7 @@ export function seriesColor(i: number): string {
 const FALLBACK_WIDTH = 480;
 
 /** The content width of an element, kept current by a ResizeObserver. */
-function useWidth(): [React.RefObject<HTMLDivElement>, number] {
+function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   const ref = React.useRef<HTMLDivElement>(null);
   const [width, setWidth] = React.useState(0);
   React.useLayoutEffect(() => {
