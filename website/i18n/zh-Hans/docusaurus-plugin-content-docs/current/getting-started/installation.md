@@ -105,7 +105,7 @@ RUN uv pip install --no-cache --python /opt/hermes/.venv/bin/python \
 
 ## 要求 {#requirements}
 
-- **Python 3.9 或更高版本**用于运行插件（CI 测试 3.9、3.11 和 3.13）。Hermes 自身的 venv 为 3.11 或更高版本。
+- **Python 3.10 或更高版本**用于运行插件（CI 测试 3.10、3.11 和 3.13）。Hermes 自身的 venv 为 3.11 或更高版本。
 - **Hermes Agent 0.21 或更高版本**（清单中的 `requires_hermes`）。更早的版本可能也能加载插件，但未经测试，并且需要手动安装依赖。
 - **后端是可选的。** 没有后端时插件只写入本地存储。参见[后端](/backends/overview)。
 
