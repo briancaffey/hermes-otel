@@ -26,7 +26,7 @@
 
 services:
   mlflow:
-    image: ghcr.io/mlflow/mlflow:v3.18.1
+    image: ghcr.io/mlflow/mlflow:v3.18.2
     container_name: hermes-otel-mlflow
     restart: unless-stopped
     command:

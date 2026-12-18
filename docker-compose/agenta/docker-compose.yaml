@@ -105,7 +105,7 @@ services:
       start_period: 5s
 
   seaweedfs:
-    image: chrislusf/seaweedfs:4.57
+    image: chrislusf/seaweedfs:4.58
     container_name: hermes-otel-agenta-seaweedfs
     restart: unless-stopped
     environment:
@@ -139,7 +139,7 @@ services:
       start_period: 5s
 
   alembic:
-    image: ghcr.io/agenta-ai/agenta-api:v0.133.3
+    image: ghcr.io/agenta-ai/agenta-api:v0.133.7
     container_name: hermes-otel-agenta-alembic
     command: sh -c "python -m oss.databases.postgres.migrations.runner"
     environment:
@@ -149,7 +149,7 @@ services:
         condition: service_healthy
 
   supertokens:
-    image: supertokens/supertokens-postgresql:11.4.9
+    image: supertokens/supertokens-postgresql:12.5.2
     container_name: hermes-otel-agenta-supertokens
     restart: unless-stopped
     environment:
@@ -166,7 +166,7 @@ services:
       retries: 5
 
   api:
-    image: ghcr.io/agenta-ai/agenta-api:v0.133.3
+    image: ghcr.io/agenta-ai/agenta-api:v0.133.7
     container_name: hermes-otel-agenta-api
     restart: unless-stopped
     command: >
@@ -194,7 +194,7 @@ services:
         condition: service_healthy
 
   worker-streams:
-    image: ghcr.io/agenta-ai/agenta-api:v0.133.3
+    image: ghcr.io/agenta-ai/agenta-api:v0.133.7
     container_name: hermes-otel-agenta-worker-streams
     restart: unless-stopped
     command: ["python", "-m", "entrypoints.worker_streams"]
@@ -212,7 +212,7 @@ services:
         condition: service_healthy
 
   worker-queues:
-    image: ghcr.io/agenta-ai/agenta-api:v0.133.3
+    image: ghcr.io/agenta-ai/agenta-api:v0.133.7
     container_name: hermes-otel-agenta-worker-queues
     restart: unless-stopped
     command: ["python", "-m", "entrypoints.worker_queues"]
@@ -230,7 +230,7 @@ services:
         condition: service_healthy
 
   web:
-    image: ghcr.io/agenta-ai/agenta-web-mobile:v0.133.3
+    image: ghcr.io/agenta-ai/agenta-web-mobile:v0.133.7
     container_name: hermes-otel-agenta-web
     restart: unless-stopped
     command: sh -c "node ./mobile/server.js"
@@ -238,7 +238,7 @@ services:
       <<: *agenta-env
 
   nginx:
-    image: nginx:1.30.9
+    image: nginx:1.31.0
     container_name: hermes-otel-agenta
     restart: unless-stopped
     volumes:
