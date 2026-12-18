@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.2](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.0.1...hermes-otel-v2.0.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** drop Python 3.9 so the locked dependencies can take their security fixes ([#818](https://github.com/briancaffey/hermes-otel/issues/818)) ([87dc375](https://github.com/briancaffey/hermes-otel/commit/87dc3759263d1900b584f4dc97a4c2afae8dcc7d))
+
 ## [2.0.1](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.0.0...hermes-otel-v2.0.1) (2026-12-18)
 
 
