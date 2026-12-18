@@ -155,7 +155,8 @@ jobs:
 
   test-otel-newest:
     # The other end of the range: uv.lock holds the OpenTelemetry packages at
-    # the version Hermes ships, so the matrix above never sees a newer one.
+    # the version they had when it was last refreshed, so the matrix above
+    # never sees a newer one.
     # 1.45 moved the HTTP exporter's headers off its session and 1.46 removed
     # the SDK's LoggingHandler; both broke the plugin for anyone whose
     # install resolved past the lock, and nothing here ran on them (#703,
@@ -176,8 +177,8 @@ jobs:
         run: >
           uv venv --python 3.13 .venv-newest &&
           uv pip install --python .venv-newest/bin/python --upgrade --no-cache -e ".[dev]"
-      - name: Say which versions run, and that they are newer than the lock
-        run: .venv-newest/bin/python scripts/otel_versions.py --newer-than-lock
+      - name: Say which versions run, and that they are not older than the lock
+        run: .venv-newest/bin/python scripts/otel_versions.py --not-older-than-lock
       - name: Run unit and integration tests on the newest release
         run: .venv-newest/bin/python -m pytest --tb=short -q
 

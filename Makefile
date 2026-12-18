@@ -175,7 +175,7 @@ ci-floor:
 ci-newest:
 	uv venv --quiet --python 3.13 .venv-newest
 	uv pip install --quiet --python .venv-newest/bin/python --upgrade -e ".[dev]"
-	.venv-newest/bin/python scripts/otel_versions.py --newer-than-lock
+	.venv-newest/bin/python scripts/otel_versions.py --not-older-than-lock
 	.venv-newest/bin/python -m pytest --tb=short -q
 
 # CI compares the committed bundle with a fresh build. Locally the bundle
