@@ -6,12 +6,13 @@ description: "hermes-otel 2.0 exports the same span tree as NVIDIA NeMo Relay 0.
 
 # hermes-otel 2.0 and NeMo Relay
 
-Hermes Agent ships with [NVIDIA NeMo Relay](https://hermesagent.com/docs/integrations/nemo-relay), which can export OpenTelemetry on its own. hermes-otel 2.0 exports a **superset** of what NeMo Relay 0.11 exports for Hermes:
+Hermes Agent ships with [NVIDIA NeMo Relay](https://hermesagent.com/docs/integrations/nemo-relay), which can export OpenTelemetry on its own. hermes-otel 2.0 is compatible with NeMo Relay 0.11, the version Hermes 1.0 ships, in three measured ways:
 
-- the same span names, nesting and span kinds;
-- every attribute Relay puts on a model call, except `gen_ai.response.id` ([why](#what-nemo-relay-has-that-hermes-otel-does-not));
-- Relay's log marks and its one metric;
-- what the plugin records on top.
+- **The same trace shape.** The same span names, nesting and span kinds, and every attribute Relay puts on a model call except `gen_ai.response.id`. Relay's log marks and its one metric keep their names. A query or dashboard written for one export works on the other.
+- **They run together.** Both can be on in one Hermes process. Every parity scenario ran that way ([running both](#running-both)).
+- **It reads Relay's data.** Hermes Desktop and `otel.py` read traces that Relay wrote ([reading Relay's data](#reading-relays-data-in-desktop)).
+
+On top of the shared tree the plugin [records more](#what-hermes-otel-adds): metrics, logs, a sub-agent's model calls, a status on every span, and redaction. It is not a strict superset. A [short list](#what-nemo-relay-has-that-hermes-otel-does-not) of things is recorded only by Relay, mostly because Hermes passes them to no plugin hook.
 
 The [parity harness](/development/parity) measures this. It runs fixed scenarios through one Hermes process with both on, reads both exports back from Phoenix and OpenObserve, and scores named checks. `make parity-docs` generates every number on this page from the reports in [`parity/reports/`](https://github.com/briancaffey/hermes-otel/tree/main/parity/reports).
 
@@ -283,6 +284,28 @@ Where the two exports differ on purpose, or because one side cannot see what the
 | Tool definitions and `max_tokens` on very long tool loops | Hermes passes `pre_api_request` a preview once the request is very large |
 | One `llm.chunk` mark per provider chunk, by default | hermes-otel emits `llm.chunk` only with `logs.events.stream_chunks: true`, one per text delta ([cost](/configuration/logs)) |
 | Its own event file (ATOF) and trajectories (ATIF) | No built-in file output. Use the Collector ([next section](#an-event-file)) |
+| The session span of an idle session when the gateway stops, with `trace_scope: session` only | Hermes flushes Relay before its hard exit and gives plugins no hook for it ([limitations](/reference/limitations)). The default `trace_scope: turn` is not affected |
+
+## Trade-offs {#trade-offs}
+
+Relay runs inside Hermes and reads each request and response itself. hermes-otel is a plugin and sees only what Hermes passes to its hooks. That explains the table above, and no plugin change can close those gaps.
+
+| | NeMo Relay | hermes-otel |
+|---|---|---|
+| Sees | The provider request and response | What the hooks carry |
+| Metrics | 1 family | 27 families in the parity run ([metrics](/reference/metrics)) |
+| Logs | Its marks, and one record per streamed chunk | Hermes's log lines with trace ids, and structured events |
+| Sub-agents | The child's session and turn | The child's model calls and tools too |
+| Secrets in prompts | Exported as written, unless you configure `pii_redaction` | Redacted by default |
+| Configuration | One file for the process | One file per profile, a local store, Hermes Desktop |
+
+What the plugin adds has a cost:
+
+- **More data.** More spans, more metric series and more log records are stored by your backend. Reduce them with `disable_spans`, `disable_metrics`, `logs.capture: false` and `content_capture`.
+- **Full prompts by default.** `content_capture: full` records every prompt and response ([privacy](/configuration/privacy)).
+- **Token totals differ from Relay's on delegated turns.** The plugin counts a sub-agent's calls and Relay does not: 249,535 against 54,820 tokens over the two sub-agent scenarios.
+- **Roll-ups can be counted twice.** The turn and session spans carry the turn's totals. For a backend that sums every span, set `root_usage: false` on its entry.
+- **The match is with Relay 0.11.** A later Relay may change its span names. The [parity harness](/development/parity) is how a drift is found.
 
 ## An event file {#an-event-file}
 

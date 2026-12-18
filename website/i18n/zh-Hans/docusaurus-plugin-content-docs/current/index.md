@@ -33,7 +33,7 @@ import Link from '@docusaurus/Link';
 
 ## 功能 {#what-it-does}
 
-- **每个轮次一棵 span 树。** 每个 Hermes 生命周期钩子都会成为 span 树中的一个 span，这棵树与 NVIDIA NeMo Relay 为 Hermes 导出的结构一致（[span 树](/architecture/span-hierarchy)、[Relay 对等](/guides/nemo-relay)）。
+- **每个轮次一棵 span 树。** 每个 Hermes 生命周期钩子都会成为 span 树中的一个 span，这棵树与 NVIDIA NeMo Relay 为 Hermes 导出的结构一致，因此插件和 Relay 可以同时运行（[span 树](/architecture/span-hierarchy)、[NeMo Relay](/guides/nemo-relay)）。
 - **适配每个后端的属性。** 每个 span 同时带有 OTel GenAI 名称（`gen_ai.*`）和 OpenInference 名称（`llm.*`），因此 Langfuse、Phoenix 和通用 OTel 工具都能读取（[属性](/architecture/attributes)）。
 - **轮次摘要。** 轮次 span 记录工具数量、工具名称、技能、API 调用、token 和最终状态，仪表盘无需做关联查询（[轮次摘要](/architecture/turn-summary)）。
 - **多个目的地。** 本地存储和任意数量的后端接收相同的数据，各自使用独立的队列。每个目的地有一个[模式](/configuration/read-write-modes)：读、写或读写。

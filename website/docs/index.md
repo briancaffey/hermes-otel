@@ -33,7 +33,7 @@ The plugin adds an **OpenTelemetry** page to Hermes Desktop: live turns, trace s
 
 ## What it does
 
-- **One span tree per turn.** Every Hermes lifecycle hook becomes a span in a tree that matches NVIDIA NeMo Relay's export for Hermes ([the span tree](/architecture/span-hierarchy), [Relay parity](/guides/nemo-relay)).
+- **One span tree per turn.** Every Hermes lifecycle hook becomes a span in a tree that matches NVIDIA NeMo Relay's export for Hermes, so the plugin and Relay can run together ([the span tree](/architecture/span-hierarchy), [NeMo Relay](/guides/nemo-relay)).
 - **Attributes for every backend.** Each span carries both the OTel GenAI names (`gen_ai.*`) and the OpenInference names (`llm.*`), so Langfuse, Phoenix and generic OTel tools all read it ([attributes](/architecture/attributes)).
 - **A turn summary.** The turn span holds tool count, tool names, skills, API calls, tokens and final status, so a dashboard needs no join ([turn summary](/architecture/turn-summary)).
 - **Several destinations.** The local store and any number of backends receive the same data, each with its own queue. Each destination has a [mode](/configuration/read-write-modes): read, write or both.

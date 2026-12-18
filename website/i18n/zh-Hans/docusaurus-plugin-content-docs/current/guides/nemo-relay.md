@@ -6,12 +6,13 @@ description: "hermes-otel 2.0 导出与 NVIDIA NeMo Relay 0.11 相同的 span �
 
 # hermes-otel 2.0 与 NeMo Relay
 
-Hermes Agent 自带 [NVIDIA NeMo Relay](https://hermesagent.com/docs/integrations/nemo-relay)，它可以自行导出 OpenTelemetry。hermes-otel 2.0 导出的内容是 NeMo Relay 0.11 为 Hermes 导出内容的**超集**：
+Hermes Agent 自带 [NVIDIA NeMo Relay](https://hermesagent.com/docs/integrations/nemo-relay)，它可以自行导出 OpenTelemetry。hermes-otel 2.0 与 NeMo Relay 0.11（Hermes 1.0 自带的版本）兼容，体现在三个经过测量的方面：
 
-- 相同的 span 名称、嵌套关系和 span kind；
-- Relay 放在模型调用上的每个属性，`gen_ai.response.id` 除外（[原因](#what-nemo-relay-has-that-hermes-otel-does-not)）；
-- Relay 的日志标记（mark）和它唯一的一个指标；
-- 插件在此之上额外记录的内容。
+- **相同的 trace 形状。** 相同的 span 名称、嵌套关系和 span kind，以及 Relay 放在模型调用上的每个属性，`gen_ai.response.id` 除外。Relay 的日志标记（mark）和它唯一的一个指标保留原名。为其中一份导出编写的查询或仪表盘，在另一份上同样可用。
+- **两者可以同时运行。** 两者可以在同一个 Hermes 进程中同时开启。每个对等场景都是这样运行的（[同时运行两者](#running-both)）。
+- **可以读取 Relay 的数据。** Hermes Desktop 和 `otel.py` 可以读取 Relay 写入的 trace（[读取 Relay 的数据](#reading-relays-data-in-desktop)）。
+
+在共同的树之上，插件[记录得更多](#what-hermes-otel-adds)：指标、日志、子智能体的模型调用、每个 span 上的状态，以及脱敏。它不是严格的超集。有[少数内容](#what-nemo-relay-has-that-hermes-otel-does-not)只有 Relay 记录，主要是因为 Hermes 没有把它们传给任何插件钩子。
 
 [对等测试框架](/development/parity)负责衡量这一点。它在同一个 Hermes 进程中同时开启两者，运行固定的场景，从 Phoenix 和 OpenObserve 读回两份导出，并按具名检查项打分。`make parity-docs` 根据 [`parity/reports/`](https://github.com/briancaffey/hermes-otel/tree/main/parity/reports) 中的报告生成本页的每个数字。
 
@@ -283,6 +284,28 @@ Relay 的 `openinference` 端点以其他名称发送同一棵树（`hermes.sess
 | 超长工具循环中的工具定义和 `max_tokens` | 请求过大时，Hermes 传给 `pre_api_request` 的是预览 |
 | 默认每个提供方分块一个 `llm.chunk` 标记 | hermes-otel 只在 `logs.events.stream_chunks: true` 时发出 `llm.chunk`，每个文本增量一条（[开销](/configuration/logs)） |
 | 自己的事件文件（ATOF）和轨迹（ATIF） | 没有内置的文件输出。请使用 Collector（[下一节](#an-event-file)） |
+| 网关停止时空闲会话的会话 span，仅在 `trace_scope: session` 时 | Hermes 在强制退出前会刷新 Relay，但没有为插件提供相应的钩子（[限制](/reference/limitations)）。默认的 `trace_scope: turn` 不受影响 |
+
+## 取舍 {#trade-offs}
+
+Relay 运行在 Hermes 内部，自己读取每个请求和响应。hermes-otel 是插件，只能看到 Hermes 传给钩子的内容。上表的差异由此而来，插件本身的任何改动都无法弥补这些差距。
+
+| | NeMo Relay | hermes-otel |
+|---|---|---|
+| 能看到 | 提供方的请求和响应 | 钩子携带的内容 |
+| 指标 | 1 个指标族 | 对等运行中为 27 个指标族（[指标](/reference/metrics)） |
+| 日志 | 它的标记，以及每个流式分块一条记录 | 带 trace id 的 Hermes 日志行，以及结构化事件 |
+| 子智能体 | 子会话和子轮次 | 还包括子智能体的模型调用和工具 |
+| 提示词中的密钥 | 原样导出，除非配置了 `pii_redaction` | 默认脱敏 |
+| 配置 | 整个进程一个文件 | 每个 profile 一个文件、本地存储、Hermes Desktop |
+
+插件额外记录的内容有代价：
+
+- **数据更多。** 后端要存储更多的 span、指标序列和日志记录。可以用 `disable_spans`、`disable_metrics`、`logs.capture: false` 和 `content_capture` 减少。
+- **默认记录完整提示词。** `content_capture: full` 记录每条提示词和回复（[隐私](/configuration/privacy)）。
+- **在有委派的轮次上，token 总数与 Relay 不同。** 插件统计子智能体的调用，Relay 不统计：两个子智能体场景合计 249,535 对 54,820 个 token。
+- **汇总值可能被重复计数。** 轮次 span 和会话 span 带有该轮次的总数。如果后端会对每个 span 求和，请在该后端条目上设置 `root_usage: false`。
+- **对齐的是 Relay 0.11。** 之后的 Relay 版本可能更改 span 名称。[对等测试框架](/development/parity)用于发现这种偏差。
 
 ## 事件文件 {#an-event-file}
 
