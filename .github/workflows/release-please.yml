@@ -10,6 +10,17 @@ on:
   push:
     branches:
       - main
+  # A TestPyPI dry run (#655): Actions → release-please → Run workflow with
+  # `testpypi` ticked. It builds the current main and uploads the sdist and
+  # wheel to TestPyPI through trusted publishing (OIDC), with no GitHub
+  # release and no PyPI upload.
+  workflow_dispatch:
+    inputs:
+      testpypi:
+        description: "Publish this commit's sdist and wheel to TestPyPI (dry run; no GitHub release)"
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   release-please:
@@ -84,3 +95,52 @@ jobs:
             cat hermes_otel.yaml
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # PyPI trusted publishing (#655): OIDC, no API token in repository secrets.
+  # PyPI's publisher for this project must name this repo, the file
+  # `.github/workflows/release-please.yml` and the environment `pypi`
+  # (website/docs/development/releasing.md#pypi). PEP 740 attestations are
+  # produced by PyPI for the upload automatically.
+  publish-pypi:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # trusted publishing (OIDC)
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.sha }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Build the sdist and wheel
+        run: uv build
+      - name: Check the metadata (twine check)
+        run: uvx --from twine==6.1.0 twine check dist/*
+      - name: Publish to PyPI
+        run: uv publish --trusted-publishing always
+
+  # TestPyPI dry run on workflow_dispatch (see the `testpypi` input above).
+  # Needs the same kind of publisher on test.pypi.org, with the environment
+  # `testpypi`.
+  publish-testpypi:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testpypi }}
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Build the sdist and wheel
+        run: uv build
+      - name: Check the metadata (twine check)
+        run: uvx --from twine==6.1.0 twine check dist/*
+      - name: Publish to TestPyPI
+        run: uv publish --trusted-publishing always --publish-url https://test.pypi.org/legacy/
