@@ -1,12 +1,12 @@
 {
- "generated_at": "2026-12-13T23:35:50+00:00",
- "git_sha": "3075dc7-dirty",
+ "generated_at": "2026-12-18T14:53:55+00:00",
+ "git_sha": "nogit",
  "source": {
   "kind": "fixture",
   "path": "parity/fixtures/2026-12-13"
  },
  "meta": {
-  "_about": "How the 2026-12-13 recording was made; parity/model.py:load_fixture reads it. Variants are the hermes-otel settings of that run (experiments/nemo-relay/setup_home.py).",
+  "_about": "How the 2026-12-13 recording was made; parity/model.py:load_fixture reads it. Variants are the hermes-otel settings of that run (experiments/nemo-relay/setup_home.py). known_broken: the scenarios that run left out of the checks (scenarios.json at the time); the report uses this list for the fixture.",
   "recorded": "2026-12-13",
   "hermes_otel_version": "1.34.0",
   "relay_version": "0.11.1",
@@ -21,6 +21,11 @@
   "unmatched_traces_dropped": true,
   "logs_sampled": true,
   "metric_labels": false,
+  "known_broken": {
+   "approval-deny": "On 2026-12-13 no turn reached an approval prompt (the gateway run never reported waiting_for_approval), so the deny path was not exercised.",
+   "approval-once": "On 2026-12-13 no turn reached an approval prompt (the gateway run never reported waiting_for_approval), so the approve-once path was not exercised.",
+   "compaction": "On 2026-12-13 context compaction did not complete in any attempt, with the overlay or the fallback overlay."
+  },
   "log_records": 1432
  },
  "scenarios": {
@@ -61,9 +66,9 @@
   }
  },
  "summary": {
-  "pass": 13,
-  "fail": 34,
-  "skipped": 10
+  "pass": 29,
+  "fail": 21,
+  "skipped": 11
  },
  "checks": [
   {
@@ -81,7 +86,8 @@
      "hermes.turn <- invoke_agent hermes.session",
      "invoke_agent hermes.session <- <root>",
      "invoke_agent hermes.session <- hermes.turn"
-    ]
+    ],
+    "relay_turnless_traces": 0
    },
    "source": "export"
   },
@@ -877,15 +883,16 @@
    "id": "logs.mark_names_match",
    "issue": 736,
    "status": "fail",
-   "reason": "0 of 2 Relay marks present",
+   "reason": "0 of 1 Relay marks present",
    "observed": {
     "relay_marks": [
-     "compaction.attempt",
      "skill.load"
     ],
     "missing": [
-     "compaction.attempt",
      "skill.load"
+    ],
+    "no_hermes_hook": [
+     "compaction.attempt"
     ],
     "ours_event_names": [],
     "events_enabled": false
@@ -981,11 +988,11 @@
   {
    "id": "sink.documented_or_built",
    "issue": 740,
-   "status": "fail",
-   "reason": "no file_sink setting and no file-exporter guidance in guides/nemo-relay.md",
+   "status": "pass",
+   "reason": "the Collector's file exporter is documented",
    "observed": {
     "built": false,
-    "documented_in": null
+    "documented_in": "website/docs/guides/nemo-relay.md"
    },
    "source": "repo"
   },
@@ -993,7 +1000,7 @@
    "id": "harness.baseline_recorded",
    "issue": 727,
    "status": "pass",
-   "reason": "2026-12-13-baseline-1.35.0.json covers all 57 checks",
+   "reason": "2026-12-13-baseline-1.35.0.json covers all 61 checks",
    "observed": {
     "reports": [
      "2026-12-13-baseline-1.35.0.json"
@@ -1005,12 +1012,20 @@
    "id": "harness.fixture_mode",
    "issue": 727,
    "status": "pass",
-   "reason": "fixture 2026-12-13 loads (115 and 134 spans)",
+   "reason": "fixture 2026-12-14-2.0 loads (248 and 205 spans)",
    "observed": {
     "fixtures": {
      "2026-12-13": [
       115,
       134
+     ],
+     "2026-12-13-2.0": [
+      208,
+      186
+     ],
+     "2026-12-14-2.0": [
+      248,
+      205
      ]
     }
    },
@@ -1019,83 +1034,53 @@
   {
    "id": "ui.relay_trace_tokens_nonzero",
    "issue": 742,
-   "status": "fail",
-   "reason": "0 of 26 Relay rows",
+   "status": "pass",
+   "reason": "26 of 26 Relay rows",
    "observed": {
-    "openobserve": "0/14",
-    "openobserve_examples": [
-     "01a270b4b6c1",
-     "01a270b24f1c",
-     "01a270b14088"
-    ],
-    "phoenix": "0/12",
-    "phoenix_examples": [
-     "01a270b4b6c1",
-     "01a270b24f1c",
-     "01a270b14088"
-    ]
+    "openobserve": "14/14",
+    "phoenix": "12/12"
    },
    "source": "export"
   },
   {
    "id": "ui.relay_trace_model_present",
    "issue": 742,
-   "status": "fail",
-   "reason": "0 of 26 Relay rows",
+   "status": "pass",
+   "reason": "26 of 26 Relay rows",
    "observed": {
-    "openobserve": "0/14",
-    "openobserve_examples": [
-     "01a270b4b6c1",
-     "01a270b24f1c",
-     "01a270b14088"
-    ],
-    "phoenix": "0/12",
-    "phoenix_examples": [
-     "01a270b4b6c1",
-     "01a270b24f1c",
-     "01a270b14088"
-    ]
+    "openobserve": "14/14",
+    "phoenix": "12/12"
    },
    "source": "export"
   },
   {
    "id": "ui.relay_prompt_preview",
    "issue": 742,
-   "status": "fail",
-   "reason": "0 of 26 Relay rows",
+   "status": "pass",
+   "reason": "26 of 26 Relay rows",
    "observed": {
-    "openobserve": "0/14",
-    "openobserve_examples": [
-     "01a270b4b6c1",
-     "01a270b24f1c",
-     "01a270b14088"
-    ],
-    "phoenix": "0/12",
-    "phoenix_examples": [
-     "01a270b4b6c1",
-     "01a270b24f1c",
-     "01a270b14088"
-    ]
+    "openobserve": "14/14",
+    "phoenix": "12/12"
    },
    "source": "export"
   },
   {
    "id": "cli.stats_counts_relay_turns",
    "issue": 742,
-   "status": "fail",
-   "reason": "turns 15 · sessions 0 · tokens 255630",
+   "status": "pass",
+   "reason": "turns 16 · sessions 15 · tokens 255630",
    "observed": {
     "openobserve": {
-     "turns": 15,
+     "turns": 16,
      "turns_expected": 15,
-     "sessions": 0,
+     "sessions": 15,
      "tokens": 255630
     },
     "phoenix": {
-     "turns": 0,
+     "turns": 14,
      "turns_expected": 13,
-     "sessions": 0,
-     "tokens": 0
+     "sessions": 15,
+     "tokens": 228973
     }
    },
    "source": "export"
@@ -1103,8 +1088,8 @@
   {
    "id": "ui.relay_span_kinds_classified",
    "issue": 743,
-   "status": "fail",
-   "reason": "170 of 229 Relay spans classified",
+   "status": "pass",
+   "reason": "229 of 229 Relay spans classified",
    "observed": {
     "openobserve": {
      "spans": 125,
@@ -1112,14 +1097,7 @@
     },
     "phoenix": {
      "spans": 104,
-     "other": 59
-    },
-    "phoenix_other_names": {
-     "hermes.session": 15,
-     "openai.chat_completions": 31,
-     "read_file": 5,
-     "search_files": 1,
-     "skill_view": 1
+     "other": 0
     }
    },
    "source": "export"
@@ -1127,16 +1105,11 @@
   {
    "id": "ui.relay_io_panes_filled",
    "issue": 743,
-   "status": "fail",
-   "reason": "53 of 97 call and tool spans have both panes",
+   "status": "pass",
+   "reason": "97 of 97 call and tool spans have both panes",
    "observed": {
     "openobserve": "53/53",
-    "phoenix": "0/44",
-    "phoenix_examples": [
-     "openai.chat_completions (kind)",
-     "read_file (kind)",
-     "search_files (kind)"
-    ]
+    "phoenix": "44/44"
    },
    "source": "export"
   },
@@ -1159,21 +1132,32 @@
   {
    "id": "ui.relay_sessions_listed",
    "issue": 745,
-   "status": "fail",
-   "reason": "no session grouping for backend rows (otel.py sessions refuses a backend)",
-   "observed": {},
+   "status": "pass",
+   "reason": "15 sessions from 15 rows",
+   "observed": {
+    "openobserve": {
+     "rows": 15,
+     "sessions": 15,
+     "from_trace": 15
+    },
+    "phoenix": {
+     "rows": 13,
+     "sessions": 13,
+     "from_trace": 13
+    }
+   },
    "source": "export"
   },
   {
    "id": "ui.metrics_scoped_to_service",
    "issue": 746,
-   "status": "fail",
-   "reason": "the Relay source sums 1007 (want 7: its own service only)",
+   "status": "pass",
+   "reason": "the Relay source sums only nemo-relay's points (7, not 1007)",
    "observed": {
-    "total": 1007.0,
+    "total": 7.0,
     "expected": 7.0,
     "queries": [
-     "SELECT * FROM \"gen_ai_client_token_usage_sum\" ORDER BY _timestamp DESC LIMIT 10000"
+     "SELECT * FROM \"gen_ai_client_token_usage_sum\" WHERE service_name = 'nemo-relay' ORDER BY _timestamp DESC LIMIT 10000"
     ]
    },
    "source": "repo"
@@ -1181,38 +1165,34 @@
   {
    "id": "ui.relay_log_rows_have_text",
    "issue": 747,
-   "status": "fail",
-   "reason": "0 of 7 rows have text",
+   "status": "pass",
+   "reason": "7 of 7 rows have text",
    "observed": {
     "rows": 7,
-    "blank": 7
+    "blank": 0
    },
    "source": "export"
   },
   {
    "id": "ui.logs_stream_default",
    "issue": 747,
-   "status": "fail",
-   "reason": "stream_name: nemorelay reads logs from default",
+   "status": "pass",
+   "reason": "stream_name: nemorelay reads logs from nemorelay",
    "observed": {
     "stream_name": "nemorelay",
-    "logs_stream_queried": "default"
+    "logs_stream_queried": "nemorelay"
    },
    "source": "repo"
   },
   {
    "id": "tools.otel_py_tree_renders",
    "issue": 748,
-   "status": "fail",
-   "reason": "14 of 28 trees show call tokens and the total",
+   "status": "pass",
+   "reason": "28 of 28 trees show call tokens and the total",
    "observed": {
     "relay": 15,
     "relay-phoenix": 15,
-    "bad": [
-     "relay-phoenix:01a270abc404",
-     "relay-phoenix:01a270abde09",
-     "relay-phoenix:01a270ac5190"
-    ]
+    "bad": []
    },
    "source": "export"
   },
@@ -1230,26 +1210,350 @@
   {
    "id": "ui.compat_table_all_pass",
    "issue": 749,
-   "status": "fail",
-   "reason": "11 of 11 rows fail",
+   "status": "pass",
+   "reason": "all 11 rows that ran pass",
    "observed": {
     "rows": 13,
     "ran": 11,
-    "failing": [
-     "cli.stats_counts_relay_turns",
-     "tools.otel_py_tree_renders",
-     "ui.logs_stream_default",
-     "ui.metrics_scoped_to_service",
-     "ui.relay_io_panes_filled",
-     "ui.relay_log_rows_have_text",
-     "ui.relay_prompt_preview",
-     "ui.relay_sessions_listed",
-     "ui.relay_span_kinds_classified",
-     "ui.relay_trace_model_present",
-     "ui.relay_trace_tokens_nonzero"
-    ]
+    "failing": []
    },
    "source": "export"
+  },
+  {
+   "id": "docs.no_v1_names_outside_migration",
+   "issue": 752,
+   "status": "pass",
+   "reason": "no 1.x span family named as current in 116 documents",
+   "observed": {
+    "scanned": 116,
+    "hits": 0,
+    "files": [],
+    "examples": []
+   },
+   "source": "repo"
+  },
+  {
+   "id": "docs.migration_names_complete",
+   "issue": 751,
+   "status": "pass",
+   "reason": "all 10 1.x span names mapped to their 2.0 counterparts",
+   "observed": {
+    "pairs": 10,
+    "mapped": 10,
+    "missing": []
+   },
+   "source": "repo"
+  },
+  {
+   "id": "docs.parity_page_matches_report",
+   "issue": 750,
+   "status": "pass",
+   "reason": "website/docs/guides/nemo-relay.md matches 2026-12-14-d5c4baf.json block for block",
+   "observed": {
+    "report": "2026-12-14-d5c4baf.json",
+    "drifted": []
+   },
+   "source": "repo"
+  },
+  {
+   "id": "docs.site_builds",
+   "issue": 752,
+   "status": "skipped",
+   "reason": "website/node_modules is not installed; run `cd website && npm ci` to score it",
+   "observed": {
+    "site": "website"
+   },
+   "source": "repo"
   }
- ]
+ ],
+ "differences": [
+  {
+   "id": "truncated-provider-attempt",
+   "what": "A provider response Hermes cuts off at max_tokens (finish_reason length) and retries: Relay's chat span has its usage, output and time to first chunk; ours ends as hermes.span.ended_by superseded, status UNSET, with no usage, output or TTFC. Seen once, on big-prompt in the first full run of 2026-12-13 (Relay 20638 in / 16384 out on that attempt; the scenario's tokens 85323 ours vs 122345 Relay); the final run's big-prompt had no truncated attempt.",
+   "why": "Hermes's truncation recovery (agent/turn_truncation.py) runs before the response intake that fires post_api_request and fires no hook of its own, so no plugin hears how the attempt ended. Relay reads the provider response itself. When it happens, status.never_unset, attrs.ttfc_on_span, tokens.per_scenario_ge_relay and ui.relay_io_panes_filled fail on that scenario.",
+   "more": "relay"
+  },
+  {
+   "id": "oversized-request-payload",
+   "what": "On a long tool loop (todo-tool re-run, 2026-12-13: the last two of 24 calls, 48 messages) ours has no gen_ai.tool.definitions and no gen_ai.request.max_tokens on the chat span; Relay has both.",
+   "why": "Hermes hands pre_api_request a sanitised copy of the request and replaces an oversized one with a preview, so the tools and the body's max_tokens are not in it; the agent's own max_tokens kwarg is None when the provider default applies. Relay reads the request it sends. When it happens, attrs.tool_definitions and attrs.max_tokens fail on that scenario.",
+   "more": "relay"
+  },
+  {
+   "id": "subagent-model-calls",
+   "what": "A delegated sub-agent: ours has the child's session > turn > logical call > chat and its tools under the parent's turn; Relay has the child's session and turn and nothing under them. Ours counts the children's tokens: subagent-one 105237 vs 89377, subagent-two 55564 vs 27067 (24 vs 14 spans, depth 6 vs 4).",
+   "why": "Relay's runtime does not record the child agent's model calls; the plugin does (#734).",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "rotated-session-traces",
+   "what": "A turn in which Hermes rotates the session (compaction with in_place false): Relay starts a new trace per child session, with chat and tool spans directly under a new session root and no turn (compaction: 4 traces, 41 spans); ours keeps every call in the one turn (1 trace, 44 spans), the compression calls as auxiliary:compression logical calls in it.",
+   "why": "Relay opens a scope per session id; the plugin keys the turn by the session it started under and follows rotated_from. tree.names_match takes Relay's edges only from traces that have a turn.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "one-trace-per-turn",
+   "what": "A gateway session with two turns: ours is two traces, each with its own session span (default trace_scope turn), 13 spans; Relay is one trace with one session span and two turns, 12 spans.",
+   "why": "The default keeps a long-lived gateway session from becoming one unbounded trace. With trace_scope: session (the session variant run) ours is one trace too and the span counts match (38 / 38 over its four scenarios).",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "idle-session-span-at-gateway-stop",
+   "what": "trace_scope: session (the session variant): when the harness stops the gateway with SIGTERM while gateway-two-turns is idle, our session span is never exported; the two turns are one trace under a parent that is missing (depth 3 vs 4, 5.5 vs 6.0 spans per turn on 2026-12-14). Relay exports its session span.",
+   "why": "A graceful gateway stop runs on_session_finalize only for sessions with a turn in progress and then exits through os._exit, which skips the plugin's atexit shutdown; Relay's runtime is flushed by Hermes before that exit. tree.depth_match and tree.span_count_per_turn fail in the session variant for this reason. See the limitations page.",
+   "more": "relay"
+  },
+  {
+   "id": "plugin-only-spans",
+   "what": "hermes.approval <pattern> on approval-deny and approval-once (10 vs 9 spans each) and hermes.skill <name> on skill-use (12 vs 11) are ours only.",
+   "why": "Relay records the approval and the skill load as attributes or a mark, not spans.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "status-on-scope-spans",
+   "what": "Session, turn and logical-call spans are OK or ERROR on ours (0 of 384 spans UNSET) and UNSET on Relay.",
+   "why": "The plugin sets the outcome it knows on every span it ends (#729); Relay sets a status only on calls and tools.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "usage-rollups",
+   "what": "Ours carries gen_ai.usage.* on the turn and session spans (the turn's sums); Relay's scope spans carry none.",
+   "why": "Roll-ups let a backend show a turn's tokens without summing its children. On a backend with root_usage: false the exporter strips them from session and turn spans, so a backend that sums every span counts each call once.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "skipped-compaction-mark",
+   "what": "Relay sends a compaction.attempt mark for a compaction it skipped; ours has no counterpart. A committed compaction is a `compaction` record on both sides (3 each in the final run).",
+   "why": "Hermes fires post_compaction only for a committed compaction and no hook for a skipped one; logs.mark_names_match lists such marks under no_hermes_hook.",
+   "more": "relay"
+  },
+  {
+   "id": "stream-chunks",
+   "what": "llm.chunk: Relay sends one mark per provider chunk by default (5369 in the final run, 322 in the chunks variant); ours only with logs.events.stream_chunks: true, one per text delta Hermes's stream observer delivers (39 in the chunks variant).",
+   "why": "Hermes's on_stream_delta reports the text after scrubbing, not each provider chunk, and reasoning deltas only with plugins.stream_reasoning_deltas; per-chunk records are opt-in because a long reply is hundreds of them.",
+   "more": "relay"
+  },
+  {
+   "id": "logs-and-metrics",
+   "what": "Ours sends Hermes's own log lines by logger plus structured events (52 kinds, 1706 records) and 27 metric families; Relay sends its marks and llm.chunk (3 kinds, 5372 records) and 1 metric family.",
+   "why": "The plugin bridges Hermes's Python logging and records its own instruments; Relay exports what its runtime marks.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "secrets-in-export",
+   "what": "The secret-in-prompt probes: 0 found in our export, 12 in Relay's (the API key 6 times, the password 6 times).",
+   "why": "The plugin redacts span attributes and log bodies with Hermes's redactor before export; Relay exports the prompt as given.",
+   "more": "relay"
+  },
+  {
+   "id": "file-sink",
+   "what": "Relay can write its records to a local file itself (ATOF, its own event schema). hermes-otel has no built-in file sink; the NeMo Relay guide documents the OpenTelemetry Collector's file exporter (docker-compose/collector, COLLECTOR_TARGET=file), which writes the plugin's spans, metrics and logs as OTLP-JSON lines.",
+   "why": "A file sink in the plugin would duplicate what the Collector already does and would need rotation, retention and its own format; the plugin sends OTLP and leaves storage to whatever receives it (#740). The file is OTLP JSON, one export batch per line, not ATOF's schema, so tools that read ATOF do not read it.",
+   "more": "relay"
+  },
+  {
+   "id": "openobserve-cost-columns",
+   "what": "OpenObserve adds gen_ai_usage_cost / gen_ai_usage_cost_status to every chat span on both sides, and fills in gen_ai_usage_*_tokens on a chat span sent without usage.",
+   "why": "OpenObserve's own derivation at ingest, not either sender's. The parity model drops the filled-in token columns when Phoenix shows the span with no usage; the cost columns are kept on both sides.",
+   "more": "neither"
+  }
+ ],
+ "measures": {
+  "hermes-otel": {
+   "spans": 107,
+   "traces": 16,
+   "max_depth": 6,
+   "span_names": 7,
+   "oi_kinds": [
+    "AGENT",
+    "GENERAL",
+    "LLM",
+    "TOOL"
+   ],
+   "provider_calls": 42,
+   "tool_spans": 21,
+   "tokens": 306488,
+   "log_records": 1432,
+   "log_kinds": 38,
+   "metric_families": 28,
+   "secrets_found": 14
+  },
+  "relay": {
+   "spans": 125,
+   "traces": 15,
+   "max_depth": 4,
+   "span_names": 5,
+   "oi_kinds": [
+    "AGENT",
+    "CHAIN",
+    "LLM",
+    "TOOL"
+   ],
+   "provider_calls": 35,
+   "tool_spans": 18,
+   "tokens": 255630,
+   "log_records": 6069,
+   "log_kinds": 3,
+   "metric_families": 1,
+   "secrets_found": 8
+  },
+  "per_scenario": {
+   "bad-model": {
+    "hermes-otel": {
+     "spans": 5,
+     "depth": 3,
+     "tokens": 0
+    },
+    "relay": {
+     "spans": 6,
+     "depth": 4,
+     "tokens": 0
+    }
+   },
+   "cron-job": {
+    "hermes-otel": {
+     "spans": 5,
+     "depth": 3,
+     "tokens": 16769
+    },
+    "relay": {
+     "spans": 7,
+     "depth": 4,
+     "tokens": 16769
+    }
+   },
+   "gateway-two-turns": {
+    "hermes-otel": {
+     "spans": 9,
+     "depth": 4,
+     "tokens": 25499
+    },
+    "relay": {
+     "spans": 12,
+     "depth": 4,
+     "tokens": 25499
+    }
+   },
+   "oneshot-tool": {
+    "hermes-otel": {
+     "spans": 5,
+     "depth": 3,
+     "tokens": 15363
+    },
+    "relay": {
+     "spans": 7,
+     "depth": 4,
+     "tokens": 15363
+    }
+   },
+   "parallel-tools": {
+    "hermes-otel": {
+     "spans": 7,
+     "depth": 3,
+     "tokens": 17009
+    },
+    "relay": {
+     "spans": 9,
+     "depth": 4,
+     "tokens": 17009
+    }
+   },
+   "plain-chat": {
+    "hermes-otel": {
+     "spans": 3,
+     "depth": 3,
+     "tokens": 7636
+    },
+    "relay": {
+     "spans": 4,
+     "depth": 4,
+     "tokens": 7636
+    }
+   },
+   "resume-three-turns": {
+    "hermes-otel": {
+     "spans": 11,
+     "depth": 3,
+     "tokens": 30668
+    },
+    "relay": {
+     "spans": 15,
+     "depth": 4,
+     "tokens": 30668
+    }
+   },
+   "secret-in-prompt": {
+    "hermes-otel": {
+     "spans": 5,
+     "depth": 3,
+     "tokens": 15393
+    },
+    "relay": {
+     "spans": 7,
+     "depth": 4,
+     "tokens": 15393
+    }
+   },
+   "single-tool": {
+    "hermes-otel": {
+     "spans": 5,
+     "depth": 3,
+     "tokens": 15180
+    },
+    "relay": {
+     "spans": 7,
+     "depth": 4,
+     "tokens": 15180
+    }
+   },
+   "skill-use": {
+    "hermes-otel": {
+     "spans": 12,
+     "depth": 3,
+     "tokens": 46095
+    },
+    "relay": {
+     "spans": 16,
+     "depth": 4,
+     "tokens": 46095
+    }
+   },
+   "subagent-one": {
+    "hermes-otel": {
+     "spans": 18,
+     "depth": 6,
+     "tokens": 55434
+    },
+    "relay": {
+     "spans": 17,
+     "depth": 4,
+     "tokens": 33647
+    }
+   },
+   "subagent-two": {
+    "hermes-otel": {
+     "spans": 17,
+     "depth": 6,
+     "tokens": 46144
+    },
+    "relay": {
+     "spans": 11,
+     "depth": 4,
+     "tokens": 17073
+    }
+   },
+   "tool-error": {
+    "hermes-otel": {
+     "spans": 5,
+     "depth": 3,
+     "tokens": 15298
+    },
+    "relay": {
+     "spans": 7,
+     "depth": 4,
+     "tokens": 15298
+    }
+   }
+  }
+ }
 }

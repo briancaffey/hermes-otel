@@ -96,7 +96,7 @@ The `session` variant's two failures (`tree.depth_match`, `tree.span_count_per_t
 
 | Report | pass | fail | skipped |
 |---|---|---|---|
-| hermes-otel 1.35 (baseline) | 13 | 34 | 10 |
+| hermes-otel 1.35 (baseline) | 29 | 21 | 11 |
 | hermes-otel 2.0, full run | 54 | 0 | 3 |
 | hermes-otel 2.0, `session` variant | 42 | 2 | 13 |
 | hermes-otel 2.0, `chunks` variant | 45 | 0 | 12 |

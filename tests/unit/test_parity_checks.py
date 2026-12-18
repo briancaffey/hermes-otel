@@ -119,7 +119,11 @@ FROM_THE_TREE = {
     "resource.service_name_configurable",
     "logs.events_bool_accepted",
     "sink.documented_or_built",
-} | {cid for cid in BASELINE if cid.split(".", 1)[0] in ("ui", "cli", "live", "tools")}
+} | {
+    cid
+    for cid in BASELINE
+    if cid.split(".", 1)[0] in ("ui", "cli", "live", "tools") or cid.startswith("docs.")
+}
 
 #: Every check id named in the "Parity checks for this issue" lists of #727 to #749.
 ISSUE_CHECK_IDS = {
@@ -151,6 +155,9 @@ ISSUE_CHECK_IDS = {
     747: {"ui.relay_log_rows_have_text", "ui.logs_stream_default"},
     748: {"tools.otel_py_tree_renders", "tools.dashboard_verify_pass"},
     749: {"ui.compat_table_all_pass"},
+    750: {"docs.parity_page_matches_report"},
+    751: {"docs.migration_names_complete"},
+    752: {"docs.no_v1_names_outside_migration", "docs.site_builds"},
     754: {
         "tokens.per_scenario_ge_relay",
         "coverage.approval_compared",
@@ -591,6 +598,17 @@ def repo_ready(monkeypatch, tmp_path):
     guide.write_text(
         "Use the OpenTelemetry Collector's file exporter for a JSONL file.\n", encoding="utf-8"
     )
+    (tmp_path / "website" / "docs" / "index.md").write_text(
+        "A turn is `invoke_agent hermes.session` -> `hermes.turn` -> `chat <model>`.\n",
+        encoding="utf-8",
+    )
+    (guide.parent / "migrating-to-2.md").write_text(
+        "\n".join(f"| {old} | {new} |" for old, new in checks.V1_TO_2) + "\n", encoding="utf-8"
+    )
+    # The docs site's npm build and the guide's generated blocks are exercised
+    # on the real tree in test_docs_checks.py; here the fixture stubs them.
+    monkeypatch.setattr(checks, "website_build", lambda repo: checks.passed("site builds"))
+    monkeypatch.setattr(checks, "parity_guide_drift", lambda repo: ("x.json", []))
     monkeypatch.setattr(checks, "REPO", tmp_path)
     reports = tmp_path / "reports"
     reports.mkdir()
@@ -658,7 +676,7 @@ def test_report_writes_json_and_markdown(tmp_path, capsys):
     code = report.main(["--fixture", str(FIXTURE), "--out", str(tmp_path), "--name", "t"])
     assert code == 0
     data = json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))
-    assert data["summary"] == {"pass": 26, "fail": 21, "skipped": 10}
+    assert data["summary"] == {"pass": 29, "fail": 21, "skipped": 11}
     assert data["measures"]["hermes-otel"]["spans"] == 107
     assert data["measures"]["per_scenario"]["plain-chat"]["relay"]["tokens"] == 7636
     assert data["scenarios"]["excluded_known_broken"].keys() == set(BROKEN)
