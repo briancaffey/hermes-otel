@@ -34,7 +34,7 @@ from ..debug_utils import debug_log
 from ..helpers import truncate_string
 from ._common import _fail_open, get_tracer, set_span_attributes
 from .session import end_fork_turn
-from .tools import _tool_call_id, char_count
+from .tools import char_count, open_span_key
 
 # Hermes' environment-type strings are short identifiers (``local``,
 # ``docker``, ``ssh``, ...); the clip only guards against a surprise.
@@ -58,8 +58,7 @@ def on_transform_terminal_output(
     if not tracer.is_enabled:
         return None
 
-    tool_call_id = _tool_call_id(str(task_id or ""), kwargs)
-    key = f"terminal:{tool_call_id}"
+    key = open_span_key(tracer, "terminal", str(task_id or ""), kwargs)
     raw_chars = char_count(output)
     debug_log(f"transform_terminal_output observed: key={key} chars={raw_chars}")
 

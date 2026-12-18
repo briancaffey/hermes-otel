@@ -647,6 +647,11 @@ def on_api_request_error(
 
     # Record an OTel exception event (semconv: an event named "exception").
     add_exception_event(span, error_type or "error", error_message)
+    # The text also goes on the span itself: the local store keeps no span
+    # events, and not every backend shows them (#761). ``error.message`` is
+    # redacted and honours ``capture_error_message`` like a tool span's.
+    if error_message:
+        attributes["error.message"] = error_message
     # The logical call stays open: Hermes may retry the step under the same
     # request id; the next step, a tool call or the turn's end closes it.
 

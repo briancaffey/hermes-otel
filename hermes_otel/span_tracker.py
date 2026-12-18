@@ -44,7 +44,7 @@ import contextvars
 import threading
 import time
 from collections import OrderedDict
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 # Imported at module load on purpose: SpanTracker.end_span() needs Status /
 # StatusCode, and the plugin is unusable without the OTel API anyway, so
@@ -162,6 +162,10 @@ class SpanTracker:
         # Raw terminal output size per tool key, recorded by the
         # transform_terminal_output observer and read back in post_tool_call.
         self._tool_output_chars: Dict[str, int] = {}
+        # Tool calls Hermes started with no ``tool_call_id``, by
+        # (tool name, task id): each one's span key and a mark of its
+        # arguments, so ``post_tool_call`` ends the span its call opened (#759).
+        self.pending_tool_calls: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
         # Sub-agent delegation registry: delegated child's session_id -> record
         # about the delegation span opened in the parent on ``subagent_start``
         # (``{"span", "context", "role", "parent_session_id"}``), so the child's
@@ -836,6 +840,7 @@ class SpanTracker:
             self._session_skill_spans.clear()
             self._started_at.clear()
             self._tool_output_chars.clear()
+            self.pending_tool_calls.clear()
             self._subagent_registry.clear()
             self._delegation_active_at.clear()
             self._scope_idle_since.clear()

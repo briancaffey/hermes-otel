@@ -26,6 +26,7 @@ def build_mock_tracer(enabled: bool = True) -> MagicMock:
     tracer.spans = MagicMock()
     tracer.spans._active_spans = {}
     tracer.spans._roots = {}
+    tracer.spans.pending_tool_calls = {}
     tracer.spans.has_span = lambda key: key in tracer.spans._active_spans
     tracer.spans.get_span = lambda key: tracer.spans._active_spans.get(key)
     tracer.spans.get_session_root = lambda sid=None: tracer.spans._roots.get(sid)
