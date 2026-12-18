@@ -26,8 +26,12 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "redis"
         update-types: ["version-update:semver-major"]
+      # ClickHouse versions are year.month: a "minor" bump is a new release
+      # line. 26.11 refuses Opik's server config, so these are taken by hand.
       - dependency-name: "clickhouse/clickhouse-server"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "docker.io/clickhouse/clickhouse-server"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "langwatch/clickhouse-serverless"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "zookeeper"

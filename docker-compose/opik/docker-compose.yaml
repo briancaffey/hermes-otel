@@ -85,7 +85,7 @@ services:
       retries: 150
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.11.20.21-alpine
+    image: clickhouse/clickhouse-server:26.3.77.6-alpine
     container_name: hermes-otel-opik-clickhouse
     hostname: clickhouse
     restart: unless-stopped

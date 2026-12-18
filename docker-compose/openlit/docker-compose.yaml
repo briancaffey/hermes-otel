@@ -45,7 +45,7 @@
 
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:24.12.6.70
+    image: clickhouse/clickhouse-server:24.4.4.113
     container_name: hermes-otel-openlit-clickhouse
     restart: unless-stopped
     environment:
