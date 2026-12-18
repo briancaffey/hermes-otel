@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.0.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.35.0...hermes-otel-v2.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** the live store becomes `local_store` (`hermes_otel_local.db`); old `dashboard.live*` keys warn and are ignored
+* **config:** `read_write`, `write_only`, `read_only` and `off` modes, per destination and per signal; a bare `false` now means off
+* **metrics:** remove the three deprecated millisecond histograms
+* the trace tree uses the span names and nesting of Hermes' native NeMo Relay export; the 1.x span names are gone ([#758](https://github.com/briancaffey/hermes-otel/issues/758))
+
+### Features
+
+* **config:** `read_write`, `write_only`, `read_only` and `off` modes, per destination and per signal; a bare `false` now means off ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+* **config:** the live store becomes `local_store` (`hermes_otel_local.db`); old `dashboard.live*` keys warn and are ignored ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+* **desktop:** an About view, and source pickers that follow the modes ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+* **metrics:** remove the three deprecated millisecond histograms ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+* **relay:** `relay_config` reads NeMo Relay's `plugins.toml` and adds its exporters as read-only destinations ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+* the trace tree uses the span names and nesting of Hermes' native NeMo Relay export; the 1.x span names are gone ([#758](https://github.com/briancaffey/hermes-otel/issues/758)) ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+
+
+### Bug Fixes
+
+* **llm:** a failed provider call carries its text in `error.message` on the span ([#761](https://github.com/briancaffey/hermes-otel/issues/761)) ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+* say at start what an in-place update from 1.x leaves behind ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+* **tools:** a failed tool call with a null `error` says why in `error.message` ([#760](https://github.com/briancaffey/hermes-otel/issues/760)) ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+* **tools:** parallel tool calls with no `tool_call_id` keep their own spans ([#759](https://github.com/briancaffey/hermes-otel/issues/759)) ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+
+
+### Documentation
+
+* migration guide from 1.x, a NeMo Relay guide with trade-offs, and a Simplified Chinese translation ([3a4cc39](https://github.com/briancaffey/hermes-otel/commit/3a4cc39fc519a247a003ca207a63dd8494f522cd))
+
 ## [1.35.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.34.0...hermes-otel-v1.35.0) (2026-12-13)
 
 
