@@ -177,6 +177,22 @@ class TestFirstAccepted:
         assert otlp_metric_name("hermes.tool.duration.count") == "hermes.tool.duration"
         assert otlp_metric_name("gen_ai_client_token_usage") == "gen_ai.client.token.usage"
         assert otlp_metric_name("process_cpu_utilization_ratio") == "process.cpu.utilization"
+        # instruments whose own name segments hold underscores
+        assert (
+            otlp_metric_name("gen_ai_execute_tool_duration_seconds_sum")
+            == "gen_ai.execute_tool.duration"
+        )
+        assert (
+            otlp_metric_name("hermes_api_time_to_first_chunk_seconds_count")
+            == "hermes.api.time_to_first_chunk"
+        )
+        assert (
+            otlp_metric_name("gen_ai_client_operation_time_to_first_chunk_seconds_bucket")
+            == "gen_ai.client.operation.time_to_first_chunk"
+        )
+        assert otlp_metric_name("gen_ai.execute_tool.duration.count") == (
+            "gen_ai.execute_tool.duration"
+        )
 
 
 # ── error taxonomy ─────────────────────────────────────────────────────
@@ -500,30 +516,34 @@ class TestApiLeftovers:
         assert rewrite_host_for_docker("localhost") == "10.0.0.5"
         assert rewrite_host_for_docker("phoenix.lan") == "10.0.0.5"
 
-    def test_stale_live_store_readers_are_evicted(self, tmp_path, monkeypatch):
-        from hermes_otel import live_store_registry as ls
+    def test_stale_local_store_readers_are_evicted(self, tmp_path, monkeypatch):
+        from hermes_otel import local_store_registry as ls
 
-        monkeypatch.setattr(ls, "_LIVE_STORE", None)
+        monkeypatch.setattr(ls, "_LOCAL_STORE", None)
         monkeypatch.setattr(ls, "_STORES_BY_PATH", {})
         monkeypatch.setattr(ls, "MAX_READERS", 2)
-        paths = [str(tmp_path / f"p{i}" / "hermes_otel_live.db") for i in range(4)]
+        paths = [str(tmp_path / f"p{i}" / "hermes_otel_local.db") for i in range(4)]
         for p_ in paths:
             Path(p_).parent.mkdir()
         stores = []
         for p_ in paths[:3]:
-            monkeypatch.setenv("HERMES_OTEL_LIVE_DB", p_)
-            stores.append(ls.get_live_store_for_home(create=True))
+            monkeypatch.setenv("HERMES_OTEL_LOCAL_STORE_PATH", p_)
+            stores.append(ls.get_local_store_for_home(create=True))
         # three opened, the cap is two beyond the current: the oldest went
         assert paths[0] not in ls._STORES_BY_PATH and paths[2] in ls._STORES_BY_PATH
         if sys.platform == "win32":
             return  # Windows refuses to delete a database a reader has open
         # a file that disappeared is dropped on the next call for another path
-        for name in ("hermes_otel_live.db", "hermes_otel_live.db-wal", "hermes_otel_live.db-shm"):
+        for name in (
+            "hermes_otel_local.db",
+            "hermes_otel_local.db-wal",
+            "hermes_otel_local.db-shm",
+        ):
             f = Path(paths[1]).parent / name
             if f.exists():
                 f.unlink()
-        monkeypatch.setenv("HERMES_OTEL_LIVE_DB", paths[3])
-        ls.get_live_store_for_home(create=True)
+        monkeypatch.setenv("HERMES_OTEL_LOCAL_STORE_PATH", paths[3])
+        ls.get_local_store_for_home(create=True)
         assert paths[1] not in ls._STORES_BY_PATH and paths[3] in ls._STORES_BY_PATH
 
     def test_status_reports_the_resolved_phoenix_project_after_a_search(self, client, monkeypatch):

@@ -11,10 +11,10 @@ runs first and makes each record truthful and safe: it stamps the trace and
 span ids of the turn the line belongs to (three exact attribution tiers, each
 named in ``hermes.log.attribution``), adds the session attributes, drops the
 host-internal attributes Hermes puts on every record, and redacts secrets
-with Hermes's own redactor. :class:`LiveLogProcessor` then mirrors the
-enriched record into the live store for the dashboard, and one
+with Hermes's own redactor. :class:`LocalStoreLogProcessor` then mirrors the
+enriched record into the local store for the dashboard, and one
 :class:`BatchLogRecordProcessor` per log-capable backend exports it. The
-live store and every backend therefore see the same record.
+local store and every backend therefore see the same record.
 
 Module-level state is deliberately minimal — a single installed handler per
 process, whose provider the plugin's :class:`~hermes_otel.pipeline.Pipeline`
@@ -427,7 +427,10 @@ def _attribute(
 
     * ``context``: the record already carries a trace id (a span was current
       on the logging thread); the session is the one it names, else the tag's.
-    * ``session_tag``: the tracker has an open span for the tagged session.
+    * ``session_tag``: the tracker has a span for the tagged session (else
+      for the one the record names): its innermost open span, else its latest
+      ended turn, else the ids reserved for its first span
+      (``SpanTracker.correlation_span``, #736).
     * ``single_session``: exactly one session has a turn in flight and the
       record does not name another one (#186 policy).
     * ``session_tag`` again, ids left empty: Hermes knows the session even
@@ -437,6 +440,8 @@ def _attribute(
         return ATTRIBUTION_CONTEXT, named_session or tagged_session
     if tagged_session and _stamp(rec, span_for_session(tagged_session)):
         return ATTRIBUTION_SESSION_TAG, tagged_session
+    if named_session and not tagged_session and _stamp(rec, span_for_session(named_session)):
+        return ATTRIBUTION_SESSION_TAG, named_session
     found = resolve() if resolve is not None else None
     if found:
         session, span = found
@@ -450,7 +455,7 @@ def _attribute(
 class HermesLogProcessor(LogRecordProcessor):  # type: ignore[misc]
     """Make every exported record truthful and safe, once, for every sink.
 
-    Registered first on the provider, ahead of the live sink and the
+    Registered first on the provider, ahead of the local store sink and the
     exporters, so what the dashboard shows and what a backend stores are the
     same record. ``on_emit`` is a fixed sequence, and the order is the
     behaviour:
@@ -496,7 +501,7 @@ class HermesLogProcessor(LogRecordProcessor):  # type: ignore[misc]
         if tracker is None:
             return None
         try:
-            return tracker.get_current_parent(session_id) or tracker.get_session_root(session_id)
+            return tracker.correlation_span(session_id)
         except Exception:
             return None
 
@@ -561,14 +566,14 @@ class HermesLogProcessor(LogRecordProcessor):  # type: ignore[misc]
         return True
 
 
-# ── Live sink ───────────────────────────────────────────────────────────────
+# ── Local store sink ──────────────────────────────────────────────────────────────
 
-# Hermes's chattiest housekeeping lines, dropped from the live tail regardless
+# Hermes's chattiest housekeeping lines, dropped from the local store's log tail regardless
 # of level: they fire on every gateway boot/refresh and drown the agent's own
 # activity in the dashboard. Loggers and levels are configurable through the
 # ``logs:`` block (#266); these substrings stay built in.
-_LIVE_NOISY_LOGGERS = ("gateway.config",)
-_LIVE_NOISY_SUBSTRINGS = (
+_LOCAL_NOISY_LOGGERS = ("gateway.config",)
+_LOCAL_NOISY_SUBSTRINGS = (
     "is_connected returned False",
     "available but not configured",
     "has no subscriptions",
@@ -576,21 +581,21 @@ _LIVE_NOISY_SUBSTRINGS = (
 _INFO_SEVERITY_NUMBER = 9  # OTel INFO = 9..12
 
 
-def _is_live_noise(logger_name: Optional[str], body: Any) -> bool:
-    if logger_name in _LIVE_NOISY_LOGGERS:
+def _is_local_store_noise(logger_name: Optional[str], body: Any) -> bool:
+    if logger_name in _LOCAL_NOISY_LOGGERS:
         return True
     if isinstance(body, str):
-        return any(s in body for s in _LIVE_NOISY_SUBSTRINGS)
+        return any(s in body for s in _LOCAL_NOISY_SUBSTRINGS)
     return False
 
 
-class LiveLogProcessor(LogRecordProcessor):  # type: ignore[misc]
-    """Mirror enriched records into the in-process live store (dashboard Logs tab).
+class LocalStoreLogProcessor(LogRecordProcessor):  # type: ignore[misc]
+    """Mirror enriched records into the in-process local store (dashboard Logs tab).
 
     Sits on the same provider as the exporters, after
     :class:`HermesLogProcessor`, so the row the dashboard shows is the record
     the backend stores: same ids, same attributes, same redaction. The tail is
-    floored at ``logs.live_min_level`` (INFO by default: Hermes's DEBUG
+    floored at ``local_store.log_min_level`` (INFO by default: Hermes's DEBUG
     firehose would evict useful lines from the bounded buffer) and skips the
     housekeeping noise above.
     """
@@ -611,7 +616,7 @@ class LiveLogProcessor(LogRecordProcessor):  # type: ignore[misc]
             view = _RecordView.from_sdk(log_record)
             if not self._rules.accepts(view.logger_name, view.severity, view.attrs):
                 return
-            if _is_live_noise(view.logger_name, view.body):
+            if _is_local_store_noise(view.logger_name, view.body):
                 return
             rec, body = view.rec, view.body
             attrs = dict(view.attrs or {})
@@ -726,11 +731,11 @@ def install_handler(
     attach_logger: Optional[str] = None,
     context_resolver: Optional[ContextResolver] = None,
     tracker: Any = None,
-    live_store: Any = None,
-    live_min_level: int = logging.INFO,
+    local_store: Any = None,
+    local_min_level: int = logging.INFO,
     redact: bool = True,
     rules: Optional[LogRules] = None,
-    live_rules: Optional[LogRules] = None,
+    local_rules: Optional[LogRules] = None,
     max_attribute_length: Optional[int] = None,
     attach_handler: bool = True,
     common_attributes: Optional[Dict[str, Any]] = None,
@@ -745,7 +750,7 @@ def install_handler(
         resource: OTel ``Resource`` shared with traces/metrics so every
             signal carries the same ``service.name`` etc.
         processors: Output of :func:`build_log_processors`. If empty and
-            there is no *live_store*, nothing is attached and ``None`` is
+            there is no *local_store*, nothing is attached and ``None`` is
             returned.
         level: Python logging level (``logging.INFO`` etc) the handler
             will accept.
@@ -755,15 +760,15 @@ def install_handler(
         context_resolver: The single-active-session resolver for the
             ``single_session`` attribution tier (see :class:`HermesLogProcessor`).
         tracker: The span tracker, for the ``session_tag`` tier.
-        live_store: When given, a :class:`LiveLogProcessor` mirrors every
+        local_store: When given, a :class:`LocalStoreLogProcessor` mirrors every
             enriched record into it (the dashboard Logs tab), floored at
-            ``live_min_level``.
+            ``local_min_level``.
         redact: Redact secrets from bodies and attributes (default on).
         rules: Global :class:`LogRules` (excluded loggers, per-logger levels)
             applied at the handler, before translation. Defaults to the
             built-in exclusions.
-        live_rules: Rules for the live sink; defaults to *rules* floored at
-            ``live_min_level``.
+        local_rules: Rules for the local store sink; defaults to *rules* floored at
+            ``local_min_level``.
         max_attribute_length: Cap on exported string attributes.
         attach_handler: Attach the stdlib ``LoggingHandler`` (``logs.capture``).
             ``False`` builds the provider for the plugin's own events only
@@ -773,9 +778,9 @@ def install_handler(
 
     Returns the ``LoggerProvider`` so the pipeline can keep a reference for
     ``force_flush`` / ``shutdown``. Returns ``None`` when logs are
-    unavailable or there is neither a log-capable backend nor a live store.
+    unavailable or there is neither a log-capable backend nor a local store.
     """
-    if not _LOGS_AVAILABLE or (not processors and live_store is None):
+    if not _LOGS_AVAILABLE or (not processors and local_store is None):
         return None
 
     provider = LoggerProvider(resource=resource)
@@ -788,13 +793,13 @@ def install_handler(
             common_attributes=common_attributes,
         )
     )
-    if live_store is not None:
-        if live_rules is None:
+    if local_store is not None:
+        if local_rules is None:
             base = rules or LogRules(exclude_prefixes=_EXCLUDED_LOGGER_PREFIXES)
-            live_rules = dataclasses.replace(
-                base, min_severity=max(base.min_severity, otel_severity(live_min_level))
+            local_rules = dataclasses.replace(
+                base, min_severity=max(base.min_severity, otel_severity(local_min_level))
             )
-        provider.add_log_record_processor(LiveLogProcessor(live_store, rules=live_rules))
+        provider.add_log_record_processor(LocalStoreLogProcessor(local_store, rules=local_rules))
     for proc, _backend in processors:
         provider.add_log_record_processor(proc)
 
@@ -821,7 +826,7 @@ def install_handler(
     debug_log(
         f"log_handler installed: target={attach_logger or 'root'} "
         f"level={logging.getLevelName(level)} backends={len(processors)} "
-        f"live={'yes' if live_store is not None else 'no'}"
+        f"local_store={'yes' if local_store is not None else 'no'}"
     )
     return provider
 

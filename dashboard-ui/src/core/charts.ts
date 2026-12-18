@@ -105,3 +105,13 @@ export function shares(values: number[]): number[] {
   const max = Math.max(0, ...values);
   return values.map((v) => (max > 0 && v > 0 ? v / max : 0));
 }
+
+/** Labels for a bar list that stay distinct when the column cuts them: a
+ *  vendor prefix (`nvidia/…`, `minimaxai/…`) is dropped when the names after
+ *  the last `/` are still unique, so two models of one vendor do not both read
+ *  `nvidia/nemotron-3…`. Anything else is kept as is. */
+export function distinctLabels(labels: string[]): string[] {
+  const tails = labels.map((l) => (l.includes("/") ? l.slice(l.lastIndexOf("/") + 1) : l));
+  if (tails.some((t) => !t) || new Set(tails).size !== new Set(labels).size) return labels;
+  return tails;
+}

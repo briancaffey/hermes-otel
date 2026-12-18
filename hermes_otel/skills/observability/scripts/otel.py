@@ -8,7 +8,7 @@ files and expands ``${HERMES_SKILL_DIR}`` in the skill text, so the agent can ru
 
 from the chat. The plugin directory is not on ``sys.path`` (Hermes loads
 plugins by path), so this adds the package's parent and hands over to
-``query_cli.main``. Only the standard library is needed for the live store;
+``query_cli.main``. Only the standard library is needed for the local store;
 ``--source <backend>`` additionally needs ``pyyaml`` (the Hermes venv has it).
 """
 

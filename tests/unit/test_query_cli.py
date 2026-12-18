@@ -1,7 +1,8 @@
 """The terminal query tool behind hermes_otel:observability (#215).
 
-A live store built in tmp_path with one synthetic turn shaped like the README
-tree (agent → skill, llm → api → tool, approval, subagent → agent → llm → api),
+A local store built in tmp_path with one synthetic turn shaped like the README
+tree (session → turn → skill, logical call → chat, execute_tool, approval,
+sub-agent session → turn → logical call → chat),
 an older cron turn, a metric and a log record; then every command through
 ``main([...])`` with captured output.
 """
@@ -19,7 +20,8 @@ from pathlib import Path
 import pytest
 
 from hermes_otel import query_cli, query_sources
-from hermes_otel.live_store import LiveStore
+from hermes_otel import span_names as SN
+from hermes_otel.local_store import LocalStore
 from hermes_otel.query_cli import compute_stats, main, parse_since
 from hermes_otel.query_render import (
     TREE_BAR_WIDTH,
@@ -71,11 +73,19 @@ def _turn_spans():
         "input.value": "list the files here",
         "output.value": "Done: two files.",
     }
+    session_attrs = {
+        "hermes.session_id": "sess-1",
+        "hermes.execution_surface": "cli",
+        "gen_ai.operation.name": "invoke_agent",
+        "gen_ai.usage.total_tokens": 300,
+        "hermes.cost.usage": 0.03,
+    }
     return [
-        _span(T1, "agent", "r1", None, 60, 40_000, root_attrs),
+        _span(T1, SN.SESSION, "s1", None, 61, 41_000, session_attrs),
+        _span(T1, SN.TURN, "r1", "s1", 60, 40_000, root_attrs),
         _span(
             T1,
-            "skill.observability",
+            "hermes.skill observability",
             "sk1",
             "r1",
             59,
@@ -84,16 +94,16 @@ def _turn_spans():
         ),
         _span(
             T1,
-            "llm." + MODEL,
+            SN.LOGICAL_LLM_CALL,
             "l1",
             "r1",
             58,
-            38_000,
-            {"llm.model_name": MODEL, "llm.provider": "openai", "llm.request.message_count": 3},
+            2_100,
+            {"llm.model_name": MODEL, "llm.provider": "openai", "hermes.call_role": "primary"},
         ),
         _span(
             T1,
-            "api." + MODEL,
+            "chat " + MODEL,
             "a1",
             "l1",
             57,
@@ -111,9 +121,9 @@ def _turn_spans():
         ),
         _span(
             T1,
-            "tool.bash",
+            "execute_tool bash",
             "t1",
-            "a1",
+            "r1",
             55,
             300,
             {
@@ -124,21 +134,22 @@ def _turn_spans():
         ),
         _span(
             T1,
-            "approval.rm",
+            "hermes.approval rm",
             "ap1",
-            "a1",
+            "r1",
             54,
             1_000,
             {"hermes.approval.choice": "once", "hermes.approval.decided_by": "user"},
         ),
         _span(
             T1,
-            "subagent.researcher",
+            SN.SESSION,
             "sa1",
-            "l1",
+            "r1",
             50,
             10_000,
             {
+                "hermes.span_kind": "subagent",
                 "hermes.subagent.role": "researcher",
                 "hermes.subagent.status": "completed",
                 "hermes.subagent.goal": "find the slow tool",
@@ -146,17 +157,17 @@ def _turn_spans():
         ),
         _span(
             T1,
-            "agent",
+            SN.TURN,
             "r2",
             "sa1",
             49,
             9_000,
             {"hermes.session_id": "sess-1-child", "hermes.session.is_subagent": True},
         ),
-        _span(T1, "llm." + MODEL, "l2", "r2", 48, 8_000, {"llm.model_name": MODEL}),
+        _span(T1, SN.LOGICAL_LLM_CALL, "l2", "r2", 48, 8_000, {"llm.model_name": MODEL}),
         _span(
             T1,
-            "api." + MODEL,
+            "chat " + MODEL,
             "a2",
             "l2",
             47,
@@ -167,11 +178,12 @@ def _turn_spans():
                 "hermes.cost.usage": 0.005,
             },
         ),
+        _span(T1, SN.LOGICAL_LLM_CALL, "l3", "r1", 31, 5_100, {}, status="ERROR"),
         _span(
             T1,
-            "api." + MODEL,
+            "chat " + MODEL,
             "a3",
-            "l1",
+            "l3",
             30,
             5_000,
             {
@@ -188,15 +200,34 @@ def _cron_spans():
     return [
         _span(
             T2,
-            "cron",
-            "c1",
+            SN.SESSION,
+            "c0",
             None,
-            3 * 86_400,
-            2_000,
-            {"hermes.session_id": "sess-cron", "hermes.cron.job_id": "j1"},
+            3 * 86_400 + 1,
+            2_100,
+            {"hermes.session_id": "sess-cron", "hermes.execution_surface": "cron"},
         ),
         _span(
-            T2, "api." + MODEL, "c2", "c1", 3 * 86_400 - 1, 1_000, {"gen_ai.usage.input_tokens": 10}
+            T2,
+            SN.TURN,
+            "c1",
+            "c0",
+            3 * 86_400,
+            2_000,
+            {
+                "hermes.session_id": "sess-cron",
+                "hermes.cron.job_id": "j1",
+                "hermes.span_kind": "cron",
+            },
+        ),
+        _span(
+            T2,
+            "chat " + MODEL,
+            "c2",
+            "c1",
+            3 * 86_400 - 1,
+            1_000,
+            {"gen_ai.usage.input_tokens": 10},
         ),
     ]
 
@@ -204,7 +235,7 @@ def _cron_spans():
 @pytest.fixture()
 def db(tmp_path):
     path = tmp_path / "live.db"
-    store = LiveStore(db_path=str(path))
+    store = LocalStore(db_path=str(path))
     for sp in _turn_spans() + _cron_spans():
         store.add_span(sp)
     store.add_metric(
@@ -297,54 +328,61 @@ class TestFormatters:
 class TestTree:
     def test_build_tree_nests_by_parent_and_orders_by_start(self):
         roots = build_tree(_turn_spans())
-        assert [r["name"] for r in roots] == ["agent"]
-        kids = [k["name"] for k in roots[0]["children"]]
-        assert kids == ["skill.observability", "llm." + MODEL]
-        llm = roots[0]["children"][1]
-        assert [k["name"] for k in llm["children"]] == [
-            "api." + MODEL,
-            "subagent.researcher",
-            "api." + MODEL,
+        assert [r["name"] for r in roots] == [SN.SESSION]
+        turn = roots[0]["children"][0]
+        assert turn["name"] == SN.TURN
+        assert [k["name"] for k in turn["children"]] == [
+            "hermes.skill observability",
+            SN.LOGICAL_LLM_CALL,
+            "execute_tool bash",
+            "hermes.approval rm",
+            SN.SESSION,
+            SN.LOGICAL_LLM_CALL,
         ]
-        api = llm["children"][0]
-        assert [k["name"] for k in api["children"]] == ["tool.bash", "approval.rm"]
-        # the sub-agent's own run nests under the subagent span
-        sub = llm["children"][1]
-        assert sub["children"][0]["name"] == "agent"
-        assert sub["children"][0]["children"][0]["children"][0]["name"] == "api." + MODEL
+        logical = turn["children"][1]
+        assert [k["name"] for k in logical["children"]] == ["chat " + MODEL]
+        # the sub-agent's own run nests under its session span
+        sub = turn["children"][4]
+        assert sub["children"][0]["name"] == SN.TURN
+        assert sub["children"][0]["children"][0]["children"][0]["name"] == "chat " + MODEL
 
     def test_orphans_become_roots(self):
-        spans = [_span(T1, "agent", "r", None, 10, 100), _span(T1, "tool.x", "t", "missing", 9, 10)]
-        assert [r["name"] for r in build_tree(spans)] == ["agent", "tool.x"]
+        spans = [
+            _span(T1, "agent", "r", None, 10, 100),
+            _span(T1, "execute_tool x", "t", "missing", 9, 10),
+        ]
+        assert [r["name"] for r in build_tree(spans)] == ["agent", "execute_tool x"]
 
     def test_render_tree_matches_readme_shape(self):
         out = io.StringIO()
         render_tree(_turn_spans(), out, width=160)
         text = out.getvalue()
         lines = text.splitlines()
-        assert lines[0].startswith("agent ")
-        assert "turn 3 · 1 tools · 3 api calls · 300 tok · $0.03 · completed · cli" in lines[0]
-        assert lines[1].startswith("├── skill.observability")
-        assert "skill_view" in lines[1]
-        assert lines[2].startswith("└── llm." + MODEL)
-        assert "openai · 3 msgs" in lines[2]
-        assert lines[3].startswith("    ├── api." + MODEL)
+        assert lines[0].startswith(SN.SESSION + " ")
+        assert "300 tok · $0.03" in lines[0]
+        assert lines[1].startswith("└── " + SN.TURN)
+        assert "turn 3 · 1 tools · 3 api calls · completed · cli" in lines[1]
+        assert lines[2].startswith("    ├── hermes.skill observability")
+        assert "skill_view" in lines[2]
+        assert lines[3].startswith("    ├── " + SN.LOGICAL_LLM_CALL)
+        assert "openai" in lines[3]
+        assert lines[4].startswith("    │   └── chat " + MODEL)
         assert (
-            "100 → 20 tok · 5 reasoning · 40 cached · $0.01 · tool_calls · 1 tool calls" in lines[3]
+            "100 → 20 tok · 5 reasoning · 40 cached · $0.01 · tool_calls · 1 tool calls" in lines[4]
         )
-        assert lines[4].startswith("    │   ├── tool.bash")
-        assert "completed · ls -la" in lines[4]
-        assert lines[5].startswith("    │   └── approval.rm")
-        assert "once · by user" in lines[5]
-        assert lines[6].startswith("    ├── subagent.researcher")
-        assert "researcher · completed · find the slow tool" in lines[6]
-        assert lines[7].startswith("    │   └── agent")
-        assert lines[10].startswith("    └── api." + MODEL)
-        assert "ERROR: boom" in lines[10]
-        assert lines[-1].startswith("── 11 spans · 40.00 s · 300 tokens · $0.03 · 1 error")
+        assert lines[5].startswith("    ├── execute_tool bash")
+        assert "completed · ls -la" in lines[5]
+        assert lines[6].startswith("    ├── hermes.approval rm")
+        assert "once · by user" in lines[6]
+        assert lines[7].startswith("    ├── " + SN.SESSION)
+        assert "researcher · completed · find the slow tool" in lines[7]
+        assert lines[8].startswith("    │   └── " + SN.TURN)
+        assert lines[12].startswith("        └── chat " + MODEL)
+        assert "ERROR: boom" in lines[12]
+        assert lines[-1].startswith("── 13 spans · 41.00 s · 300 tokens · $0.03 · 2 errors")
         # the waterfall column: the root fills the bar, a short child does not
         assert "▇" * TREE_BAR_WIDTH in lines[0]
-        assert "▇" * TREE_BAR_WIDTH not in lines[4]
+        assert "▇" * TREE_BAR_WIDTH not in lines[5]
 
     def test_render_tree_wraps_summary_when_narrow(self):
         out = io.StringIO()
@@ -368,13 +406,15 @@ class TestTree:
 
     def test_span_summary_ignores_unknown_kinds(self):
         assert span_summary({"name": "mystery", "attributes": {"x": 1}}) == ""
-        assert span_summary({"name": "tool.x", "status": "ERROR", "attributes": {}}) == "ERROR"
+        assert (
+            span_summary({"name": "execute_tool x", "status": "ERROR", "attributes": {}}) == "ERROR"
+        )
 
     def test_span_summary_follows_the_registry_kind(self):
         # One classifier (semconv.span_kind): the hermes.span_kind override and the
         # ``session:<id>`` root read their own kind's fields, not the name prefix's.
         skill = {
-            "name": "tool.skill_view",
+            "name": "execute_tool skill_view",
             "attributes": {
                 "hermes.span_kind": "skill",
                 "hermes.skill.source": "skill_view",
@@ -383,7 +423,7 @@ class TestTree:
         }
         assert span_summary(skill) == "skill_view"
         root = {
-            "name": "session:abc",
+            "name": SN.SESSION,
             "attributes": {"hermes.turn.number": 7, "hermes.platform": "x"},
         }
         assert span_summary(root, {"tokens": 300, "cost": 0.03}) == "turn 7 · 300 tok · $0.03 · x"
@@ -399,7 +439,7 @@ class TestTree:
         assert span_summary(human) == "clarify · answered · waited 4.20 s"
 
 
-# ── commands against the live store ───────────────────────────────────────
+# ── commands against the local store ───────────────────────────────────────
 
 
 class TestStatus:
@@ -407,15 +447,15 @@ class TestStatus:
         monkeypatch.setenv("HERMES_HOME", str(Path(db).parent))
         code, out, _ = run("status", db=db)
         assert code == 0
-        assert "13 spans · 3 metric points · 2 logs" in out
+        assert "16 spans · 3 metric points · 2 logs" in out
         assert "config file   (none found" in out or "config file" in out
 
     def test_json(self, db, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(Path(db).parent))
         code, out, _ = run("status", "--json", db=db)
         info = json.loads(out)
-        assert info["live_store"]["spans"] == 13
-        assert info["live_store"]["exists"] is True
+        assert info["local_store"]["spans"] == 16
+        assert info["local_store"]["exists"] is True
         assert isinstance(info["backends"], list)
 
     def test_missing_store(self, tmp_path):
@@ -463,8 +503,8 @@ class TestTraces:
         assert code == 0
         lines = out.splitlines()
         assert lines[0].startswith("when (UTC)")
-        assert "agent" in lines[2] and T1[:12] in lines[2] and "ERROR" in lines[2]
-        assert "cron" in lines[3] and T2[:12] in lines[3]
+        assert "invoke_agent" in lines[2] and T1[:12] in lines[2] and "ERROR" in lines[2]
+        assert "invoke_agent" in lines[3] and T2[:12] in lines[3]
         assert "2 trace(s)" in out
 
     def test_filters(self, db):
@@ -474,8 +514,8 @@ class TestTraces:
         assert [t["traceId"] for t in json.loads(out)] == [T1]
         _, out, _ = run("traces", "--tool", "bash", "--json", db=db)
         assert [t["traceId"] for t in json.loads(out)] == [T1]
-        _, out, _ = run("traces", "--name", "cron", "--json", db=db)
-        assert [t["traceId"] for t in json.loads(out)] == [T2]
+        _, out, _ = run("traces", "--name", "approval", "--json", db=db)
+        assert [t["traceId"] for t in json.loads(out)] == [T1]
         _, out, _ = run("traces", "--session", "sess-cron", "--json", db=db)
         assert [t["traceId"] for t in json.loads(out)] == [T2]
         _, out, _ = run("traces", "--min-duration", "30000", "--json", db=db)
@@ -487,7 +527,7 @@ class TestTraces:
 
     def test_missing_store_is_an_error(self, tmp_path):
         code, out, err = run("traces", db=str(tmp_path / "nope.db"))
-        assert code == 1 and "no live store at" in err and out == ""
+        assert code == 1 and "no local store at" in err and out == ""
 
     def test_bad_since(self, db):
         code, _, err = run("traces", "--since", "soon", db=db)
@@ -498,11 +538,11 @@ class TestTrace:
     def test_last_renders_the_tree(self, db):
         code, out, _ = run("trace", "last", "--width", "160", db=db)
         assert code == 0
-        assert out.startswith(f"trace {T1} · source live · ")
+        assert out.startswith(f"trace {T1} · source local · ")
         assert "session sess-1" in out and f"model {MODEL}" in out
-        assert "├── skill.observability" in out
-        assert "    │   ├── tool.bash" in out
-        assert "── 11 spans" in out
+        assert "    ├── hermes.skill observability" in out
+        assert "    ├── execute_tool bash" in out
+        assert "── 13 spans" in out
 
     def test_last_n_and_out_of_range(self, db):
         code, out, _ = run("trace", "last-2", db=db)
@@ -514,7 +554,7 @@ class TestTrace:
         code, out, _ = run("trace", T2, "--json", db=db)
         payload = json.loads(out)
         assert payload["trace"]["traceId"] == T2
-        assert [s["name"] for s in payload["spans"]] == ["cron", "api." + MODEL]
+        assert [s["name"] for s in payload["spans"]] == [SN.SESSION, SN.TURN, "chat " + MODEL]
 
     def test_unknown_id(self, db):
         code, _, err = run("trace", "c" * 32, db=db)
@@ -530,7 +570,7 @@ class TestTrace:
         short = T2[:12]
         assert short in table and T2 not in table
         code, out, _ = run("trace", short, db=db)
-        assert code == 0 and out.startswith(f"trace {T2} · source live")
+        assert code == 0 and out.startswith(f"trace {T2} · source local")
 
     def test_prefix_is_case_insensitive_and_json_carries_the_whole_id(self, db):
         code, out, _ = run("trace", T1[:8].upper(), "--json", db=db)
@@ -538,7 +578,7 @@ class TestTrace:
 
     def test_prefix_of_no_trace(self, db):
         code, _, err = run("trace", "c0ffee", db=db)
-        assert code == 1 and "no trace id starting with c0ffee found in live" in err
+        assert code == 1 and "no trace id starting with c0ffee found in local" in err
 
     def test_prefix_too_short(self, db):
         code, _, err = run("trace", "aa", db=db)
@@ -546,14 +586,14 @@ class TestTrace:
 
     def test_ambiguous_prefix_lists_the_candidates(self, tmp_path):
         path = tmp_path / "live.db"
-        store = LiveStore(db_path=str(path))
+        store = LocalStore(db_path=str(path))
         ids = ["abcd" + "1" * 28, "abcd" + "2" * 28, "abce" + "3" * 28]
         for n, tid in enumerate(ids):
             store.add_span(_span(tid, f"agent{n}", f"r{n}", None, 100 - n, 500))
         store.flush()
         store.close()
         code, _, err = run("trace", "abcd", db=str(path))
-        assert code == 1 and "2 trace ids start with abcd in live" in err
+        assert code == 1 and "2 trace ids start with abcd in local" in err
         assert ids[0] in err and ids[1] in err and ids[2] not in err
         assert "agent0" in err and "agent1" in err
         code, out, _ = run("trace", "abcd2", db=str(path))
@@ -563,21 +603,21 @@ class TestTrace:
         def boom(self, *a, **k):
             raise AssertionError("prefix lookup for a whole id")
 
-        monkeypatch.setattr(LiveStore, "trace_ids_with_prefix", boom)
+        monkeypatch.setattr(LocalStore, "trace_ids_with_prefix", boom)
         code, _, _ = run("trace", T1, db=db)
         assert code == 0
 
     def test_span_takes_a_shortened_trace_id(self, db):
         code, out, _ = run("span", "t1", "--trace", T1[:12], db=db)
-        assert code == 0 and out.startswith("tool.bash")
+        assert code == 0 and out.startswith("execute_tool bash")
 
 
 class TestSpan:
     def test_prints_every_attribute(self, db):
         code, out, _ = run("span", "t1", db=db)
         assert code == 0
-        assert out.startswith("tool.bash  (300 ms, OK)")
-        assert f"trace {T1}  span t1  parent a1" in out
+        assert out.startswith("execute_tool bash  (300 ms, OK)")
+        assert f"trace {T1}  span t1  parent r1" in out
         assert "hermes.tool.command = ls -la" in out
 
     def test_multiline_value_is_indented(self, db):
@@ -604,14 +644,14 @@ class TestSessions:
         _, out, _ = run("sessions", "--json", "--since", "1d", db=db)
         rows = json.loads(out)
         assert [r["session"] for r in rows] == ["sess-1"]
-        assert rows[0]["toolCalls"] == 1 and rows[0]["errors"] == 1
+        assert rows[0]["toolCalls"] == 1 and rows[0]["errors"] == 2
 
 
 class TestStats:
     def test_compute_stats(self):
         st = compute_stats({T1: _turn_spans(), T2: _cron_spans(), "empty": []})
         assert st["traces"] == 2 and st["turns"] == 2 and st["sessions"] == 2
-        assert st["spans"] == 13 and st["errors"] == 1
+        assert st["spans"] == 16 and st["errors"] == 2
         assert st["tokens"] == 300 and st["cost"] == pytest.approx(0.03)
         assert st["tools"]["bash"] == {"calls": 1, "errors": 0, "completed": 1, "ms": 300.0}
         m = st["models"][MODEL]
@@ -623,7 +663,7 @@ class TestStats:
     def test_command(self, db):
         code, out, _ = run("stats", "--since", "2h", db=db)
         assert code == 0
-        assert "turns 1 · sessions 1 · spans 11 · errors 1 · tokens 300 · cost $0.03" in out
+        assert "turns 1 · sessions 1 · spans 13 · errors 2 · tokens 300 · cost $0.03" in out
         assert "\nmodels\n" in out and MODEL in out
         assert "\ntools\n" in out and "bash" in out
         assert "skills loaded: observability ×1" in out
@@ -718,13 +758,13 @@ class TestSql:
             db=db,
         )
         assert code == 0
-        assert "api." + MODEL in out and "4" in out
+        assert "chat " + MODEL in out and "4" in out
         assert "row(s)" in out
 
     def test_json_and_json_extract(self, db):
         _, out, _ = run(
             "sql",
-            "select json_extract(data, '$.attributes.\"hermes.tool.outcome\"') as outcome from events where name='tool.bash'",
+            "select json_extract(data, '$.attributes.\"hermes.tool.outcome\"') as outcome from events where name='execute_tool bash'",
             "--json",
             db=db,
         )
@@ -741,7 +781,7 @@ class TestSql:
         code, _, err = run("sql", "select nope from events", db=db)
         assert code == 1 and "sqlite:" in err
         code, _, err = run("sql", "select 1", db=str(tmp_path / "nope.db"))
-        assert code == 1 and "no live store" in err
+        assert code == 1 and "no local store" in err
 
     def test_limit(self, db):
         _, out, _ = run("sql", "select seq from events", "--limit", "2", db=db)
@@ -772,7 +812,7 @@ def _otlp_trace():
                             {
                                 "traceId": "ff" * 16,
                                 "spanId": "1",
-                                "name": "agent",
+                                "name": "hermes.turn",
                                 "startTimeUnixNano": str(base),
                                 "endTimeUnixNano": str(base + 5 * S),
                                 "attributes": [
@@ -785,7 +825,7 @@ def _otlp_trace():
                                 "traceId": "ff" * 16,
                                 "spanId": "2",
                                 "parentSpanId": "1",
-                                "name": "tool.bash",
+                                "name": "execute_tool bash",
                                 "startTimeUnixNano": str(base + S),
                                 "endTimeUnixNano": str(base + 2 * S),
                                 "attributes": [
@@ -806,7 +846,7 @@ def _otlp_trace():
 class TestOtlp:
     def test_spans_from_otlp(self):
         spans = spans_from_otlp(_otlp_trace())
-        assert [s["name"] for s in spans] == ["agent", "tool.bash"]
+        assert [s["name"] for s in spans] == ["hermes.turn", "execute_tool bash"]
         root, tool = spans
         assert root["status"] == "OK" and root["attributes"]["service.name"] == "hermes-e2e"
         assert root["attributes"]["hermes.turn.number"] == 1
@@ -827,7 +867,7 @@ class TestOtlp:
     def test_trace_row_from_card(self):
         card = {
             "traceID": "ff" * 16,
-            "rootTraceName": "agent",
+            "rootTraceName": "hermes.turn",
             "rootServiceName": "hermes",
             "startTimeUnixNano": str(NOW),
             "durationMs": 4210,
@@ -865,7 +905,7 @@ class FakeAdapter:
             "traces": [
                 {
                     "traceID": "ff" * 16,
-                    "rootTraceName": "agent",
+                    "rootTraceName": "hermes.turn",
                     "rootServiceName": "hermes",
                     "startTimeUnixNano": str(NOW - 100 * S),
                     "durationMs": 5000,
@@ -955,7 +995,7 @@ class TestBackendSource:
         code, out, _ = run("trace", "last", "--source", "phoenix", "--width", "160", db=db)
         assert code == 0
         assert "source phoenix" in out
-        assert "└── tool.bash" in out and "error · ERROR: exit 1" in out
+        assert "└── execute_tool bash" in out and "error · ERROR: exit 1" in out
         code, _, err = run("trace", "ee" * 16, "--source", "phoenix", db=db)
         assert code == 1 and "not found in phoenix" in err
 
@@ -983,9 +1023,14 @@ class TestBackendSource:
         code, out, _ = run("stats", "--source", "phoenix", db=db)
         assert code == 0 and "turns 1" in out and "bash" in out
 
+    def test_sessions_through_adapter(self, fake_backends, db):
+        # A backend has no session index: the window's rows are grouped (#745).
+        code, out, _ = run("sessions", "--source", "phoenix", db=db)
+        assert code == 0
+        assert [c[0] for c in fake_backends.calls] == ["search"]
+        assert fake_backends.calls[0][4] == 500
+
     def test_unsupported_views(self, fake_backends, db):
-        code, _, err = run("sessions", "--source", "phoenix", db=db)
-        assert code == 1 and "live-store view" in err
         code, _, err = run("metrics", "--source", "phoenix", db=db)
         assert code == 1 and "does not serve metrics" in err
         code, _, err = run("metrics", "x", "--source", "phoenix", db=db)
@@ -1025,6 +1070,18 @@ class TestBackendSource:
         assert "window total" in out and "3" in out
         _, out, _ = run("logs", "--source", "phoenix", "--text", "hi", "--level", "warning", db=db)
         assert "text=hi lvl=30" in out
+
+    def test_an_empty_metric_prints_the_backends_note(self, fake_backends, db):
+        fake_backends.supports_metrics = True
+        fake_backends.metrics_query = lambda name, s, e, b, g, agg: {
+            "name": name,
+            "agg": agg,
+            "series": {},
+            "points": 0,
+            "note": "No samples for service 'x'",
+        }
+        _, out, _ = run("metrics", "m", "--source", "phoenix", db=db)
+        assert "(No samples for service 'x')" in out
 
     def test_yaml_is_required_for_backends(self, monkeypatch, db):
         monkeypatch.setitem(sys.modules, "yaml", None)

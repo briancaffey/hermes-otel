@@ -1,0 +1,42 @@
+{
+  "version.label": {
+    "message": "Next",
+    "description": "The label for version current"
+  },
+  "sidebar.docs.category.Get started": {
+    "message": "入门",
+    "description": "The label for category 'Get started' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.The trace": {
+    "message": "Trace 结构",
+    "description": "The label for category 'The trace' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.Where the data goes": {
+    "message": "数据去向",
+    "description": "The label for category 'Where the data goes' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.Backends": {
+    "message": "后端",
+    "description": "The label for category 'Backends' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.NeMo Relay and 2.0": {
+    "message": "NeMo Relay 与 2.0",
+    "description": "The label for category 'NeMo Relay and 2.0' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.Configuration": {
+    "message": "配置",
+    "description": "The label for category 'Configuration' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.Guides": {
+    "message": "指南",
+    "description": "The label for category 'Guides' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.Reference": {
+    "message": "参考",
+    "description": "The label for category 'Reference' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.Development": {
+    "message": "开发",
+    "description": "The label for category 'Development' in sidebar 'docs'"
+  }
+}

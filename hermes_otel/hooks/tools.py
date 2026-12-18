@@ -1,13 +1,16 @@
-"""Tool hooks (``tool.*`` spans) and the skill execution-window spans they open."""
+"""Tool hooks (``execute_tool <tool>`` spans) and the skill execution-window spans they open."""
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
+import threading
 import time
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import serialize_full, truncate_string
 from ..redaction import redact_text
@@ -302,7 +305,7 @@ def _open_skill_span(
         attributes["hermes.skill.path"] = truncate_string(path, 500)
     attributes.update(_gen_ai_attributes(session_id, "execute_skill"))
     tracer.start_span(
-        name=f"skill.{skill}",
+        name=SN.skill(skill),
         key=key,
         kind="general",
         attributes=attributes,
@@ -364,6 +367,80 @@ def _tool_call_id(task_id: str, kwargs: dict) -> str:
     return str(kwargs.get("tool_call_id") or task_id)
 
 
+def _call_id_attribute(tool_call_id: str, kwargs: dict) -> Dict[str, Any]:
+    """``gen_ai.tool.call.id``, left out when Hermes sent no call id and the
+    fallback is only the session's id: that names the session, not a call."""
+    if not kwargs.get("tool_call_id") and tool_call_id == str(_resolve_session_id(kwargs) or ""):
+        return {}
+    return {"gen_ai.tool.call.id": truncate_string(tool_call_id, _ID_MAX)}
+
+
+# Calls Hermes reported with no ``tool_call_id`` (#759). Their ``task_id`` can
+# be the session id, the same for every call, so a call that starts while
+# another is open gets a key of its own at ``pre_tool_call`` and
+# ``post_tool_call`` finds it again: by its arguments first (parallel calls
+# may finish in any order), else the oldest.
+_PENDING_CAP = 64
+_pending_lock = threading.Lock()
+_pending_seq = itertools.count(1)
+
+
+def _args_mark(args: Any) -> str:
+    try:
+        return json.dumps(args, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return repr(args)
+
+
+def _open_span_key(tracer, tool_name: str, task_id: str, args: Any, kwargs: dict) -> str:
+    """The span key for a call that is starting: ``tool:task_id`` as before,
+    with a suffix of its own while another call under that id is still open."""
+    if kwargs.get("tool_call_id"):
+        return f"{tool_name}:{kwargs['tool_call_id']}"
+    with _pending_lock:
+        calls = tracer.spans.pending_tool_calls.setdefault((tool_name, str(task_id)), [])
+        # A call whose span a sweep already ended is not coming back.
+        calls[:] = [c for c in calls if tracer.spans.get_span(c[0]) is not None]
+        key = f"{tool_name}:{task_id}"
+        if calls:
+            key = f"{key}#{next(_pending_seq)}"
+        calls.append((key, _args_mark(args)))
+        del calls[:-_PENDING_CAP]
+    return key
+
+
+def open_span_key(tracer, tool_name: str, task_id: str, kwargs: dict) -> str:
+    """The span key of a call still running (an observer between its two
+    hooks): the oldest one pending when Hermes sent no ``tool_call_id``."""
+    if kwargs.get("tool_call_id"):
+        return f"{tool_name}:{kwargs['tool_call_id']}"
+    with _pending_lock:
+        calls = tracer.spans.pending_tool_calls.get((tool_name, str(task_id)))
+        return calls[0][0] if calls else f"{tool_name}:{task_id}"
+
+
+def _close_span_key(tracer, tool_name: str, task_id: str, args: Any, kwargs: dict) -> str:
+    """The span key of the call that just ended; the bare ``task_id`` key when
+    no ``pre_tool_call`` was seen for it."""
+    if kwargs.get("tool_call_id"):
+        return f"{tool_name}:{kwargs['tool_call_id']}"
+    with _pending_lock:
+        pending = tracer.spans.pending_tool_calls
+        calls = pending.get((tool_name, str(task_id)))
+        if calls:
+            # A call whose span a sweep already ended is not coming back.
+            calls[:] = [c for c in calls if tracer.spans.get_span(c[0]) is not None]
+        if not calls:
+            pending.pop((tool_name, str(task_id)), None)
+            return f"{tool_name}:{task_id}"
+        mark = _args_mark(args)
+        index = next((i for i, (_, m) in enumerate(calls) if m == mark), 0)
+        key = calls.pop(index)[0]
+        if not calls:
+            pending.pop((tool_name, str(task_id)), None)
+    return key
+
+
 def _tool_session_attributes(tracer, session_id: str, kwargs: dict) -> Dict[str, Any]:
     """What both tool spans carry for their session: its identity, the
     ``execute_tool`` GenAI operation and the session context."""
@@ -375,7 +452,16 @@ def _tool_session_attributes(tracer, session_id: str, kwargs: dict) -> Dict[str,
 
 
 def _record_skill_load(
-    tracer, session_id: str, summary, tool_name: str, args: Any, outcome: str, result_json: dict
+    tracer,
+    session_id: str,
+    summary,
+    tool_name: str,
+    args: Any,
+    outcome: str,
+    result_json: dict,
+    *,
+    call_id: Any = None,
+    span: Any = None,
 ) -> None:
     """A skill loaded by this tool call joins the turn summary and (opt-in)
     opens its execution-window span, once the load is known to have succeeded.
@@ -394,10 +480,46 @@ def _record_skill_load(
     if not succeeded:
         return
     summary.add_skill(skill)
+    # Relay's ``skill.load`` mark, for the same occurrence (#736): a skill
+    # Hermes loaded through a tool call. Our attribute names, not Relay's.
+    _emit_event(
+        tracer,
+        EV.SKILL_LOAD,
+        f"skill {skill} loaded",
+        {
+            "hermes.skill.name": skill,
+            "hermes.skill.source": skill_source,
+            "gen_ai.tool.name": tool_name,
+            "gen_ai.tool.call.id": call_id,
+        },
+        session_id=session_id,
+        span=span,
+        content=False,
+    )
     if tracer.config.skill_spans:
         _open_skill_span(
             tracer, session_id, skill, skill_source, _skill_dir_for(skill_source, args, result_json)
         )
+
+
+def _error_text(result_json: Mapping[str, Any]) -> str:
+    """Why a failed call failed, from what its result carries: its ``error``,
+    else its ``message``, else the exit code with the last line of output
+    (the terminal tool reports a non-zero exit or a timeout with
+    ``error: null``, #760). Empty when the result says nothing."""
+    for field in ("error", "message"):
+        value = result_json.get(field)
+        if value and isinstance(value, (str, int, float)):
+            return str(value)
+        if value:
+            return serialize_full(value) or ""
+    code = result_json.get("exit_code", result_json.get("returncode"))
+    if isinstance(code, bool) or not isinstance(code, int) or code == 0:
+        return ""
+    output = result_json.get("output")
+    lines = [ln.strip() for ln in output.splitlines()] if isinstance(output, str) else []
+    last = next((ln for ln in reversed(lines) if ln), "")
+    return f"exit {code}: {last}" if last else f"exit {code}"
 
 
 def _parse_result(result: Any) -> Dict[str, Any]:
@@ -425,14 +547,15 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
     tracer.sweep_expired_turns()
 
     tool_call_id = _tool_call_id(task_id, kwargs)
-    key = f"{tool_name}:{tool_call_id}"
+    key = _open_span_key(tracer, tool_name, task_id, args, kwargs)
     tracer.spans.mark_started(key)
 
     # OpenInference attributes — Phoenix Info panel
     attributes: Dict[str, Any] = {
         "tool.name": tool_name,
         "gen_ai.tool.name": tool_name,
-        "gen_ai.tool.call.id": truncate_string(tool_call_id, _ID_MAX),
+        "gen_ai.tool.type": "function",
+        **_call_id_attribute(tool_call_id, kwargs),
     }
     preview, original = _preview_marked(tracer, "tool_input", serialize_full(args) or "{}")
     if preview is not None:
@@ -460,6 +583,8 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
     session_id = _resolve_session_id(kwargs)
     if session_id:
         resume_swept_turn(tracer, session_id)
+        # The model step that asked for this tool is over (#728).
+        tracer.end_logical_call(session_id, if_idle=True)
         attributes.update(_tool_session_attributes(tracer, session_id, kwargs))
         summary = tracer.sessions.get_or_create(session_id).turn_summary
         summary.add_tool(tool_name)
@@ -467,10 +592,10 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
         summary.add_command(command)
         # ``summary.add_skill`` happens in on_post_tool_call, once the load is
         # known to have succeeded, so hermes.turn.skills agrees with the
-        # skill.<name> spans.
+        # ``hermes.skill <name>`` spans.
 
     tracer.start_span(
-        name=f"tool.{tool_name}",
+        name=SN.execute_tool(tool_name),
         key=key,
         kind="tool",
         attributes=attributes,
@@ -490,17 +615,28 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
         return
 
     tool_call_id = _tool_call_id(task_id, kwargs)
-    key = f"{tool_name}:{tool_call_id}"
+    key = _close_span_key(tracer, tool_name, task_id, args, kwargs)
     debug_log(f"  ending span: key={key}")
 
+    # Hermes refuses some calls before the plugin hooks run (a deferred
+    # ``tool_call`` whose arguments fail the schema probe, a tool out of the
+    # session's scope, a hosted-scope refusal) and reports only the terminal
+    # ``post_tool_call``. Open the span here so the refused call is still on
+    # the tree, as Relay shows it. The tool never ran, so the span records no
+    # duration metric and no host-utilization window.
+    refused_unseen = not tracer.spans.has_started(key) and tracer.spans.get_span(key) is None
+    if refused_unseen:
+        debug_log(f"  no pre_tool_call for key={key}; opening the span now")
+        on_pre_tool_call(tool_name, args, task_id, **kwargs)
+        key = _close_span_key(tracer, tool_name, task_id, args, kwargs)
+
     start_time = tracer.spans.pop_started(key)
+    if refused_unseen:
+        start_time = None
     ended_at = time.perf_counter()
     duration_ms: Optional[float] = None
     if start_time:
         duration_ms = (ended_at - start_time) * 1000
-        tracer.record_metric(
-            "tool_duration", duration_ms, {"tool_name": tool_name, "gen_ai.tool.name": tool_name}
-        )
         tracer.record_metric(
             "tool_duration_s", duration_ms / 1000.0, {"gen_ai.tool.name": tool_name}
         )
@@ -508,7 +644,7 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
     # Build final attributes — OpenInference conventions for Phoenix Info
     attributes: Dict[str, Any] = {
         "gen_ai.tool.name": tool_name,
-        "gen_ai.tool.call.id": truncate_string(tool_call_id, _ID_MAX),
+        **_call_id_attribute(tool_call_id, kwargs),
     }
     if start_time:
         attributes.update(_tool_host_utilization_attributes(tracer, start_time, ended_at))
@@ -556,9 +692,8 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
     has_error = outcome == "error"
     error_msg = ""
     if has_error:
-        err_val = result_json.get("error")
-        if err_val:
-            error_msg = truncate_string(err_val, 500)
+        error_msg = truncate_string(_error_text(result_json), 500) or ""
+        if error_msg:
             attributes["error.message"] = error_msg
 
     # OpenInference output value — Phoenix shows this in Info
@@ -578,7 +713,17 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
         attributes.update(_tool_session_attributes(tracer, session_id, kwargs))
         summary = tracer.sessions.get_or_create(session_id).turn_summary
         summary.add_outcome(outcome)
-        _record_skill_load(tracer, session_id, summary, tool_name, args, outcome, result_json)
+        _record_skill_load(
+            tracer,
+            session_id,
+            summary,
+            tool_name,
+            args,
+            outcome,
+            result_json,
+            call_id=attributes.get("gen_ai.tool.call.id"),
+            span=tracer.spans.get_span(key),
+        )
 
     # Map outcome to span status. Only "error" is ERROR; other non-ok outcomes
     # (timeout, blocked, ...) are OK to avoid polluting error rates.

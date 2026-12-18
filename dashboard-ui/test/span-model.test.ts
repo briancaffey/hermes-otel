@@ -21,7 +21,7 @@ const badges = (blocks: SummaryBlock[]) => blocks.flatMap((b) => (b.t === "badge
 describe("spanSummary", () => {
   it("reads a tool call: name, outcome, facts, error, command, arguments, result", () => {
     const m = spanSummary(
-      span("tool.terminal", {
+      span("execute_tool terminal", {
         "tool.name": "terminal",
         "hermes.tool.outcome": "error",
         "hermes.tool.blocked_by": "policy",
@@ -61,13 +61,13 @@ describe("spanSummary", () => {
   });
 
   it("keeps the badge row of a tool with no labels and leaves out what was not recorded", () => {
-    const m = spanSummary(span("tool.x", {}));
+    const m = spanSummary(span("execute_tool x", {}));
     expect(m.blocks).toEqual([{ t: "badges", items: [] }]);
   });
 
   it("reads an LLM call: model, tokens with the breakdown, cost, http tone, messages", () => {
     const m = spanSummary(
-      span("llm.gpt", {
+      span("hermes.logical_llm_call", {
         "gen_ai.request.model": "gpt-4o",
         "gen_ai.response.model": "gpt-4o-2024",
         "gen_ai.usage.total_tokens": 1500,
@@ -99,14 +99,14 @@ describe("spanSummary", () => {
   });
 
   it("calls an API span's input the prompt and skips system instructions when the input is there", () => {
-    const m = spanSummary(span("api.chat", { "input.value": "prompt text", "output.value": "resp", "gen_ai.system_instructions": "sys" }));
+    const m = spanSummary(span("chat gpt", { "input.value": "prompt text", "output.value": "resp", "gen_ai.system_instructions": "sys" }));
     expect(m.kind).toBe("api");
     expect(shape(m.blocks)).toEqual(["value:prompt", "value:response"]);
   });
 
   it("reads a turn: status and flags, facts, messages with session links, tool sets, skills", () => {
     const m = spanSummary(
-      span("agent", {
+      span("hermes.turn", {
         "hermes.turn.final_status": "failed",
         "hermes.session.kind": "cli",
         "hermes.session.interrupted": true,
@@ -137,13 +137,13 @@ describe("spanSummary", () => {
   });
 
   it("names a tools block without tool names plainly", () => {
-    const m = spanSummary(span("agent", { "hermes.turn.tool_commands": "only cmd" }));
+    const m = spanSummary(span("hermes.turn", { "hermes.turn.tool_commands": "only cmd" }));
     expect(shape(m.blocks)).toEqual(["badges", "tools:tools"]);
   });
 
   it("reads a skill load", () => {
     const m = spanSummary(
-      span("skill.load", { "hermes.skill.name": "s1", "hermes.skill.result_status": "ok", "hermes.skill.source": "auto", "hermes.skill.path": "/p/s1" })
+      span("hermes.skill load", { "hermes.skill.name": "s1", "hermes.skill.result_status": "ok", "hermes.skill.source": "auto", "hermes.skill.path": "/p/s1" })
     );
     expect(m.kind).toBe("skill");
     expect(badges(m.blocks)).toEqual([{ text: "s1", mono: true }, { text: "ok" }, { text: "loaded via auto", note: true }]);
@@ -152,7 +152,7 @@ describe("spanSummary", () => {
 
   it("reads an approval: choice, granted or denied, timed out, wait", () => {
     const granted = spanSummary(
-      span("approval.request", {
+      span("hermes.approval request", {
         "hermes.approval.choice": "once",
         "hermes.approval.granted": "true",
         "hermes.approval.duration_ms": 3000,
@@ -163,7 +163,7 @@ describe("spanSummary", () => {
     expect(badges(granted.blocks)).toEqual([{ text: "choice: once" }, { text: "granted" }]);
     expect(facts(granted.blocks)).toEqual({ waited: "3.00s" });
     expect(shape(granted.blocks)).toEqual(["badges", "facts", "value:command"]);
-    const denied = spanSummary(span("approval.request", { "hermes.approval.granted": false, "hermes.approval.timed_out": "true" }));
+    const denied = spanSummary(span("hermes.approval request", { "hermes.approval.granted": false, "hermes.approval.timed_out": "true" }));
     expect(badges(denied.blocks)).toEqual([
       { text: "denied", tone: "bad" },
       { text: "timed out", tone: "bad" },
@@ -172,7 +172,8 @@ describe("spanSummary", () => {
 
   it("reads a delegation: role, status, sessions, goal and summary", () => {
     const m = spanSummary(
-      span("subagent.planner", {
+      span("invoke_agent hermes.session", {
+        "hermes.span_kind": "subagent",
         "hermes.subagent.role": "planner",
         "hermes.subagent.status": "timeout",
         "hermes.subagent.child_id": "c",
@@ -187,7 +188,7 @@ describe("spanSummary", () => {
   });
 
   it("reads a cron run", () => {
-    const m = spanSummary(span("cron.job", { "hermes.cron.job_id": "j1", "input.value": "in", "exception.message": "cronerr" }));
+    const m = spanSummary(span("hermes.turn", { "hermes.span_kind": "cron", "hermes.cron.job_id": "j1", "input.value": "in", "exception.message": "cronerr" }));
     expect(m.kind).toBe("cron");
     expect(shape(m.blocks)).toEqual(["facts", "error:error", "value:input"]);
   });

@@ -21,7 +21,7 @@
            "type": "tag"
           },
           "op": "regex",
-          "value": "^tool\\."
+          "value": "^execute_tool "
          }
         ],
         "op": "AND"
@@ -158,6 +158,11 @@
          "dataType": "float64",
          "key": "hermes.turn.number",
          "type": "tag"
+        },
+        {
+         "dataType": "string",
+         "key": "hermes.session.turn_count",
+         "type": "tag"
         }
        ],
        "stepInterval": 60
@@ -181,7 +186,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-agent",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanSets": [
      {
       "matched": 1,
@@ -191,7 +196,7 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          },
          {
@@ -207,7 +212,7 @@
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]
@@ -219,7 +224,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-agent",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanSets": [
      {
       "matched": 1,
@@ -229,7 +234,7 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          },
          {
@@ -245,7 +250,7 @@
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]

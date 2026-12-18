@@ -40,6 +40,9 @@ def listener():
     t.start()
     yield srv.getsockname()[1]
     stop.set()
+    # Join before closing: closing under a blocked accept() raises EBADF in the
+    # thread (a PytestUnhandledThreadExceptionWarning on CI).
+    t.join()
     srv.close()
 
 

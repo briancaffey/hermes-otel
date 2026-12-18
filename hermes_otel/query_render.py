@@ -14,13 +14,16 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, TextIO, Tuple
 
 from . import semconv as _sc
+from . import span_names as SN
 from .coerce import optional_number
-from .live_summary import trace_totals
+from .local_summary import trace_totals
 
 TREE_BAR_WIDTH = 16
 
-# The kinds a turn's root span can have; their summary carries the turn fields.
-TURN_KINDS: Tuple[str, ...] = ("agent", "cron", "session")
+# The kinds whose summary carries the turn fields: the turn (``agent``, or
+# ``cron`` for a scheduled one) and its ``invoke_agent hermes.session`` root
+# (``session``), which repeats the usage roll-up.
+TURN_KINDS: Tuple[str, ...] = (SN.AGENT_KIND, "cron", "session")
 
 
 # ── small formatters (pure) ───────────────────────────────────────────────
@@ -166,7 +169,7 @@ _SESSION_COLUMNS = [
 
 
 def render_sessions(rows: List[Dict[str, Any]], out: TextIO) -> None:
-    """The ``sessions`` table: one live-store session row per line."""
+    """The ``sessions`` table: one local-store session row per line."""
     table = [
         {
             "session": str(r.get("session") or ""),
@@ -264,7 +267,7 @@ _TURN_FIELDS: Tuple[Field, ...] = (
 )
 
 SUMMARY_FIELDS: Dict[str, Tuple[Field, ...]] = {
-    "agent": _TURN_FIELDS,
+    SN.AGENT_KIND: _TURN_FIELDS,
     "cron": _TURN_FIELDS,
     "session": _TURN_FIELDS,
     "llm": (
@@ -314,7 +317,7 @@ def span_summary(span: Dict[str, Any], totals: Optional[Dict[str, Optional[float
     if kind in TURN_KINDS:
         # The session kind only when it says more than the span name and platform do.
         sk = a.get("hermes.session.kind")
-        if sk and sk not in (kind, "session", "agent", "cron", a.get("hermes.platform")):
+        if sk and sk not in (kind, "session", SN.AGENT_KIND, "cron", a.get("hermes.platform")):
             parts.append(str(sk))
     elif kind == "api":
         i = optional_number(_sc.first(a, _sc.INPUT_TOKEN_KEYS))

@@ -78,7 +78,7 @@ class GpuReading:
 @dataclass(frozen=True)
 class Sample:
     at: float  # time.perf_counter() seconds
-    wall_ns: int  # epoch nanoseconds (for the live store)
+    wall_ns: int  # epoch nanoseconds (for the local store)
     process_cpu: Dict[str, float]  # {"user": 0..1, "system": 0..1}
     system_cpu: Dict[str, float]  # {"user": 0..1, "system": 0..1}
     gpus: List[GpuReading] = field(default_factory=list)

@@ -191,6 +191,16 @@
   },
   {
    "attributes": {
+    "profile": "golden",
+    "reason": "ttl",
+    "span_kind": "llm"
+   },
+   "name": "hermes.span.swept.count",
+   "unit": "{span}",
+   "value": 1
+  },
+  {
+   "attributes": {
     "model": "gpt-4",
     "profile": "golden",
     "provider": "openai",
@@ -221,6 +231,35 @@
     "gen_ai.conversation.id": "s_dead",
     "gen_ai.operation.name": "invoke_agent",
     "gen_ai.request.model": "gpt-4",
+    "hermes.execution_surface": "cli",
+    "hermes.platform": "cli",
+    "hermes.profile": "<hermes.profile>",
+    "hermes.session.kind": "session",
+    "hermes.session_id": "s_dead",
+    "llm.model_name": "gpt-4",
+    "openinference.span.kind": "AGENT",
+    "session.id": "s_dead",
+    "session_id": "s_dead",
+    "traceloop.span.kind": "agent"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "invoke_agent hermes.session",
+   "parent": null,
+   "span": "S1",
+   "status": {
+    "code": "OK"
+   },
+   "trace": "T1"
+  },
+  {
+   "attributes": {
+    "gen_ai.agent.name": "golden",
+    "gen_ai.conversation.id": "s_dead",
+    "gen_ai.operation.name": "invoke_agent",
+    "gen_ai.request.model": "gpt-4",
+    "hermes.execution_surface": "cli",
     "hermes.platform": "cli",
     "hermes.profile": "<hermes.profile>",
     "hermes.session.kind": "session",
@@ -228,10 +267,10 @@
     "hermes.turn.final_status": "timed_out",
     "hermes.turn.trigger": "user",
     "llm.model_name": "gpt-4",
-    "openinference.span.kind": "AGENT",
+    "openinference.span.kind": "CHAIN",
     "session.id": "s_dead",
     "session_id": "s_dead",
-    "traceloop.span.kind": "agent",
+    "traceloop.span.kind": "workflow",
     "wandb.is_turn": true,
     "wandb.thread_id": "s_dead",
     "weave.agent.version": "<weave.agent.version>"
@@ -239,9 +278,39 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "agent",
-   "parent": null,
-   "span": "S1",
+   "name": "hermes.turn",
+   "parent": "S1",
+   "span": "S2",
+   "status": {
+    "code": "OK"
+   },
+   "trace": "T1"
+  },
+  {
+   "attributes": {
+    "gen_ai.conversation.id": "s_dead",
+    "gen_ai.operation.name": "chat",
+    "gen_ai.provider.name": "openai",
+    "gen_ai.request.model": "gpt-4",
+    "gen_ai.system": "openai",
+    "hermes.call_role": "primary",
+    "hermes.provider": "openai",
+    "hermes.query_source": "main",
+    "hermes.span.ended_by": "sweep",
+    "hermes.span.sweep_reason": "ttl",
+    "llm.model_name": "gpt-4",
+    "llm.provider": "openai",
+    "openinference.span.kind": "CHAIN",
+    "session.id": "s_dead",
+    "session_id": "s_dead",
+    "traceloop.span.kind": "workflow"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "hermes.logical_llm_call",
+   "parent": "S2",
+   "span": "S3",
    "status": {
     "code": "OK"
    },
@@ -255,6 +324,7 @@
     "gen_ai.request.max_tokens": 1024,
     "gen_ai.request.model": "gpt-4",
     "gen_ai.system": "openai",
+    "hermes.call_role": "primary",
     "hermes.provider": "openai",
     "hermes.query_source": "main",
     "hermes.span.ended_by": "sweep",
@@ -271,11 +341,11 @@
     "traceloop.span.kind": "task"
    },
    "events": [],
-   "kind": "INTERNAL",
+   "kind": "CLIENT",
    "links": [],
-   "name": "api.gpt-4",
-   "parent": "S1",
-   "span": "S2",
+   "name": "chat gpt-4",
+   "parent": "S3",
+   "span": "S4",
    "status": {
     "code": "OK"
    },
@@ -289,10 +359,47 @@
     "gen_ai.provider.name": "openai",
     "gen_ai.request.model": "gpt-4",
     "gen_ai.response.model": "gpt-4",
+    "gen_ai.usage.input_tokens": 10,
+    "gen_ai.usage.output_tokens": 5,
+    "gen_ai.usage.total_tokens": 15,
+    "hermes.execution_surface": "cli",
+    "hermes.platform": "cli",
+    "hermes.profile": "<hermes.profile>",
+    "hermes.provider": "openai",
+    "hermes.session.kind": "session",
+    "hermes.session_id": "s_live",
+    "hermes.turn.number": 1,
+    "llm.model_name": "gpt-4",
+    "llm.provider": "openai",
+    "openinference.span.kind": "AGENT",
+    "session.id": "s_live",
+    "session_id": "s_live",
+    "traceloop.span.kind": "agent"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "invoke_agent hermes.session",
+   "parent": null,
+   "span": "S5",
+   "status": {
+    "code": "OK"
+   },
+   "trace": "T2"
+  },
+  {
+   "attributes": {
+    "gen_ai.agent.name": "golden",
+    "gen_ai.conversation.id": "s_live",
+    "gen_ai.operation.name": "invoke_agent",
+    "gen_ai.provider.name": "openai",
+    "gen_ai.request.model": "gpt-4",
+    "gen_ai.response.model": "gpt-4",
     "gen_ai.system": "openai",
     "gen_ai.usage.input_tokens": 10,
     "gen_ai.usage.output_tokens": 5,
     "gen_ai.usage.total_tokens": 15,
+    "hermes.execution_surface": "cli",
     "hermes.platform": "cli",
     "hermes.profile": "<hermes.profile>",
     "hermes.provider": "openai",
@@ -310,10 +417,10 @@
     "llm.token_count.completion": 5,
     "llm.token_count.prompt": 10,
     "llm.token_count.total": 15,
-    "openinference.span.kind": "AGENT",
+    "openinference.span.kind": "CHAIN",
     "session.id": "s_live",
     "session_id": "s_live",
-    "traceloop.span.kind": "agent",
+    "traceloop.span.kind": "workflow",
     "wandb.is_turn": true,
     "wandb.thread_id": "s_live",
     "weave.agent.version": "<weave.agent.version>"
@@ -321,9 +428,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "agent",
-   "parent": null,
-   "span": "S3",
+   "name": "hermes.turn",
+   "parent": "S5",
+   "span": "S6",
    "status": {
     "code": "OK"
    },
@@ -335,23 +442,24 @@
     "gen_ai.operation.name": "chat",
     "gen_ai.provider.name": "openai",
     "gen_ai.request.model": "gpt-4",
-    "gen_ai.response.model": "gpt-4",
     "gen_ai.system": "openai",
+    "hermes.call_role": "primary",
     "hermes.provider": "openai",
+    "hermes.query_source": "main",
     "hermes.turn.number": 1,
     "llm.model_name": "gpt-4",
     "llm.provider": "openai",
-    "openinference.span.kind": "LLM",
+    "openinference.span.kind": "CHAIN",
     "session.id": "s_live",
     "session_id": "s_live",
-    "traceloop.span.kind": "task"
+    "traceloop.span.kind": "workflow"
    },
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "llm.gpt-4",
-   "parent": "S3",
-   "span": "S4",
+   "name": "hermes.logical_llm_call",
+   "parent": "S6",
+   "span": "S7",
    "status": {
     "code": "OK"
    },
@@ -371,6 +479,7 @@
     "gen_ai.usage.input_tokens": 10,
     "gen_ai.usage.output_tokens": 5,
     "gen_ai.usage.total_tokens": 15,
+    "hermes.call_role": "primary",
     "hermes.provider": "openai",
     "hermes.query_source": "main",
     "hermes.turn.number": 1,
@@ -391,11 +500,11 @@
     "traceloop.span.kind": "task"
    },
    "events": [],
-   "kind": "INTERNAL",
+   "kind": "CLIENT",
    "links": [],
-   "name": "api.gpt-4",
-   "parent": "S4",
-   "span": "S5",
+   "name": "chat gpt-4",
+   "parent": "S7",
+   "span": "S8",
    "status": {
     "code": "OK"
    },

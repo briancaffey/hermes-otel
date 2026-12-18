@@ -1,4 +1,4 @@
-// Traces: a search over the turns of the selected source, the live store or a
+// Traces: a search over the turns of the selected source, the local store or a
 // configured backend. The filters live in `$traceFilters`, so other surfaces
 // can narrow the list (a session's "Show in Traces"); opening a turn shows its
 // trace beside the list.
@@ -19,7 +19,7 @@ import { useTraceSearch, type TraceSearch } from "../traces/search";
 import { Blank, Busy, Fault, Split } from "../ui";
 
 /** The body when the page has no rows: why, and the one step that helps. */
-function Empty({ search, isLive, hiddenPings, narrowed }: { search: TraceSearch; isLive: boolean; hiddenPings: number; narrowed: boolean }) {
+function Empty({ search, isLocal, hiddenPings, narrowed }: { search: TraceSearch; isLocal: boolean; hiddenPings: number; narrowed: boolean }) {
   const back = (
     <Button variant="outline" size="xs" onClick={search.newer}>
       Back to the newer page
@@ -31,7 +31,7 @@ function Empty({ search, isLive, hiddenPings, narrowed }: { search: TraceSearch;
       <Blank title="Only keep-alive pings matched">{`${hiddenPings} MCP keep-alive ping${hiddenPings === 1 ? "" : "s"} hidden: show them with the Pings switch below.`}</Blank>
     );
   }
-  if (isLive && !narrowed) {
+  if (isLocal && !narrowed) {
     return <Blank title="No traces yet">Run a Hermes turn. Each turn appears here as a trace you can open into its spans. No backend needed.</Blank>;
   }
   return (
@@ -55,7 +55,7 @@ export function TracesView() {
   const open = useValue($openTrace);
   const { showPings } = useValue($prefs);
   const notice = sourceNotice(info, live.data);
-  const search = useTraceSearch({ filters, source: info.source, isLive: info.isLive, enabled: !notice });
+  const search = useTraceSearch({ filters, source: info.source, isLocal: info.isLocal, enabled: !notice });
 
   const rows = search.page?.rows || [];
   const shown = showPings ? rows : rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
@@ -66,7 +66,7 @@ export function TracesView() {
   else if (search.loading) body = <Busy />;
   else if (!shown.length)
     body = search.error ? null : (
-      <Empty search={search} isLive={info.isLive} hiddenPings={hiddenPings} narrowed={activeTraceFilters(filters, !info.isLive).length > 0} />
+      <Empty search={search} isLocal={info.isLocal} hiddenPings={hiddenPings} narrowed={activeTraceFilters(filters, !info.isLocal).length > 0} />
     );
   else {
     body = (
@@ -85,7 +85,14 @@ export function TracesView() {
       {search.error && !notice ? <Fault error={search.error} onRetry={() => void search.refetch()} /> : null}
       {body}
       {notice || search.loading ? null : (
-        <SearchFooter search={search} shown={shown} hiddenPings={hiddenPings} filters={filters} isLive={info.isLive} backendName={info.backend?.name || null} />
+        <SearchFooter
+          search={search}
+          shown={shown}
+          hiddenPings={hiddenPings}
+          filters={filters}
+          isLocal={info.isLocal}
+          backendName={info.backend?.name || null}
+        />
       )}
     </>
   );

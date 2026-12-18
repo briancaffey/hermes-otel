@@ -40,43 +40,43 @@ export const KIND_OVERRIDES: readonly string[] = [
   "skill",
   "approval",
   "human_input",
+  "cron",
+  "subagent",
 ] as const;
 export type KindRule = { kind: string; prefixes: readonly string[]; exact: readonly string[] };
 export const KIND_RULES: readonly KindRule[] = [
   {
     "kind": "agent",
-    "prefixes": [
-      "agent."
-    ],
+    "prefixes": [],
     "exact": [
-      "agent"
+      "hermes.turn"
     ]
   },
   {
     "kind": "cron",
-    "prefixes": [
-      "cron"
-    ],
+    "prefixes": [],
     "exact": []
   },
   {
     "kind": "session",
     "prefixes": [
-      "session"
+      "invoke_agent "
     ],
-    "exact": []
+    "exact": [
+      "hermes.session"
+    ]
   },
   {
     "kind": "skill",
     "prefixes": [
-      "skill."
+      "hermes.skill "
     ],
     "exact": []
   },
   {
     "kind": "approval",
     "prefixes": [
-      "approval"
+      "hermes.approval"
     ],
     "exact": []
   },
@@ -89,93 +89,104 @@ export const KIND_RULES: readonly KindRule[] = [
   },
   {
     "kind": "subagent",
-    "prefixes": [
-      "subagent"
-    ],
+    "prefixes": [],
     "exact": []
   },
   {
     "kind": "llm",
-    "prefixes": [
-      "llm."
-    ],
-    "exact": []
+    "prefixes": [],
+    "exact": [
+      "hermes.logical_llm_call"
+    ]
   },
   {
     "kind": "api",
     "prefixes": [
-      "api."
+      "chat "
     ],
-    "exact": []
+    "exact": [
+      "chat",
+      "openai.chat_completions"
+    ]
   },
   {
     "kind": "tool",
     "prefixes": [
-      "tool."
+      "execute_tool "
     ],
     "exact": []
   }
 ];
+export const OPENINFERENCE_KIND_ATTR = "openinference.span.kind";
+export const OPENINFERENCE_KIND_FALLBACK: Readonly<Record<string, string>> = {
+  "LLM": "api",
+  "TOOL": "tool",
+  "AGENT": "session"
+};
 export const KIND_EXAMPLES: readonly { name: string; attrs: Record<string, string>; kind: string }[] = [
   {
+    "name": "hermes.turn",
+    "attrs": {},
+    "kind": "agent"
+  },
+  {
+    "name": "hermes.turn",
+    "attrs": {
+      "hermes.span_kind": "cron"
+    },
+    "kind": "cron"
+  },
+  {
+    "name": "hermes.turnaround",
+    "attrs": {},
+    "kind": "other"
+  },
+  {
     "name": "agent",
-    "attrs": {},
-    "kind": "agent"
-  },
-  {
-    "name": "agent.main",
-    "attrs": {},
-    "kind": "agent"
-  },
-  {
-    "name": "agentic-thing",
     "attrs": {},
     "kind": "other"
   },
   {
     "name": "cron",
     "attrs": {},
-    "kind": "cron"
+    "kind": "other"
   },
   {
-    "name": "cron.nightly",
-    "attrs": {},
-    "kind": "cron"
-  },
-  {
-    "name": "session",
+    "name": "invoke_agent hermes.session",
     "attrs": {},
     "kind": "session"
   },
   {
-    "name": "session:abc",
-    "attrs": {},
-    "kind": "session"
+    "name": "invoke_agent hermes.session",
+    "attrs": {
+      "hermes.span_kind": "subagent"
+    },
+    "kind": "subagent"
   },
   {
-    "name": "skill.observability",
+    "name": "hermes.skill observability",
     "attrs": {},
     "kind": "skill"
   },
   {
-    "name": "tool.skill_view",
+    "name": "execute_tool skill_view",
     "attrs": {
       "hermes.span_kind": "skill"
     },
     "kind": "skill"
   },
   {
-    "name": "approval",
+    "name": "hermes.approval",
     "attrs": {},
     "kind": "approval"
   },
   {
-    "name": "approval.rm_rf",
+    "name": "hermes.approval rm_rf",
     "attrs": {},
     "kind": "approval"
   },
   {
-    "name": "tool.terminal",
+    "name": "execute_tool terminal",
     "attrs": {
       "hermes.span_kind": "approval"
     },
@@ -194,37 +205,32 @@ export const KIND_EXAMPLES: readonly { name: string; attrs: Record<string, strin
     "kind": "human_input"
   },
   {
-    "name": "subagent",
-    "attrs": {},
-    "kind": "subagent"
-  },
-  {
-    "name": "subagent.researcher",
-    "attrs": {},
-    "kind": "subagent"
-  },
-  {
-    "name": "llm.gpt-4",
+    "name": "hermes.logical_llm_call",
     "attrs": {},
     "kind": "llm"
   },
   {
-    "name": "api.gpt-4",
+    "name": "chat gpt-4",
     "attrs": {},
     "kind": "api"
   },
   {
-    "name": "api.error",
+    "name": "chat",
     "attrs": {},
     "kind": "api"
   },
   {
-    "name": "tool.terminal",
+    "name": "chatter",
+    "attrs": {},
+    "kind": "other"
+  },
+  {
+    "name": "execute_tool terminal",
     "attrs": {},
     "kind": "tool"
   },
   {
-    "name": "tool.read_file",
+    "name": "execute_tool read_file",
     "attrs": {
       "hermes.span_kind": "nonsense"
     },
@@ -242,6 +248,53 @@ export const KIND_EXAMPLES: readonly { name: string; attrs: Record<string, strin
   },
   {
     "name": "",
+    "attrs": {},
+    "kind": "other"
+  },
+  {
+    "name": "hermes.session",
+    "attrs": {
+      "openinference.span.kind": "AGENT"
+    },
+    "kind": "session"
+  },
+  {
+    "name": "openai.chat_completions",
+    "attrs": {
+      "openinference.span.kind": "LLM"
+    },
+    "kind": "api"
+  },
+  {
+    "name": "terminal",
+    "attrs": {
+      "openinference.span.kind": "TOOL"
+    },
+    "kind": "tool"
+  },
+  {
+    "name": "anthropic.messages",
+    "attrs": {
+      "openinference.span.kind": "LLM"
+    },
+    "kind": "api"
+  },
+  {
+    "name": "retrieve",
+    "attrs": {
+      "openinference.span.kind": "RETRIEVER"
+    },
+    "kind": "other"
+  },
+  {
+    "name": "some.chain",
+    "attrs": {
+      "openinference.span.kind": "CHAIN"
+    },
+    "kind": "other"
+  },
+  {
+    "name": "terminal",
     "attrs": {},
     "kind": "other"
   }
@@ -275,31 +328,44 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "hermes.span.sweep_reason",
   "user.id",
   "hermes.sender.id",
-  "hermes.session.kind",
+  "hermes.execution_surface",
+  "gen_ai.operation.name",
+  "gen_ai.agent.name",
   "hermes.session_id",
-  "llm.model_name",
+  "hermes.session.kind",
   "hermes.platform",
+  "llm.model_name",
+  "llm.provider",
+  "gen_ai.request.model",
+  "gen_ai.response.model",
+  "gen_ai.provider.name",
+  "hermes.provider",
+  "input.value",
+  "output.value",
+  "hermes.session.turn_count",
+  "hermes.session.end_reason",
+  "gen_ai.usage.input_tokens",
+  "gen_ai.usage.output_tokens",
+  "gen_ai.usage.total_tokens",
+  "hermes.cost.usage",
+  "hermes.cost.status",
+  "hermes.trace.remote_parent",
+  "hermes.session.previous_id",
+  "hermes.auxiliary.task",
+  "hermes.span.after_turn",
   "hermes.profile",
   "hermes.llm.output.chars",
-  "llm.provider",
-  "gen_ai.provider.name",
   "gen_ai.system",
-  "hermes.provider",
-  "gen_ai.request.model",
   "hermes.turn.stop_reason",
   "hermes.turn.verify_nudges",
   "hermes.turn.trigger",
   "hermes.agent.model_override",
-  "gen_ai.operation.name",
-  "gen_ai.agent.name",
   "wandb.is_turn",
   "wandb.thread_id",
   "weave.agent.version",
-  "hermes.trace.remote_parent",
   "hermes.session.synthesized",
   "hermes.turn.fork",
   "hermes.turn.resumed_after_sweep",
-  "hermes.session.previous_id",
   "hermes.session.rotated",
   "hermes.session.rotated_from",
   "hermes.session.rotation_count",
@@ -311,7 +377,6 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "hermes.session.finalize_reason",
   "hermes.session.reset_reason",
   "hermes.link",
-  "hermes.session.turn_count",
   "hermes.session.duration_s",
   "hermes.cron.job_id",
   "hermes.session.is_subagent",
@@ -336,12 +401,7 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "hermes.turn.auxiliary.output_tokens",
   "hermes.turn.auxiliary.cost.usage",
   "hermes.turn.auxiliary.cost.status",
-  "hermes.cost.usage",
-  "hermes.cost.status",
-  "gen_ai.response.model",
   "error.type",
-  "input.value",
-  "output.value",
   "input.mime_type",
   "gen_ai.input.messages",
   "output.mime_type",
@@ -352,9 +412,8 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "gen_ai.output.messages",
   "hermes.conversation.message_count",
   "hermes.conversation.dropped_messages",
+  "hermes.call_role",
   "hermes.query_source",
-  "hermes.auxiliary.task",
-  "hermes.span.after_turn",
   "llm.api_mode",
   "llm.request.message_count",
   "llm.request.approx_input_tokens",
@@ -371,6 +430,7 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "gen_ai.request.stop_sequences",
   "gen_ai.request.choice.count",
   "gen_ai.system_instructions",
+  "gen_ai.tool.definitions",
   "hermes.content.input_chars",
   "llm.token_count.prompt",
   "llm.token_count.completion",
@@ -378,9 +438,6 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "llm.token_count.prompt_details.cache_read",
   "llm.token_count.prompt_details.cache_write",
   "llm.token_count.completion_details.reasoning",
-  "gen_ai.usage.input_tokens",
-  "gen_ai.usage.output_tokens",
-  "gen_ai.usage.total_tokens",
   "gen_ai.usage.cache_read.input_tokens",
   "gen_ai.usage.cache_creation.input_tokens",
   "gen_ai.usage.cache_read_input_tokens",
@@ -391,10 +448,12 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "llm.response.finish_reason",
   "llm.response.duration_ms",
   "hermes.api.ttfc_ms",
+  "gen_ai.response.time_to_first_chunk",
   "llm.response.output_chars",
   "llm.response.tool_calls",
   "hermes.content.output_chars",
   "hermes.cost.source",
+  "error.message",
   "exception.type",
   "exception.message",
   "exception.escaped",
@@ -405,6 +464,7 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "hermes.retryable",
   "tool.name",
   "gen_ai.tool.name",
+  "gen_ai.tool.type",
   "gen_ai.tool.call.id",
   "gen_ai.tool.call.arguments",
   "gen_ai.tool.call.result",
@@ -420,7 +480,6 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "hermes.tool.blocked_by",
   "hermes.tool.decided_by",
   "hermes.tool.git_commit",
-  "error.message",
   "hermes.skill.name",
   "hermes.skill.source",
   "hermes.tool.cpu.utilization.avg",
@@ -474,6 +533,12 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "hermes.turn.duration_s",
   "hermes.tool.duration_s",
   "hermes.tool.name",
+  "hermes.compaction.outcome",
+  "hermes.chunk.index",
+  "hermes.chunk.kind",
+  "hermes.chunk.chars",
+  "hermes.turn.id",
+  "hermes.api.iteration",
   "hermes.commit.subject",
   "hermes.approval.decision",
   "hermes.api.error",
@@ -489,5 +554,4 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "llm.output.content",
   "llm.output.tool_calls",
   "llm.system_prompt",
-  "gen_ai.tool.type",
 ] as const;

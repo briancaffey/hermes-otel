@@ -1,7 +1,7 @@
 // The metric panels' definitions and the chart arithmetic both UIs share (core/metrics-lib.ts, core/charts.ts).
 import { describe, expect, it } from "vitest";
 
-import { chartSeries, fmtAxis, isolatedPoints, linePath, nearestIndex, shares, yScale } from "../src/core/charts";
+import { chartSeries, fmtAxis, isolatedPoints, linePath, nearestIndex, shares, yScale, distinctLabels } from "../src/core/charts";
 import {
   OVERVIEW_PANELS,
   PANEL_QUERIES,
@@ -11,6 +11,7 @@ import {
   overviewHeadlines,
   panelFigure,
   panelRequest,
+  visiblePanels,
   type Buckets,
 } from "../src/core/metrics-lib";
 
@@ -61,15 +62,23 @@ describe("chart arithmetic", () => {
 });
 
 describe("overview panels", () => {
-  const names = [{ name: "hermes_tool_duration_sum" }, { name: "hermes_tool_duration_count" }, { name: "hermes_token_usage_total" }];
+  const names = [
+    { name: "gen_ai_execute_tool_duration_seconds_sum" },
+    { name: "gen_ai_execute_tool_duration_seconds_count" },
+    { name: "hermes_token_usage_total" },
+  ];
   const def = (key: string) => PANEL_QUERIES.find((d) => d.key === key)!;
 
   it("picks the histogram stream and aggregation per source", () => {
-    expect(panelRequest(names, def("toolcalls"), false)).toEqual({ name: "hermes_tool_duration_count", agg: "sum", groupBy: "tool_name" });
-    expect(panelRequest(names, def("tools"), false)?.name).toBe("hermes_tool_duration_sum");
+    expect(panelRequest(names, def("toolcalls"), false)).toEqual({
+      name: "gen_ai_execute_tool_duration_seconds_count",
+      agg: "sum",
+      groupBy: "gen_ai.tool.name",
+    });
+    expect(panelRequest(names, def("tools"), false)?.name).toBe("gen_ai_execute_tool_duration_seconds_sum");
     // one histogram instrument (Uptrace): count its observations
-    expect(panelRequest([{ name: "hermes.tool.duration" }], def("toolcalls"), false)?.agg).toBe("count");
-    expect(panelRequest([{ name: "hermes.tool.duration" }], def("tools"), true)?.agg).toBe("avg");
+    expect(panelRequest([{ name: "gen_ai.execute_tool.duration" }], def("toolcalls"), false)?.agg).toBe("count");
+    expect(panelRequest([{ name: "gen_ai.execute_tool.duration" }], def("tools"), true)?.agg).toBe("avg");
     expect(panelRequest(names, def("cost"), false)).toBeNull();
   });
 
@@ -99,7 +108,7 @@ describe("overview panels", () => {
     };
     expect(metricsQueryable(status, "lgtm", false)).toBe(true);
     expect(metricsQueryable(status, "phx", false)).toBe(false);
-    expect(metricsQueryable(null, "live", true)).toBe(true);
+    expect(metricsQueryable(null, "local", true)).toBe(true);
   });
 });
 
@@ -109,5 +118,39 @@ describe("explorer text", () => {
     expect(explorerSummary(b({ input: [1, null, 2] }, { cumulative: true }), "hermes.token.usage")).toBe(
       "2 points · 1 series · sum per 60s · tokens · cumulative counter shown as increases"
     );
+  });
+});
+
+describe("distinctLabels", () => {
+  it("drops the vendor prefix so two models of one vendor read differently", () => {
+    expect(distinctLabels(["nvidia/nemotron-3.5-lightning-30b-a3b", "nvidia/nemotron-3-ultra-550b-a55b", "minimaxai/minimax-m3.1-flash"])).toEqual([
+      "nemotron-3.5-lightning-30b-a3b",
+      "nemotron-3-ultra-550b-a55b",
+      "minimax-m3.1-flash",
+    ]);
+  });
+
+  it("keeps the full names when the tails would collide or there is no prefix", () => {
+    expect(distinctLabels(["a/gpt-4o", "b/gpt-4o"])).toEqual(["a/gpt-4o", "b/gpt-4o"]);
+    expect(distinctLabels(["input", "output"])).toEqual(["input", "output"]);
+  });
+});
+
+describe("visiblePanels", () => {
+  it("gives the place of an empty cost or approvals panel to panels with data", () => {
+    const ids = visiblePanels(
+      { tokens: b({ input: [1, 2, 3] }), cost: b({}, { points: 0 }), calls: b({ m: [1, 1, 1] }), callduration: b({ m: [2, 3, null] }) },
+      {},
+      true
+    ).map((p) => p.id);
+    expect(ids).toContain("call-duration");
+    expect(ids).not.toContain("cost-time");
+    expect(ids).not.toContain("approvals");
+    expect(ids).not.toContain("ttfc");
+  });
+
+  it("keeps cost when it has data, and a failed panel to show its error", () => {
+    const ids = visiblePanels({ cost: b({ _: [0.1, 0.2, 0] }) }, { approvals: new Error("down") }, true).map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining(["cost-time", "approvals"]));
   });
 });

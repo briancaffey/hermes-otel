@@ -81,11 +81,11 @@ const settingsReport = {
   groups: ["General", "Backends"],
   fields: [
     {
-      key: "dashboard_live",
+      key: "local_store_enabled",
       group: "General",
       kind: "bool",
-      description: "Write to the live store",
-      env_var: "HERMES_OTEL_DASHBOARD_LIVE",
+      description: "Write to the local store",
+      env_var: "HERMES_OTEL_LOCAL_STORE_ENABLED",
       source: "default",
       default: true,
       file_value: null,
@@ -111,7 +111,7 @@ const settingsReport = {
       changed: true,
     },
   ],
-  effective_yaml: "dashboard_live: true\n",
+  effective_yaml: "local_store.enabled: true\n",
   env: [{ name: "HERMES_OTEL_DEBUG", group: "plugin", description: "debug", set: false, value: null, maps_to: null }],
   process: { role: "dashboard", pid: 1, python: "3.12", plugin_version: "1.19.0", hermes_home: "/x", note: "resolved by the dashboard process" },
   capture_summary: { mode: "preview", detail: "previews only", conversation_history: false, logs: false, sender_id: false },
@@ -120,21 +120,21 @@ const settingsReport = {
 function route(url: string): any {
   const path = url.split("?")[0].replace("/api/plugins/hermes_otel", "");
   switch (path) {
-    case "/live/status":
+    case "/local/status":
       return { live: true, spans: 1, metrics: 0, logs: 0 };
-    case "/live/spans":
+    case "/local/spans":
       return { live: true, spans: [span()], cursor: 1 };
-    case "/live/traces":
+    case "/local/traces":
       return { live: true, traces: [liveTrace], total: 1 };
-    case "/live/traces/t1":
+    case "/local/traces/t1":
       return { live: true, trace: liveTrace, spans: [span()] };
-    case "/live/sessions":
+    case "/local/sessions":
       return { live: true, sessions: [] };
     case "/status":
       return status;
-    case "/live/metrics/names":
+    case "/local/metrics/names":
       return { live: true, names: [{ name: "hermes.token.usage", count: 3 }] };
-    case "/live/metrics/query":
+    case "/local/metrics/query":
       return {
         live: true,
         name: "hermes.token.usage",
@@ -144,7 +144,7 @@ function route(url: string): any {
         series: { input: [10, 32], output: [5, 7] },
         points: 4,
       };
-    case "/live/logs/search":
+    case "/local/logs/search":
       return {
         live: true,
         logs: [
@@ -162,7 +162,7 @@ function route(url: string): any {
         next_before_ns: null,
         has_more: false,
       };
-    case "/live/loggers":
+    case "/local/loggers":
       return { live: true, loggers: [{ logger: "hermes", count: 1 }] };
     case "/settings":
       return settingsReport;
@@ -242,13 +242,13 @@ describe("pages mount against fixture payloads", () => {
     const el = await mount(SettingsPage);
     expect(el.textContent).toContain("hermes-otel 1.19.0");
     expect(el.textContent).toContain("config 0a1b2c3d4e5f");
-    expect(el.textContent).toContain("dashboard_live");
+    expect(el.textContent).toContain("local_store_enabled");
     expect(el.textContent).toContain("/x/hermes_otel.yaml");
   });
 
   it("a failing route shows the error banner instead of crashing", async () => {
     fetchJSON.mockImplementation(async (url: string) => {
-      if (url.includes("/live/traces")) throw new Error('503: {"detail":"boom"}');
+      if (url.includes("/local/traces")) throw new Error('503: {"detail":"boom"}');
       return route(url);
     });
     const el = await mount(TracesPage);

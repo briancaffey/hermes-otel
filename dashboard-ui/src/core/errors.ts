@@ -76,7 +76,7 @@ export function describeError(e: unknown): ApiError {
       : kind === "config"
         ? "Check the backend entry in the Settings tab."
         : kind === "backend"
-          ? "The Live source needs no backend and always works."
+          ? "The Local store source needs no backend and always works."
           : kind === "network"
             ? "Is the Hermes dashboard still running?"
             : null;

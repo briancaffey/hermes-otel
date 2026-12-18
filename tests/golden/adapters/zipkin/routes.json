@@ -12,7 +12,7 @@
    {
     "traceId": "ab43116e1d6d4a1a449db547c36ca808",
     "id": "aaaa000000000001",
-    "name": "tool.terminal",
+    "name": "execute_tool terminal",
     "timestamp": 1791750001500000,
     "duration": 1120770,
     "localEndpoint": {
@@ -30,7 +30,7 @@
    {
     "traceId": "ab43116e1d6d4a1a449db547c36ca808",
     "id": "aaaa000000000002",
-    "name": "tool.read_file",
+    "name": "execute_tool read_file",
     "timestamp": 1791750003000000,
     "duration": 3595,
     "localEndpoint": {
@@ -79,7 +79,7 @@
     {
      "traceId": "ab43116e1d6d4a1a449db547c36ca808",
      "id": "aaaa000000000001",
-     "name": "tool.terminal",
+     "name": "execute_tool terminal",
      "timestamp": 1791750001500000,
      "duration": 1120770,
      "localEndpoint": {
@@ -97,7 +97,7 @@
     {
      "traceId": "ab43116e1d6d4a1a449db547c36ca808",
      "id": "aaaa000000000002",
-     "name": "tool.read_file",
+     "name": "execute_tool read_file",
      "timestamp": 1791750003000000,
      "duration": 3595,
      "localEndpoint": {
@@ -141,7 +141,7 @@
     {
      "traceId": "5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1",
      "id": "aaaa000000000001",
-     "name": "tool.terminal",
+     "name": "execute_tool terminal",
      "timestamp": 1791749401500000,
      "duration": 1120770,
      "localEndpoint": {
@@ -159,7 +159,7 @@
     {
      "traceId": "5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1",
      "id": "aaaa000000000002",
-     "name": "tool.read_file",
+     "name": "execute_tool read_file",
      "timestamp": 1791749403000000,
      "duration": 3595,
      "localEndpoint": {

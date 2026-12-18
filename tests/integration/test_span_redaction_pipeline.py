@@ -1,4 +1,4 @@
-"""Integration (#653): a terminal turn carrying credentials reaches no backend and no live-store row unmasked.
+"""Integration (#653): a terminal turn carrying credentials reaches no backend and no local-store row unmasked.
 
 The provider is wired the way ``build_pipeline`` wires it: the live span
 processor first, then one processor per backend whose exporter is wrapped in
@@ -14,8 +14,8 @@ import pytest
 
 from hermes_otel import hooks
 from hermes_otel import redaction as r
-from hermes_otel.live_store import LiveStore
-from hermes_otel.live_store_registry import get_live_store
+from hermes_otel.local_store import LocalStore
+from hermes_otel.local_store_registry import get_local_store
 from hermes_otel.plugin_config import HermesOtelConfig
 
 BEARER = "eyJhbGciOiJIUzI1NiJ9" + ".payloadpayload.sigsigsig"
@@ -35,9 +35,9 @@ def redacting_pipeline(tmp_path, monkeypatch):
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    import hermes_otel.live_store_registry as ls
+    import hermes_otel.local_store_registry as ls
     import hermes_otel.tracer as tracer_mod
-    from hermes_otel.pipeline import _ContentRedactingExporter, _LiveSpanProcessor
+    from hermes_otel.pipeline import _ContentRedactingExporter, _LocalStoreSpanProcessor
     from hermes_otel.testing import attach_pipeline
     from hermes_otel.tracer import HermesOTelPlugin
 
@@ -45,17 +45,17 @@ def redacting_pipeline(tmp_path, monkeypatch):
     monkeypatch.setattr(r, "_hermes_redactor", None)
     monkeypatch.delenv("HERMES_REDACT_SECRETS", raising=False)
 
-    ls._LIVE_STORE = LiveStore(db_path=str(tmp_path / "live.db"))
-    store = get_live_store()
+    ls._LOCAL_STORE = LocalStore(db_path=str(tmp_path / "live.db"))
+    store = get_local_store()
     provider = TracerProvider(resource=Resource.create({"service.name": "redaction-test"}))
-    provider.add_span_processor(_LiveSpanProcessor(store))
+    provider.add_span_processor(_LocalStoreSpanProcessor(store))
     backends = [InMemorySpanExporter(), InMemorySpanExporter()]
     for exp in backends:
         provider.add_span_processor(SimpleSpanProcessor(_ContentRedactingExporter(exp)))
 
     plugin = HermesOTelPlugin()
-    attach_pipeline(plugin, tracer=provider.get_tracer("redaction-test"), live_active=True)
-    plugin.config = HermesOtelConfig(dashboard_live=True, content_capture="full")
+    attach_pipeline(plugin, tracer=provider.get_tracer("redaction-test"), local_store_active=True)
+    plugin.config = HermesOtelConfig(local_store_enabled=True, content_capture="full")
 
     prev = tracer_mod._tracer
     tracer_mod._tracer = plugin
@@ -63,9 +63,9 @@ def redacting_pipeline(tmp_path, monkeypatch):
         yield store, backends
     finally:
         tracer_mod._tracer = prev
-        if ls._LIVE_STORE is not None:
-            ls._LIVE_STORE.close()
-        ls._LIVE_STORE = None
+        if ls._LOCAL_STORE is not None:
+            ls._LOCAL_STORE.close()
+        ls._LOCAL_STORE = None
         provider.shutdown()
 
 
@@ -78,7 +78,7 @@ def _leaks(attrs) -> list:
     ]
 
 
-def test_terminal_turn_is_masked_in_every_backend_and_the_live_store(redacting_pipeline):
+def test_terminal_turn_is_masked_in_every_backend_and_the_local_store(redacting_pipeline):
     store, backends = redacting_pipeline
     hooks.on_session_start(session_id="s1", model="m", platform="cli")
     hooks.on_pre_tool_call(
@@ -98,7 +98,7 @@ def test_terminal_turn_is_masked_in_every_backend_and_the_live_store(redacting_p
 
     for exp in backends:
         spans = exp.get_finished_spans()
-        tool = next(s for s in spans if s.name.startswith("tool."))
+        tool = next(s for s in spans if s.name.startswith("execute_tool "))
         assert tool.attributes.get("hermes.tool.command"), "the hook set no command"
         for s in spans:
             assert _leaks(dict(s.attributes)) == [], s.name
@@ -111,6 +111,6 @@ def test_terminal_turn_is_masked_in_every_backend_and_the_live_store(redacting_p
     assert a == b  # every backend gets the same masked value
 
     rows = store.spans()
-    assert rows, "nothing reached the live store"
+    assert rows, "nothing reached the local store"
     for row in rows:
         assert _leaks(row.get("attributes") or {}) == [], row.get("name")

@@ -30,13 +30,14 @@
 #     - type: clickstack
 #       endpoint: http://localhost:4408
 #       api_key_env: OTEL_CLICKSTACK_API_KEY
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 
 services:
   clickstack:
-    image: clickhouse/clickstack-all-in-one:${CLICKSTACK_VERSION:-latest}
+    image: clickhouse/clickstack-all-in-one:2.48.0
     container_name: hermes-otel-clickstack
     restart: unless-stopped
     environment:

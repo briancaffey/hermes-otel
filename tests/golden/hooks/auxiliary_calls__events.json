@@ -22,7 +22,7 @@
    "body": "turn 1 completed",
    "event_name": "hermes.turn.end",
    "severity": "INFO",
-   "span": "S1",
+   "span": "S2",
    "trace": "T1"
   },
   {
@@ -39,7 +39,7 @@
    "body": "turn 1 started",
    "event_name": "hermes.turn.start",
    "severity": "INFO",
-   "span": "S1",
+   "span": "S2",
    "trace": "T1"
   },
   {
@@ -58,6 +58,7 @@
     "gen_ai.usage.output_tokens": 3,
     "gen_ai.usage.total_tokens": 15,
     "hermes.auxiliary.task": "title_generation",
+    "hermes.call_role": "auxiliary:title_generation",
     "hermes.log.attribution": "context",
     "hermes.platform": "cli",
     "hermes.provider": "openai",
@@ -75,7 +76,7 @@
    "body": "auxiliary title_generation gpt-4o-mini (12/3 tokens)",
    "event_name": "hermes.auxiliary.call",
    "severity": "INFO",
-   "span": "S3",
+   "span": "S4",
    "trace": "T1"
   },
   {
@@ -88,6 +89,7 @@
     "gen_ai.request.model": "gpt-4o-mini",
     "gen_ai.system": "openai",
     "hermes.auxiliary.task": "compression",
+    "hermes.call_role": "auxiliary:compression",
     "hermes.log.attribution": "context",
     "hermes.platform": "cli",
     "hermes.provider": "openai",
@@ -100,7 +102,7 @@
    "body": "auxiliary compression gpt-4o-mini: RateLimitError",
    "event_name": "hermes.auxiliary.call",
    "severity": "ERROR",
-   "span": "S4",
+   "span": "S6",
    "trace": "T1"
   },
   {
@@ -118,6 +120,7 @@
     "gen_ai.usage.output_tokens": 20,
     "gen_ai.usage.total_tokens": 60,
     "hermes.auxiliary.task": "kanban_decomposer",
+    "hermes.call_role": "auxiliary:kanban_decomposer",
     "hermes.log.attribution": "context",
     "hermes.provider": "openai",
     "hermes.query_source": "auxiliary",
@@ -133,7 +136,7 @@
    "body": "auxiliary kanban_decomposer gpt-4o-mini (40/20 tokens)",
    "event_name": "hermes.auxiliary.call",
    "severity": "INFO",
-   "span": "S5",
+   "span": "S9",
    "trace": "T1"
   }
  ],
@@ -335,6 +338,40 @@
     "gen_ai.conversation.id": "20261012_090000_golden",
     "gen_ai.operation.name": "invoke_agent",
     "gen_ai.request.model": "gpt-4",
+    "hermes.execution_surface": "cli",
+    "hermes.platform": "cli",
+    "hermes.profile": "<hermes.profile>",
+    "hermes.session.kind": "session",
+    "hermes.session_id": "20261012_090000_golden",
+    "hermes.turn.number": 1,
+    "input.value": "hello",
+    "llm.model_name": "gpt-4",
+    "openinference.span.kind": "AGENT",
+    "output.value": "hi",
+    "session.id": "20261012_090000_golden",
+    "session_id": "20261012_090000_golden",
+    "traceloop.span.kind": "agent"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "invoke_agent hermes.session",
+   "parent": null,
+   "span": "S1",
+   "status": {
+    "code": "OK"
+   },
+   "trace": "T1"
+  },
+  {
+   "attributes": {
+    "gen_ai.agent.name": "golden",
+    "gen_ai.conversation.id": "20261012_090000_golden",
+    "gen_ai.input.messages": "[{\"role\": \"user\", \"parts\": [{\"type\": \"text\", \"content\": \"hello\"}]}]",
+    "gen_ai.operation.name": "invoke_agent",
+    "gen_ai.output.messages": "[{\"role\": \"assistant\", \"parts\": [{\"type\": \"text\", \"content\": \"hi\"}], \"finish_reason\": \"stop\"}]",
+    "gen_ai.request.model": "gpt-4",
+    "hermes.execution_surface": "cli",
     "hermes.platform": "cli",
     "hermes.profile": "<hermes.profile>",
     "hermes.session.completed": true,
@@ -351,11 +388,11 @@
     "hermes.turn.trigger": "user",
     "input.value": "hello",
     "llm.model_name": "gpt-4",
-    "openinference.span.kind": "AGENT",
+    "openinference.span.kind": "CHAIN",
     "output.value": "hi",
     "session.id": "20261012_090000_golden",
     "session_id": "20261012_090000_golden",
-    "traceloop.span.kind": "agent",
+    "traceloop.span.kind": "workflow",
     "wandb.is_turn": true,
     "wandb.thread_id": "20261012_090000_golden",
     "weave.agent.version": "<weave.agent.version>"
@@ -363,9 +400,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "agent",
-   "parent": null,
-   "span": "S1",
+   "name": "hermes.turn",
+   "parent": "S1",
+   "span": "S2",
    "status": {
     "code": "OK"
    },
@@ -374,25 +411,27 @@
   {
    "attributes": {
     "gen_ai.conversation.id": "20261012_090000_golden",
-    "gen_ai.input.messages": "[{\"role\": \"user\", \"parts\": [{\"type\": \"text\", \"content\": \"hello\"}]}]",
     "gen_ai.operation.name": "chat",
-    "gen_ai.output.messages": "[{\"role\": \"assistant\", \"parts\": [{\"type\": \"text\", \"content\": \"hi\"}], \"finish_reason\": \"stop\"}]",
-    "gen_ai.request.model": "gpt-4",
-    "hermes.turn.number": 1,
-    "input.value": "hello",
-    "llm.model_name": "gpt-4",
-    "openinference.span.kind": "LLM",
-    "output.value": "hi",
+    "gen_ai.provider.name": "openai",
+    "gen_ai.request.model": "gpt-4o-mini",
+    "gen_ai.system": "openai",
+    "hermes.auxiliary.task": "title_generation",
+    "hermes.call_role": "auxiliary:title_generation",
+    "hermes.provider": "openai",
+    "hermes.query_source": "auxiliary",
+    "llm.model_name": "gpt-4o-mini",
+    "llm.provider": "openai",
+    "openinference.span.kind": "CHAIN",
     "session.id": "20261012_090000_golden",
     "session_id": "20261012_090000_golden",
-    "traceloop.span.kind": "task"
+    "traceloop.span.kind": "workflow"
    },
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "llm.gpt-4",
-   "parent": "S1",
-   "span": "S2",
+   "name": "hermes.logical_llm_call",
+   "parent": "S2",
+   "span": "S3",
    "status": {
     "code": "OK"
    },
@@ -414,6 +453,7 @@
     "gen_ai.usage.output_tokens": 3,
     "gen_ai.usage.total_tokens": 15,
     "hermes.auxiliary.task": "title_generation",
+    "hermes.call_role": "auxiliary:title_generation",
     "hermes.provider": "openai",
     "hermes.query_source": "auxiliary",
     "hermes.turn.number": 1,
@@ -435,13 +475,43 @@
     "traceloop.span.kind": "task"
    },
    "events": [],
-   "kind": "INTERNAL",
+   "kind": "CLIENT",
    "links": [],
-   "name": "api.gpt-4o-mini",
-   "parent": "S2",
-   "span": "S3",
+   "name": "chat gpt-4o-mini",
+   "parent": "S3",
+   "span": "S4",
    "status": {
     "code": "OK"
+   },
+   "trace": "T1"
+  },
+  {
+   "attributes": {
+    "gen_ai.conversation.id": "20261012_090000_golden",
+    "gen_ai.operation.name": "chat",
+    "gen_ai.provider.name": "openai",
+    "gen_ai.request.model": "gpt-4o-mini",
+    "gen_ai.system": "openai",
+    "hermes.auxiliary.task": "compression",
+    "hermes.call_role": "auxiliary:compression",
+    "hermes.provider": "openai",
+    "hermes.query_source": "auxiliary",
+    "llm.model_name": "gpt-4o-mini",
+    "llm.provider": "openai",
+    "openinference.span.kind": "CHAIN",
+    "session.id": "20261012_090000_golden",
+    "session_id": "20261012_090000_golden",
+    "traceloop.span.kind": "workflow"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "hermes.logical_llm_call",
+   "parent": "S2",
+   "span": "S5",
+   "status": {
+    "code": "ERROR",
+    "description": "RateLimitError: slow down"
    },
    "trace": "T1"
   },
@@ -455,6 +525,7 @@
     "gen_ai.request.model": "gpt-4o-mini",
     "gen_ai.system": "openai",
     "hermes.auxiliary.task": "compression",
+    "hermes.call_role": "auxiliary:compression",
     "hermes.provider": "openai",
     "hermes.query_source": "auxiliary",
     "hermes.turn.number": 1,
@@ -480,14 +551,66 @@
      "name": "exception"
     }
    ],
-   "kind": "INTERNAL",
+   "kind": "CLIENT",
    "links": [],
-   "name": "api.gpt-4o-mini",
-   "parent": "S2",
-   "span": "S4",
+   "name": "chat gpt-4o-mini",
+   "parent": "S5",
+   "span": "S6",
    "status": {
     "code": "ERROR",
     "description": "RateLimitError: slow down"
+   },
+   "trace": "T1"
+  },
+  {
+   "attributes": {
+    "gen_ai.agent.name": "golden",
+    "gen_ai.operation.name": "invoke_agent",
+    "gen_ai.provider.name": "openai",
+    "gen_ai.request.model": "gpt-4o-mini",
+    "gen_ai.system": "openai",
+    "hermes.auxiliary.task": "kanban_decomposer",
+    "hermes.execution_surface": "unknown",
+    "hermes.provider": "openai",
+    "llm.model_name": "gpt-4o-mini",
+    "llm.provider": "openai",
+    "openinference.span.kind": "AGENT",
+    "traceloop.span.kind": "agent"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "invoke_agent hermes.session",
+   "parent": "S2",
+   "span": "S7",
+   "status": {
+    "code": "OK"
+   },
+   "trace": "T1"
+  },
+  {
+   "attributes": {
+    "gen_ai.operation.name": "chat",
+    "gen_ai.provider.name": "openai",
+    "gen_ai.request.model": "gpt-4o-mini",
+    "gen_ai.system": "openai",
+    "hermes.auxiliary.task": "kanban_decomposer",
+    "hermes.call_role": "auxiliary:kanban_decomposer",
+    "hermes.provider": "openai",
+    "hermes.query_source": "auxiliary",
+    "llm.model_name": "gpt-4o-mini",
+    "llm.provider": "openai",
+    "openinference.span.kind": "CHAIN",
+    "traceloop.span.kind": "workflow"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "hermes.logical_llm_call",
+   "parent": "S7",
+   "span": "S8",
+   "status": {
+    "code": "OK"
    },
    "trace": "T1"
   },
@@ -506,6 +629,7 @@
     "gen_ai.usage.output_tokens": 20,
     "gen_ai.usage.total_tokens": 60,
     "hermes.auxiliary.task": "kanban_decomposer",
+    "hermes.call_role": "auxiliary:kanban_decomposer",
     "hermes.provider": "openai",
     "hermes.query_source": "auxiliary",
     "llm.api_mode": "chat_completions",
@@ -524,11 +648,11 @@
     "traceloop.span.kind": "task"
    },
    "events": [],
-   "kind": "INTERNAL",
+   "kind": "CLIENT",
    "links": [],
-   "name": "api.gpt-4o-mini",
-   "parent": "S2",
-   "span": "S5",
+   "name": "chat gpt-4o-mini",
+   "parent": "S8",
+   "span": "S9",
    "status": {
     "code": "OK"
    },

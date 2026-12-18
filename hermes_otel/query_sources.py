@@ -1,13 +1,13 @@
-"""Where the query CLI reads from: the live store or a dashboard adapter (#215).
+"""Where the query CLI reads from: the local store or a dashboard adapter (#215).
 
-:class:`LiveSource` wraps the SQLite live store, :class:`BackendSource` a
+:class:`LocalSource` wraps the SQLite local store, :class:`BackendSource` a
 dashboard adapter (Phoenix, Langfuse, Jaeger, …) behind the same seven methods,
 so the commands in :mod:`hermes_otel.query_cli` do not care which one answers.
-A backend's OTLP JSON is turned into live-store-shaped span dicts here, with
+A backend's OTLP JSON is turned into local-store-shaped span dicts here, with
 the package's decoders (``dashboard/backends/shapes.py``), so every command
 renders both sources through one code path.
 
-Only the standard library is needed for the live store. The adapters need
+Only the standard library is needed for the local store. The adapters need
 ``pyyaml`` to read the config file, which :func:`_import_backends` checks
 before touching them.
 """
@@ -21,9 +21,12 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from . import semconv as _sc
 from .coerce import optional_number
-from .live_store import LiveStore, _default_db_path
-from .live_summary import span_kind
+from .local_store import LocalStore, _default_db_path
+from .local_summary import span_kind
 from .severity import python_level
+
+#: The name of the local store as a source (``--source``, the UI's source id).
+LOCAL_SOURCE = "local"
 
 
 class CliError(Exception):
@@ -34,9 +37,9 @@ class CliError(Exception):
 
 
 def spans_from_otlp(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """The adapters' ``{"batches": [...]}`` trace → live-store-shaped span dicts."""
+    """The adapters' ``{"batches": [...]}`` trace → local-store-shaped span dicts."""
     # Imported here, not at the top: the backends package imports every adapter
-    # and (when installed) fastapi, ~0.3 s the live-store path does not pay for.
+    # and (when installed) fastapi, ~0.3 s the local-store path does not pay for.
     from .dashboard.backends.shapes import otlp_attrs_to_dict, otlp_status
 
     spans: List[Dict[str, Any]] = []
@@ -97,19 +100,72 @@ def trace_row_from_card(card: Dict[str, Any]) -> Dict[str, Any]:
         "error": str(attrs.get("status") or "").lower() == "error" or bool(attrs.get("error")),
         "session": _sc.first(attrs, _sc.SESSION_KEYS),
         "turn": optional_number(attrs.get("hermes.turn.number")),
+        "turnCount": optional_number(attrs.get("hermes.session.turn_count")),
         "platform": attrs.get("hermes.platform"),
     }
+
+
+def sessions_from_rows(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Trace rows grouped into session rows, newest last activity first (#745).
+
+    The Python twin of ``groupBySession`` in ``dashboard-ui/src/core/lib.ts``.
+    A row with no session id (NeMo Relay's spans carry none) is a session of
+    its own, keyed by its trace id and marked ``fromTrace`` so a view can say
+    so. Tokens and cost are each row's turn totals, so nothing counts twice.
+    A row's turns are its ``turnCount`` (the session span's
+    ``hermes.session.turn_count``: with ``trace_scope: session`` one trace
+    holds every turn), else one.
+    """
+    by: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        tid = str(r.get("traceId") or "")
+        sid = r.get("session")
+        key = str(sid) if sid else tid
+        if not key:
+            continue
+        start = int(r.get("startNs") or 0)
+        end = int(r.get("endNs") or start)
+        row = by.setdefault(
+            key,
+            {
+                "session": key,
+                "fromTrace": not sid,
+                "turns": 0,
+                "spans": 0,
+                "errors": 0,
+                "tokens": None,
+                "cost": None,
+                "toolCalls": None,
+                "startNs": start,
+                "endNs": end,
+                "model": r.get("model"),
+                "platform": r.get("platform"),
+                "traceIds": [],
+            },
+        )
+        row["turns"] += int(r.get("turnCount") or 0) or 1
+        n = r.get("spanCount")
+        row["spans"] = None if n is None or row["spans"] is None else row["spans"] + int(n)
+        if r.get("error"):
+            row["errors"] += 1
+        for k in ("tokens", "cost"):
+            if r.get(k) is not None:
+                row[k] = (row[k] or 0) + r[k]
+        row["startNs"] = min(row["startNs"], start)
+        row["endNs"] = max(row["endNs"], end)
+        row["traceIds"].append(tid)
+    return sorted(by.values(), key=lambda x: x["endNs"], reverse=True)
 
 
 # ── sources ───────────────────────────────────────────────────────────────
 
 
-class LiveSource:
-    """Queries over the SQLite live store."""
+class LocalSource:
+    """Queries over the SQLite local store."""
 
-    label = "live"
+    label = "local"
 
-    def __init__(self, store: LiveStore):
+    def __init__(self, store: LocalStore):
         self.store = store
 
     def traces(
@@ -259,30 +315,43 @@ class BackendSource:
     def spans_for_traces(self, ids: Sequence[str]) -> Dict[str, List[Dict[str, Any]]]:
         return {t: self.trace_spans(t) for t in ids}
 
+    #: Traces read to build a backend's session list.
+    SESSION_SCAN_LIMIT = 500
+
     def sessions(
         self, start_ns: Optional[int], end_ns: Optional[int], limit: int
     ) -> List[Dict[str, Any]]:
-        raise CliError(
-            f"sessions is a live-store view; {self.label} has no session index (use traces --session)"
+        """The window's trace rows grouped by session (a backend has no session
+        index); a trace without a session id is its own session (#745)."""
+        f = argparse.Namespace(
+            session=None,
+            status=None,
+            name=None,
+            text=None,
+            limit=self.SESSION_SCAN_LIMIT,
+            min_duration=None,
+            model=None,
+            tool=None,
         )
+        return sessions_from_rows(self.traces(f, start_ns, end_ns))[: int(limit)]
 
     def metric_names(self, start_s: int, end_s: int) -> List[Dict[str, Any]]:
         if not getattr(self.adapter, "supports_metrics", False):
-            raise CliError(f"backend {self.label!r} does not serve metrics; use the live store")
+            raise CliError(f"backend {self.label!r} does not serve metrics; use the local store")
         return self.adapter.metric_names(start_s, end_s)
 
     def metric_buckets(
         self, name: str, start_s: int, end_s: int, bucket_s: int, group_by: Optional[str], agg: str
     ) -> Dict[str, Any]:
         if not getattr(self.adapter, "supports_metrics", False):
-            raise CliError(f"backend {self.label!r} does not serve metrics; use the live store")
+            raise CliError(f"backend {self.label!r} does not serve metrics; use the local store")
         return self.adapter.metrics_query(name, start_s, end_s, bucket_s, group_by, agg)
 
     def logs(
         self, f: argparse.Namespace, start_ns: Optional[int], end_ns: Optional[int]
     ) -> List[Dict[str, Any]]:
         if not getattr(self.adapter, "supports_logs", False):
-            raise CliError(f"backend {self.label!r} does not serve logs; use the live store")
+            raise CliError(f"backend {self.label!r} does not serve logs; use the local store")
         backends = _import_backends()
         lf = backends.base.LogFilter(
             trace_id=f.trace or None,
@@ -298,21 +367,51 @@ class BackendSource:
         return self.adapter.logs_search(lf, start_s, end_s, f.limit)
 
 
-def open_live_store(db_path: Optional[str]) -> LiveStore:
-    path = db_path or _default_db_path()
+def _check_local_store_readable() -> None:
+    """Refuse the local store when its mode does not let the readers read it
+    (``local_store.enabled: false`` or ``write_only``); ``--db`` bypasses this."""
+    try:
+        from .plugin_config import load_config_with_sources
+
+        cfg = load_config_with_sources(warn=False)[0]
+    except Exception:  # pragma: no cover: the defaults read the store
+        return
+    if not cfg.local_store_reads():
+        raise CliError(
+            f"the local store is {cfg.local_store_effective_mode()} (local_store.mode / "
+            "local_store.enabled): the readers do not read it. Pass --db to read the file anyway."
+        )
+
+
+def open_local_store(db_path: Optional[str]) -> LocalStore:
+    """The local store file for reading: ``--db``, else where the config puts
+    it. Opened read-only: a reader never trims or migrates the file (2.0)."""
+    try:
+        from .local_store_registry import configured_path
+
+        path = configured_path(db_path)
+    except Exception:  # pragma: no cover
+        path = db_path or _default_db_path()
     if not Path(path).exists():
         raise CliError(
-            f"no live store at {path}. Run one Hermes turn with the plugin enabled, or set "
-            "HERMES_OTEL_LIVE_DB / --db to the file (dashboard_live must be true)."
+            f"no local store at {path}. Run one Hermes turn with the plugin enabled, or set "
+            "HERMES_OTEL_LOCAL_STORE_PATH / --db to the file (local_store.enabled must be true)."
         )
-    return LiveStore(db_path=path)
+    return LocalStore(db_path=path, read_only=True)
 
 
 def resolve_source(args: argparse.Namespace) -> Any:
-    """``--source live`` (default) → :class:`LiveSource`, else a backend adapter."""
-    wanted = (getattr(args, "source", None) or "live").strip()
+    """``--source local`` (default) → :class:`LocalSource`, else a backend adapter.
+
+    ``live``, the 1.x name of the local store, is refused with the new name
+    rather than looked up as a backend called ``live``."""
+    wanted = (getattr(args, "source", None) or LOCAL_SOURCE).strip()
     if wanted.lower() == "live":
-        return LiveSource(open_live_store(getattr(args, "db", None)))
+        raise CliError("--source live was renamed in 2.0: use --source local (the local store)")
+    if wanted.lower() == LOCAL_SOURCE:
+        if not getattr(args, "db", None):
+            _check_local_store_readable()
+        return LocalSource(open_local_store(getattr(args, "db", None)))
     backends = _import_backends()
     try:
         adapter, configured, cfg_path, _pin = backends.resolve_adapter(wanted)
@@ -320,6 +419,13 @@ def resolve_source(args: argparse.Namespace) -> Any:
         raise CliError(f"no configured backend named {wanted!r}; configured: {e.args[0]}")
     if adapter is None:
         raise CliError(
-            f"backend {wanted!r} has no query adapter; the live store or the backend UI are the options"
+            f"backend {wanted!r} has no query adapter; the local store or the backend UI are the options"
+        )
+    from .dashboard.backends import entry_modes
+
+    modes = entry_modes(getattr(adapter, "cfg", None) or {})
+    if not any(m in ("read_write", "read_only") for m in modes.values()):
+        raise CliError(
+            f"backend {wanted!r} is not readable (mode: {', '.join(f'{k} {v}' for k, v in modes.items())})"
         )
     return BackendSource(adapter, wanted)

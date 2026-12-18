@@ -3,7 +3,7 @@
     uv run --with playwright python marketing/tour/capture/dashboard.py --source lgtm-local --token V261010-lgtm
 
 Writes marketing/tour/assets/shots/<source>/<page>.png at 2x device pixels (1600x1000 CSS px) and
-a manifest.json with the trace ids and totals it saw, read from the plugin API with the live store
+a manifest.json with the trace ids and totals it saw, read from the plugin API with the local store
 as the reference. The host's banners ("Help improve Hermes", "Managing profile") are hidden so the
 frames read cleanly in the video; nothing about the data is touched.
 """
@@ -96,10 +96,10 @@ def main() -> int:
     out = Path(a.out) / a.source
     out.mkdir(parents=True, exist_ok=True)
 
-    # The turns of this batch, from the live store (the oracle), newest first.
+    # The turns of this batch, from the local store (the oracle), newest first.
     by_id = {}
     for pid in ("hero-research", "multi-tool", "missing-file", "web-fetch", "skill-load", "slow-tools", "file-roundtrip", "shell-echo", "no-tools", "long-output", "shell-nonzero"):
-        rows = api("/live/traces", tok, lookback_hours=a.lookback, text=f"{a.token}-{pid}", limit=3)["traces"]
+        rows = api("/local/traces", tok, lookback_hours=a.lookback, text=f"{a.token}-{pid}", limit=3)["traces"]
         if rows:
             by_id[pid] = rows[0]["traceId"]
     marked = [{"traceId": t} for t in by_id.values()]

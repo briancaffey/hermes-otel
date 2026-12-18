@@ -24,8 +24,8 @@ The hooks fire in two processes, joined into one trace per run (#388):
 * **Worker side** (``kanban_task_completed``, ``kanban_task_blocked``): the
   transition fires from inside the ``kanban_complete`` / ``kanban_block``
   tool, so the span lands in the worker's own trace next to that tool span
-  (under the in-flight ``llm`` span, or the turn root), and the worker's turn
-  root is stamped with the card identity and outcome.
+  (under the span in flight in that turn), and the worker's turn (``hermes.turn``) is stamped with
+  the card identity and outcome.
   Run by a human (``hermes kanban complete``), there is no turn, and the span
   is a root like the dispatcher's.
 
@@ -42,6 +42,7 @@ import os
 from typing import Any, Dict, Optional, Tuple
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import format_traceparent, parse_traceparent, truncate_string
 from ._common import (
@@ -235,7 +236,7 @@ def on_kanban_task_claimed(
     _clear_traceparent()
     span = _transition(
         tracer,
-        "kanban.claim",
+        SN.KANBAN_CLAIM,
         attrs,
         session_id=None,
         parent=_own_root(),
@@ -271,7 +272,7 @@ def on_kanban_worker_spawned(
     _clear_traceparent()  # the worker's environment is already built
     _transition(
         tracer,
-        "kanban.spawn",
+        SN.KANBAN_SPAWN,
         attrs,
         session_id=None,
         parent=_run_parent(tracer, task_id, run_id),
@@ -313,7 +314,7 @@ def on_kanban_worker_exited(
     failed = kind in _FAILED_EXIT_KINDS
     _transition(
         tracer,
-        "kanban.worker_exit",
+        SN.KANBAN_WORKER_EXIT,
         attrs,
         session_id=None,
         parent=_run_parent(tracer, task_id, run_id, forget=True),
@@ -347,7 +348,7 @@ def on_kanban_worker_stale_claim(
         attrs["hermes.kanban.retry_status"] = truncate_string(str(retry_status), _SHORT_MAX)
     _transition(
         tracer,
-        "kanban.stale_claim",
+        SN.KANBAN_STALE_CLAIM,
         attrs,
         session_id=None,
         parent=_run_parent(tracer, task_id, run_id, forget=True),
@@ -367,12 +368,12 @@ def _finish(tracer, name: str, attrs: Dict[str, Any], outcome: str, text_key: st
     attrs["hermes.kanban.outcome"] = outcome
     session_id, parent, root = _worker_turn(tracer)
     if session_id:
-        # session.id on the span itself: the live store and session-keyed
+        # session.id on the span itself: the local store and session-keyed
         # readers attach it to the worker's turn by this, not by the parent.
         attrs.update(_session_identity_attributes(session_id))
     if root is not None:
         # The worker's turn root learns which card it worked and how it ended,
-        # so span-only readers (the bundled dashboard's live store, a backend
+        # so span-only readers (the bundled dashboard's local store, a backend
         # that cannot filter on Resource attributes) can find it too.
         set_span_attributes(
             root,
@@ -410,7 +411,7 @@ def on_kanban_task_completed(
     if not tracer.is_enabled:
         return
     attrs = kanban_identity(task_id, board, assignee, run_id, "completed")
-    _finish(tracer, "kanban.complete", attrs, "completed", "hermes.kanban.summary", summary)
+    _finish(tracer, SN.KANBAN_COMPLETE, attrs, "completed", "hermes.kanban.summary", summary)
 
 
 @_fail_open
@@ -432,7 +433,7 @@ def on_kanban_task_blocked(
     if not tracer.is_enabled:
         return
     attrs = kanban_identity(task_id, board, assignee, run_id, "blocked")
-    _finish(tracer, "kanban.block", attrs, "blocked", "hermes.kanban.reason", reason)
+    _finish(tracer, SN.KANBAN_BLOCK, attrs, "blocked", "hermes.kanban.reason", reason)
 
 
 # --- board health (#397) -----------------------------------------------------

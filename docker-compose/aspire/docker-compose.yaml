@@ -21,13 +21,14 @@
 #     - type: aspire
 #       endpoint: http://localhost:4418
 #       query_port: 18888                 # dashboard read path (the UI port)
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 
 services:
   aspire:
-    image: mcr.microsoft.com/dotnet/aspire-dashboard:${ASPIRE_VERSION:-13.6.1}
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5
     container_name: hermes-otel-aspire
     restart: unless-stopped
     environment:

@@ -5,7 +5,7 @@
     "query": {
      "end_time": 1791750060000000,
      "size": 10000,
-     "sql": "SELECT * FROM \"system_cpu_utilization\" ORDER BY _timestamp DESC LIMIT 10000",
+     "sql": "SELECT * FROM \"system_cpu_utilization\" WHERE service_name = 'hermes-agent' ORDER BY _timestamp DESC LIMIT 10000",
      "start_time": 1791746400000000
     }
    },

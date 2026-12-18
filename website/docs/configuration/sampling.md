@@ -1,61 +1,47 @@
 ---
-sidebar_position: 4
+sidebar_position: 10
 title: "Sampling"
 description: "How to sample a fraction of traces — ParentBased(TraceIdRatioBased) so you always see whole traces, never partials."
 ---
 
 # Sampling
 
-Tracing every turn can be expensive in production and crowds the backend UI. Sampling keeps a random fraction of traces and drops the rest before they are exported.
-
-## The default
-
-`sample_rate: null` (or unset) → **AlwaysOn**. Every span is kept. Best for development and low-volume deployments.
-
-## Enabling sampling
+Sampling keeps a random fraction of traces and drops the rest before export.
 
 ```yaml
-# config.yaml
-sample_rate: 0.25   # keep 25% of traces, drop 75%
+sample_rate: 0.25   # keep 25% of traces
 ```
 
-Or via env var:
+Or `HERMES_OTEL_SAMPLE_RATE=0.25`.
 
-```bash
-export HERMES_OTEL_SAMPLE_RATE=0.25
-```
-
-Valid range: `0.0` to `1.0`; a value outside it logs a warning and falls back to `null`. `0.0` records no traces, but unlike `enabled: false` the hooks still run and metrics are still recorded.
-
-## Why ParentBased?
-
-The plugin configures [`ParentBased(TraceIdRatioBased(rate))`](https://opentelemetry.io/docs/specs/otel/trace/sdk/#parentbased). What that means:
-
-- The **root span** of each trace is evaluated against the rate (a random decision seeded by the trace ID).
-- **Descendant spans** inherit the root's decision — if the root is sampled, they all are; if it isn't, none of them are.
-
-You never see a partial trace where half the children were sampled and half weren't. Either the whole `agent → llm → api → tool` tree reaches the backend or none of it does.
-
-When the turn root joins an outer trace (`HERMES_OTEL_TRACEPARENT`, see [`remote_parent`](/configuration/yaml#joining-an-outer-trace-and-the-startup-probe)), the outer span's sampled flag decides instead of the rate.
-
-## When to sample
-
-Rough rules of thumb:
-
-| Situation | Suggested rate |
+| Value | Effect |
 |---|---|
-| Local development | `null` (AlwaysOn) |
-| Staging | `1.0` or `null` |
-| Low-volume production (< 1 turn/sec) | `null` or `0.5` |
-| Medium-volume production (1-10 turns/sec) | `0.1` – `0.25` |
-| High-volume production (> 10 turns/sec) | `0.01` – `0.05`, then boost on error |
+| unset or `null` (default) | AlwaysOn: every trace is kept |
+| `0.0` to `1.0` | The fraction of traces kept |
+| `0.0` | No traces. Unlike `enabled: false`, hooks still run and metrics are still recorded |
+| outside `0.0`–`1.0` | A warning, then `null` |
 
-The last case (a low rate, but keep every error) needs a tail-based sampler, which decides after the trace is complete. hermes-otel decides when the root span starts, so it cannot do this; send through an [OTel Collector](/backends/collector) with tail sampling instead.
+## Whole traces only
 
-## Sampling and metrics
+The sampler is [`ParentBased(TraceIdRatioBased(rate))`](https://opentelemetry.io/docs/specs/otel/trace/sdk/#parentbased). The root span decides, from its trace ID. Every descendant follows the root. So a trace reaches the backend whole or not at all.
 
-Sampling only affects **spans**. Metrics (token counts, tool counts, API durations) are always recorded: they are aggregates, so sampling them would give wrong numbers.
+When the root joins an outer trace (`HERMES_OTEL_TRACEPARENT`, see [`remote_parent`](/configuration/yaml#joining-an-outer-trace-and-the-startup-probe)), the outer span's sampled flag decides instead of the rate.
 
-## Verifying
+## Suggested rates
 
-The dashboard's **Settings** tab shows the `sample_rate` in force and where it was set (file, env var or default). The plugin logs no sampler line at startup and no per-span decision. To check the effect, compare the number of turns you ran with the number of traces in the backend; the live store (the dashboard's Live mode) only holds sampled traces too.
+| Situation | Rate |
+|---|---|
+| Local development, staging | `null` |
+| Under 1 turn/s | `null` or `0.5` |
+| 1–10 turns/s | `0.1` – `0.25` |
+| Over 10 turns/s | `0.01` – `0.05` |
+
+The plugin decides when the root starts. It cannot "keep every error at a low rate"; that needs tail sampling in an [OTel Collector](/backends/collector).
+
+## Metrics are not sampled
+
+Sampling affects spans only. Metrics are always recorded, so counts and totals stay correct.
+
+## Checking it
+
+The Settings view in Hermes Desktop shows the `sample_rate` in force and where it was set. The plugin logs no per-span decision. Compare the turns you ran with the traces in the backend. The local store also holds only sampled traces.

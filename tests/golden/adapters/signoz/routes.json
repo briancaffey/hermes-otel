@@ -70,7 +70,7 @@
       "aaaa000000000001",
       "ab43116e1d6d4a1a449db547c36ca808",
       "hermes-agent",
-      "tool.terminal",
+      "execute_tool terminal",
       1,
       1120770000,
       [
@@ -94,7 +94,7 @@
       "aaaa000000000002",
       "ab43116e1d6d4a1a449db547c36ca808",
       "hermes-agent",
-      "tool.read_file",
+      "execute_tool read_file",
       1,
       3595000,
       [
@@ -334,7 +334,7 @@
  {
   "method": "POST",
   "path": "/api/v4/query_range",
-  "body_contains": "\"value\": \"^tool\\\\.\"",
+  "body_contains": "\"value\": \"^execute_tool",
   "json": {
    "status": "success",
    "data": {
@@ -346,7 +346,7 @@
         "data": {
          "traceID": "ab43116e1d6d4a1a449db547c36ca808",
          "spanID": "aaaa000000000001",
-         "name": "tool.terminal",
+         "name": "execute_tool terminal",
          "serviceName": "hermes-agent",
          "durationNano": 1120770000,
          "timestamp": "2026-10-11T20:20:00Z",
@@ -359,7 +359,7 @@
         "data": {
          "traceID": "ab43116e1d6d4a1a449db547c36ca808",
          "spanID": "aaaa000000000002",
-         "name": "tool.read_file",
+         "name": "execute_tool read_file",
          "serviceName": "hermes-agent",
          "durationNano": 1120770000,
          "timestamp": "2026-10-11T20:20:00Z",
@@ -372,7 +372,7 @@
         "data": {
          "traceID": "5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1",
          "spanID": "aaaa000000000001",
-         "name": "tool.terminal",
+         "name": "execute_tool terminal",
          "serviceName": "hermes-agent",
          "durationNano": 1120770000,
          "timestamp": "2026-10-11T20:10:00Z",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hermes_otel import live_store, live_store_registry, redaction, span_tracker, testing, tracer
+from hermes_otel import local_store, local_store_registry, redaction, span_tracker, testing, tracer
 from hermes_otel.hooks import get_tracer, on_session_end, on_session_start
 from hermes_otel.plugin_config import HermesOtelConfig
 
@@ -25,13 +25,13 @@ class TestSingleton:
         pipeline = testing.build_inmemory_plugin()
         testing.install_singleton(pipeline.plugin)
         span_tracker._PARENT_STACK.set(["x"])
-        store = live_store.LiveStore(db_path=str(tmp_path / "live.db"))
-        live_store_registry._LIVE_STORE = store
+        store = local_store.LocalStore(db_path=str(tmp_path / "live.db"))
+        local_store_registry._LOCAL_STORE = store
         redaction._hermes_resolved, redaction._hermes_redactor = True, (lambda s: s)
         testing.reset_state()
         assert tracer._tracer is None
         assert span_tracker._PARENT_STACK.get() is None
-        assert live_store_registry._LIVE_STORE is None
+        assert local_store_registry._LOCAL_STORE is None
         assert redaction._hermes_resolved is False and redaction._hermes_redactor is None
         pipeline.shutdown()
 
@@ -46,15 +46,15 @@ class TestInMemoryPipeline:
                 session_id="s", completed=True, interrupted=False, model="m", platform="cli"
             )
             names = [s.name for s in p.span_exporter.get_finished_spans()]
-            assert names == ["agent"]
-            assert [s.name for s in p.span_exporters[1].get_finished_spans()] == ["agent"]
+            assert names == ["hermes.turn", "invoke_agent hermes.session"]
+            assert [s.name for s in p.span_exporters[1].get_finished_spans()] == names
             assert p.metric_reader is None and p.log_exporter is None
             assert p.plugin.pipeline.span_processors and p.plugin.is_enabled
         finally:
             p.shutdown()
 
     def test_metrics_and_logs_are_wired_on_request(self):
-        cfg = HermesOtelConfig(capture_logs=True, log_events=True, dashboard_live=False)
+        cfg = HermesOtelConfig(capture_logs=True, log_events=True, local_store_enabled=False)
         p = testing.build_inmemory_plugin(metrics=True, logs=True, config=cfg, profile_name="seam")
         try:
             testing.install_singleton(p.plugin)

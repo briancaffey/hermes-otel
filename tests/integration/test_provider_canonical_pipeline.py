@@ -1,5 +1,5 @@
 """#475: an API call from a provider with a convention spelling lands with it on
-the api span, the llm span, the turn root and the metric label; the raw id
+the chat span, the logical call, the turn and the metric label; the raw id
 stays in ``hermes.provider``."""
 
 from __future__ import annotations
@@ -9,7 +9,11 @@ from helpers.turns import run_turn
 
 
 def _by_name(spans):
-    return {s.name.split(".")[0]: s for s in spans}
+    """``api`` / ``llm`` / ``agent``: the chat span, the logical call, the turn."""
+    from hermes_otel import span_names as SN
+
+    short = {SN.LOGICAL_LLM_CALL: "llm", SN.TURN: "agent", SN.SESSION: "session"}
+    return {short.get(s.name, "api" if s.name.startswith("chat ") else s.name): s for s in spans}
 
 
 class TestPipeline:

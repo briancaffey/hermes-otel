@@ -20,7 +20,7 @@ banner:
 # Runs the scenario harness's cli turns through a real Hermes twice, once with BASE's
 # package installed in the profile's plugin dir and once with the working
 # tree's, scores every telemetry source with scenarios/check.py, and diffs the
-# shape of what landed in the live store. Needs the profile (default
+# shape of what landed in the local store. Needs the profile (default
 # `minimal`) with the plugin installed, a model it can call and the backend
 # in its hermes_otel.yaml answering. ~5 min for four prompts × two sides.
 BASE ?= main
@@ -33,7 +33,7 @@ refactor-check:
 # Real Hermes runs with telemetry expectations (scripts/scenarios/README.md).
 # Both targets refresh the harness profile from this checkout (model from
 # MODEL_FROM's config.yaml, backends from BACKENDS_FROM's hermes_otel.yaml;
-# BACKENDS_FROM= for the live store only) and check every source; a source
+# BACKENDS_FROM= for the local store only) and check every source; a source
 # that is down is skipped. `make scenarios`: the quick suite (cli + resume
 # turns), a few minutes. `make scenarios-full`: every mode (gateway,
 # approvals, cron, kanban across two profiles; SECOND_MODEL_ARGS gives the
@@ -58,6 +58,50 @@ scenarios-full:
 	uv run --extra dev python scripts/scenarios/setup_profile.py --profile $(SCENARIO_PROFILE) --model-from $(MODEL_FROM) $(if $(BACKENDS_FROM),--backends-from $(BACKENDS_FROM)) --second-profile $(SCENARIO_PROFILE_B) $(SECOND_MODEL_ARGS)
 	-uv run --extra dev python scripts/scenarios/run.py --profile $(SCENARIO_PROFILE) --suite full --token $(SCENARIO_TOKEN) $(if $(ONLY),--only $(ONLY)) $(SCENARIO_ARGS)
 	uv run --extra dev python scripts/scenarios/check.py --manifest $(SCENARIO_RUNS)/runs.json
+
+# ── Parity harness against NeMo Relay (#727) ───────────────────────────
+# parity/README.md. `make parity-run` builds (or refreshes) the scratch home in
+# $PARITY_DIR (default .parity/) with hermes-otel and NeMo Relay both on, runs
+# the scenarios through one Hermes with an NVIDIA-hosted model (the key is read
+# from PARITY_ENV, the NVIDIA_API_KEY line only), and exports both sides from
+# the local Phoenix (:6006) and OpenObserve (:5080) compose stacks. QUICK=1 runs
+# the eight-scenario subset (a few minutes); the default is all 28 (~15 min).
+# VARIANT=session (trace_scope: session) or VARIANT=chunks (stream-chunk log
+# events) runs the four `variant_scenarios` in their own directory,
+# .parity-<variant>/, so the [session] / [opt-in] checks are scored; pass the
+# same VARIANT to parity-report (the report's name ends in -<variant>).
+# FRESH=1 starts a new measurement token. `make parity-report` scores the live
+# export, or FIXTURE=parity/fixtures/2026-12-13 for the committed recording, and
+# writes parity/reports/<date>-<sha>.json and .md. STRICT=1 fails on a failed check.
+PARITY_ENV ?= $(HOME)/.hermes/profiles/minimal/.env
+QUICK ?=
+FRESH ?=
+FIXTURE ?=
+STRICT ?=
+VARIANT ?=
+PARITY_RUN_DIR = $(or $(PARITY_DIR),$(if $(VARIANT),.parity-$(VARIANT),.parity))
+.PHONY: parity parity-run parity-report parity-docs
+parity-run:
+	python3 parity/setup_home.py --dir "$(PARITY_RUN_DIR)" --env-file "$(PARITY_ENV)" $(if $(VARIANT),--variant $(VARIANT))
+	python3 parity/run.py --dir "$(PARITY_RUN_DIR)" $(if $(VARIANT),--subset variant_scenarios,$(if $(QUICK),--quick)) $(if $(FRESH),--fresh)
+	python3 parity/export.py --dir "$(PARITY_RUN_DIR)"
+
+parity-report:
+	uv run --extra dev python -m parity.report $(if $(FIXTURE),--fixture $(FIXTURE),--exp "$(PARITY_RUN_DIR)") $(if $(STRICT),--strict)
+
+# Regenerate the tables of website/docs/guides/nemo-relay.md from the newest
+# report in parity/reports (parity/docs_tables.py; --check is in the tests).
+parity-docs:
+	uv run --extra dev python -m parity.docs_tables
+
+parity: parity-run parity-report
+
+# Translated docs pages whose English source was committed after them, and
+# generated tables that differ between a page and its translation
+# (scripts/i18n_status.py; STRICT=1 exits non-zero when anything is behind).
+.PHONY: i18n-status
+i18n-status:
+	python3 scripts/i18n_status.py $(if $(STRICT),--strict)
 
 # ── Credential-free end-to-end tier (#482) ─────────────────────────────
 # tests/e2e_ci: the real `hermes` binary (on PATH, or HERMES_BIN) runs a

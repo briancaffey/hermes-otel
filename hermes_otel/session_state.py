@@ -150,7 +150,7 @@ class PerSession:
     response_model: str = ""
     # The finish reason of the last main-loop API attempt that reported one
     # (``finish_reason`` on post_api_request). post_llm_call carries none, and
-    # the llm.* span's gen_ai.output.messages entry requires one.
+    # the turn's gen_ai.output.messages entry requires one.
     finish_reason: str = ""
     # The model the turn started on (``on_session_start`` / the lazy root),
     # kept so a delegated child can say whether it inherited it (#391).
@@ -183,7 +183,7 @@ class PerSession:
     fork_idle_at: Optional[Tuple[float, int]] = None
     # Auxiliary LLM calls (#389): titling, compression, MoA references and
     # aggregator, vision, approval, the goal judge ... run under this turn.
-    # Kept apart from ``usage`` / ``cost_usd``: the main loop's ``api.*`` span
+    # Kept apart from ``usage`` / ``cost_usd``: the main loop's model call
     # for the ``moa`` provider already carries what the MoA facade returns, so
     # folding the auxiliary attempts into the turn totals would count them
     # twice. They are surfaced as ``hermes.turn.auxiliary.*`` on the root.
@@ -196,6 +196,17 @@ class PerSession:
     # the id the turn's root was opened under, and how many times it changed.
     rotated_from: str = ""
     rotation_count: int = 0
+    # What pre_llm_call / post_llm_call recorded for the turn (2.0, #728: the
+    # 1.x model-call span is gone and its input / output moved to the
+    # ``hermes.turn`` span), re-applied when the turn ends so the turn's own
+    # previews do not overwrite a captured conversation history.
+    llm_attributes: Dict[str, Any] = field(default_factory=dict)
+    # The ``api_request_id`` of the open ``hermes.logical_llm_call`` (one per
+    # model step: a request and its retries share the id, #728).
+    logical_request_id: str = ""
+    # The ``chat`` request spans of the open logical call still in flight: a
+    # tool call only closes the logical call once none is (#728).
+    chat_keys: Set[str] = field(default_factory=set)
 
     def capture_input(self, preview: Optional[str]) -> None:
         """Keep the session's first LLM input; later turns do not overwrite it."""
@@ -335,7 +346,7 @@ class PerSession:
 @dataclass
 class DelegationTotals:
     """What one delegated child cost, its own turns plus every delegation it
-    made in turn (#390): the subtree under its ``subagent.*`` span."""
+    made in turn (#390): the subtree under its session span."""
 
     usage: Dict[str, int] = field(default_factory=_empty_usage)
     cost_statuses: List[str] = field(default_factory=list)

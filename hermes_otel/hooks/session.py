@@ -1,4 +1,5 @@
-"""Session hooks: the turn root (``agent`` / ``cron`` span) and its summary."""
+"""Session hooks: the session scope and turn spans (``invoke_agent hermes.session`` →
+``hermes.turn``) and the turn's summary."""
 
 from __future__ import annotations
 
@@ -8,11 +9,13 @@ import time
 from typing import Any, Dict, Optional
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..debug_utils import debug_log, logger
 from ..flush import flush_turn_end
 from ..helpers import truncate_string
 from ..instruments import COMPAT_SESSION_LABEL
 from ..session_state import PerSession
+from ..span_tracker import turn_key
 from ._common import _emit_event, _fail_open, get_tracer, set_span_attributes, span_context_of
 from .attributes import (
     _ID_MAX,
@@ -26,6 +29,7 @@ from .attributes import (
     _summary_attributes,
     _weave_turn_attributes,
     correlation_attributes,
+    execution_surface,
     model_override_attributes,
     profile_attributes,
     session_env,
@@ -103,6 +107,59 @@ def _root_attributes(
     return attributes
 
 
+def _session_scope_attributes(
+    tracer, session_id: str, platform: str, surface: str, kind: str, turn: Dict[str, Any]
+) -> Dict[str, Any]:
+    """What the ``invoke_agent hermes.session`` span carries at its start: the
+    GenAI agent invocation, the session's identity and where it runs. The
+    turn's usage roll-up joins it when the turn ends (``tracer.end_turn``)."""
+    attributes: Dict[str, Any] = {
+        "gen_ai.operation.name": "invoke_agent",
+        "hermes.execution_surface": surface,
+        "hermes.session.kind": kind,
+    }
+    attributes.update(_session_identity_attributes(session_id, root=True))
+    attributes.update(_gen_ai_attributes(session_id, "invoke_agent"))
+    attributes.update(_platform_attributes(platform))
+    attributes.update(profile_attributes(tracer))
+    for key in ("gen_ai.agent.name", "hermes.trace.remote_parent", "hermes.session.previous_id"):
+        if turn.get(key) is not None:
+            attributes[key] = turn[key]
+    return attributes
+
+
+def _claim_delegation_scope(tracer, session_id: str, record: Dict[str, Any], model: str):
+    """The session span a delegated child's turn nests under.
+
+    ``subagent_start`` opened it in the parent's trace. The child's first turn
+    takes it as it is; a later turn of the same child (Relay opens one session
+    scope per child turn) ends it and opens the next one in the same place,
+    with the same attributes, so ``subagent_stop`` closes the last.
+    """
+    span = record.get("span")
+    if record.get("claimed"):
+        key = record.get("key") or f"subagent:{session_id}"
+        tracer.end_span(key, status="ok")
+        span = tracer.start_span(
+            name=SN.SESSION,
+            key=key,
+            kind=SN.AGENT_KIND,
+            attributes=dict(record.get("attributes") or {}),
+            session_id=record.get("parent_session_id"),
+            parent=record.get("parent_turn"),
+            sweep_with_turn=False,
+            family="subagent",
+        )
+        record["span"] = span
+        record["context"] = span_context_of(span)
+    record["claimed"] = True
+    # subagent_start does not carry the child's model; its turn does. Put it
+    # on the child's session span: which model the child ran on and whether
+    # it is the parent's (#391).
+    _annotate_delegation_model(span, model, record.get("parent_model"))
+    return span
+
+
 def _start_session_span(
     session_id: str,
     model: str,
@@ -111,18 +168,18 @@ def _start_session_span(
     *,
     synthesized: bool,
 ) -> None:
-    """Create + push the top-level session/agent/cron span.
+    """Open the turn: its session scope span, then the ``hermes.turn`` span pushed
+    as the session's parent.
 
     Shared between ``on_session_start`` (first turn of a session) and
     ``on_pre_llm_call`` (lazy fallback for continuation turns, since
     hermes fires on_session_start only on turn 1 but on_session_end
-    fires per turn). When ``synthesized=True`` we tag the span so the
+    fires per turn). When ``synthesized=True`` we tag the turn so the
     origin is visible in the backend UI.
     """
     tracer = get_tracer()
     kind = detect_session_kind(platform, extra_kwargs)
-    span_name = "agent" if kind != "cron" else "cron"
-    key = f"session:{session_id}"
+    key = turn_key(session_id)
     # Any new root supersedes a "swept" mark left by the TTL sweep.
     tracer.spans.pop_swept(session_id)
 
@@ -163,6 +220,9 @@ def _start_session_span(
     attributes.update(model_override_attributes(model))
     if synthesized:
         attributes["hermes.session.synthesized"] = True
+    if kind == "cron":
+        # The dashboard's kind for a cron turn (the span name no longer says it).
+        attributes["hermes.span_kind"] = "cron"
 
     cron_job_id = (
         extra_kwargs.get("job_id")
@@ -173,11 +233,12 @@ def _start_session_span(
         attributes["hermes.cron.job_id"] = truncate_string(cron_job_id, _ID_MAX)
 
     # Sub-agent rejoin: if this session is a delegated child (its session_id was
-    # registered by on_subagent_start in the parent), nest its root span under
-    # the delegation span so the whole multi-agent run is one connected trace.
-    # In-process delegation has the live span → real parent. Cross-process only
-    # has the SpanContext → attach a link instead (best-effort correlation).
-    parent_override = None
+    # registered by on_subagent_start in the parent), its turn nests under the
+    # child session span opened in the parent's turn, so the whole multi-agent
+    # run is one connected trace. In-process delegation has the live span → real
+    # parent. Cross-process only has the SpanContext → the child's own session
+    # span links to it instead (best-effort correlation).
+    scope = None
     links = None
     record = tracer.spans.get_subagent(session_id)
     if record:
@@ -189,51 +250,55 @@ def _start_session_span(
             attributes["hermes.subagent.parent_session_id"] = truncate_string(
                 record["parent_session_id"], 200
             )
-        span_obj = record.get("span")
-        if span_context_of(span_obj) is not None:
-            parent_override = span_obj
-            # subagent_start does not carry the child's model; its root does.
-            # Put it on the delegation span so the agent-level span says which
-            # model the child ran on and whether it is the parent's (#391).
-            _annotate_delegation_model(span_obj, model, record.get("parent_model"))
+        if span_context_of(record.get("span")) is not None:
+            scope = _claim_delegation_scope(tracer, session_id, record, model)
         elif record.get("context") is not None and Link is not None:
             links = [Link(record["context"])]
 
+    surface = execution_surface(platform, is_subagent=bool(record), kind=kind)
+    attributes["hermes.execution_surface"] = surface
     attributes.update(turn_trigger_attributes(platform, is_subagent=bool(record)))
 
-    # Kanban worker (#388): the dispatcher put its claim span in TRACEPARENT
-    # before spawning this process, so the run is one trace.
-    if parent_override is None and not links:
-        parent_override = kanban_remote_parent()
-    # Any other launcher (#474): HERMES_OTEL_TRACEPARENT names the outer span.
-    if parent_override is None and not links and tracer.config.remote_parent:
-        parent_override = remote_parent()
-        if parent_override is not None:
-            attributes["hermes.trace.remote_parent"] = True
+    if scope is None:
+        # Kanban worker (#388): the dispatcher put its claim span in TRACEPARENT
+        # before spawning this process, so the run is one trace.
+        parent_override = None
+        if not links:
+            parent_override = kanban_remote_parent()
+        # Any other launcher (#474): HERMES_OTEL_TRACEPARENT names the outer span.
+        if parent_override is None and not links and tracer.config.remote_parent:
+            parent_override = remote_parent()
+            if parent_override is not None:
+                attributes["hermes.trace.remote_parent"] = True
 
-    # Session chaining (#29): a session that replaced another (``/new``,
-    # ``/reset``, expiry) names it and links to its last root span.
-    previous = tracer.sessions.previous_session(session_id)
-    if previous:
-        attributes["hermes.session.previous_id"] = truncate_string(previous, _ID_MAX)
-        prev_ctx = tracer.sessions.root_context(previous)
-        if prev_ctx is not None and Link is not None:
-            links = list(links or []) + [
-                Link(prev_ctx, attributes={"hermes.link": "previous_session"})
-            ]
+        # Session chaining (#29): a session that replaced another (``/new``,
+        # ``/reset``, expiry) names it and links to its last turn.
+        previous = tracer.sessions.previous_session(session_id)
+        if previous:
+            attributes["hermes.session.previous_id"] = truncate_string(previous, _ID_MAX)
+            prev_ctx = tracer.sessions.root_context(previous)
+            if prev_ctx is not None and Link is not None:
+                links = list(links or []) + [
+                    Link(prev_ctx, attributes={"hermes.link": "previous_session"})
+                ]
+        scope = tracer.start_session_scope(
+            session_id,
+            _session_scope_attributes(tracer, session_id, platform, surface, kind, attributes),
+            parent=parent_override,
+            links=links,
+        )
 
     span = tracer.start_span(
-        name=span_name,
+        name=SN.TURN,
         key=key,
-        kind="agent",
+        kind="chain",
         attributes=attributes,
         session_id=session_id,
-        parent=parent_override,
-        links=links,
+        parent=scope,
     )
     tracer.spans.push_parent(span, session_id=session_id)
     tracer.register_turn(session_id)
-    debug_log(f"  session span started: key={key}, name={span_name}, synthesized={synthesized}")
+    debug_log(f"  turn started: key={key}, synthesized={synthesized}")
 
 
 @_fail_open
@@ -259,12 +324,12 @@ def resume_swept_turn(tracer, session_id: Optional[str]) -> bool:
     operation longer than ``root_span_ttl_ms`` with another session firing
     hooks meanwhile. Called by the hooks that open a span inside a turn
     (request, tool, approval, delegation): when the session's root was swept
-    and no new one has opened, a synthesized ``agent`` root tagged
+    and no new one has opened, a synthesized turn tagged
     ``hermes.turn.resumed_after_sweep`` takes the turn's remaining spans, so
     they share one trace and carry the session id instead of each becoming a
     root. Returns True when a root was reopened.
     """
-    if not session_id or tracer.spans.has_span(f"session:{session_id}"):
+    if not session_id or tracer.spans.has_span(turn_key(session_id)):
         return False
     swept = tracer.spans.pop_swept(session_id)
     if not isinstance(swept, tuple):
@@ -285,11 +350,11 @@ def start_fork_root(
 
     A persistence-disabled fork (the background memory and skill review) shares its
     parent's session id and fires neither ``pre_llm_call`` nor ``on_session_end``. A
-    ``turn_id`` no ``pre_llm_call`` reported, with no live root, opens an ``agent``
-    root tagged ``hermes.turn.fork``; ``end_fork_turn`` closes it.
+    ``turn_id`` no ``pre_llm_call`` reported, with no live root, opens a turn
+    tagged ``hermes.turn.fork``; ``end_fork_turn`` closes it.
     """
     current = str(turn_id or "").strip()
-    if not session_id or not current or tracer.spans.has_span(f"session:{session_id}"):
+    if not session_id or not current or tracer.spans.has_span(turn_key(session_id)):
         return
     if tracer.sessions.turn_seen(current):
         return
@@ -319,7 +384,7 @@ def end_fork_turn(
     active time.
     """
     ps = tracer.sessions.peek(session_id)
-    if ps is None or not ps.fork_turn_id or not tracer.spans.has_span(f"session:{session_id}"):
+    if ps is None or not ps.fork_turn_id or not tracer.spans.has_span(turn_key(session_id)):
         return False
     if turn_id is not None and str(turn_id).strip() != ps.fork_turn_id:
         return False
@@ -376,6 +441,10 @@ def _turn_end_attributes(
             attributes["input.value"] = ps.io["input"]
         if ps.io.get("output"):
             attributes["output.value"] = ps.io["output"]
+    # What pre_llm_call / post_llm_call recorded for the turn (the 1.x
+    # model-call span's input and output): the conversation history when
+    # captured, the GenAI message JSON, the truncation marks.
+    attributes.update(ps.llm_attributes)
     if ps.usage_updated:
         attributes.update(usage_attributes(ps.usage))
     attributes.update(ps.cost_rollup())
@@ -409,7 +478,7 @@ def on_session_end(
     if not tracer.is_enabled:
         return
 
-    key = f"session:{session_id}"
+    key = turn_key(session_id)
     # Drain the aggregators in one shot: everything this session buffered
     # (I/O, usage totals, turn summary) comes back in a single PerSession. A
     # turn nothing was buffered for drains an empty one, which adds nothing.
@@ -480,16 +549,19 @@ def on_session_end(
         span=root_span,
         content=False,
     )
-    # Children the turn left open (a tool without post_tool_call, an api.*
-    # cut mid-stream, an approval that timed out) end here, marked, before
-    # the root so the root still contains them (#477).
+    # The model step still open (its last attempt failed, or the turn ended
+    # inside it) ends with that attempt's outcome.
+    tracer.end_logical_call(session_id, failed=ps.last_api_failed, error_type=ps.last_error_type)
+    # Children the turn left open (a tool without post_tool_call, a chat
+    # request cut mid-stream, an approval that timed out) end here, marked,
+    # before the turn so the turn still contains them (#477).
     tracer.end_leftover_children(session_id, "turn_end")
     if not ps.fork_turn_id:
         # A fork's root is not the session's last turn: a late auxiliary call
         # and a replacing session link to the live turn's root.
         _remember_root(tracer, session_id)
     tracer.spans.pop_parent(session_id=session_id)
-    tracer.end_span(key, attributes=attributes, status=status, end_time=ended_ns)
+    tracer.end_turn(session_id, attributes=attributes, status=status, end_time=ended_ns)
     tracer.unregister_turn(session_id)
 
     # End of a user-visible unit of work. Flush so the trace is visible in
@@ -527,7 +599,7 @@ _REASON_KEY = {"finalize": "hermes.session.finalize_reason", "reset": "hermes.se
 
 def _finalize_session(tracer, session_id: str, platform: str, reason: str, *, event: str) -> None:
     """Close an open root, emit the session summary, drop the session's state."""
-    key = f"session:{session_id}"
+    key = turn_key(session_id)
     closed_root = tracer.spans.has_span(key)
     if closed_root:
         tracer.end_leftover_children(session_id, "session_end")
@@ -540,8 +612,13 @@ def _finalize_session(tracer, session_id: str, platform: str, reason: str, *, ev
         attributes[_REASON_KEY[event]] = truncate_string(reason, 120)
         _remember_root(tracer, session_id)
         tracer.spans.pop_parent(session_id=session_id)
-        tracer.end_span(key, attributes=attributes, status=status, error_message=error_message)
+        tracer.end_turn(
+            session_id, attributes=attributes, status=status, error_message=error_message
+        )
 
+    # trace_scope: session (#735): the session span outlived its turns and
+    # ends with the session.
+    closed_scope = tracer.end_session_scope(session_id, event)
     known = tracer.sessions.drop_session(session_id)
     tracer.spans.drop_session(session_id)
     tracer.unregister_turn(session_id)
@@ -550,7 +627,7 @@ def _finalize_session(tracer, session_id: str, platform: str, reason: str, *, ev
     turns = int(known.get("turns") or 0)
     first_seen = known.get("first_seen")
     duration_s = max(0.0, time.time() - first_seen) if first_seen else None
-    if not (turns or first_seen or known.get("had_state") or closed_root):
+    if not (turns or first_seen or known.get("had_state") or closed_root or closed_scope):
         # A session this process never saw a turn of (a gateway expiry sweep
         # after a restart): nothing to summarise, nothing to log.
         debug_log(f"  session {session_id} unknown here; nothing to finalize")
@@ -632,7 +709,7 @@ def on_session_reset(
         old_id
         and old_id != new_id
         and (
-            tracer.spans.has_span(f"session:{old_id}")
+            tracer.spans.has_span(turn_key(old_id))
             or tracer.sessions.peek(old_id) is not None
             or tracer.sessions.turn_number(old_id)
         )
@@ -655,6 +732,47 @@ def on_session_reset(
 # continuation nests under it.
 
 
+def _emit_compaction(
+    tracer, session_id, old_id, kind, reason, before_tokens, after_tokens, messages_removed
+) -> None:
+    """Relay's ``compaction`` mark for the same occurrence (#736): Relay sends
+    ``compaction`` for a committed compaction, ``compaction.attempt`` for one
+    it skipped.
+
+    ``post_compaction`` fires once per *committed* compaction, so the outcome
+    is always ``committed``; Hermes reports no skipped or failed attempt.
+    """
+    attrs: Dict[str, Any] = {EV.ATTR_COMPACTION_OUTCOME: "committed"}
+    for attr, value in (("hermes.compaction.kind", kind), ("hermes.compaction.reason", reason)):
+        if value is not None and str(value):
+            attrs[attr] = truncate_string(str(value), 120)
+    for attr, value in (
+        ("hermes.compaction.before_tokens", before_tokens),
+        ("hermes.compaction.after_tokens", after_tokens),
+        ("hermes.compaction.messages_removed", messages_removed),
+    ):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            attrs[attr] = int(value)
+    if old_id:
+        attrs["hermes.session.rotated_from"] = truncate_string(old_id, _ID_MAX)
+    tokens = ""
+    if "hermes.compaction.before_tokens" in attrs and "hermes.compaction.after_tokens" in attrs:
+        tokens = (
+            f" ({attrs['hermes.compaction.before_tokens']} -> "
+            f"{attrs['hermes.compaction.after_tokens']} tokens)"
+        )
+    _emit_event(
+        tracer,
+        EV.COMPACTION,
+        f"compaction {attrs.get('hermes.compaction.kind', '')} committed{tokens}".replace(
+            "  ", " "
+        ),
+        attrs,
+        session_id=session_id or None,
+        content=False,
+    )
+
+
 @_fail_open
 def on_post_compaction(
     session_id: Optional[str] = None,
@@ -673,14 +791,25 @@ def on_post_compaction(
         f"on_post_compaction fired: new={new_id or '?'}, old={old_id or '?'}, "
         f"kind={kind or '?'}, reason={reason or '?'}"
     )
-    if not new_id or not old_id or old_id == new_id:
-        return  # Compaction kept the session id: nothing to migrate.
     tracer = get_tracer()
     if not tracer.is_enabled:
         return
-    if not tracer.migrate_session(old_id, new_id):
+    rotated = bool(new_id and old_id and old_id != new_id)
+    if rotated and not tracer.migrate_session(old_id, new_id):
         debug_log("  no in-flight state under the old id; nothing to migrate")
-        return
+        rotated = False
+    _emit_compaction(
+        tracer,
+        new_id or old_id,
+        old_id if old_id != new_id else "",
+        kind,
+        reason,
+        before_tokens,
+        after_tokens,
+        messages_removed,
+    )
+    if not rotated:
+        return  # Compaction kept the session id: nothing to migrate.
     # The re-keyed root was created under the old id: rewrite its identity
     # and mark the rotation, so backends and evaluators read the turn as one
     # continuation instead of a timed-out root plus a fresh one.
@@ -741,7 +870,7 @@ def on_agent_loop_stopped(
     if ps is not None:
         ps.note_stop(text)
     set_span_attributes(
-        tracer.spans.get_span(f"session:{session_id}"), {"hermes.turn.stop_reason": text}
+        tracer.spans.get_span(turn_key(session_id)), {"hermes.turn.stop_reason": text}
     )
 
 

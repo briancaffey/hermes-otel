@@ -34,6 +34,16 @@ MODULES = {
 # ── declarations and helpers ───────────────────────────────────────────
 
 
+def _the_search(bodies):
+    """The page's search, not the card query that follows it (#742)."""
+    return [
+        b
+        for b in bodies
+        if "SearchSpans" in b.get("query", "")
+        and not str((b.get("variables") or {}).get("filterCondition", "")).startswith("trace_id in")
+    ][-1]
+
+
 class TestPhoenix:
     def _adapter(self):
         return phoenix.PhoenixAdapter({"type": "phoenix", "endpoint": "http://localhost:6006"})
@@ -148,7 +158,7 @@ class TestPhoenix:
             }
         )
         out = a.search(StructuredFilter(status="error"), 0, 10, 5)
-        search = seen["bodies"][-1]
+        search = _the_search(seen["bodies"])
         assert (
             "rootSpansOnly" not in search["query"] and "orphanSpanAsRootSpan" not in search["query"]
         )
@@ -176,7 +186,7 @@ class TestPhoenix:
             }
         )
         a.search(StructuredFilter(status="error"), 0, 10, 5)
-        search = seen["bodies"][-1]
+        search = _the_search(seen["bodies"])
         assert "rootSpansOnly: $rootsOnly" in search["query"]
         assert (
             search["variables"]["rootsOnly"] is True

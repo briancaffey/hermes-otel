@@ -8,8 +8,8 @@ import { atom, host, queryClient, useQuery, useValue } from "@hermes/plugin-sdk"
 
 import { describeError, type ApiError } from "../core/errors";
 import type { FilterSupport } from "../core/params";
-import { LIVE } from "../core/params";
-import { LIVE_FILTERS, backendUsable, type BackendInfo, type Need, type SourceStatus } from "../core/sources";
+import { LOCAL, normalizeSource } from "../core/params";
+import { LOCAL_FILTERS, backendUsable, localReadable, type BackendInfo, type Need, type SourceStatus } from "../core/sources";
 import { detailFromBackend, detailFromLive, rowForTraceId, type TraceDetail } from "../core/trace-detail";
 import type { LiveTrace, TraceRow } from "../core/lib";
 import { findRoot } from "../core/lib";
@@ -43,7 +43,7 @@ export function usePollMs(): number | false {
 export const RECENT_HOURS = 1;
 export const RECENT_TURNS = 50;
 
-/** The newest turns of the last hour from the live store, refreshed while not paused. One cache entry for every surface that shows them. */
+/** The newest turns of the last hour from the local store, refreshed while not paused. One cache entry for every surface that shows them. */
 export function useRecentTurns(enabled: boolean) {
   const scope = useScope();
   return useQuery<TraceRow[]>({
@@ -62,17 +62,17 @@ export function fault(error: unknown): ApiError | null {
   return error ? describeError(error) : null;
 }
 
-/** `/live/status`: whether the in-process store is on and how much it holds. */
+/** `/local/status`: whether the in-process store is on and how much it holds. */
 export function useLiveStatus() {
   const scope = useScope();
   return useQuery<any>({ queryKey: [...scope, "live-status"], queryFn: () => client.liveStatus(), refetchInterval: usePollMs(), staleTime: 0, retry: 1 });
 }
 
 export type SourceInfo = {
-  /** `LIVE` or a backend's name. */
+  /** `LOCAL` or a backend's name. */
   source: string;
   setSource: (source: string) => void;
-  isLive: boolean;
+  isLocal: boolean;
   /** `/status` for the selected source; null until it answers. */
   status: SourceStatus | null;
   /** Every configured backend, usable or not. */
@@ -89,38 +89,44 @@ export type SourceInfo = {
 /** The data source every view reads from, with what the server says it can do. */
 export function useSourceInfo(): SourceInfo {
   const scope = useScope();
-  const chosen = useValue($source);
+  const chosen = normalizeSource(useValue($source));
   const q = useQuery<SourceStatus>({ queryKey: [...scope, "status", chosen], queryFn: () => client.status(chosen), staleTime: 30_000, retry: 1 });
   const status = q.data ?? null;
   const backends = status?.available || [];
-  // A remembered backend that is no longer configured reads as live.
-  const known = chosen === LIVE || !status || backends.some((b) => b.name === chosen);
-  const source = known ? chosen : LIVE;
-  const isLive = source === LIVE;
-  const backend = isLive ? null : backends.find((b) => b.name === source) || null;
+  // A remembered backend that is no longer configured reads as the local
+  // store; an unreadable local store (2.0 modes) reads as the first readable
+  // backend.
+  const known = chosen === LOCAL || !status || backends.some((b) => b.name === chosen);
+  let source = known ? chosen : LOCAL;
+  if (source === LOCAL && status && !localReadable(status)) {
+    const first = backends.find((b) => backendUsable(b, "traces"));
+    if (first) source = first.name;
+  }
+  const isLocal = source === LOCAL;
+  const backend = isLocal ? null : backends.find((b) => b.name === source) || null;
   return {
     source,
     setSource: (s) => $source.set(s),
-    isLive,
+    isLocal,
     status,
     backends,
     backend,
-    filters: isLive ? LIVE_FILTERS : backend?.filters || status?.filters || null,
+    filters: isLocal ? LOCAL_FILTERS : backend?.filters || status?.filters || null,
     error: fault(q.error),
-    serves: (need) => isLive || (!!backend && backendUsable(backend, need)),
+    serves: (need) => isLocal || (!!backend && backendUsable(backend, need)),
   };
 }
 
-/** One trace ready to draw, from the live store or a backend. Refreshes while the turn is still running. */
+/** One trace ready to draw, from the local store or a backend. Refreshes while the turn is still running. */
 export function useTraceDetail(source: string, traceId: string | null, row: TraceRow | null) {
   const scope = useScope();
   const pollMs = usePollMs();
-  const isLive = source === LIVE;
+  const isLocal = source === LOCAL;
   // A turn that has not finished keeps growing: follow it until its root span ends.
-  const unfinished = (data: any) => isLive && !!data && (!!data.trace?.partial || !findRoot(data.spans || []));
+  const unfinished = (data: any) => isLocal && !!data && (!!data.trace?.partial || !findRoot(data.spans || []));
   const q = useQuery<any>({
     queryKey: [...scope, "trace", source, traceId],
-    queryFn: () => (isLive ? client.liveTrace(traceId!) : client.backendTrace(source, traceId!)),
+    queryFn: () => (isLocal ? client.liveTrace(traceId!) : client.backendTrace(source, traceId!)),
     enabled: !!traceId,
     staleTime: 0,
     retry: 1,
@@ -128,7 +134,7 @@ export function useTraceDetail(source: string, traceId: string | null, row: Trac
   });
   let detail: TraceDetail | null = null;
   if (traceId) {
-    if (isLive) {
+    if (isLocal) {
       const trace: LiveTrace | null = q.data?.trace || (row?.raw as LiveTrace) || null;
       if (trace) detail = detailFromLive({ ...trace, traceId: String(trace.traceId ?? traceId) }, q.data ? q.data.spans || [] : null);
     } else {

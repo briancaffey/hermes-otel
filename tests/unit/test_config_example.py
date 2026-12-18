@@ -11,13 +11,13 @@ import logging
 import re
 from pathlib import Path
 
-from hermes_otel.plugin_config import LOGS_FLAT_TO_BLOCK, HermesOtelConfig, load_config
+from hermes_otel.plugin_config import FLAT_TO_BLOCK, HermesOtelConfig, load_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO_ROOT / "config.yaml.example"
 
 # Top-level keys that are not dataclass fields but are real config.
-_TOP_LEVEL_BLOCKS = {"logs"}
+_TOP_LEVEL_BLOCKS = {"logs", "local_store"}
 
 
 def _example_top_level_keys() -> set:
@@ -26,7 +26,7 @@ def _example_top_level_keys() -> set:
 
 
 def _example_block_leaves() -> set:
-    """Nested ``#   key:`` lines: the ``logs:`` block documents its fields by leaf name."""
+    """Nested ``#   key:`` lines: the ``logs:`` and ``local_store:`` blocks document their fields by leaf name."""
     text = EXAMPLE.read_text(encoding="utf-8")
     return set(re.findall(r"^#\s{2,}([a-z_]+):", text, flags=re.M))
 
@@ -38,7 +38,7 @@ def _fields() -> set:
 def _documented_fields() -> set:
     top = _example_top_level_keys()
     leaves = _example_block_leaves()
-    via_block = {flat for flat, path in LOGS_FLAT_TO_BLOCK.items() if path[-1] in leaves}
+    via_block = {flat for flat, (_block, path) in FLAT_TO_BLOCK.items() if path[-1] in leaves}
     return top | via_block
 
 

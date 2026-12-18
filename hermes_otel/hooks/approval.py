@@ -1,10 +1,11 @@
-"""Approval hooks: one ``approval.<pattern>`` span per human / guardian decision wait."""
+"""Approval hooks: one ``hermes.approval <pattern>`` span per human / guardian decision wait."""
 
 from __future__ import annotations
 
 from typing import Any, Dict
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import clip_joined, truncate_string
 from ._common import _emit_event, _fail_open, _preview_for, _resolve_session_id, get_tracer
@@ -104,7 +105,7 @@ def on_pre_approval_request(
 
     tracer.spans.mark_started(key)
     tracer.start_span(
-        name=f"approval.{pk}" if pk else "approval",
+        name=SN.approval(pk),
         key=key,
         kind="general",
         attributes=attributes,
@@ -173,6 +174,5 @@ def on_post_approval_response(
     metric_attrs = {"choice": verdict["choice"] or "unknown"}
     tracer.record_metric("approval_count", 1, metric_attrs)
     if duration_ms is not None:
-        tracer.record_metric("approval_duration", duration_ms, metric_attrs)
         tracer.record_metric("approval_wait_s", duration_ms / 1000.0, dict(metric_attrs))
     debug_log(f"  approval span ended: key={key}, choice={verdict['choice']}, dur={duration_ms}")

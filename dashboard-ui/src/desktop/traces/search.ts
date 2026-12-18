@@ -18,13 +18,13 @@ const BACKEND_POLL_MS = 15_000;
 export function useTraceSearch({
   filters,
   source,
-  isLive,
+  isLocal,
   enabled,
   limit = PAGE,
 }: {
   filters: TraceFilters;
   source: string;
-  isLive: boolean;
+  isLocal: boolean;
   enabled: boolean;
   limit?: number;
 }) {
@@ -42,9 +42,9 @@ export function useTraceSearch({
   const follow = !before && pollMs !== false;
   const q = useQuery<TracePage>({
     queryKey: [...scope, "traces", source, filters, limit, before],
-    queryFn: () => (isLive ? client.liveTraces(filters, limit, before) : client.searchTraces(filters, source, limit, before)),
+    queryFn: () => (isLocal ? client.liveTraces(filters, limit, before) : client.searchTraces(filters, source, limit, before)),
     enabled,
-    refetchInterval: follow ? (isLive ? pollMs : Math.max(pollMs, BACKEND_POLL_MS)) : false,
+    refetchInterval: follow ? (isLocal ? pollMs : Math.max(pollMs, BACKEND_POLL_MS)) : false,
     staleTime: 0,
     retry: 1,
     placeholderData: (previous) => previous,

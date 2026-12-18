@@ -1,0 +1,114 @@
+---
+sidebar_position: 2
+title: "Hermes Desktop"
+description: "Hermes Desktop 中的 OpenTelemetry 页面：实时轮次、带瀑布图检查器的 trace 搜索、会话、指标、日志、设置和版本，以及每个聊天旁的遥测面板。"
+---
+
+# Hermes Desktop
+
+Hermes Desktop 是 hermes-otel 的主要界面。插件在应用中添加一个 **OpenTelemetry** 页面。该页面读取[本地存储](/configuration/local-store)或已配置的后端，跟随应用的主题，并在每个聊天旁添加一个遥测面板。Hermes 已弃用它的 Web 仪表盘；在仍运行该仪表盘的地方，插件的 [Web 仪表盘标签页](/dashboard)依然可用。
+
+![Hermes Desktop 中的 Traces 列表](/img/desktop/traces-list.png)
+
+## 打开它 {#turn-it-on}
+
+Desktop 部分随插件一起提供（`hermes_otel/desktop/plugin.js`），无需额外下载。
+
+1. [安装并启用插件](/getting-started/installation)，然后重启网关，以挂载插件的 API 路由。
+2. 在 Hermes Desktop 中打开 **Settings → Plugins**，找到 **OpenTelemetry** 并打开它。如果安装插件时应用正开着，请先点击 **Rescan**，或在命令面板中运行 **Reload desktop plugins**。
+
+应用的导航中会出现 **OpenTelemetry** 条目。在任何位置按 <kbd>Cmd/Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> 都能打开它；你可以在应用的键盘设置中重新绑定该快捷键。
+
+无需其他配置。未配置后端时，页面读取本地存储。
+
+## 视图 {#the-views}
+
+页头包含数据源选择器、一个停止所有刷新的暂停按钮、一个刷新按钮，以及指向插件设置的链接。
+
+**数据源选择器。** 它列出 `Local store`，以及每个具有[查询适配器](/reference/query-api#which-backends-can-the-views-query)且[模式](/configuration/read-write-modes)允许读取的已配置后端。模式不是 `read_write` 的目的地会带有模式标记。图中的 `relay-phoenix` 是一个 `read_only` 条目，读取 NeMo Relay 的 Phoenix 项目。
+
+![数据源选择器，包含本地存储、一个读写 Phoenix 条目和一个只读 Phoenix 条目](/img/desktop/source-picker.png)
+
+| 视图 | 显示内容 |
+|---|---|
+| **Live** | 最近一小时：费用、token、轮次、span、错误、随时间变化的活动、按类型统计的 span，以及最新的轮次（包括仍在运行的轮次）。 |
+| **Traces** | 每个轮次一行，包含模型、span 数量、token 和距今时间。筛选条件：状态、类型、工具、模型、会话、最短耗时、自由文本；在后端上还可使用其查询语言、服务和仅根 span。筛选在输入时即时生效。新轮次不会让你正在阅读的页面移位。 |
+| **Sessions** | 每个会话一行，包含轮次、工具调用、token、费用、墙钟时间和错误。打开会话会显示其轮次，最早的在前。 |
+| **Metrics** | 插件各项指标的仪表盘，时间范围从 15 分钟到 30 天；还有一个可按任意属性分组查看单个指标的浏览器。 |
+| **Logs** | 日志行和事件，可按级别、logger、会话、trace 和文本筛选，提供跟随模式以及某一行前后的上下文。打开一行会显示其完整记录，并链接到对应的 trace 和会话。 |
+| **Setup** | 每个当前生效的设置及其来源（文件、环境变量或默认值），以及每个后端接收什么、视图能读回什么。只读。 |
+| **About** | 来自运行中进程的插件、Hermes、OpenTelemetry SDK 和语义约定版本；模式；每个目的地及其模式、写入和读取的信号；正在使用的配置文件；文档链接。 |
+
+![Live 视图](/img/desktop/live.png)
+
+![Sessions 视图](/img/desktop/sessions.png)
+
+![15 分钟范围的 Metrics 视图](/img/desktop/metrics.png)
+
+![打开了一行的 Logs 视图](/img/desktop/logs.png)
+
+![Setup 视图](/img/desktop/setup.png)
+
+![About 视图](/img/desktop/about.png)
+
+## trace 检查器 {#the-trace-inspector}
+
+打开一个轮次后，它显示在列表旁边，分为三部分：
+
+- **页头**：模型、token 和结果。**Turn details** 还会显示 token 拆分（输入、输出、推理、缓存）、费用、使用的工具，以及指向会话和该 trace 日志行的链接。委派任务的轮次会为每个智能体增加一个表格（参见[每个智能体的费用和 token](#cost-and-tokens-per-agent)）。
+- **瀑布图**：时间轴上的 span 树，按 span 类型着色，并标出错误。你可以按名称筛选、只显示错误、折叠子树，并用方向键移动。
+- **选中的 span**：按 span 类型给出的摘要（模型调用的消息、工具调用的参数和结果、审批的结果），按命名空间分组的所有属性，span 期间记录的日志行，以及原始记录。
+
+复杂值有三种查看方式，通过开关选择并会被记住：**Structured**（字段可折叠；字符串中的 Markdown、diff、文件内容、链接和 JSON 会按其格式渲染）、**JSON** 和 **Raw**。较长的值可能只记录预览（参见[内容采集](/configuration/conversation-capture)）；检查器会在被截断的字段末尾加上 `…`，并注明该值已被截断。
+
+![在检查器中选中的一个 terminal 工具调用](/img/desktop/trace-tool.png)
+
+![在检查器中选中的一个 chat span](/img/desktop/trace-chat.png)
+
+- Hermes 自行运行的轮次（例如后台的记忆和技能回顾）标记为 **background**。
+- 在后台启动的子智能体可能在其轮次结束后继续运行。瀑布图用虚线标出轮次的结束位置。
+- 全屏按钮让 trace 占满整个窗口。按 Escape 恢复布局。面板大小会被记住。
+
+下面的 trace 是一个委派了两个任务的轮次：共 35 个 span，其中两个是失败的工具调用。每个子智能体都有自己的 `invoke_agent hermes.session` 和自己的 `hermes.turn`。参见 [span 树](/architecture/span-hierarchy)。
+
+![全屏打开的 35 个 span 的 trace，选中了一个子智能体会话](/img/desktop/trace-fullscreen.png)
+
+页面也会跟随应用的浅色主题。
+
+![浅色主题下的一个工具调用](/img/desktop/trace-tool-light.png)
+
+## 聊天旁 {#beside-the-chat}
+
+- **遥测面板。** 打开聊天时，面板显示该聊天的会话：轮次、token、费用、工具调用、错误、时间及其轮次。如果关闭了面板，命令 **OpenTelemetry: Show the Telemetry pane beside the chat** 可以重新打开它。
+- **状态栏项。** 统计最近一小时的轮次和其中失败的轮次，并显示正在运行的轮次。点击它会打开页面。
+- **命令面板。** 打开页面或某个视图、显示当前聊天的会话、暂停或恢复更新、刷新，以及打开设置。
+
+![聊天旁的遥测面板](/img/desktop/chat-pane.png)
+
+## 每个智能体的费用和 token {#cost-and-tokens-per-agent}
+
+轮次的根 span 只统计父智能体自身的调用。每个子智能体的会话 span 统计其整个子树（`hermes.subagent.usage.*`、`hermes.subagent.api_call_count`、`hermes.subagent.cost.*`）。因此，页面将委派任务的轮次报告为根的数值加上其**顶层**委派。嵌套的委派已经包含在其父级的行中。
+
+| 位置 | 显示内容 |
+|---|---|
+| trace 详情（所有数据源） | token 和费用标为 *(main)*。**by agent** 表格列出 `main`、每个顶层委派一行（角色、模型、token、调用次数、费用；失败的子任务显示为红色），以及 **whole run**。只有每一行都有费用时，才显示整次运行的费用。 |
+| Live、Traces 和 Sessions（本地存储） | 行中增加 `+tokens · +cost · N sub-agents`，Live 的统计卡片包含子智能体。后端搜索只返回根 span，因此后端的行显示轮次自身的数值；打开轮次可查看表格。 |
+| 不拆分 | 仍在运行的轮次，或根 span 没有自身汇总的运行（以 `kanban.claim` 为根的 kanban 运行）。这些汇总已经累加了每个 `chat` span。 |
+
+## 设置 {#settings}
+
+**Settings → Plugins → OpenTelemetry** 保存页面自身的偏好设置。应用按机器保存这些设置。它们不会改变插件记录或导出的内容；那些在 `hermes_otel.yaml` 中设置（[配置](/configuration/overview)）。
+
+| 设置 | 默认值 | 含义 |
+|---|---|---|
+| Refresh every | 3 s | 视图读取新数据的频率。Metrics 每 30 秒刷新一次。 |
+| Open on | 上次的视图 | 页面打开时显示的视图。 |
+| MCP keep-alive pings | 隐藏 | 是否将 MCP keep-alive ping 列为轮次。 |
+| Status-bar item | 开 | 显示状态栏项。 |
+
+## 限制 {#limits}
+
+- 页面与应用所连接的 Hermes 后端通信。如果插件在那里没有启用，或安装后没有重启网关，视图会提示插件的 API 不可用。
+- 遥测面板按会话 id 匹配聊天。上下文压缩开始新的会话 id 后，之前的轮次仍留在旧 id 下。
+- 早于插件 SDK 的 Desktop 版本不会加载该页面。Web 仪表盘标签页不受影响。
+- 两个界面调用相同的 [Query API](/reference/query-api)，因此数值一致。只有 Web 仪表盘把状态保存在 URL 中。

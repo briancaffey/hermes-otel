@@ -7,7 +7,9 @@ import time
 import pytest
 from _helpers import parent_span_id as _parent_span_id
 from _helpers import span_by_name as _span_by_name
+from opentelemetry.trace import SpanKind, StatusCode
 
+from hermes_otel import span_names as SN
 from hermes_otel.hooks import (
     on_post_api_request,
     on_post_auxiliary_call,
@@ -25,8 +27,8 @@ from hermes_otel.plugin_config import HermesOtelConfig
 from hermes_otel.testing import build_inmemory_plugin, install_singleton
 
 
-class TestSessionContainsLlm:
-    def test_llm_is_child_of_session(self, inmemory_otel_setup):
+class TestSessionContainsTurn:
+    def test_turn_is_child_of_session(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
 
         on_session_start(session_id="s1", model="gpt-4", platform="cli")
@@ -57,14 +59,17 @@ class TestSessionContainsLlm:
         spans = exporter.get_finished_spans()
         assert len(spans) == 2
 
-        session_span = _span_by_name(spans, "agent")
-        llm_span = _span_by_name(spans, "llm.gpt-4")
+        session_span = _span_by_name(spans, SN.SESSION)
+        turn_span = _span_by_name(spans, SN.TURN)
 
-        assert _parent_span_id(llm_span) == session_span.context.span_id
+        assert _parent_span_id(turn_span) == session_span.context.span_id
+        assert _parent_span_id(session_span) is None
+        # A step that made no model request has no logical call.
+        assert not [s for s in spans if s.name == SN.LOGICAL_LLM_CALL]
 
 
-class TestLlmContainsApi:
-    def test_api_is_child_of_llm(self, inmemory_otel_setup):
+class TestLogicalCallContainsChat:
+    def test_chat_is_child_of_logical_call(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
 
         on_pre_llm_call(
@@ -119,14 +124,16 @@ class TestLlmContainsApi:
         spans = exporter.get_finished_spans()
         assert len(spans) == 2
 
-        llm_span = _span_by_name(spans, "llm.gpt-4")
-        api_span = _span_by_name(spans, "api.gpt-4")
+        llm_span = _span_by_name(spans, SN.LOGICAL_LLM_CALL)
+        api_span = _span_by_name(spans, "chat gpt-4")
 
         assert _parent_span_id(api_span) == llm_span.context.span_id
+        assert api_span.kind == SpanKind.CLIENT
+        assert llm_span.attributes["hermes.call_role"] == "primary"
 
 
-class TestApiContainsTool:
-    def test_tool_is_child_of_api(self, inmemory_otel_setup):
+class TestTurnContainsTool:
+    def test_tool_is_child_of_turn(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
 
         # LLM turn starts, then API call, then tool, then API ends, then LLM ends
@@ -184,15 +191,17 @@ class TestApiContainsTool:
         spans = exporter.get_finished_spans()
         assert len(spans) == 3
 
-        api_span = _span_by_name(spans, "api.gpt-4")
-        tool_span = _span_by_name(spans, "tool.bash")
+        logical = _span_by_name(spans, SN.LOGICAL_LLM_CALL)
+        tool_span = _span_by_name(spans, "execute_tool bash")
 
-        assert _parent_span_id(tool_span) == api_span.context.span_id
+        # The tool is the turn's child (the logical call's sibling), even when
+        # it starts while the request is still in flight.
+        assert _parent_span_id(tool_span) == _parent_span_id(logical)
 
 
 class TestFullHierarchy:
-    def test_four_level_nesting(self, inmemory_otel_setup):
-        """Session -> LLM -> API -> Tool, all correctly nested."""
+    def test_full_nesting(self, inmemory_otel_setup):
+        """Session -> turn -> logical call -> chat, and the tool under the turn."""
         exporter, _ = inmemory_otel_setup
 
         on_session_start(session_id="s1", model="gpt-4", platform="cli")
@@ -255,22 +264,24 @@ class TestFullHierarchy:
         )
 
         spans = exporter.get_finished_spans()
-        assert len(spans) == 4
+        assert len(spans) == 5
 
-        session = _span_by_name(spans, "agent")
-        llm = _span_by_name(spans, "llm.gpt-4")
-        api = _span_by_name(spans, "api.gpt-4")
-        tool = _span_by_name(spans, "tool.bash")
+        session = _span_by_name(spans, SN.SESSION)
+        turn = _span_by_name(spans, SN.TURN)
+        llm = _span_by_name(spans, SN.LOGICAL_LLM_CALL)
+        api = _span_by_name(spans, "chat gpt-4")
+        tool = _span_by_name(spans, "execute_tool bash")
 
-        # Verify parent chain: tool -> api -> llm -> session
-        assert _parent_span_id(tool) == api.context.span_id
+        assert _parent_span_id(tool) == turn.context.span_id
         assert _parent_span_id(api) == llm.context.span_id
-        assert _parent_span_id(llm) == session.context.span_id
+        assert _parent_span_id(llm) == turn.context.span_id
+        assert _parent_span_id(turn) == session.context.span_id
         assert _parent_span_id(session) is None  # root span
+        assert {s.status.status_code for s in spans} == {StatusCode.OK}
 
 
-class TestMultipleToolsUnderApi:
-    def test_sibling_tools_share_api_parent(self, inmemory_otel_setup):
+class TestMultipleToolsUnderTurn:
+    def test_sibling_tools_share_the_turn(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
 
         on_pre_llm_call(
@@ -329,19 +340,19 @@ class TestMultipleToolsUnderApi:
         spans = exporter.get_finished_spans()
         assert len(spans) == 4
 
-        api_span = _span_by_name(spans, "api.gpt-4")
-        tool_spans = [s for s in spans if s.name.startswith("tool.")]
+        logical = _span_by_name(spans, SN.LOGICAL_LLM_CALL)
+        tool_spans = [s for s in spans if s.name.startswith("execute_tool ")]
         assert len(tool_spans) == 2
 
         for tool_span in tool_spans:
-            assert _parent_span_id(tool_span) == api_span.context.span_id
+            assert _parent_span_id(tool_span) == _parent_span_id(logical)
 
 
 class TestCaptureConversationHistory:
-    """When ``capture_conversation_history`` is on, the llm span's
-    input.value carries the whole message list instead of just the last
-    user turn. Useful because the api.* spans don't expose message-level
-    detail.
+    """When ``capture_conversation_history`` is on, the turn's input.value
+    carries the whole message list instead of just the last user turn (2.0:
+    on ``hermes.turn``, where the 1.x ``llm.*`` span's input moved). Useful
+    because the chat spans don't expose message-level detail.
     """
 
     def _drive_llm_call(self, session_id, conversation_history, user_message="hi"):
@@ -383,7 +394,7 @@ class TestCaptureConversationHistory:
         ]
         self._drive_llm_call("s1", history, user_message="now do it again")
 
-        llm = _span_by_name(exporter.get_finished_spans(), "llm.gpt-4")
+        llm = _span_by_name(exporter.get_finished_spans(), SN.TURN)
         attrs = dict(llm.attributes)
         assert attrs.get("input.value") == "now do it again"
         assert "hermes.conversation.message_count" not in attrs
@@ -403,7 +414,7 @@ class TestCaptureConversationHistory:
         ]
         self._drive_llm_call("s2", history)
 
-        llm = _span_by_name(exporter.get_finished_spans(), "llm.gpt-4")
+        llm = _span_by_name(exporter.get_finished_spans(), SN.TURN)
         attrs = dict(llm.attributes)
         input_value = attrs.get("input.value", "")
         assert "an earlier assistant reply" in input_value
@@ -423,7 +434,7 @@ class TestCaptureConversationHistory:
         history = [{"role": "user", "content": "x" * 5000}]
         self._drive_llm_call("s3", history)
 
-        llm = _span_by_name(exporter.get_finished_spans(), "llm.gpt-4")
+        llm = _span_by_name(exporter.get_finished_spans(), SN.TURN)
         attrs = dict(llm.attributes)
         assert len(attrs["input.value"]) <= 200
         # Still valid JSON (#650): the message's content is clipped, not the string.
@@ -442,7 +453,7 @@ class TestCaptureConversationHistory:
         history = [{"role": "user", "content": f"turn {i} " + "x" * 200} for i in range(40)]
         self._drive_llm_call("s5", history)
 
-        attrs = dict(_span_by_name(exporter.get_finished_spans(), "llm.gpt-4").attributes)
+        attrs = dict(_span_by_name(exporter.get_finished_spans(), SN.TURN).attributes)
         hermes = json.loads(attrs["input.value"])
         genai = json.loads(attrs["gen_ai.input.messages"])
         dropped = attrs["hermes.conversation.dropped_messages"]
@@ -459,7 +470,7 @@ class TestCaptureConversationHistory:
 
         self._drive_llm_call("s4", [], user_message="solo turn")
 
-        llm = _span_by_name(exporter.get_finished_spans(), "llm.gpt-4")
+        llm = _span_by_name(exporter.get_finished_spans(), SN.TURN)
         attrs = dict(llm.attributes)
         assert attrs.get("input.value") == "solo turn"
         assert "hermes.conversation.message_count" not in attrs
@@ -467,8 +478,8 @@ class TestCaptureConversationHistory:
 
 class TestContinuationTurnSynthesizesAgent:
     """hermes fires on_session_start only on the first turn of a session.
-    Turns 2+ must still produce an ``agent`` root — not a loose ``llm.*``
-    root — so the UX in the backend UI stays consistent.
+    Turns 2+ must still produce the session and turn spans, so the UX in the
+    backend UI stays consistent.
     """
 
     def test_turn_without_session_start_synthesizes_agent(self, inmemory_otel_setup):
@@ -533,17 +544,19 @@ class TestContinuationTurnSynthesizesAgent:
         )
 
         spans = exporter.get_finished_spans()
-        # agent + llm + api = 3 spans.
-        assert len(spans) == 3
-        # One trace, rooted at agent.
+        # session + turn + logical + chat = 4 spans.
+        assert len(spans) == 4
+        # One trace, rooted at the session span.
         trace_ids = {s.context.trace_id for s in spans}
         assert len(trace_ids) == 1
 
-        agent = _span_by_name(spans, "agent")
-        llm = _span_by_name(spans, "llm.gpt-4")
-        api = _span_by_name(spans, "api.gpt-4")
+        session = _span_by_name(spans, SN.SESSION)
+        agent = _span_by_name(spans, SN.TURN)
+        llm = _span_by_name(spans, SN.LOGICAL_LLM_CALL)
+        api = _span_by_name(spans, "chat gpt-4")
 
-        assert _parent_span_id(agent) is None
+        assert _parent_span_id(session) is None
+        assert _parent_span_id(agent) == session.context.span_id
         assert _parent_span_id(llm) == agent.context.span_id
         assert _parent_span_id(api) == llm.context.span_id
         # The synthesized agent is tagged so it's easy to filter/audit.
@@ -552,7 +565,8 @@ class TestContinuationTurnSynthesizesAgent:
 
 class TestCrossThreadNesting:
     """hermes-agent dispatches hooks on worker threads; the session-keyed
-    parent stack must preserve agent > llm > api > tool nesting even when
+    parent stack must preserve session > turn > logical > chat (and the tool
+    under the turn) even when
     every hook fires on a different thread (where the ContextVar stack is
     empty).
     """
@@ -657,7 +671,7 @@ class TestCrossThreadNesting:
         )
 
         spans = exporter.get_finished_spans()
-        assert len(spans) == 4
+        assert len(spans) == 5
 
         # One single trace (all spans share a trace_id).
         trace_ids = {s.context.trace_id for s in spans}
@@ -665,15 +679,17 @@ class TestCrossThreadNesting:
             len(trace_ids) == 1
         ), f"expected 1 trace, got {len(trace_ids)}: {[s.name for s in spans]}"
 
-        agent = _span_by_name(spans, "agent")
-        llm = _span_by_name(spans, "llm.gpt-4")
-        api = _span_by_name(spans, "api.gpt-4")
-        tool = _span_by_name(spans, "tool.bash")
+        session = _span_by_name(spans, SN.SESSION)
+        agent = _span_by_name(spans, SN.TURN)
+        llm = _span_by_name(spans, SN.LOGICAL_LLM_CALL)
+        api = _span_by_name(spans, "chat gpt-4")
+        tool = _span_by_name(spans, "execute_tool bash")
 
-        assert _parent_span_id(agent) is None
+        assert _parent_span_id(session) is None
+        assert _parent_span_id(agent) == session.context.span_id
         assert _parent_span_id(llm) == agent.context.span_id
         assert _parent_span_id(api) == llm.context.span_id
-        assert _parent_span_id(tool) == api.context.span_id
+        assert _parent_span_id(tool) == agent.context.span_id
 
 
 class TestDisabledFamiliesReparent:
@@ -762,34 +778,42 @@ class TestDisabledFamiliesReparent:
 
     def test_default_tree(self, spans_with):
         assert spans_with() == {
-            "agent": None,
-            "llm.gpt-4": "agent",
-            "api.gpt-4": "llm.gpt-4",
-            "tool.terminal": "api.gpt-4",
+            SN.SESSION: None,
+            SN.TURN: SN.SESSION,
+            SN.LOGICAL_LLM_CALL: SN.TURN,
+            "chat gpt-4": SN.LOGICAL_LLM_CALL,
+            "execute_tool terminal": SN.TURN,
         }
 
-    def test_llm_disabled_api_parents_to_the_root(self, spans_with):
+    def test_llm_disabled_chat_parents_to_the_turn(self, spans_with):
         assert spans_with("llm") == {
-            "agent": None,
-            "api.gpt-4": "agent",
-            "tool.terminal": "api.gpt-4",
+            SN.SESSION: None,
+            SN.TURN: SN.SESSION,
+            "chat gpt-4": SN.TURN,
+            "execute_tool terminal": SN.TURN,
         }
 
-    def test_api_disabled_tool_parents_to_the_llm(self, spans_with):
+    def test_api_disabled_drops_only_the_chat_span(self, spans_with):
         assert spans_with("api") == {
-            "agent": None,
-            "llm.gpt-4": "agent",
-            "tool.terminal": "llm.gpt-4",
+            SN.SESSION: None,
+            SN.TURN: SN.SESSION,
+            SN.LOGICAL_LLM_CALL: SN.TURN,
+            "execute_tool terminal": SN.TURN,
         }
 
-    def test_llm_and_api_disabled_tool_parents_to_the_root(self, spans_with):
-        assert spans_with("llm", "api") == {"agent": None, "tool.terminal": "agent"}
+    def test_llm_and_api_disabled_tool_parents_to_the_turn(self, spans_with):
+        assert spans_with("llm", "api") == {
+            SN.SESSION: None,
+            SN.TURN: SN.SESSION,
+            "execute_tool terminal": SN.TURN,
+        }
 
     def test_tool_disabled_drops_only_the_tool_span(self, spans_with):
         assert spans_with("tool") == {
-            "agent": None,
-            "llm.gpt-4": "agent",
-            "api.gpt-4": "llm.gpt-4",
+            SN.SESSION: None,
+            SN.TURN: SN.SESSION,
+            SN.LOGICAL_LLM_CALL: SN.TURN,
+            "chat gpt-4": SN.LOGICAL_LLM_CALL,
         }
 
 
@@ -895,14 +919,21 @@ class TestForkTurnGetsItsOwnRoot:
         spans = exporter.get_finished_spans()
         fork_root = next(s for s in spans if s.attributes.get("hermes.turn.fork"))
         fork_spans = [s for s in spans if s.context.trace_id == fork_root.context.trace_id]
-        assert sorted(s.name for s in fork_spans) == [
-            "agent",
-            "api.gpt-4",
-            "api.gpt-4",
-            "tool.skill_view",
-        ]
+        assert sorted(s.name for s in fork_spans) == sorted(
+            [
+                SN.SESSION,
+                SN.TURN,
+                SN.LOGICAL_LLM_CALL,
+                SN.LOGICAL_LLM_CALL,
+                "chat gpt-4",
+                "chat gpt-4",
+                "execute_tool skill_view",
+            ]
+        )
         assert all(
-            _parent_span_id(s) == fork_root.context.span_id for s in fork_spans if s != fork_root
+            _parent_span_id(s) == fork_root.context.span_id
+            for s in fork_spans
+            if s.name in (SN.LOGICAL_LLM_CALL, "execute_tool skill_view")
         )
         assert fork_root.attributes["hermes.turn.exit_reason"] == "fork_final_reply"
         assert fork_root.attributes["hermes.turn.final_status"] == "completed"
@@ -916,12 +947,13 @@ class TestForkTurnGetsItsOwnRoot:
         _live_turn("s-fork2", "t-2")
 
         spans = exporter.get_finished_spans()
-        roots = [s for s in spans if _parent_span_id(s) is None]
+        roots = [s for s in spans if s.name == SN.TURN]
         assert [r.attributes.get("hermes.turn.fork") for r in roots] == [None, True, None]
         # Its one request had finished: the fork's loop had stopped, nothing was cut.
         assert roots[1].attributes["hermes.turn.final_status"] == "completed"
         assert roots[1].attributes["hermes.turn.exit_reason"] == "fork_no_reply"
-        assert len(spans) == 3 * 2 + 2
+        assert len([s for s in spans if _parent_span_id(s) is None]) == 3
+        assert len(spans) == 3 * 4
 
     def test_only_the_forks_own_final_text_closes_its_root(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
@@ -935,7 +967,9 @@ class TestForkTurnGetsItsOwnRoot:
         spans = exporter.get_finished_spans()
         fork_root = next(s for s in spans if s.attributes.get("hermes.turn.fork"))
         fork_spans = [s for s in spans if s.context.trace_id == fork_root.context.trace_id]
-        assert sorted(s.name for s in fork_spans) == ["agent"] + ["api.gpt-4"] * 3
+        assert sorted(s.name for s in fork_spans) == sorted(
+            [SN.SESSION, SN.TURN] + [SN.LOGICAL_LLM_CALL, "chat gpt-4"] * 3
+        )
         assert fork_root.attributes["hermes.turn.exit_reason"] == "fork_final_reply"
 
     def test_turn_announced_under_another_session_is_not_a_fork(self, inmemory_otel_setup):
@@ -974,9 +1008,12 @@ class TestForkTurnGetsItsOwnRoot:
         )
         _live_turn("s-fork4", "t-2")
 
-        agents = [s for s in exporter.get_finished_spans() if s.name == "agent"]
+        agents = [s for s in exporter.get_finished_spans() if s.name == "hermes.turn"]
         assert [a.attributes.get("hermes.turn.fork") for a in agents] == [None, True, None]
-        assert _parent_span_id(agents[2]) is None
+        sessions = {
+            s.context.span_id: s for s in exporter.get_finished_spans() if s.name == SN.SESSION
+        }
+        assert _parent_span_id(sessions[_parent_span_id(agents[2])]) is None
         assert len({a.context.trace_id for a in agents}) == 3
         # A request was in flight: Hermes cut the fork.
         assert agents[1].attributes["hermes.turn.final_status"] == "interrupted"
@@ -996,7 +1033,7 @@ class TestForkTurnGetsItsOwnRoot:
         fork_api = next(
             s
             for s in spans
-            if s.name == "api.gpt-4" and s.context.trace_id == fork_root.context.trace_id
+            if s.name == "chat gpt-4" and s.context.trace_id == fork_root.context.trace_id
         )
         assert fork_root.attributes["hermes.turn.final_status"] == "completed"
         assert fork_root.attributes["hermes.turn.exit_reason"] == "fork_no_reply"
@@ -1024,8 +1061,11 @@ class TestForkTurnGetsItsOwnRoot:
 
         spans = exporter.get_finished_spans()
         live_root = next(
-            s for s in spans if s.name == "agent" and not s.attributes.get("hermes.turn.fork")
+            s for s in spans if s.name == "hermes.turn" and not s.attributes.get("hermes.turn.fork")
         )
-        aux_span = next(s for s in spans if s.name == "api.gpt-4o-mini")
-        assert [link.attributes["hermes.link"] for link in aux_span.links] == ["turn_root"]
-        assert aux_span.links[0].context.span_id == live_root.context.span_id
+        # The live turn has ended: the call gets its own session span, linked to it.
+        aux_session = next(
+            s for s in spans if s.name == SN.SESSION and s.attributes.get("hermes.auxiliary.task")
+        )
+        assert [link.attributes["hermes.link"] for link in aux_session.links] == ["turn_root"]
+        assert aux_session.links[0].context.span_id == live_root.context.span_id

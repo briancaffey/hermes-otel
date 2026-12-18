@@ -1,10 +1,10 @@
 """Integration (#669): with ``content_capture: off`` and the three switches
 false, a turn's command lines, paths, URLs and error text reach no backend
-exporter and no live-store row, as spans or as events.
+exporter and no local-store row, as spans or as events.
 
 The settings are read from a ``hermes_otel.yaml`` by the real loader and the
 plugin is started through ``HermesOTelPlugin.init()`` (the real
-``build_pipeline`` wiring: the live store, then a batch processor per backend)
+``build_pipeline`` wiring: the local store, then a batch processor per backend)
 with only the OTLP exporter classes replaced by collectors. The hooks are
 driven with the kwargs Hermes passes.
 """
@@ -67,13 +67,13 @@ class _Metrics(_Collector):
     exported: list = []
 
 
-def _run_turn(tmp_path, monkeypatch, dashboard_live=True, **overrides):
+def _run_turn(tmp_path, monkeypatch, local_store_enabled=True, **overrides):
     """One turn with a shell command, a file read, a URL fetch, a failing
     tool, a failed API request and a failed sub-agent. Returns what was
-    exported and what the live store holds."""
+    exported and what the local store holds."""
     from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
-    import hermes_otel.live_store_registry as ls
+    import hermes_otel.local_store_registry as ls
     import hermes_otel.log_handler as log_handler
     import hermes_otel.pipeline as pipeline_mod
     import hermes_otel.tracer as tracer_mod
@@ -88,12 +88,14 @@ def _run_turn(tmp_path, monkeypatch, dashboard_live=True, **overrides):
     monkeypatch.setattr(
         pipeline_mod, "PeriodicExportingMetricReader", lambda exporter, **kw: InMemoryMetricReader()
     )
-    monkeypatch.setattr("hermes_otel.live_store._default_db_path", lambda: str(tmp_path / "l.db"))
-    monkeypatch.setattr(ls, "_LIVE_STORE", None)
+    monkeypatch.setattr("hermes_otel.local_store._default_db_path", lambda: str(tmp_path / "l.db"))
+    monkeypatch.setattr(ls, "_LOCAL_STORE", None)
 
     path = tmp_path / "hermes_otel.yaml"
-    overrides["dashboard_live"] = dashboard_live
-    path.write_text(YAML + "".join(f"{k}: {json.dumps(v)}\n" for k, v in overrides.items()))
+    overrides["local_store_enabled"] = local_store_enabled
+    path.write_text(
+        YAML + "".join(f"{k}: {json.dumps(v)}\n" for k, v in overrides.items()), encoding="utf-8"
+    )
     cfg = load_config(path=path)
     assert cfg.log_events and len(cfg.backends) == 1
     plugin = tracer_mod.HermesOTelPlugin(config=cfg)
@@ -158,7 +160,7 @@ def _run_turn(tmp_path, monkeypatch, dashboard_live=True, **overrides):
         )
         plugin.pipeline.tracer_provider.force_flush()
         plugin.pipeline.logger_provider.force_flush()
-        store = ls.get_live_store() if cfg.dashboard_live else None
+        store = ls.get_local_store() if cfg.local_store_enabled else None
         if store is not None:
             store.flush()
         return {
@@ -172,9 +174,9 @@ def _run_turn(tmp_path, monkeypatch, dashboard_live=True, **overrides):
             cls.exported = []  # hold no span past the test
         tracer_mod._tracer = prev
         plugin.shutdown()
-        if ls._LIVE_STORE is not None:
-            ls._LIVE_STORE.close()
-        ls._LIVE_STORE = None
+        if ls._LOCAL_STORE is not None:
+            ls._LOCAL_STORE.close()
+        ls._LOCAL_STORE = None
 
 
 def _span_text(span) -> str:
@@ -199,8 +201,8 @@ def _dump(out) -> dict:
     return {
         "exported spans": "\n".join(_span_text(s) for s in out["spans"]),
         "exported events": "\n".join(_log_text(rec) for rec in out["logs"]),
-        "live-store spans": json.dumps(out["store_spans"], default=str),
-        "live-store events": json.dumps(out["store_logs"], default=str),
+        "local-store spans": json.dumps(out["store_spans"], default=str),
+        "local-store events": json.dumps(out["store_logs"], default=str),
     }
 
 
@@ -215,10 +217,12 @@ def test_no_command_path_url_or_error_text_reaches_a_backend_or_the_store(
     assert "not recorded: tool commands, tool targets, error messages" in caplog.text
 
 
-def test_the_backend_exporter_omits_on_its_own_when_the_live_store_is_off(tmp_path, monkeypatch):
-    """No live store means no earlier pass over the span to share: the
+def test_the_backend_exporter_omits_on_its_own_when_the_local_store_is_off(tmp_path, monkeypatch):
+    """No local store means no earlier pass over the span to share: the
     exporter wrapper has to remove the text itself."""
-    out = _run_turn(tmp_path, monkeypatch, content_capture="off", dashboard_live=False, **STRICT)
+    out = _run_turn(
+        tmp_path, monkeypatch, content_capture="off", local_store_enabled=False, **STRICT
+    )
     assert out["spans"] and out["logs"] and not out["store_spans"]
     _assert_content_free(out)
 
@@ -230,21 +234,24 @@ def _assert_content_free(out) -> None:
 
     # What a trace needs is all still there: names, outcomes, error classes, model, session.
     by_name = {s.name: s for s in out["spans"]}
-    assert {"tool.terminal", "tool.read_file", "tool.web_extract", "tool.write_file"} <= set(
-        by_name
-    )
-    failed = by_name["tool.write_file"]
+    assert {
+        "execute_tool terminal",
+        "execute_tool read_file",
+        "execute_tool web_extract",
+        "execute_tool write_file",
+    } <= set(by_name)
+    failed = by_name["execute_tool write_file"]
     assert failed.attributes["tool.name"] == "write_file"
     assert failed.attributes["hermes.tool.outcome"] == "error"
     assert failed.status.status_code.name == "ERROR" and not failed.status.description
     assert "error.message" not in failed.attributes
-    root = next(s for s in out["spans"] if s.parent is None and s.name.startswith("agent"))
+    root = next(s for s in out["spans"] if s.name == "hermes.turn")
     assert root.attributes["hermes.turn.tool_count"] == 4
     assert "terminal" in root.attributes["hermes.turn.tools"]
     assert "hermes.turn.tool_commands" not in root.attributes
     assert "hermes.turn.tool_targets" not in root.attributes
     assert root.attributes["session.id"] == "s-669"
-    api = next(s for s in out["spans"] if s.name.startswith("api."))
+    api = next(s for s in out["spans"] if s.name.startswith("chat "))
     assert api.attributes["error.type"] and api.status.status_code.name == "ERROR"
     exc = next(ev for ev in api.events if ev.name == "exception")
     assert exc.attributes["exception.type"] == "RateLimitError"
@@ -270,8 +277,8 @@ def test_each_switch_removes_only_its_own_text(tmp_path, monkeypatch, switch, go
             assert marker not in text, f"{marker!r} reached the {where}"
     for marker in kept:
         assert marker in dump["exported spans"], f"{switch} also removed {marker!r}"
-        if marker != API_ERROR:  # on a span event, which the live store does not keep
-            assert marker in dump["live-store spans"], f"{switch} also removed {marker!r}"
+        if marker != API_ERROR:  # on a span event, which the local store does not keep
+            assert marker in dump["local-store spans"], f"{switch} also removed {marker!r}"
 
 
 def test_content_off_alone_keeps_them_and_keeps_the_subagent_summary_out(tmp_path, monkeypatch):
@@ -280,18 +287,18 @@ def test_content_off_alone_keeps_them_and_keeps_the_subagent_summary_out(tmp_pat
     out = _run_turn(tmp_path, monkeypatch, content_capture="off")
     dump = _dump(out)
     for marker in (COMMAND, PATH, URL, TOOL_ERROR):
-        assert marker in dump["exported spans"] and marker in dump["live-store spans"]
+        assert marker in dump["exported spans"] and marker in dump["local-store spans"]
     assert API_ERROR in dump["exported spans"] and API_ERROR in dump["exported events"]
     for where, text in dump.items():
         assert SUMMARY not in text, f"sub-agent summary reached the {where}"
-    sub = next(s for s in out["spans"] if s.name.startswith("subagent."))
+    sub = next(s for s in out["spans"] if s.attributes.get("hermes.span_kind") == "subagent")
     assert sub.status.description == "failed"
 
 
 def test_the_switches_work_in_full_mode_too(tmp_path, monkeypatch):
     """Independent of ``content_capture``: tool I/O stays, the three groups go."""
     out = _run_turn(tmp_path, monkeypatch, content_capture="full", **STRICT)
-    tool = next(s for s in out["spans"] if s.name == "tool.terminal")
+    tool = next(s for s in out["spans"] if s.name == "execute_tool terminal")
     assert COMMAND in tool.attributes["input.value"]  # content capture is its own switch
     for s in out["spans"]:
         assert not (set(s.attributes) & HermesOtelConfig(**STRICT).omitted_attributes()), s.name

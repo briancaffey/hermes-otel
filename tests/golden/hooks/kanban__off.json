@@ -101,30 +101,6 @@
    "name": "hermes.session.count",
    "unit": "{session}",
    "value": 2
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "kanban_block",
-    "profile": "golden",
-    "tool_name": "kanban_block"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "kanban_complete",
-    "profile": "golden",
-    "tool_name": "kanban_complete"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
   }
  ],
  "spans": [
@@ -231,6 +207,35 @@
     "gen_ai.conversation.id": "worker-a",
     "gen_ai.operation.name": "invoke_agent",
     "gen_ai.request.model": "gpt-4",
+    "hermes.execution_surface": "cli",
+    "hermes.platform": "cli",
+    "hermes.profile": "<hermes.profile>",
+    "hermes.session.kind": "session",
+    "hermes.session_id": "worker-a",
+    "llm.model_name": "gpt-4",
+    "openinference.span.kind": "AGENT",
+    "session.id": "worker-a",
+    "session_id": "worker-a",
+    "traceloop.span.kind": "agent"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "invoke_agent hermes.session",
+   "parent": null,
+   "span": "S5",
+   "status": {
+    "code": "OK"
+   },
+   "trace": "T3"
+  },
+  {
+   "attributes": {
+    "gen_ai.agent.name": "golden",
+    "gen_ai.conversation.id": "worker-a",
+    "gen_ai.operation.name": "invoke_agent",
+    "gen_ai.request.model": "gpt-4",
+    "hermes.execution_surface": "cli",
     "hermes.kanban.board": "default",
     "hermes.kanban.outcome": "completed",
     "hermes.kanban.run_id": "4",
@@ -248,10 +253,10 @@
     "hermes.turn.tools": "kanban_complete",
     "hermes.turn.trigger": "user",
     "llm.model_name": "gpt-4",
-    "openinference.span.kind": "AGENT",
+    "openinference.span.kind": "CHAIN",
     "session.id": "worker-a",
     "session_id": "worker-a",
-    "traceloop.span.kind": "agent",
+    "traceloop.span.kind": "workflow",
     "wandb.is_turn": true,
     "wandb.thread_id": "worker-a",
     "weave.agent.version": "<weave.agent.version>"
@@ -259,9 +264,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "agent",
-   "parent": null,
-   "span": "S5",
+   "name": "hermes.turn",
+   "parent": "S5",
+   "span": "S6",
    "status": {
     "code": "OK"
    },
@@ -273,6 +278,7 @@
     "gen_ai.operation.name": "execute_tool",
     "gen_ai.tool.call.id": "tc1",
     "gen_ai.tool.name": "kanban_complete",
+    "gen_ai.tool.type": "function",
     "hermes.tool.outcome": "completed",
     "hermes.tool.result.chars": 12,
     "openinference.span.kind": "TOOL",
@@ -284,9 +290,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "tool.kanban_complete",
-   "parent": "S5",
-   "span": "S6",
+   "name": "execute_tool kanban_complete",
+   "parent": "S6",
+   "span": "S7",
    "status": {
     "code": "OK"
    },
@@ -310,8 +316,8 @@
    "kind": "INTERNAL",
    "links": [],
    "name": "kanban.complete",
-   "parent": "S5",
-   "span": "S7",
+   "parent": "S6",
+   "span": "S8",
    "status": {
     "code": "OK"
    },
@@ -323,6 +329,35 @@
     "gen_ai.conversation.id": "worker-b",
     "gen_ai.operation.name": "invoke_agent",
     "gen_ai.request.model": "gpt-4",
+    "hermes.execution_surface": "cli",
+    "hermes.platform": "cli",
+    "hermes.profile": "<hermes.profile>",
+    "hermes.session.kind": "session",
+    "hermes.session_id": "worker-b",
+    "llm.model_name": "gpt-4",
+    "openinference.span.kind": "AGENT",
+    "session.id": "worker-b",
+    "session_id": "worker-b",
+    "traceloop.span.kind": "agent"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "invoke_agent hermes.session",
+   "parent": null,
+   "span": "S9",
+   "status": {
+    "code": "OK"
+   },
+   "trace": "T4"
+  },
+  {
+   "attributes": {
+    "gen_ai.agent.name": "golden",
+    "gen_ai.conversation.id": "worker-b",
+    "gen_ai.operation.name": "invoke_agent",
+    "gen_ai.request.model": "gpt-4",
+    "hermes.execution_surface": "cli",
     "hermes.kanban.board": "default",
     "hermes.kanban.outcome": "blocked",
     "hermes.kanban.run_id": "4",
@@ -340,10 +375,10 @@
     "hermes.turn.tools": "kanban_block",
     "hermes.turn.trigger": "user",
     "llm.model_name": "gpt-4",
-    "openinference.span.kind": "AGENT",
+    "openinference.span.kind": "CHAIN",
     "session.id": "worker-b",
     "session_id": "worker-b",
-    "traceloop.span.kind": "agent",
+    "traceloop.span.kind": "workflow",
     "wandb.is_turn": true,
     "wandb.thread_id": "worker-b",
     "weave.agent.version": "<weave.agent.version>"
@@ -351,9 +386,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "agent",
-   "parent": null,
-   "span": "S8",
+   "name": "hermes.turn",
+   "parent": "S9",
+   "span": "S10",
    "status": {
     "code": "OK"
    },
@@ -365,6 +400,7 @@
     "gen_ai.operation.name": "execute_tool",
     "gen_ai.tool.call.id": "tc1",
     "gen_ai.tool.name": "kanban_block",
+    "gen_ai.tool.type": "function",
     "hermes.tool.outcome": "completed",
     "hermes.tool.result.chars": 12,
     "openinference.span.kind": "TOOL",
@@ -376,9 +412,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "tool.kanban_block",
-   "parent": "S8",
-   "span": "S9",
+   "name": "execute_tool kanban_block",
+   "parent": "S10",
+   "span": "S11",
    "status": {
     "code": "OK"
    },
@@ -402,8 +438,8 @@
    "kind": "INTERNAL",
    "links": [],
    "name": "kanban.block",
-   "parent": "S8",
-   "span": "S10",
+   "parent": "S10",
+   "span": "S12",
    "status": {
     "code": "OK"
    },

@@ -22,7 +22,8 @@
 #     - type: otlp
 #       name: sigiro
 #       endpoint: http://localhost:4378/v1/traces
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Query it:
 #   curl -s -X POST http://localhost:9999/v1/query \
@@ -32,7 +33,7 @@
 
 services:
   sigiro:
-    image: ghcr.io/sigiroai/sigiro:${SIGIRO_VERSION:-latest}
+    image: ghcr.io/sigiroai/sigiro:0.1.0
     container_name: hermes-otel-sigiro
     restart: unless-stopped
     volumes:

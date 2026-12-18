@@ -26,8 +26,10 @@ Two parent stacks run in parallel:
 :meth:`SpanTracker.get_current_parent` prefers the session-keyed stack
 and falls back to the ContextVar.
 
-Span keys are namespaced strings: ``session:<session_id>``,
-``llm:<session_id>``, ``api:<task_id>``, ``aux:<request_id>``,
+Span keys are namespaced strings: ``session:<session_id>`` (the session
+scope span, :func:`session_scope_key`), ``turn:<session_id>`` (the turn,
+:func:`turn_key`), ``logical:<session_id>`` (the open model step,
+:func:`logical_key`), ``api:<task_id>``, ``aux:<request_id>``,
 ``<tool_name>:<tool_call_id>`` (the task id on a Hermes without tool-call
 ids), ``approval:<session_id>:<tool_call_id>``, ``skill:<session_id>:<name>``,
 ``human_input:<request_id>`` and ``subagent:<child_session_id>``. The same
@@ -42,19 +44,42 @@ import contextvars
 import threading
 import time
 from collections import OrderedDict
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 # Imported at module load on purpose: SpanTracker.end_span() needs Status /
 # StatusCode, and the plugin is unusable without the OTel API anyway, so
 # failing fast here beats a NameError on the first closed span.
 try:
-    from opentelemetry.trace import Status, StatusCode
+    from opentelemetry.trace import (
+        NonRecordingSpan,
+        SpanContext,
+        Status,
+        StatusCode,
+        TraceFlags,
+    )
 
     _OTEL_AVAILABLE = True
 except ImportError:  # pragma: no cover — the plugin is unusable without OTel
     _OTEL_AVAILABLE = False
     Status = None  # type: ignore[assignment]
     StatusCode = None  # type: ignore[assignment]
+    NonRecordingSpan = SpanContext = TraceFlags = None  # type: ignore[assignment]
+
+
+def _context_of(span: Any) -> Any:
+    """``span``'s valid SpanContext, or None."""
+    try:
+        ctx = span.get_span_context() if span is not None else None
+    except Exception:
+        return None
+    return ctx if ctx is not None and getattr(ctx, "is_valid", False) else None
+
+
+def _placeholder(ctx: Any) -> Any:
+    """A non-recording span carrying ``ctx`` (for log correlation), or None."""
+    if ctx is None or NonRecordingSpan is None:
+        return None
+    return NonRecordingSpan(ctx)
 
 
 # Per-context parent span stack. Using ContextVar (not threading.local)
@@ -66,6 +91,26 @@ except ImportError:  # pragma: no cover — the plugin is unusable without OTel
 _PARENT_STACK: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar(
     "hermes_otel_parent_stack", default=None
 )
+
+
+def turn_key(session_id: Any) -> str:
+    """The key of a session's open ``hermes.turn`` span."""
+    return f"turn:{session_id}"
+
+
+def session_scope_key(session_id: Any) -> str:
+    """The key of a session's ``invoke_agent hermes.session`` span (a top-level
+    session; a delegated child's lives under ``subagent:<child id>``)."""
+    return f"session:{session_id}"
+
+
+#: Keys whose span, once ended, is a session's latest context for log correlation.
+_CORRELATED_PREFIXES = ("turn:", "session:", "subagent:")
+
+
+def logical_key(session_id: Any) -> str:
+    """The key of a session's open ``hermes.logical_llm_call`` (one at a time)."""
+    return f"logical:{session_id}"
 
 
 SWEEP_REASONS = ("turn_end", "session_end", "turn_failed", "ttl", "shutdown")
@@ -117,6 +162,10 @@ class SpanTracker:
         # Raw terminal output size per tool key, recorded by the
         # transform_terminal_output observer and read back in post_tool_call.
         self._tool_output_chars: Dict[str, int] = {}
+        # Tool calls Hermes started with no ``tool_call_id``, by
+        # (tool name, task id): each one's span key and a mark of its
+        # arguments, so ``post_tool_call`` ends the span its call opened (#759).
+        self.pending_tool_calls: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
         # Sub-agent delegation registry: delegated child's session_id -> record
         # about the delegation span opened in the parent on ``subagent_start``
         # (``{"span", "context", "role", "parent_session_id"}``), so the child's
@@ -152,6 +201,23 @@ class SpanTracker:
         # session_id -> (perf_counter, epoch ns) of the last span that ended
         # under the session's open turn; dropped with the turn's keys.
         self._last_span_end: Dict[str, tuple] = {}
+        # Log correlation (#736). session_id -> SpanContext of the session's
+        # latest ended turn or session span (what a record logged after the
+        # turn, at finalize, carries), and session_id -> the ids reserved for
+        # the session's next session span (what a record logged before the
+        # session's first span carries; ``start_session_scope`` uses them).
+        # ``id_generator`` is the pipeline's ReservableIdGenerator, set by the
+        # tracer; ``reservations`` is off when a launcher parents the session
+        # span elsewhere (TRACEPARENT), whose trace id cannot be known early.
+        # ``trace_scope: session`` (#735): session_id -> perf_counter when the
+        # session's last turn ended, for every session span left open between
+        # turns. The idle sweep ends the span once this is older than
+        # ``session_idle_timeout_ms``; a new turn takes the entry out.
+        self._scope_idle_since: Dict[str, float] = {}
+        self._last_context: "OrderedDict[str, Any]" = OrderedDict()
+        self._reserved: "OrderedDict[str, Any]" = OrderedDict()
+        self.id_generator: Any = None
+        self.reservations = True
 
     # Per-session tables keyed by a session id Hermes may never close: the
     # same cap SessionState uses for its own.
@@ -292,6 +358,73 @@ class SpanTracker:
             live = [(sid, st[0]) for sid, st in self._session_parent_stacks.items() if st]
         return live[0] if len(live) == 1 else None
 
+    # ── Log correlation (#736) ───────────────────────────────────────────
+
+    def correlation_span(self, session_id: Optional[str]) -> Any:
+        """The span a log record or event of ``session_id`` should carry ids of.
+
+        The innermost open span of the session (its stack, else its open
+        session span, which in ``trace_scope: session`` outlives the turns);
+        else the session's latest ended turn (a record written after the turn,
+        or at finalize); else, for a delegated child, its delegation span; else,
+        for a session that has not opened a span in this process yet, a
+        placeholder carrying the ids reserved for its next session span, so a line Hermes logs before the first hook still lands
+        in the trace that follows. ``None`` when none applies.
+        """
+        if not session_id:
+            return None
+        sid = str(session_id)
+        with self._lock:
+            stack = self._session_parent_stacks.get(sid)
+            if stack:
+                return stack[-1]
+            scope = self._active_spans.get(session_scope_key(sid))
+            if scope is not None:
+                return scope
+            ctx = self._last_context.get(sid)
+            record = self._subagent_registry.get(sid) if ctx is None else None
+        if record is not None:
+            # A delegated child before its first span: its session span will
+            # open under the delegation, so the delegation's ids are the
+            # truthful ones (the reserved ids would not be used).
+            span = record.get("span")
+            if _context_of(span) is not None:
+                return span
+            return _placeholder(record.get("context"))
+        if ctx is None:
+            ctx = self.reserve_session_context(sid)
+        return _placeholder(ctx)
+
+    def remember_context(self, session_id: str, span: Any) -> None:
+        """Keep ``span``'s context as the session's latest ended span."""
+        ctx = _context_of(span)
+        if ctx is None or not session_id:
+            return
+        with self._lock:
+            self._remember(self._last_context, str(session_id), ctx)
+
+    def reserve_session_context(self, session_id: str) -> Any:
+        """The context reserved for ``session_id``'s next session span, made on
+        first use; ``None`` when reservations are off or the pipeline has no
+        reservable id generator."""
+        gen = self.id_generator
+        if gen is None or not self.reservations or SpanContext is None:
+            return None
+        with self._lock:
+            ctx = self._reserved.get(session_id)
+            if ctx is None:
+                trace_id, span_id = gen.reserve()
+                ctx = SpanContext(
+                    trace_id, span_id, is_remote=False, trace_flags=TraceFlags(TraceFlags.SAMPLED)
+                )
+                self._remember(self._reserved, session_id, ctx)
+            return ctx
+
+    def pop_reserved(self, session_id: str) -> Any:
+        """The ids reserved for ``session_id`` (and forget them), or None."""
+        with self._lock:
+            return self._reserved.pop(str(session_id), None)
+
     def drop_session(self, session_id: str) -> None:
         """Forget every per-session record for ``session_id``.
 
@@ -324,8 +457,9 @@ class SpanTracker:
         span — not a new one — closes the turn.
 
         The turn's start and last activity move as they are: the rotation
-        itself is not activity. Span keys that embed the session id follow it: the root
-        (``session:{old}``), an in-flight LLM call (``llm:{old}``), open
+        itself is not activity. Span keys that embed the session id follow it: the turn
+        (``turn:{old}``), its session scope (``session:{old}``), an open model
+        step (``logical:{old}``), open
         skill spans (``skill:{old}:…``) and a pending approval
         (``approval:{old}:…``) are renamed everywhere a key is stored (the
         active spans, their start times, the skill→key mapping and the
@@ -344,7 +478,7 @@ class SpanTracker:
             return False
 
         def rekeyed(key: str) -> str:
-            for family in ("session", "llm"):
+            for family in ("turn", "session", "logical"):
                 if key == f"{family}:{old_id}":
                     return f"{family}:{new_id}"
             for family in ("skill", "approval"):
@@ -357,7 +491,7 @@ class SpanTracker:
             if (
                 self._session_parent_stacks.get(new_id)
                 or self._turn_started_at.get(new_id)
-                or self._active_spans.get(f"session:{new_id}") is not None
+                or self._active_spans.get(turn_key(new_id)) is not None
             ):
                 return False
             moved = False
@@ -376,6 +510,7 @@ class SpanTracker:
                 # finds it.
                 self._subagent_registry,
                 self._delegation_active_at,
+                self._scope_idle_since,
             ):
                 value = per_session.pop(old_id, None)
                 if value is not None:
@@ -573,6 +708,30 @@ class SpanTracker:
                 if now - self._turn_active_at.get(sid, started) > ttl_seconds
             ]
 
+    # ── Session spans kept open between turns (trace_scope: session, #735) ──
+
+    def mark_scope_idle(self, session_id: str, since: Optional[float] = None) -> None:
+        """The session's turn ended and its session span stays open."""
+        with self._lock:
+            self._scope_idle_since[session_id] = since if since is not None else time.perf_counter()
+
+    def scope_busy(self, session_id: str) -> None:
+        """A turn opened under the session's open span."""
+        with self._lock:
+            self._scope_idle_since.pop(session_id, None)
+
+    def idle_scopes(self, timeout_seconds: float) -> list:
+        """Sessions whose open session span has had no turn for ``timeout_seconds``."""
+        with self._lock:
+            if not self._scope_idle_since:
+                return []
+            now = time.perf_counter()
+            return [
+                sid
+                for sid, since in self._scope_idle_since.items()
+                if now - since > timeout_seconds and sid not in self._turn_started_at
+            ]
+
     def link_key(self, session_id: str, key: str) -> None:
         """Remember that ``key`` was opened under ``session_id``."""
         with self._lock:
@@ -595,12 +754,12 @@ class SpanTracker:
 
     def idle_since(self, session_id: str) -> Optional[tuple]:
         """``(perf_counter, epoch ns)`` of the last span that ended under the
-        session's open turn, when nothing but the root and its skill windows is
+        session's open turn, when nothing but the session span, the turn and its skill windows is
         still open; ``None`` while a request or tool is in flight, or when no
         span of the turn has ended yet."""
         with self._lock:
             open_keys = self._session_keys.get(session_id) or ()
-            if any(not k.startswith(("session:", "skill:")) for k in open_keys):
+            if any(not k.startswith(("turn:", "session:", "skill:")) for k in open_keys):
                 return None
             return self._last_span_end.get(session_id)
 
@@ -641,6 +800,9 @@ class SpanTracker:
         """
         with self._lock:
             span = self._active_spans.pop(key, None)
+            ctx = _context_of(span) if span and key.startswith(_CORRELATED_PREFIXES) else None
+            if ctx is not None:
+                self._remember(self._last_context, key.split(":", 1)[1], ctx)
         if not span:
             return
 
@@ -678,8 +840,10 @@ class SpanTracker:
             self._session_skill_spans.clear()
             self._started_at.clear()
             self._tool_output_chars.clear()
+            self.pending_tool_calls.clear()
             self._subagent_registry.clear()
             self._delegation_active_at.clear()
+            self._scope_idle_since.clear()
         stack = _PARENT_STACK.get()
         if stack is not None:
             stack.clear()

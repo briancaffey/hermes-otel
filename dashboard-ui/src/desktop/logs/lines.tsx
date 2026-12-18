@@ -10,7 +10,7 @@ import * as React from "react";
 import { cn } from "@hermes/plugin-sdk";
 
 import { fmtAbsTime, fmtClock, fmtTimeAgo } from "../../core/lib";
-import { levelName, logKey, severityOf, type LogRec } from "../../core/logs-lib";
+import { emptyBodySummary, levelName, logKey, severityOf, type LogRec } from "../../core/logs-lib";
 
 import { useNarrow } from "../ui";
 import { LineDetail } from "./detail";
@@ -57,7 +57,7 @@ function LogLine({
           ) : null}
           <span className={cn("ho-log-msg", options.wrap && "ho-log-wrap")}>
             {!showLogger && line.event_name ? <span className="ho-log-event">{line.event_name} </span> : null}
-            {line.body}
+            {line.body || <span className="ho-muted">{emptyBodySummary(line)}</span>}
           </span>
         </button>
         {traceId && onOpenTrace ? (

@@ -31,7 +31,7 @@ class TestFirstChunk:
         on_session_end(
             session_id="s", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        api = _span_by_name(exporter.get_finished_spans(), "api.gpt-4")
+        api = _span_by_name(exporter.get_finished_spans(), "chat gpt-4")
         assert api.attributes["hermes.api.ttfc_ms"] == 350.0
 
     def test_non_streamed_or_bad_values_carry_nothing(self, inmemory_otel_setup):
@@ -41,7 +41,7 @@ class TestFirstChunk:
         on_session_end(
             session_id="s", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        api = _span_by_name(exporter.get_finished_spans(), "api.gpt-4")
+        api = _span_by_name(exporter.get_finished_spans(), "chat gpt-4")
         assert "hermes.api.ttfc_ms" not in api.attributes
 
     def test_seconds_helper(self):
@@ -66,7 +66,7 @@ class TestStoppedTurn:
         )
         plugin.register_turn("g1", started_at=time.perf_counter() - 10.0)
         plugin.sweep_expired_turns()
-        root = _span_by_name(exporter.get_finished_spans(), "agent")
+        root = _span_by_name(exporter.get_finished_spans(), "hermes.turn")
         assert root.attributes["hermes.turn.final_status"] == "interrupted"
         assert root.attributes["hermes.turn.stop_reason"] == "stop_command"
 
@@ -80,7 +80,7 @@ class TestStoppedTurn:
         on_session_end(
             session_id="g2", completed=False, interrupted=True, model="gpt-4", platform="telegram"
         )
-        root = _span_by_name(exporter.get_finished_spans(), "agent")
+        root = _span_by_name(exporter.get_finished_spans(), "hermes.turn")
         assert root.attributes["hermes.turn.final_status"] == "interrupted"
         assert root.attributes["hermes.turn.stop_reason"] == "new_session"
 
@@ -95,7 +95,7 @@ class TestStoppedTurn:
         on_session_start(session_id="g3", model="gpt-4", platform="cli")
         plugin.register_turn("g3", started_at=time.perf_counter() - 10.0)
         plugin.sweep_expired_turns()
-        root = _span_by_name(exporter.get_finished_spans(), "agent")
+        root = _span_by_name(exporter.get_finished_spans(), "hermes.turn")
         assert root.attributes["hermes.turn.final_status"] == "timed_out"
 
 
@@ -117,6 +117,6 @@ class TestVerifyNudges:
         on_session_end(
             session_id="v", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
-        root = _span_by_name(exporter.get_finished_spans(), "agent")
+        root = _span_by_name(exporter.get_finished_spans(), "hermes.turn")
         assert root.attributes["hermes.turn.verify_nudges"] == 2
         assert not any("/secret" in str(v) for v in root.attributes.values())

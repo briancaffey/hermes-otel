@@ -1,11 +1,12 @@
 """Metric arithmetic shared by the adapters (#403): native name → plugin
 instrument name, one series identity, cumulative counter samples →
-increases, and points → the live store's bucket shape, so every source
+increases, and points → the local store's bucket shape, so every source
 renders the same chart. :func:`fold_samples` is the whole epilogue of a
 raw-sample ``metrics_query`` (#515); the adapters only fetch and label."""
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any, Container, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from hermes_otel.buckets import bucketize  # noqa: F401  (the adapters import it from here)
@@ -31,12 +32,21 @@ _UNDERSCORE_SEGMENTS = ("gen_ai", "prompt_cache")
 LOOKBEHIND_S = 300
 
 
+@lru_cache(maxsize=1)
+def _flat_instrument_names() -> Dict[str, str]:
+    """Every plugin instrument's OTLP name by its Prometheus spelling without
+    suffixes (``gen_ai_execute_tool_duration`` → ``gen_ai.execute_tool.duration``)."""
+    from hermes_otel.instruments import _INSTRUMENTS
+
+    return {spec.name.replace(".", "_"): spec.name for spec in _INSTRUMENTS.values()}
+
+
 def otlp_metric_name(native: str) -> str:
     """The plugin's dotted instrument name behind a backend's native spelling,
     so the UI can match its curated panels on every source (#284).
 
     ``hermes_token_usage_total`` → ``hermes.token.usage``;
-    ``hermes_tool_duration_milliseconds_sum`` → ``hermes.tool.duration``;
+    ``gen_ai_execute_tool_duration_seconds_sum`` → ``gen_ai.execute_tool.duration``;
     a dotted name passes through. Best effort: the Prometheus translation
     appends ``_total`` to counters and the unit to everything with one.
     """
@@ -56,8 +66,14 @@ def otlp_metric_name(native: str) -> str:
         if base.endswith(suffix):
             base = base[: -len(suffix)]
             break
-    # Name segments that carry an underscore of their own (``gen_ai``,
-    # ``prompt_cache``) are kept whole; every other underscore was a dot.
+    # A plugin instrument whose name holds underscores of its own
+    # (``gen_ai.execute_tool.duration``, ``hermes.api.time_to_first_chunk``)
+    # is found by its flattened spelling first.
+    known = _flat_instrument_names().get(base)
+    if known:
+        return known
+    # Otherwise the name segments that carry an underscore of their own
+    # (``gen_ai``, ``prompt_cache``) are kept whole; every other underscore was a dot.
     toks = base.split("_")
     out: List[str] = []
     i = 0

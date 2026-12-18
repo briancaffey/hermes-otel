@@ -1,4 +1,4 @@
-// Logs tab (#186, #285): server-side search over the live store or a backend
+// Logs tab (#186, #285): server-side search over the local store or a backend
 // that serves logs, with level/logger/session/trace/text filters, absolute or
 // relative times, keyset paging, and trace ids that open the trace.
 //
@@ -50,7 +50,7 @@ import {
   type Bucket,
 } from "./core/logs-lib";
 import { useActive } from "./index";
-import { dedupe, type LogRec } from "./core/logs-lib";
+import { dedupe, emptyBodySummary, type LogRec } from "./core/logs-lib";
 export { dedupe };
 export type { LogRec };
 
@@ -125,7 +125,9 @@ export function LogRow({
             {l.logger}
           </span>
         ) : null}
-        <span className={cn("min-w-0 flex-1 text-foreground/90", wrap ? "whitespace-pre-wrap break-words" : "truncate")}>{l.body}</span>
+        <span className={cn("min-w-0 flex-1 text-foreground/90", wrap ? "whitespace-pre-wrap break-words" : "truncate")}>
+          {l.body || <span className="text-muted-foreground">{emptyBodySummary(l)}</span>}
+        </span>
         {hint ? (
           <span className="shrink-0 text-[10px] text-muted-foreground/70" title={`attributed by ${hint.title}`}>
             {hint.text}
@@ -269,7 +271,7 @@ export function SeveritySummary({ rows, buckets }: { rows: LogRec[]; buckets: Bu
 }
 
 export function LogsPage() {
-  const { source, setSource, status, isLive } = useSource();
+  const { source, setSource, status, isLocal } = useSource();
   const active = useActive();
   const initialNav = readNav();
   const [filters, setFilters] = useState<LogFilters>(() => logFiltersFromNav(initialNav));
@@ -297,7 +299,7 @@ export function LogsPage() {
   const inflight = useRef(false);
   const before = cursors.length ? cursors[cursors.length - 1] : null;
   const onNewestPage = cursors.length === 0;
-  const canQuery = servesLogs(status, source, isLive);
+  const canQuery = servesLogs(status, source, isLocal);
 
   // Keep the URL in step with what is applied: filters, page size, cursor stack.
   useEffect(() => {
@@ -322,7 +324,7 @@ export function LogsPage() {
     if (!canQuery || inflight.current) return;
     inflight.current = true;
     try {
-      if (isLive) {
+      if (isLocal) {
         const st = await client.liveStatus();
         setLive(st && st.live !== false);
         if (!st || st.live === false) return;
@@ -338,7 +340,7 @@ export function LogsPage() {
       inflight.current = false;
       setLoaded(true);
     }
-  }, [applied, before, canQuery, isLive, pageSize, source]);
+  }, [applied, before, canQuery, isLocal, pageSize, source]);
   useEffect(() => {
     load();
   }, [load]);
@@ -453,7 +455,8 @@ export function LogsPage() {
       <div className="space-y-3">
         {header}
         <Empty title="This source does not serve logs">
-          Pick the Live source{availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves logs"}.
+          Pick the Local store source
+          {availableSources.length ? ` or one of: ${availableSources.join(", ")}` : ", or configure a backend whose adapter serves logs"}.
         </Empty>
       </div>
     );
@@ -542,9 +545,9 @@ export function LogsPage() {
         </div>
       </form>
       {error ? <ErrorBanner error={error} prefix="Logs" /> : null}
-      {isLive && live === false ? (
-        <Empty title="Live store unavailable">
-          Set <span className="font-mono">dashboard_live: true</span> and <span className="font-mono">logs.capture: true</span> (or{" "}
+      {isLocal && live === false ? (
+        <Empty title="Local store unavailable">
+          Set <span className="font-mono">local_store.enabled: true</span> and <span className="font-mono">logs.capture: true</span> (or{" "}
           <span className="font-mono">logs.events.enabled: true</span>), then run a turn.
         </Empty>
       ) : logs.length === 0 && loaded && !error ? (
@@ -553,7 +556,7 @@ export function LogsPage() {
             <Button variant="outline" size="sm" onClick={newer}>
               ← Back to the newer page
             </Button>
-          ) : isLive ? (
+          ) : isLocal ? (
             <>
               Set <span className="font-mono">logs.capture: true</span> or <span className="font-mono">logs.events.enabled: true</span> in the plugin config and
               run a turn — the agent's log lines and events stream here. Lines written while a turn is in flight carry its trace and session id; click a line

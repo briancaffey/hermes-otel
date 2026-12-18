@@ -29,7 +29,7 @@
    "body": "turn 1 completed",
    "event_name": "hermes.turn.end",
    "severity": "INFO",
-   "span": "S1",
+   "span": "S2",
    "trace": "T1"
   },
   {
@@ -46,7 +46,7 @@
    "body": "turn 1 started",
    "event_name": "hermes.turn.start",
    "severity": "INFO",
-   "span": "S1",
+   "span": "S2",
    "trace": "T1"
   },
   {
@@ -72,7 +72,7 @@
    "body": "chat gpt-4 (10/5 tokens)",
    "event_name": "gen_ai.client.inference.operation.details",
    "severity": "INFO",
-   "span": "S3",
+   "span": "S4",
    "trace": "T1"
   },
   {
@@ -92,7 +92,25 @@
    "body": "tool skill_view completed",
    "event_name": "hermes.tool.call",
    "severity": "INFO",
-   "span": "S4",
+   "span": "S5",
+   "trace": "T1"
+  },
+  {
+   "attributes": {
+    "event.name": "skill.load",
+    "gen_ai.conversation.id": "20261012_090000_golden",
+    "gen_ai.tool.call.id": "sk1",
+    "gen_ai.tool.name": "skill_view",
+    "hermes.log.attribution": "context",
+    "hermes.platform": "cli",
+    "hermes.session_id": "20261012_090000_golden",
+    "hermes.skill.name": "golden_skill",
+    "hermes.skill.source": "skill_view"
+   },
+   "body": "skill golden_skill loaded",
+   "event_name": "skill.load",
+   "severity": "INFO",
+   "span": "S5",
    "trace": "T1"
   },
   {
@@ -112,7 +130,7 @@
    "body": "tool terminal completed",
    "event_name": "hermes.tool.call",
    "severity": "INFO",
-   "span": "S6",
+   "span": "S7",
    "trace": "T1"
   }
  ],
@@ -350,30 +368,6 @@
    "name": "hermes.token.usage",
    "unit": "{token}",
    "value": 5
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "skill_view",
-    "profile": "golden",
-    "tool_name": "skill_view"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
-  },
-  {
-   "attributes": {
-    "gen_ai.tool.name": "terminal",
-    "profile": "golden",
-    "tool_name": "terminal"
-   },
-   "bucket_counts": "<measured>",
-   "count": 1,
-   "name": "hermes.tool.duration",
-   "sum": "<num>",
-   "unit": "ms"
   }
  ],
  "spans": [
@@ -385,10 +379,51 @@
     "gen_ai.provider.name": "openai",
     "gen_ai.request.model": "gpt-4",
     "gen_ai.response.model": "gpt-4",
+    "gen_ai.usage.input_tokens": 10,
+    "gen_ai.usage.output_tokens": 5,
+    "gen_ai.usage.total_tokens": 15,
+    "hermes.execution_surface": "cli",
+    "hermes.platform": "cli",
+    "hermes.profile": "<hermes.profile>",
+    "hermes.provider": "openai",
+    "hermes.session.kind": "session",
+    "hermes.session_id": "20261012_090000_golden",
+    "hermes.turn.number": 1,
+    "input.value": "hello",
+    "llm.model_name": "gpt-4",
+    "llm.provider": "openai",
+    "openinference.span.kind": "AGENT",
+    "output.value": "final answer",
+    "session.id": "20261012_090000_golden",
+    "session_id": "20261012_090000_golden",
+    "traceloop.span.kind": "agent"
+   },
+   "events": [],
+   "kind": "INTERNAL",
+   "links": [],
+   "name": "invoke_agent hermes.session",
+   "parent": null,
+   "span": "S1",
+   "status": {
+    "code": "OK"
+   },
+   "trace": "T1"
+  },
+  {
+   "attributes": {
+    "gen_ai.agent.name": "golden",
+    "gen_ai.conversation.id": "20261012_090000_golden",
+    "gen_ai.input.messages": "[{\"role\": \"user\", \"parts\": [{\"type\": \"text\", \"content\": \"hello\"}]}]",
+    "gen_ai.operation.name": "invoke_agent",
+    "gen_ai.output.messages": "[{\"role\": \"assistant\", \"parts\": [{\"type\": \"text\", \"content\": \"final answer\"}], \"finish_reason\": \"stop\"}]",
+    "gen_ai.provider.name": "openai",
+    "gen_ai.request.model": "gpt-4",
+    "gen_ai.response.model": "gpt-4",
     "gen_ai.system": "openai",
     "gen_ai.usage.input_tokens": 10,
     "gen_ai.usage.output_tokens": 5,
     "gen_ai.usage.total_tokens": 15,
+    "hermes.execution_surface": "cli",
     "hermes.llm.output.chars": 12,
     "hermes.platform": "cli",
     "hermes.profile": "<hermes.profile>",
@@ -414,11 +449,11 @@
     "llm.token_count.completion": 5,
     "llm.token_count.prompt": 10,
     "llm.token_count.total": 15,
-    "openinference.span.kind": "AGENT",
+    "openinference.span.kind": "CHAIN",
     "output.value": "final answer",
     "session.id": "20261012_090000_golden",
     "session_id": "20261012_090000_golden",
-    "traceloop.span.kind": "agent",
+    "traceloop.span.kind": "workflow",
     "wandb.is_turn": true,
     "wandb.thread_id": "20261012_090000_golden",
     "weave.agent.version": "<weave.agent.version>"
@@ -426,9 +461,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "agent",
-   "parent": null,
-   "span": "S1",
+   "name": "hermes.turn",
+   "parent": "S1",
+   "span": "S2",
    "status": {
     "code": "OK"
    },
@@ -437,30 +472,27 @@
   {
    "attributes": {
     "gen_ai.conversation.id": "20261012_090000_golden",
-    "gen_ai.input.messages": "[{\"role\": \"user\", \"parts\": [{\"type\": \"text\", \"content\": \"hello\"}]}]",
     "gen_ai.operation.name": "chat",
-    "gen_ai.output.messages": "[{\"role\": \"assistant\", \"parts\": [{\"type\": \"text\", \"content\": \"final answer\"}], \"finish_reason\": \"stop\"}]",
     "gen_ai.provider.name": "openai",
     "gen_ai.request.model": "gpt-4",
-    "gen_ai.response.model": "gpt-4",
     "gen_ai.system": "openai",
+    "hermes.call_role": "primary",
     "hermes.provider": "openai",
+    "hermes.query_source": "main",
     "hermes.turn.number": 1,
-    "input.value": "hello",
     "llm.model_name": "gpt-4",
     "llm.provider": "openai",
-    "openinference.span.kind": "LLM",
-    "output.value": "final answer",
+    "openinference.span.kind": "CHAIN",
     "session.id": "20261012_090000_golden",
     "session_id": "20261012_090000_golden",
-    "traceloop.span.kind": "task"
+    "traceloop.span.kind": "workflow"
    },
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "llm.gpt-4",
-   "parent": "S1",
-   "span": "S2",
+   "name": "hermes.logical_llm_call",
+   "parent": "S2",
+   "span": "S3",
    "status": {
     "code": "OK"
    },
@@ -481,6 +513,7 @@
     "gen_ai.usage.input_tokens": 10,
     "gen_ai.usage.output_tokens": 5,
     "gen_ai.usage.total_tokens": 15,
+    "hermes.call_role": "primary",
     "hermes.provider": "openai",
     "hermes.query_source": "main",
     "hermes.turn.number": 1,
@@ -503,11 +536,11 @@
     "traceloop.span.kind": "task"
    },
    "events": [],
-   "kind": "INTERNAL",
+   "kind": "CLIENT",
    "links": [],
-   "name": "api.gpt-4",
-   "parent": "S2",
-   "span": "S3",
+   "name": "chat gpt-4",
+   "parent": "S3",
+   "span": "S4",
    "status": {
     "code": "OK"
    },
@@ -521,6 +554,7 @@
     "gen_ai.tool.call.id": "sk1",
     "gen_ai.tool.call.result": "{\"success\": true}",
     "gen_ai.tool.name": "skill_view",
+    "gen_ai.tool.type": "function",
     "hermes.skill.name": "golden_skill",
     "hermes.skill.source": "skill_view",
     "hermes.tool.outcome": "completed",
@@ -537,9 +571,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "tool.skill_view",
-   "parent": "S3",
-   "span": "S4",
+   "name": "execute_tool skill_view",
+   "parent": "S2",
+   "span": "S5",
    "status": {
     "code": "OK"
    },
@@ -560,9 +594,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "skill.golden_skill",
-   "parent": "S1",
-   "span": "S5",
+   "name": "hermes.skill golden_skill",
+   "parent": "S2",
+   "span": "S6",
    "status": {
     "code": "OK"
    },
@@ -576,6 +610,7 @@
     "gen_ai.tool.call.id": "tc1",
     "gen_ai.tool.call.result": "{\"output\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
     "gen_ai.tool.name": "terminal",
+    "gen_ai.tool.type": "function",
     "hermes.preview.output.original_chars": 30031,
     "hermes.preview.output.truncated": true,
     "hermes.terminal.env_type": "local",
@@ -597,9 +632,9 @@
    "events": [],
    "kind": "INTERNAL",
    "links": [],
-   "name": "tool.terminal",
-   "parent": "S3",
-   "span": "S6",
+   "name": "execute_tool terminal",
+   "parent": "S2",
+   "span": "S7",
    "status": {
     "code": "OK"
    },

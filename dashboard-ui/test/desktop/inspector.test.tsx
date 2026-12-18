@@ -34,7 +34,7 @@ const span = (id: string, parent: string | null, name: string, startMs: number, 
   });
 
 const SPANS = [
-  span("root", null, "agent", 0, 4000, {
+  span("root", null, "hermes.turn", 0, 4000, {
     "hermes.session_id": "sess-1",
     "gen_ai.request.model": "gpt-4o-mini",
     "gen_ai.usage.total_tokens": 1500,
@@ -49,7 +49,7 @@ const SPANS = [
     "input.value": "list the files",
     "output.value": "Here they are.",
   }),
-  span("llm", "root", "api.chat", 100, 1500, {
+  span("llm", "root", "chat gpt-4o-mini", 100, 1500, {
     "gen_ai.request.model": "gpt-4o-mini",
     "gen_ai.usage.total_tokens": 900,
     "llm.input_messages": JSON.stringify([
@@ -60,7 +60,7 @@ const SPANS = [
   span(
     "tool",
     "root",
-    "tool.terminal",
+    "execute_tool terminal",
     1600,
     2600,
     { "tool.name": "terminal", "hermes.tool.outcome": "error", "error.message": "permission denied", "input.value": '{"cmd":"ls /root"}' },
@@ -71,8 +71,8 @@ const SPANS = [
 
 const LIVE_ROUTES = {
   "/status": STATUS,
-  "/live/traces/t1": { trace: liveTrace({ rootName: "agent", error: true, durationMs: 4000, spanCount: 4 }), spans: SPANS },
-  "/live/logs/search": {
+  "/local/traces/t1": { trace: liveTrace({ rootName: "hermes.turn", error: true, durationMs: 4000, spanCount: 4 }), spans: SPANS },
+  "/local/logs/search": {
     logs: [
       { seq: 1, time_unix_nano: T0 + 1.7e9, level: "ERROR", logger: "tools", body: "terminal failed", trace_id: "t1", span_id: "tool" },
       { seq: 2, time_unix_nano: T0 + 0.2e9, level: "INFO", logger: "agent", body: "calling the model", trace_id: "t1", span_id: "llm" },
@@ -82,7 +82,7 @@ const LIVE_ROUTES = {
 
 async function open(routes: Record<string, unknown> = LIVE_ROUTES, props: Partial<React.ComponentProps<typeof TraceInspector>> = {}) {
   const calls = serve(routes).calls;
-  view = await mount(<TraceInspector traceId="t1" row={null} source="live" onClose={() => undefined} {...props} />);
+  view = await mount(<TraceInspector traceId="t1" row={null} source="local" onClose={() => undefined} {...props} />);
   return calls;
 }
 
@@ -120,7 +120,7 @@ describe("TraceInspector header", () => {
     await open();
     await click(view!, "Turn details");
     const text = view!.el.querySelector(".ho-insp-head")!.textContent || "";
-    expect(view!.el.querySelector(".ho-insp-title")?.textContent).toBe("agent");
+    expect(view!.el.querySelector(".ho-insp-title")?.textContent).toBe("hermes.turn");
     expect(text).toContain("error");
     expect(text).toContain("4.00s");
     expect(text).toContain("gpt-4o-mini");
@@ -144,7 +144,7 @@ describe("TraceInspector header", () => {
 
   it("says when the cost was not priced rather than showing a figure", async () => {
     const root = { ...SPANS[0], attributes: { ...SPANS[0].attributes, "hermes.cost.usage": undefined, "hermes.cost.status": "unknown" } };
-    await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [root] } });
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: [root] } });
     expect(view!.text()).toContain("no pricing data");
   });
 
@@ -156,12 +156,13 @@ describe("TraceInspector header", () => {
   });
 
   it("draws the agent breakdown when the turn delegated", async () => {
-    const sub = span("sub", "root", "subagent.planner", 200, 900, {
+    const sub = span("sub", "root", "invoke_agent hermes.session", 200, 900, {
+      "hermes.span_kind": "subagent",
       "hermes.subagent.role": "planner",
       "hermes.subagent.usage.total_tokens": 400,
       "hermes.subagent.cost.usage": 0.01,
     });
-    await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub] } });
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub] } });
     await click(view!, "Turn details");
     const table = view!.el.querySelector("table[aria-label='Cost and tokens by agent']");
     expect(table?.textContent).toContain("planner");
@@ -173,9 +174,9 @@ describe("TraceInspector header", () => {
 describe("TraceInspector waterfall", () => {
   it("draws one row per span in tree order with the root selected", async () => {
     await open();
-    expect(rows()).toEqual(["agent", "api.chat", "tool.terminal", "subprocess"]);
-    expect(selectedRow()).toBe("agent");
-    expect(panelName()).toBe("agent");
+    expect(rows()).toEqual(["hermes.turn", "chat gpt-4o-mini", "execute_tool terminal", "subprocess"]);
+    expect(selectedRow()).toBe("hermes.turn");
+    expect(panelName()).toBe("hermes.turn");
     expect(view!.el.querySelectorAll(".ho-wf-bar-error")).toHaveLength(1);
     expect(view!.el.querySelector(".ho-wf-axis")?.textContent).toContain("4.00s");
   });
@@ -183,26 +184,26 @@ describe("TraceInspector waterfall", () => {
   it("filters by name and to errors, keeping ancestors for context", async () => {
     await open();
     await type("Filter spans", "subproc");
-    expect(rows()).toEqual(["agent", "tool.terminal", "subprocess"]);
+    expect(rows()).toEqual(["hermes.turn", "execute_tool terminal", "subprocess"]);
     expect(view!.el.querySelectorAll(".ho-wf-context")).toHaveLength(2);
     await type("Filter spans", "");
     await click(view!, "Errors 1");
-    expect(rows()).toEqual(["agent", "tool.terminal"]);
+    expect(rows()).toEqual(["hermes.turn", "execute_tool terminal"]);
   });
 
   it("folds a subtree from the keyboard and moves the selection with the arrows", async () => {
     await open();
     await key("ArrowDown");
-    expect(selectedRow()).toBe("api.chat");
+    expect(selectedRow()).toBe("chat gpt-4o-mini");
     await key("ArrowDown");
-    expect(selectedRow()).toBe("tool.terminal");
-    expect(panelName()).toBe("tool.terminal");
+    expect(selectedRow()).toBe("execute_tool terminal");
+    expect(panelName()).toBe("execute_tool terminal");
     await key("ArrowLeft");
-    expect(rows()).toEqual(["agent", "api.chat", "tool.terminal"]);
+    expect(rows()).toEqual(["hermes.turn", "chat gpt-4o-mini", "execute_tool terminal"]);
     await key("ArrowRight");
     expect(rows()).toContain("subprocess");
     await click(view!, "Collapse all");
-    expect(rows()).toEqual(["agent"]);
+    expect(rows()).toEqual(["hermes.turn"]);
     await click(view!, "Expand all");
     expect(rows()).toHaveLength(4);
   });
@@ -210,9 +211,9 @@ describe("TraceInspector waterfall", () => {
 
 describe("TraceInspector background work", () => {
   it("marks where the turn ended when a background sub-agent ran on after it", async () => {
-    const sub = span("sub", "root", "subagent.leaf", 3000, 9000, { "hermes.subagent.role": "leaf" });
-    const child = span("subroot", "sub", "agent", 3200, 8800, {});
-    await open({ ...LIVE_ROUTES, "/live/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub, child] } });
+    const sub = span("sub", "root", "invoke_agent hermes.session", 3000, 9000, { "hermes.span_kind": "subagent", "hermes.subagent.role": "leaf" });
+    const child = span("subroot", "sub", "hermes.turn", 3200, 8800, {});
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub, child] } });
     expect(view!.el.querySelector(".ho-wf-note")?.textContent).toBe("The turn ended at 4.00s. A sub-agent it started in the background ran on for 5.00s more.");
     const marks = [...view!.el.querySelectorAll<HTMLElement>(".ho-wf-mark")];
     expect(marks.length).toBe(view!.el.querySelectorAll("[role=treeitem]").length);
@@ -233,12 +234,12 @@ describe("TraceInspector layout", () => {
     expect(view!.el.querySelector(".ho-wf")).toBeNull();
     expect($layout.get().waterfallHidden).toBe(true);
     const path = () => [...view!.el.querySelectorAll(".ho-insp-path-step")].map((b) => b.textContent);
-    expect(path()).toEqual(["agent"]);
+    expect(path()).toEqual(["hermes.turn"]);
     await click(view!, "Next span");
-    expect(path()).toEqual(["agent", "api.chat"]);
-    expect(view!.el.querySelector(".ho-insp-span-name")?.textContent).toBe("api.chat");
-    await click(view!, "agent");
-    expect(path()).toEqual(["agent"]);
+    expect(path()).toEqual(["hermes.turn", "chat gpt-4o-mini"]);
+    expect(view!.el.querySelector(".ho-insp-span-name")?.textContent).toBe("chat gpt-4o-mini");
+    await click(view!, "hermes.turn");
+    expect(path()).toEqual(["hermes.turn"]);
     await click(view!, "Show the waterfall");
     expect(view!.el.querySelector(".ho-wf")).not.toBeNull();
   });
@@ -281,10 +282,10 @@ describe("TraceInspector span tabs", () => {
     await open();
     expect(view!.text()).toContain("user message");
     expect(view!.text()).toContain("list the files");
-    await click(view!, /tool\.terminal/);
+    await click(view!, /execute_tool terminal/);
     expect(view!.text()).toContain("permission denied");
     expect(view!.text()).toContain("arguments");
-    await click(view!, /api\.chat/);
+    await click(view!, /chat gpt-4o-mini/);
     expect(view!.el.querySelectorAll(".ho-msg")).toHaveLength(2);
     expect(view!.el.querySelector(".ho-msg[data-role=assistant] .ho-v-call")?.textContent).toContain("terminal");
   });
@@ -302,9 +303,9 @@ describe("TraceInspector span tabs", () => {
 
   it("shows the trace's log lines narrowed to the selected span", async () => {
     const calls = await open();
-    await click(view!, /tool\.terminal/);
+    await click(view!, /execute_tool terminal/);
     await click(view!, "Logs");
-    expect(calls.some((c) => c.startsWith("/live/logs/search") && c.includes("trace_id=t1"))).toBe(true);
+    expect(calls.some((c) => c.startsWith("/local/logs/search") && c.includes("trace_id=t1"))).toBe(true);
     expect(view!.text()).toContain("terminal failed");
     expect(view!.text()).not.toContain("calling the model");
     expect(view!.text()).toContain("1 line of 2 in this trace");
@@ -331,7 +332,7 @@ describe("TraceInspector on a backend", () => {
   const ROUTES = {
     "/status": STATUS,
     "/traces/t1": {
-      batches: [{ scopeSpans: [{ spans: [otlp("a", null, "agent", 0, 1000), otlp("b", "a", "api.chat", 10, 900)] }] }],
+      batches: [{ scopeSpans: [{ spans: [otlp("a", null, "hermes.turn", 0, 1000), otlp("b", "a", "chat gpt-4o-mini", 10, 900)] }] }],
       ui_url: "http://jaeger.local/trace/t1",
       truncated: true,
       span_count: 40,
@@ -340,7 +341,7 @@ describe("TraceInspector on a backend", () => {
 
   it("offers the backend's own page and says the trace was cut short", async () => {
     await open(ROUTES, { source: "jaeger-local" });
-    expect(rows()).toEqual(["agent", "api.chat"]);
+    expect(rows()).toEqual(["hermes.turn", "chat gpt-4o-mini"]);
     expect(view!.el.querySelector("[aria-label='Open in jaeger-local']")).not.toBeNull();
     expect(view!.text()).toContain("only the first spans of 40");
   });

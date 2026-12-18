@@ -146,7 +146,7 @@ def test_redaction_runs_once_per_span_and_the_cache_lets_spans_go(monkeypatch):
     monkeypatch.setattr(r, "redact_text", lambda t: calls.append(1) or real(t))
     dirty, clean = _span({"output.value": TOOL_RESULT}), _span({"output.value": "ok"})
     first = redact_span(dirty)
-    assert redact_span(dirty) is first  # live store, backend A, backend B: one pass
+    assert redact_span(dirty) is first  # local store, backend A, backend B: one pass
     assert redact_span(clean) is clean and redact_span(clean) is clean
     assert len(calls) == 2
     del dirty, clean, first

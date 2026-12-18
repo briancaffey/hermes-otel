@@ -1,15 +1,27 @@
-"""LLM hooks: the per-turn ``llm.<model>`` span and the per-request ``api.<model>`` spans."""
+"""LLM hooks: the model steps of a turn.
+
+Each model step is a ``hermes.logical_llm_call`` under the turn, wrapping the
+``chat <model>`` span of every provider request it took: Hermes assigns one
+``api_request_id`` per step (``<turn_id>:api:<n>``) and keeps it across the
+step's retries and fallbacks, so three failed attempts are one logical call
+with three ``chat`` children (#728). ``pre_llm_call`` / ``post_llm_call``
+open no span: what they carry (the user message in, the answer out) goes on
+the ``hermes.turn`` span.
+"""
 
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..coerce import coerce_bool, to_optional_int
 from ..debug_utils import debug_log
 from ..genai_messages import output_message_json
 from ..helpers import truncate_string
 from ..instruments import COMPAT_SESSION_LABEL
+from ..semconv import CALL_ROLE_PRIMARY, TURN_IO_PREFIXES
+from ..span_tracker import logical_key, turn_key
 from ._common import (
     _emit_event,
     _fail_open,
@@ -18,6 +30,7 @@ from ._common import (
     _preview_marked,
     as_dict,
     get_tracer,
+    set_span_attributes,
 )
 from .api_call import (
     HookPayload,
@@ -123,12 +136,10 @@ def on_pre_llm_call(
 
     # hermes fires on_session_start only on the very first turn, but
     # on_session_end fires per turn. On continuation turns (2+) we arrive
-    # here with no active session span → llm.* would become the trace
-    # root. Synthesize one so every turn is rooted under agent/cron.
-    if session_id and not tracer.spans.has_span(f"session:{session_id}"):
+    # here with no open turn → the turn's spans would have no root.
+    # Synthesize the session span and turn so every turn has both.
+    if session_id and not tracer.spans.has_span(turn_key(session_id)):
         _start_session_span(session_id, model, platform, kwargs, synthesized=True)
-
-    key = f"llm:{session_id}"
 
     # One pre_llm_call per user prompt (Hermes fires it before the tool loop),
     # so this is where the turn gets its number. Tool and api spans opened
@@ -159,13 +170,12 @@ def on_pre_llm_call(
     if ps is not None:
         ps.capture_input(_preview_for(tracer, "llm_input", user_message))
 
-    # OpenInference attributes — Phoenix Info panel. The provider is only
-    # known once an API call has reported it (continuation turns); the
-    # platform is not a provider (#153).
+    # What the 1.x model-call span carried goes on the turn (#728). The
+    # provider is only known once an API call has reported it (continuation
+    # turns); the platform is not a provider (#153).
     attributes: Dict[str, Any] = {}
     attributes.update(_session_identity_attributes(session_id))
     attributes.update(_model_attributes(model, ps.provider if ps is not None else None))
-    attributes.update(_gen_ai_attributes(session_id, "chat"))
     attributes.update(correlation_attributes(tracer, session_id, kwargs))
     attributes.update(_turn_attributes(tracer, session_id))
 
@@ -203,18 +213,22 @@ def on_pre_llm_call(
     else:
         attributes.update(_llm_input_attributes(tracer, user_message))
 
-    span = tracer.start_span(
-        name=f"llm.{model}",
-        key=key,
-        kind="llm",
-        attributes=attributes,
-        session_id=session_id,
-    )
-
-    # Push as parent — tool spans during this LLM call will nest under it
-    tracer.spans.push_parent(span, session_id=session_id)
-    debug_log(f"  LLM span started: key={key}")
+    _record_on_turn(tracer, session_id, ps, attributes)
+    debug_log("  turn input recorded")
     return None  # Don't inject context, just observe
+
+
+def _record_on_turn(tracer, session_id: Optional[str], ps, attributes: Dict[str, Any]) -> None:
+    """Put ``attributes`` on the session's open turn now, and keep the ones the
+    turn's end would overwrite (input / output, the message JSON) to re-apply
+    them then."""
+    if not session_id:
+        return
+    set_span_attributes(tracer.spans.get_span(turn_key(session_id)), attributes)
+    if ps is not None:
+        ps.llm_attributes.update(
+            {k: v for k, v in attributes.items() if k.startswith(TURN_IO_PREFIXES)}
+        )
 
 
 @_fail_open
@@ -234,9 +248,6 @@ def on_post_llm_call(
     if not tracer.is_enabled:
         return
 
-    key = f"llm:{session_id}"
-    debug_log(f"  ending span: key={key}")
-
     preview, original = _preview_marked(tracer, "llm_output", assistant_response)
 
     # Capture last LLM output for the top-level session span.
@@ -249,13 +260,12 @@ def on_post_llm_call(
     provider = ps.provider if ps is not None else ""
     tracer.record_metric("message_count", 1, _metric_model_labels(model, provider))
 
-    # OpenInference attributes — Phoenix Info panel
+    # What the 1.x model-call span carried at its end goes on the turn (#728).
     attributes: Dict[str, Any] = {}
     attributes.update(_session_identity_attributes(session_id))
     attributes.update(_response_model_attributes(ps.response_model if ps is not None else ""))
     # Both conventions for the provider (llm.provider + the gen_ai pair).
     attributes.update(_model_attributes(None, provider))
-    attributes.update(_gen_ai_attributes(session_id, "chat"))
     attributes.update(correlation_attributes(tracer, session_id, kwargs))
     if preview is not None:
         attributes["output.value"] = preview
@@ -268,12 +278,8 @@ def on_post_llm_call(
             attributes["gen_ai.output.messages"] = messages
         _mark_truncated(attributes, "output", original)
 
-    # Pop parent — tool spans after this won't nest under this LLM call
-    tracer.spans.pop_parent(session_id=session_id)
-
-    # Mark as OK — LLM call completed successfully
-    tracer.end_span(key, attributes=attributes, status="ok")
-    debug_log("  LLM span ended: status=ok")
+    _record_on_turn(tracer, session_id, ps, attributes)
+    debug_log("  turn output recorded")
 
 
 def _query_source(tracer, session_id: Optional[str]) -> str:
@@ -314,6 +320,13 @@ def on_pre_api_request(
         resume_swept_turn(tracer, session_id)
         start_fork_root(tracer, session_id, kwargs.get("turn_id"), model, platform, kwargs)
         tracer.sessions.get_or_create(session_id).turn_summary.add_api_call()
+    logical = open_logical_call(
+        tracer,
+        session_id,
+        kwargs.get("api_request_id") or f"count:{api_call_count}",
+        model=model,
+        provider=provider,
+    )
 
     attributes = request_attributes(
         tracer,
@@ -327,18 +340,63 @@ def on_pre_api_request(
     )
     attributes["llm.api_mode"] = api_mode
     attributes["hermes.query_source"] = _query_source(tracer, session_id)
+    attributes["hermes.call_role"] = CALL_ROLE_PRIMARY
 
-    span = tracer.start_span(
-        name=f"api.{model}",
+    # Not pushed as a parent: tools run after the step, under the turn.
+    tracer.start_span(
+        name=SN.chat(model),
         key=key,
         kind="llm",
         attributes=attributes,
         session_id=session_id,
+        parent=logical,
+        client=True,
     )
+    if session_id and logical is not None:
+        tracer.sessions.get_or_create(session_id).chat_keys.add(key)
+    debug_log(f"  chat span started: key={key}")
 
-    # Push as parent — tool spans during this API call will nest under it
-    tracer.spans.push_parent(span, session_id=session_id)
-    debug_log(f"  API span started: key={key}")
+
+def open_logical_call(
+    tracer, session_id: Optional[str], request_id: Any, *, model: Any, provider: Any
+) -> Any:
+    """The session's ``hermes.logical_llm_call`` for ``request_id``, opened when new.
+
+    A request id the open call already has is a retry or fallback of the same
+    step: the call is reused. A new id ends the open call (its last attempt
+    decides its status) and opens the next one under the turn. Returns the
+    span to parent the request under (``None`` with no session).
+    """
+    if not session_id:
+        return None
+    parent = tracer.spans.get_session_root(session_id)
+    if parent is None:
+        # No turn: nothing to nest the call under (and no session to mint).
+        return None
+    rid = str(request_id or "").strip()
+    key = logical_key(session_id)
+    ps = tracer.sessions.get_or_create(session_id)
+    span = tracer.spans.get_span(key)
+    if span is not None and ps.logical_request_id == rid:
+        return span
+    tracer.end_logical_call(session_id)
+    attributes: Dict[str, Any] = {
+        "hermes.call_role": CALL_ROLE_PRIMARY,
+        "hermes.query_source": _query_source(tracer, session_id),
+    }
+    attributes.update(_session_identity_attributes(session_id))
+    attributes.update(_model_attributes(model, provider))
+    attributes.update(_gen_ai_attributes(session_id, "chat"))
+    attributes.update(_turn_attributes(tracer, session_id))
+    ps.logical_request_id = rid
+    return tracer.start_span(
+        name=SN.LOGICAL_LLM_CALL,
+        key=key,
+        kind="chain",
+        attributes=attributes,
+        session_id=session_id,
+        parent=parent,
+    )
 
 
 @_fail_open
@@ -426,7 +484,13 @@ def on_post_api_request(
     record_operation_duration(
         tracer, api_duration, genai_metric_dims(model, provider, response_model)
     )
-    record_first_chunk(tracer, attributes, payload, _metric_model_labels(model, provider))
+    record_first_chunk(
+        tracer,
+        attributes,
+        payload,
+        _metric_model_labels(model, provider),
+        genai_metric_dims(model, provider, response_model),
+    )
     attributes.update(full_response_attributes(tracer, payload, finish_reason))
 
     # The GenAI semconv inference event (#267): request attributes from the api
@@ -450,12 +514,20 @@ def on_post_api_request(
             span=api_span,
         )
 
-    # Pop parent
-    tracer.spans.pop_parent(session_id=session_id)
-
-    # Mark as OK
     tracer.end_span(key, attributes=attributes, status="ok")
-    debug_log(f"  API span ended: status=ok, tokens={usage.get('total_tokens', 0) if usage else 0}")
+    # The step succeeded: its logical call is complete.
+    _chat_done(tracer, session_id, key)
+    tracer.end_logical_call(session_id, failed=False, if_idle=True)
+    debug_log(
+        f"  chat span ended: status=ok, tokens={usage.get('total_tokens', 0) if usage else 0}"
+    )
+
+
+def _chat_done(tracer, session_id: Optional[str], key: str) -> None:
+    """Forget a finished request of the session's open logical call."""
+    ps = tracer.sessions.peek(session_id) if session_id else None
+    if ps is not None:
+        ps.chat_keys.discard(key)
 
 
 def _error_attributes(
@@ -498,7 +570,7 @@ def on_api_request_error(
 ):
     """Fires when a provider API request fails (rate limit, timeout, 5xx, ...).
 
-    Without this hook the ``api.{model}`` span opened by ``on_pre_api_request``
+    Without this hook the ``chat {model}`` span opened by ``on_pre_api_request``
     is never closed on failure — it ends ``OK`` via the orphan sweep, hiding the
     error. Here we close it as ``ERROR`` with a recorded exception and retry
     metadata, and record error/retry metrics. Fails open.
@@ -552,24 +624,36 @@ def on_api_request_error(
     # The in-flight api span, or a short-lived one when the error came before
     # pre_api_request (or the span was already swept) so the failure stays visible.
     key = f"api:{task_id}" if task_id else None
-    fallback_key = key or f"api.error:{kwargs.get('api_request_id') or session_id or 'unknown'}"
-    span, created_fallback = ensure_span(
+    fallback_key = key or f"api_error:{kwargs.get('api_request_id') or session_id or 'unknown'}"
+    logical = None
+    if tracer.spans.get_span(fallback_key) is None:
+        logical = open_logical_call(
+            tracer,
+            session_id,
+            kwargs.get("api_request_id") or f"count:{kwargs.get('api_call_count')}",
+            model=model,
+            provider=provider,
+        )
+    span, _created = ensure_span(
         tracer,
         fallback_key,
-        name=f"api.{model}" if model else "api.error",
+        name=SN.chat(model),
         session_id=session_id,
         model=model,
         provider=provider,
+        parent=logical,
     )
     key = fallback_key
 
     # Record an OTel exception event (semconv: an event named "exception").
     add_exception_event(span, error_type or "error", error_message)
-
-    # The in-flight api span was pushed as the parent in on_pre_api_request;
-    # balance the stack (the fallback span was never pushed).
-    if not created_fallback:
-        tracer.spans.pop_parent(session_id=session_id)
+    # The text also goes on the span itself: the local store keeps no span
+    # events, and not every backend shows them (#761). ``error.message`` is
+    # redacted and honours ``capture_error_message`` like a tool span's.
+    if error_message:
+        attributes["error.message"] = error_message
+    # The logical call stays open: Hermes may retry the step under the same
+    # request id; the next step, a tool call or the turn's end closes it.
 
     tracer.end_span(
         key,
@@ -577,6 +661,7 @@ def on_api_request_error(
         status="error",
         error_message=error_message or reason or error_type or "api request failed",
     )
+    _chat_done(tracer, session_id, key)
 
     # Metrics. Keep labels low-cardinality. ``retryable`` keeps the three-way
     # answer coerce_bool gives (unknown when Hermes sent nothing usable).

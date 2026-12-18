@@ -26,13 +26,14 @@
 #   backends:
 #     - type: greptime
 #       endpoint: http://localhost:4398
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 
 services:
   greptime:
-    image: greptime/greptimedb:${GREPTIME_VERSION:-v1.2.1}
+    image: greptime/greptimedb:v1.3.2
     container_name: hermes-otel-greptime
     restart: unless-stopped
     command:

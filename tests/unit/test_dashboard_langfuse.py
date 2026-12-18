@@ -107,7 +107,7 @@ class TestLangfuse:
         names = [
             sp["name"] for b in detail["batches"] for ss in b["scopeSpans"] for sp in ss["spans"]
         ]
-        assert names == ["agent", "tool.terminal"]
+        assert names == ["agent", "execute_tool terminal"]
 
     # ── Langfuse v4 (events_only): v2 observations + v2 metrics (#246) ──
     @staticmethod
@@ -270,14 +270,14 @@ class TestLangfuse:
         ]
         self._v4_fake(monkeypatch, obs, [])
         out = self._v4_adapter().search(
-            StructuredFilter(name_prefix="tool.", roots_only=False),
+            StructuredFilter(name_prefix="execute_tool ", roots_only=False),
             1_790_000_000,
             1_790_500_000,
             10,
         )
         assert [(t["traceID"], t["rootTraceName"]) for t in out["traces"]] == [
-            ("t1", "tool.terminal"),
-            ("t3", "tool.read_file"),
+            ("t1", "execute_tool terminal"),
+            ("t3", "execute_tool read_file"),
         ]
 
     def test_v4_detail_keeps_the_real_root_and_carries_the_totals(self, monkeypatch):
@@ -314,7 +314,7 @@ class TestLangfuse:
         assert det["span_count"] == 3 and [sp["name"] for sp in spans] == [
             "agent",
             "api.m",
-            "tool.terminal",
+            "execute_tool terminal",
         ]
         root = spans[0]
         assert root["parentSpanId"] is None and not any(
@@ -398,7 +398,10 @@ class TestLangfuse:
 
         monkeypatch.setattr(langfuse, "http_get_json", fake)
         page = self._adapter(query_api="v3").search(
-            StructuredFilter(name_prefix="tool.", roots_only=False), 1791335492, 1791335683, 5
+            StructuredFilter(name_prefix="execute_tool ", roots_only=False),
+            1791335492,
+            1791335683,
+            5,
         )
         q = dict(_urlparse.parse_qsl(_urlparse.urlparse(urls[0]).query))
         assert "/api/public/observations?" in urls[0] and q["type"] == "TOOL"
@@ -409,7 +412,7 @@ class TestLangfuse:
         # one card per trace, named like the exporter's span, with the tool's I/O
         assert len(page["traces"]) == 1
         row = page["traces"][0]
-        assert row["rootTraceName"] == "tool.terminal" and row["durationMs"] == 54
+        assert row["rootTraceName"] == "execute_tool terminal" and row["durationMs"] == 54
         attrs = {a["key"]: a["value"] for a in row["spanSets"][0]["spans"][0]["attributes"]}
         assert attrs["tool.name"] == {"stringValue": "terminal"}
         assert attrs["input.value"] == {"stringValue": '{"command": "echo hi"}'}

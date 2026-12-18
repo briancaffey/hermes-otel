@@ -6,7 +6,7 @@ import { atom } from "@hermes/plugin-sdk";
 
 import type { TraceRow } from "../core/lib";
 import type { ValueView } from "../core/values";
-import { DEFAULT_FILTERS, DEFAULT_LOG_FILTERS, LIVE, RANGES, type ExplorerState, type LogFilters, type TraceFilters } from "../core/params";
+import { DEFAULT_FILTERS, DEFAULT_LOG_FILTERS, LOCAL, RANGES, type ExplorerState, type LogFilters, type TraceFilters } from "../core/params";
 
 import { openPage, persisted } from "./host";
 
@@ -17,6 +17,7 @@ export const VIEWS = [
   { id: "metrics", label: "Metrics", codicon: "graph-line" },
   { id: "logs", label: "Logs", codicon: "output" },
   { id: "setup", label: "Setup", codicon: "settings-gear" },
+  { id: "about", label: "About", codicon: "info" },
 ] as const;
 export type ViewId = (typeof VIEWS)[number]["id"];
 
@@ -75,8 +76,8 @@ export const $valueView = persisted<ValueView>("valueView", "structured");
 
 /** The view the page shows. */
 export const $view = persisted<ViewId>("view", "live");
-/** Where the data comes from: the in-process live store (`LIVE`) or a configured backend's name. */
-export const $source = persisted<string>("source", LIVE);
+/** Where the data comes from: the in-process local store (`LOCAL`) or a configured backend's name. */
+export const $source = persisted<string>("source", LOCAL);
 /** Live views stop refreshing while paused. */
 export const $paused = atom(false);
 

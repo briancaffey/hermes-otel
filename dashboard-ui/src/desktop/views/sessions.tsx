@@ -1,5 +1,5 @@
 // Sessions: the turns of the selected source grouped by Hermes session id.
-// The live store aggregates whole sessions itself; a backend's sessions are
+// The local store aggregates whole sessions itself; a backend's sessions are
 // grouped from one page of trace search results and say so. Opening a
 // session shows its totals and its turns beside the list; `revealSession`
 // from another surface lands here with that session open, listed or not.
@@ -36,7 +36,7 @@ function SessionRows({ rows, openId, partial }: { rows: SessionRow[]; openId: st
   );
 }
 
-/** `/live/sessions`, with more rows on request while the store has more. */
+/** `/local/sessions`, with more rows on request while the store has more. */
 function useLiveList(lookback: number, enabled: boolean) {
   const [limit, setLimit] = React.useState(PAGE);
   const [limitFor, setLimitFor] = React.useState(lookback);
@@ -84,7 +84,7 @@ function groupPage(search: TraceSearch, showPings: boolean) {
   const all = search.page?.rows || [];
   const shown = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
   const rows = groupBySession(shown.map((r) => r.raw));
-  return { all, shown, rows, unattributed: shown.length - rows.reduce((n, r) => n + r.turns, 0) };
+  return { all, shown, rows, fromTrace: rows.filter((r) => r.fromTrace).length };
 }
 
 function BackendList({
@@ -100,7 +100,7 @@ function BackendList({
   openId: string | null;
   backendName: string | null;
 }) {
-  const { all, shown, rows, unattributed } = grouped;
+  const { all, shown, rows, fromTrace } = grouped;
   if (search.loading) return <Busy />;
   return (
     <>
@@ -109,13 +109,11 @@ function BackendList({
         <>
           <div className="ho-list-caption">
             {fmtInt(rows.length)} session{rows.length === 1 ? "" : "s"} grouped from the {fmtInt(shown.length)} results on this page
-            {unattributed ? ` · ${fmtInt(unattributed)} without a session id` : ""}
+            {fromTrace ? ` · ${fmtInt(fromTrace)} without a session id, each shown as its own session (named by its trace id)` : ""}
           </div>
           <SessionRows rows={rows} openId={openId} partial />
         </>
-      ) : search.error ? null : shown.length ? (
-        <Blank title="No session ids">{`None of the ${shown.length} results carries a session id, so they cannot be grouped. Traces lists them.`}</Blank>
-      ) : (
+      ) : search.error ? null : (
         <Blank title={search.before ? "No older traces" : `No sessions in the last ${lookbackLabel(lookback)}`}>Widen the lookback or run a turn.</Blank>
       )}
       <SearchFooter
@@ -123,7 +121,7 @@ function BackendList({
         shown={shown}
         hiddenPings={all.length - shown.length}
         filters={{ ...DEFAULT_FILTERS, lookback }}
-        isLive={false}
+        isLocal={false}
         backendName={backendName}
       />
     </>
@@ -138,11 +136,11 @@ export function SessionsView() {
   const [lookback, setLookback] = React.useState(DEFAULT_LOOKBACK);
   const notice = sourceNotice(info, live.data);
 
-  const liveList = useLiveList(lookback, !notice && info.isLive);
+  const liveList = useLiveList(lookback, !notice && info.isLocal);
   const filters = React.useMemo(() => ({ ...DEFAULT_FILTERS, lookback }), [lookback]);
-  const search = useTraceSearch({ filters, source: info.source, isLive: false, enabled: !notice && !info.isLive });
+  const search = useTraceSearch({ filters, source: info.source, isLocal: false, enabled: !notice && !info.isLocal });
   const grouped = groupPage(search, showPings);
-  const listed = info.isLive ? liveList.q.data?.sessions || [] : grouped.rows;
+  const listed = info.isLocal ? liveList.q.data?.sessions || [] : grouped.rows;
   const listRow = (openId && listed.find((r) => r.session === openId)) || null;
 
   const list = (
@@ -155,10 +153,10 @@ export function SessionsView() {
           label="Lookback"
           width={96}
         />
-        <span className="ho-muted">{info.isLive ? "Whole sessions from the live store" : "Grouped from trace search results"}</span>
+        <span className="ho-muted">{info.isLocal ? "Whole sessions from the local store" : "Grouped from trace search results"}</span>
       </Toolbar>
       {notice ||
-        (info.isLive ? (
+        (info.isLocal ? (
           <LiveList list={liveList} lookback={lookback} openId={openId} />
         ) : (
           <BackendList search={search} grouped={grouped} lookback={lookback} openId={openId} backendName={info.backend?.name || null} />
@@ -170,7 +168,7 @@ export function SessionsView() {
     <Split
       open={!!openId}
       list={list}
-      detail={openId ? <SessionDetail key={`${info.source}:${openId}`} session={openId} listRow={listRow} partial={!info.isLive} info={info} /> : null}
+      detail={openId ? <SessionDetail key={`${info.source}:${openId}`} session={openId} listRow={listRow} partial={!info.isLocal} info={info} /> : null}
     />
   );
 }

@@ -1,7 +1,7 @@
 """Claude Code metric-name compatibility (#485): the ``claude_code.*`` twins
 exist only when ``metric_name_compat`` switches them on, carry Claude Code's
 units and label names, replace (or sit beside) their ``hermes.*`` twins in
-the OTLP export, never reach the live store, and carry ``session.id`` only
+the OTLP export, never reach the local store, and carry ``session.id`` only
 on opt-in.
 """
 
@@ -167,13 +167,13 @@ class TestRecording:
         p.pipeline.instruments["token_usage"].add.assert_called_once()
         p.pipeline.instruments["claude_code.token.usage"].add.assert_called_once()
 
-    def test_live_store_keeps_the_hermes_point_in_exclusive_mode_and_never_sees_a_compat_point(
+    def test_local_store_keeps_the_hermes_point_in_exclusive_mode_and_never_sees_a_compat_point(
         self, monkeypatch
     ):
         store = MagicMock()
-        monkeypatch.setattr("hermes_otel.live_store_registry.get_live_store", lambda **kw: store)
+        monkeypatch.setattr("hermes_otel.local_store_registry.get_local_store", lambda **kw: store)
         p = _plugin(metric_name_compat="claude_code")
-        p.pipeline.live_active = True
+        p.pipeline.local_store_active = True
         p.record_metric("token_usage", 3, {"token_type": "output"})
         p.record_metric("claude_code.token.usage", 3, {"type": "output"})
         assert store.add_metric.call_count == 1
@@ -181,9 +181,9 @@ class TestRecording:
 
     def test_session_id_survives_only_on_compat_instruments_and_only_on_opt_in(self, monkeypatch):
         store = MagicMock()
-        monkeypatch.setattr("hermes_otel.live_store_registry.get_live_store", lambda **kw: store)
+        monkeypatch.setattr("hermes_otel.local_store_registry.get_local_store", lambda **kw: store)
         p = _plugin(metric_name_compat="both")
-        p.pipeline.live_active = True
+        p.pipeline.local_store_active = True
         p.record_metric("token_usage", 3, {"token_type": "output", "session.id": "s1"})
         p.record_metric("claude_code.token.usage", 3, {"type": "output", "session.id": "s1"})
         p.pipeline.instruments["token_usage"].add.assert_called_once_with(
@@ -217,14 +217,14 @@ class TestConfig:
     def test_values_are_case_insensitive(self, raw, expected, tmp_path):
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text(f"metric_name_compat: {raw}\n")
+        path.write_text(f"metric_name_compat: {raw}\n", encoding="utf-8")
         assert load_config(path=path).metric_name_compat == expected
 
     @pytest.mark.parametrize("raw", ["false", "none", "no", "''"])
     def test_falsy_spellings_mean_off(self, raw, tmp_path):
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text(f"metric_name_compat: {raw}\n")
+        path.write_text(f"metric_name_compat: {raw}\n", encoding="utf-8")
         assert load_config(path=path).metric_name_compat == "off"
 
     def test_unknown_value_warns_and_falls_back_to_off(self, tmp_path, caplog):
@@ -232,7 +232,7 @@ class TestConfig:
 
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text("metric_name_compat: datadog\n")
+        path.write_text("metric_name_compat: datadog\n", encoding="utf-8")
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
             cfg = load_config(path=path)
         assert cfg.metric_name_compat == "off"

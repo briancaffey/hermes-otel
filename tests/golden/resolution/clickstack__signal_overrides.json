@@ -29,7 +29,7 @@
  "mcp": {
   "backend_type": "clickstack",
   "name": "clickstack-entry",
-  "reason": "traces are not served over a Jaeger or Tempo query API"
+  "reason": "traces are off on this entry (mode)"
  },
  "path": "signal_overrides",
  "preset_temporality": null,
@@ -49,6 +49,11 @@
   "metrics_endpoint": null,
   "metrics_headers": null,
   "metrics_temporality": null,
+  "modes": {
+   "logs": "read_write",
+   "metrics": "read_write",
+   "traces": "off"
+  },
   "protocol": "http/protobuf",
   "resource_attributes": null,
   "root_usage": true,
@@ -78,22 +83,33 @@
    "source": "SDK default",
    "value": "cumulative"
   },
+  "mode": "read_write",
+  "mode_source": "top-level mode",
   "name": "clickstack-entry",
   "query_fields": {},
   "signals": {
    "logs": {
     "configured": "on",
     "exported": true,
+    "mode": "read_write",
+    "override": true,
+    "readable": true,
     "supported": true
    },
    "metrics": {
     "configured": "on",
     "exported": true,
+    "mode": "read_write",
+    "override": true,
+    "readable": true,
     "supported": true
    },
    "traces": {
     "configured": "off",
     "exported": false,
+    "mode": "off",
+    "override": false,
+    "readable": false,
     "supported": true
    }
   },

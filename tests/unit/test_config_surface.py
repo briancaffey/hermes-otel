@@ -48,13 +48,19 @@ class TestEnvOverrides:
             raw, expected = "preview", "preview"
         if name == "content_conventions":
             raw, expected = "genai", "genai"
-        if name == "log_live_min_level":
+        if name == "tool_definitions":
+            raw, expected = "full", "full"
+        if name == "trace_scope":
+            raw, expected = "session", "session"
+        if name == "local_store_log_min_level":
             raw, expected = "warn", "WARN"
+        if name in ("mode", "local_store_mode"):
+            raw, expected = "Read-Only", "read_only"
         if name == "log_events_content":
             raw, expected = "preview", "preview"
         if name == "disable_metrics":
-            raw, expected = "tool.duration, token_usage", (
-                "hermes.tool.duration",
+            raw, expected = "message.count, token_usage", (
+                "hermes.message.count",
                 "hermes.token.usage",
             )
         if name == "disable_spans":
@@ -85,7 +91,7 @@ class TestYamlCoercion:
     def test_invalid_yaml_value_warns_and_keeps_default(self, tmp_path, caplog):
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text("preview_max_chars: lots\nheaders: not-a-map\n")
+        path.write_text("preview_max_chars: lots\nheaders: not-a-map\n", encoding="utf-8")
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
             cfg = load_config(path=path)
         assert cfg.preview_max_chars == 1200 and cfg.headers is None
@@ -110,19 +116,25 @@ class TestYamlCoercion:
             raw, expected = "preview", "preview"
         if name == "content_conventions":
             raw, expected = "genai", "genai"
-        if name == "log_live_min_level":
+        if name == "tool_definitions":
+            raw, expected = "full", "full"
+        if name == "trace_scope":
+            raw, expected = "session", "session"
+        if name == "local_store_log_min_level":
             raw, expected = "warn", "WARN"
+        if name in ("mode", "local_store_mode"):
+            raw, expected = "Read-Only", "read_only"
         if name == "log_events_content":
             raw, expected = "preview", "preview"
         if name == "disable_metrics":
-            raw, expected = "tool.duration, token_usage", (
-                "hermes.tool.duration",
+            raw, expected = "message.count, token_usage", (
+                "hermes.message.count",
                 "hermes.token.usage",
             )
         if name == "disable_spans":
             raw, expected = "approval, Tool", ("approval", "tool")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text(f"{name}: {raw}\n")
+        path.write_text(f"{name}: {raw}\n", encoding="utf-8")
         assert getattr(load_config(path=path), name) == expected
 
 
@@ -150,7 +162,7 @@ class TestGeneratedDocs:
     def test_every_backend_env_var_is_in_the_reference(self):
         src = "".join(
             (REPO_ROOT / "hermes_otel" / f).read_text(encoding="utf-8")
-            for f in ("backends.py", "live_store.py", "plugin_config.py")
+            for f in ("backends.py", "local_store.py", "plugin_config.py")
         )
         names = set(re.findall(r'"([A-Z][A-Z0-9_]{5,})"', src))
         names |= {"HERMES_OTEL_CONFIG", "HERMES_HOME", "HERMES_OTEL_DEBUG"}

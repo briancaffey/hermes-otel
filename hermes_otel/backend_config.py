@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .backend_specs import SPECS as _SPECS
 from .debug_utils import logger
+from .modes import SIGNALS, inherits, parse_mode
 from .plugin_config import FIELD_RULES, _parse_scalar, expand_env_refs
 
 
@@ -42,11 +43,19 @@ class BackendConfig:
     # shell. ``None`` timeout = 5000 ms.
     headers_helper: Optional[str] = None
     headers_helper_timeout_ms: Optional[int] = None
-    traces: Optional[bool] = None  # None = on. False = dashboard/query-only, no trace export.
+    # The entry's read/write mode (2.0, ``modes``): ``read_write`` /
+    # ``write_only`` / ``read_only``; None = the top-level ``mode``.
+    mode: Optional[str] = None
+    # Per-signal modes (``traces: read_only``, or the ``signals:`` mapping);
+    # when set they win over the entry's ``mode`` and over the booleans below.
+    traces_mode: Optional[str] = None
+    metrics_mode: Optional[str] = None
+    logs_mode: Optional[str] = None
+    traces: Optional[bool] = None  # None = on. False = no trace export; still readable.
     metrics: Optional[bool] = None  # None = the type's preset (BackendSpec.metrics)
     metrics_temporality: Optional[str] = None  # cumulative | delta; None = type preset / top-level
     # Export the turn's token roll-up (``gen_ai.usage.*`` / ``llm.token_count.*``
-    # on the ``agent`` / ``cron`` root) to this backend. None = type preset:
+    # on the session and turn spans) to this backend. None = type preset:
     # off for backends that sum usage over every span (opik, langwatch, #327).
     root_usage: Optional[bool] = None
     logs: Optional[bool] = None  # None = the type's preset (BackendSpec.logs)
@@ -123,7 +132,12 @@ class BackendConfig:
     client_certificate_file: Optional[str] = None  # PEM client certificate chain for mTLS
 
 
-_BACKEND_ALLOWED_KEYS = {f.name for f in fields(BackendConfig)} - {"extra"}
+_BACKEND_ALLOWED_KEYS = {f.name for f in fields(BackendConfig)} - {
+    "extra",
+    "traces_mode",
+    "metrics_mode",
+    "logs_mode",
+} | {"signals"}
 # Dashboard-only keys (what the adapters read, from the manifest) plus the
 # generic query-side spellings; anything else unknown is warned about once.
 _QUERY_KEYS = frozenset(
@@ -154,7 +168,45 @@ def coerce_backends(value: Any) -> Optional[Tuple[BackendConfig, ...]]:
         kwargs: Dict[str, Any] = {}
         extra: List[Tuple[str, Any]] = []
         invalid = False
-        for k, v in raw.items():
+        items = list(raw.items())
+        signals_block = raw.get("signals")
+        if signals_block is not None:
+            # ``signals: {traces: read_only, ...}`` is the per-signal keys
+            # written as one mapping; an explicit per-signal key wins.
+            if isinstance(signals_block, dict):
+                for sk, sv in signals_block.items():
+                    if sk not in SIGNALS:
+                        logger.warning(
+                            f"[hermes-otel] config.yaml backends[{idx}].signals.{sk}: unknown "
+                            "signal; ignoring"
+                        )
+                    elif sk not in raw:
+                        items.append((sk, sv))
+            else:
+                logger.warning(
+                    f"[hermes-otel] config.yaml backends[{idx}].signals must be a mapping; ignoring"
+                )
+        for k, v in items:
+            if k == "signals":
+                continue
+            if k == "mode":
+                parsed_mode = parse_mode(v)
+                if inherits(v):
+                    pass  # ``mode: true`` / bare ``on``: keep the top-level mode
+                elif parsed_mode is None:
+                    logger.warning(
+                        f"[hermes-otel] config.yaml backends[{idx}].mode: {v!r} is not one of "
+                        "read_write, write_only, read_only, off; using the top-level mode"
+                    )
+                else:
+                    kwargs["mode"] = parsed_mode
+                continue
+            sig = "traces" if k == "trace" else k
+            if sig in SIGNALS and isinstance(v, str) and parse_mode(v):
+                # ``traces: read_only``: a per-signal mode (2.0)
+                if not (k == "trace" and "traces" in raw):
+                    kwargs[f"{sig}_mode"] = parse_mode(v)
+                continue
             if k == "trace":
                 # Friendly alias for users who naturally mirror the singular
                 # signal name in prose. ``traces`` wins when both are present.
@@ -259,6 +311,8 @@ def _coerce_backend_log_overrides(raw: Dict[str, Any], idx: int) -> Dict[str, An
             else:
                 out[k] = parsed
         elif k == "events":
+            if isinstance(v, bool):  # ``events: false`` is ``{enabled: false}`` (#736)
+                v = {"enabled": v}
             if not isinstance(v, dict):
                 logger.warning(
                     f"[hermes-otel] config.yaml {where}.events must be a mapping; ignoring"

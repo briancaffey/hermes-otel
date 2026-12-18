@@ -11,7 +11,7 @@ export function serve(routes: Routes): { calls: string[] } {
   bind({
     rest: async (path: string) => {
       calls.push(path);
-      // The longest matching prefix wins, so "/live/traces/abc" beats "/live/traces".
+      // The longest matching prefix wins, so "/local/traces/abc" beats "/local/traces".
       const hit = Object.keys(routes)
         .filter((prefix) => path === prefix || path.startsWith(`${prefix}?`) || path.startsWith(`${prefix}/`))
         .sort((a, b) => b.length - a.length)[0];

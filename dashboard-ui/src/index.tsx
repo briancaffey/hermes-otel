@@ -8,7 +8,8 @@ import { TracesPage } from "./traces";
 import { MetricsPage } from "./metrics";
 import { LogsPage } from "./logs";
 import { SettingsPage } from "./settings";
-import { IconActivity, IconList, IconChart, IconSettings, IconScrollText, IconAlert } from "./icons";
+import { AboutPage } from "./about";
+import { IconActivity, IconList, IconChart, IconSettings, IconScrollText, IconAlert, IconInfo } from "./icons";
 import { readNav, writeNav, clearOtherTabs, NAV_EVENT, TAB_KEYS } from "./nav";
 import { SourceProvider } from "./source";
 import { localTimezone } from "./core/lib";
@@ -19,6 +20,7 @@ const TABS = [
   { id: "metrics", label: "Metrics", Icon: IconChart, Page: MetricsPage },
   { id: "logs", label: "Logs", Icon: IconScrollText, Page: LogsPage },
   { id: "settings", label: "Settings", Icon: IconSettings, Page: SettingsPage },
+  { id: "about", label: "About", Icon: IconInfo, Page: AboutPage },
 ];
 
 /** Whether the page is the active tab; pages pause polling when it is not. */

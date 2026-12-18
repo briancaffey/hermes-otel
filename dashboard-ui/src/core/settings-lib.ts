@@ -33,6 +33,8 @@ export type SignalState = {
   supported: boolean; // the backend type accepts this OTLP signal
   configured: "on" | "off" | "auto"; // what the entry says
   exported: boolean; // what the plugin wires (backends.resolve)
+  mode?: string; // the signal's resolved mode (2.0)
+  readable?: boolean; // whether the readers may read it (2.0)
 };
 
 export type BackendSummary = {
@@ -82,7 +84,7 @@ export function queryCapabilityLine(q: QueryCapability | undefined, typeName: st
   if (!q.supported) {
     return {
       text: "not queryable from this dashboard",
-      title: `no query adapter for ${typeName}; the Traces, Metrics and Logs tabs use the Live source or another backend`,
+      title: `no query adapter for ${typeName}; the Traces, Metrics and Logs tabs use the Local store source or another backend`,
     };
   }
   const what = ["traces", ...(q.metrics ? ["metrics"] : []), ...(q.logs ? ["logs"] : [])];
@@ -330,7 +332,7 @@ export type SetupSummary = {
   backends: BackendSummary[];
   /** Backends that receive at least one signal. */
   exporting: BackendSummary[];
-  /** Whether the in-process live store is written; null when the report does not say. */
+  /** Whether the in-process local store is written; null when the report does not say. */
   liveStore: boolean | null;
   sampleRate: number | null;
   capture: SettingsReport["capture_summary"] | null;
@@ -347,7 +349,7 @@ export function setupSummary(r: SettingsReport): SetupSummary {
     enabled: bool("enabled"),
     backends,
     exporting: backends.filter((b) => exportedSignals(b).length > 0),
-    liveStore: bool("dashboard_live"),
+    liveStore: bool("local_store_enabled"),
     sampleRate: typeof rate === "number" ? rate : null,
     capture: r.capture_summary || null,
   };
@@ -413,7 +415,9 @@ export function setupProblems(r: SettingsReport): SetupProblem[] {
         });
       }
     }
-    if (!exportedSignals(b).length) {
+    // A destination the readers read (a read_only entry, 2.0) is doing its
+    // job when nothing is exported to it.
+    if (!exportedSignals(b).length && !SIGNALS.some((s) => b.signals[s]?.readable)) {
       out.push({
         id: `silent-${b.name}`,
         level: "warn",

@@ -1,7 +1,7 @@
 {
  "calls": [
   {
-   "body": "SELECT TraceId, SpanId, SpanName, ServiceName, StatusCode, Duration, SpanAttributes, toUnixTimestamp64Nano(Timestamp) AS ts_ns FROM `default`.`otel_traces` WHERE Timestamp >= fromUnixTimestamp64Nano(1791746400000000000) AND Timestamp < fromUnixTimestamp64Nano(1791750060000000000) AND ServiceName = 'hermes-agent' AND startsWith(SpanName, 'tool.') ORDER BY Timestamp DESC LIMIT 24",
+   "body": "SELECT TraceId, SpanId, SpanName, ServiceName, StatusCode, Duration, SpanAttributes, toUnixTimestamp64Nano(Timestamp) AS ts_ns FROM `default`.`otel_traces` WHERE Timestamp >= fromUnixTimestamp64Nano(1791746400000000000) AND Timestamp < fromUnixTimestamp64Nano(1791750060000000000) AND ServiceName = 'hermes-agent' AND startsWith(SpanName, 'execute_tool ') ORDER BY Timestamp DESC LIMIT 24",
    "method": "POST",
    "url": "http://localhost:8124/?database=default&default_format=JSON&output_format_json_quote_64bit_integers=0"
   },
@@ -18,7 +18,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-agent",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanCount": 3,
     "spanSets": [
      {
@@ -35,11 +35,11 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]
@@ -51,7 +51,7 @@
    {
     "durationMs": 1120,
     "rootServiceName": "hermes-agent",
-    "rootTraceName": "tool.terminal",
+    "rootTraceName": "execute_tool terminal",
     "spanCount": 3,
     "spanSets": [
      {
@@ -68,11 +68,11 @@
          {
           "key": "name",
           "value": {
-           "stringValue": "tool.terminal"
+           "stringValue": "execute_tool terminal"
           }
          }
         ],
-        "name": "tool.terminal",
+        "name": "execute_tool terminal",
         "spanID": "aaaa000000000001"
        }
       ]

@@ -13,5 +13,5 @@
 ### Refactor milestone PRs (#414) only
 
 - [ ] No golden fixture changed (`tests/golden/`), or every changed line is listed below with its reason.
-- [ ] `make refactor-check` report attached when `hooks/`, `tracer.py`, `live_store.py`, `log_handler.py`, `dashboard/backends/` or `backends.py` changed.
+- [ ] `make refactor-check` report attached when `hooks/`, `tracer.py`, `local_store.py`, `log_handler.py`, `dashboard/backends/` or `backends.py` changed.
 - [ ] No feature work mixed in.

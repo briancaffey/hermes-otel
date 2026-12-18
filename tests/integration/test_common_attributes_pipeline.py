@@ -123,7 +123,7 @@ class TestAllThreeSignals:
         pipe = three_signals(common_attributes=COMMON)
         _turn()
         spans = pipe.span_exporter.get_finished_spans()
-        assert {s.name for s in spans} >= {"agent", "api.gpt-4", "tool.terminal"}
+        assert {s.name for s in spans} >= {"hermes.turn", "chat gpt-4", "execute_tool terminal"}
         for span in spans:
             for key, value in COMMON.items():
                 assert span.attributes[key] == value, span.name
@@ -137,7 +137,7 @@ class TestAllThreeSignals:
             "hermes.session.count",
             "hermes.message.count",
             "hermes.token.usage",
-            "hermes.tool.duration",
+            "gen_ai.execute_tool.duration",
         }
         for name, attrs in points:
             for key, value in COMMON.items():

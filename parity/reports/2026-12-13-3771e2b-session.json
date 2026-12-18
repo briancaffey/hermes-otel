@@ -1,0 +1,1014 @@
+{
+ "generated_at": "2026-12-14T02:15:56+00:00",
+ "git_sha": "3771e2b",
+ "source": {
+  "kind": "live",
+  "path": ".parity-session",
+  "token": "8d102d",
+  "variant": "session"
+ },
+ "meta": {
+  "created": "2026-12-14T00:28:57+00:00",
+  "hermes_otel_version": "1.35.0",
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "provider": "nvidia",
+  "projects": {
+   "hermesotel": "parity-hermes-otel",
+   "nemorelay": "parity-nemo-relay"
+  },
+  "streams": {
+   "hermesotel": "parity_hermesotel",
+   "nemorelay": "parity_nemorelay"
+  },
+  "relay_service": "nemo-relay-arm",
+  "variant": "session",
+  "variants": {
+   "content_capture": "full",
+   "logs.events.enabled": true,
+   "logs.events.stream_chunks": false,
+   "trace_scope": "session",
+   "service_name": "hermes-otel-parity"
+  },
+  "logs_sampled": false,
+  "unmatched_traces_dropped": false,
+  "token": "8d102d",
+  "log_records": 309
+ },
+ "scenarios": {
+  "hermes-otel": [
+   "gateway-two-turns",
+   "plain-chat",
+   "resume-three-turns",
+   "single-tool"
+  ],
+  "relay": [
+   "gateway-two-turns",
+   "plain-chat",
+   "resume-three-turns",
+   "single-tool"
+  ],
+  "excluded_known_broken": {}
+ },
+ "summary": {
+  "pass": 44,
+  "fail": 0,
+  "skipped": 13
+ },
+ "checks": [
+  {
+   "id": "tree.names_match",
+   "issue": 728,
+   "status": "pass",
+   "reason": "all 5 Relay edges present",
+   "observed": {
+    "relay_edges": 5,
+    "present": 5,
+    "missing": [],
+    "relay_turnless_traces": 0
+   },
+   "source": "export"
+  },
+  {
+   "id": "tree.depth_match",
+   "issue": 728,
+   "status": "pass",
+   "reason": "depth equal in all 4 scenarios",
+   "observed": {
+    "scenarios": 4,
+    "equal": 4,
+    "ours_vs_relay": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "tree.span_count_per_turn",
+   "issue": 728,
+   "status": "pass",
+   "reason": "spans per turn >= Relay's in all 4 scenarios",
+   "observed": {
+    "scenarios": 4,
+    "short": {},
+    "no_turn_span": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "tree.tools_under_turn",
+   "issue": 728,
+   "status": "pass",
+   "reason": "all 3 tool spans under hermes.turn",
+   "observed": {
+    "tool_spans": 3,
+    "under_hermes_turn": 3,
+    "parents": {
+     "hermes.turn": 3
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "kind.client_on_provider_calls",
+   "issue": 729,
+   "status": "pass",
+   "reason": "11 of 11 provider-call spans CLIENT",
+   "observed": {
+    "provider_spans": 11,
+    "client": 11,
+    "other_spans_client": 0,
+    "relay_provider_spans": 11,
+    "relay_client": 11
+   },
+   "source": "export"
+  },
+  {
+   "id": "kind.openinference_kinds_match",
+   "issue": 729,
+   "status": "pass",
+   "reason": "kinds match on 5 roles",
+   "observed": {
+    "basis": "Relay's OpenInference export",
+    "expected": {
+     "logical": [
+      "CHAIN"
+     ],
+     "provider": [
+      "LLM"
+     ],
+     "session": [
+      "AGENT"
+     ],
+     "tool": [
+      "TOOL"
+     ],
+     "turn": [
+      "CHAIN"
+     ]
+    },
+    "ours": {
+     "logical": {
+      "CHAIN": 11
+     },
+     "provider": {
+      "LLM": 11
+     },
+     "session": {
+      "AGENT": 6
+     },
+     "tool": {
+      "TOOL": 3
+     },
+     "turn": {
+      "CHAIN": 7
+     }
+    },
+    "roles_missing": [],
+    "roles_wrong": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "status.never_unset",
+   "issue": 729,
+   "status": "pass",
+   "reason": "0 of 38 spans UNSET",
+   "observed": {
+    "spans": 38,
+    "unset": 0,
+    "relay_spans": 38,
+    "relay_unset": 24
+   },
+   "source": "export"
+  },
+  {
+   "id": "tool.name_match",
+   "issue": 730,
+   "status": "pass",
+   "reason": "all 3 Relay tool span names present",
+   "observed": {
+    "relay_tool_names": 3,
+    "present": 3,
+    "missing": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "tool.parent_is_turn",
+   "issue": 730,
+   "status": "pass",
+   "reason": "3 of 3 tool spans have the turn as parent",
+   "observed": {
+    "tool_spans": 3,
+    "parent_is_turn": 3,
+    "parent_roles": {
+     "turn": 3
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "tool.error_marked",
+   "issue": 730,
+   "status": "skipped",
+   "reason": "scenario tool-error not in our export",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "tool.parallel_siblings",
+   "issue": 730,
+   "status": "skipped",
+   "reason": "scenario parallel-tools not in our export",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "attrs.call_role_values",
+   "issue": 731,
+   "status": "pass",
+   "reason": "all 2 Relay values seen; every logical call carries one",
+   "observed": {
+    "relay_values": [
+     "auxiliary:title_generation",
+     "primary"
+    ],
+    "ours_values": [
+     "auxiliary:title_generation",
+     "primary"
+    ],
+    "missing": [],
+    "logical_spans": 11,
+    "logical_without": 0
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.execution_surface_values",
+   "issue": 731,
+   "status": "pass",
+   "reason": "Relay's surfaces present in all 4 scenarios",
+   "observed": {
+    "scenarios": 4,
+    "relay_values": [
+     "api_server",
+     "cli"
+    ],
+    "ours_values": [
+     "api_server",
+     "cli"
+    ],
+    "missing": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.provider_present",
+   "issue": 731,
+   "status": "pass",
+   "reason": "11 of 11 provider-call spans carry hermes.provider",
+   "observed": {
+    "provider_spans": 11,
+    "with_hermes_provider": 11,
+    "values": [
+     "nvidia"
+    ],
+    "gen_ai_provider_name": [
+     "nvidia"
+    ],
+    "relay_gen_ai_provider_name": [
+     "openai"
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.session_agent_name",
+   "issue": 728,
+   "status": "pass",
+   "reason": "6 session spans name the agent (hermes-agent); Relay sets 'hermes.session', which ours does not copy on purpose",
+   "observed": {
+    "ours": {
+     "hermes-agent": 6
+    },
+    "relay": [
+     "hermes.session"
+    ],
+    "sessions": 6
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.chat_keys_superset",
+   "issue": 732,
+   "status": "pass",
+   "reason": "all 17 Relay chat keys present but gen_ai.response.id, which Hermes's hooks do not report",
+   "observed": {
+    "relay_keys": 17,
+    "ours_keys": 49,
+    "missing": [],
+    "hook_gaps": {
+     "gen_ai.response.id": "post_api_request and post_auxiliary_call carry no provider response id (hermes-agent 1.0); Relay sets it on non-streamed calls from the raw response"
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.tool_definitions",
+   "issue": 732,
+   "status": "pass",
+   "reason": "tool definitions on 10 provider calls (Relay 10)",
+   "observed": {
+    "key": "gen_ai.tool.definitions",
+    "ours": 10,
+    "relay": 10,
+    "scenarios": 4,
+    "short": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.max_tokens",
+   "issue": 732,
+   "status": "pass",
+   "reason": "max_tokens on 11 provider calls (Relay 11)",
+   "observed": {
+    "key": "gen_ai.request.max_tokens",
+    "ours": 11,
+    "relay": 11,
+    "scenarios": 4,
+    "short": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "attrs.ttfc_on_span",
+   "issue": 732,
+   "status": "pass",
+   "reason": "time to first chunk on 10 provider calls (Relay 10)",
+   "observed": {
+    "key": "gen_ai.response.time_to_first_chunk",
+    "ours": 10,
+    "relay": 10,
+    "scenarios": 4,
+    "short": {}
+   },
+   "source": "export"
+  },
+  {
+   "id": "aux.no_orphan_traces",
+   "issue": 733,
+   "status": "pass",
+   "reason": "0 of 6 traces rooted at a model call",
+   "observed": {
+    "traces": 6,
+    "orphan_traces": 0,
+    "orphans": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "aux.call_role_set",
+   "issue": 733,
+   "status": "pass",
+   "reason": "1 of 1 auxiliary calls carry their call role",
+   "observed": {
+    "aux_calls": 1,
+    "with_call_role": 1,
+    "tasks": {
+     "title_generation": 1
+    },
+    "relay_aux_calls": 1
+   },
+   "source": "export"
+  },
+  {
+   "id": "tokens.per_scenario_ge_relay",
+   "issue": 754,
+   "status": "pass",
+   "reason": "tokens >= Relay's in all 4 scenarios (4 equal)",
+   "observed": {
+    "scenarios": 4,
+    "equal": 4,
+    "more": 0,
+    "short": {},
+    "ours_vs_relay": {
+     "gateway-two-turns": [
+      25308,
+      25308
+     ],
+     "plain-chat": [
+      8245,
+      8245
+     ],
+     "resume-three-turns": [
+      33255,
+      33255
+     ],
+     "single-tool": [
+      16584,
+      16584
+     ]
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "coverage.approval_compared",
+   "issue": 754,
+   "status": "skipped",
+   "reason": "no approval scenario in this export (not run, or known broken)",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "coverage.compaction_compared",
+   "issue": 754,
+   "status": "skipped",
+   "reason": "no compaction scenario in this export (not run, or known broken)",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "coverage.mcp_compared",
+   "issue": 754,
+   "status": "skipped",
+   "reason": "no MCP scenario in parity/scenarios.json yet; no MCP tool span to compare",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "subagent.child_session_span",
+   "issue": 734,
+   "status": "skipped",
+   "reason": "no sub-agent scenario in both exports",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "subagent.model_calls_complete",
+   "issue": 734,
+   "status": "skipped",
+   "reason": "no sub-agent scenario in both exports",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "subagent.tokens_ge_relay",
+   "issue": 734,
+   "status": "skipped",
+   "reason": "no sub-agent scenario in both exports",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "scope.gateway_two_turns_one_trace[session]",
+   "issue": 735,
+   "status": "pass",
+   "reason": "2 turns in 1 trace",
+   "observed": {
+    "turns": 2,
+    "traces": 1,
+    "relay": [
+     2,
+     1
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "scope.turn_default_unchanged",
+   "issue": 735,
+   "status": "skipped",
+   "reason": "export ran with trace_scope 'session', not the default",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "logs.chunk_records[opt-in]",
+   "issue": 736,
+   "status": "skipped",
+   "reason": "needs the logs.events.stream_chunks variant, which was off",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "logs.mark_names_match",
+   "issue": 736,
+   "status": "skipped",
+   "reason": "Relay sent no marks besides llm.chunk",
+   "observed": {
+    "no_hermes_hook": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "logs.events_bool_accepted",
+   "issue": 736,
+   "status": "pass",
+   "reason": "logs.events: true turns events on",
+   "observed": {
+    "bool_form": true,
+    "mapping_form": true,
+    "warnings": []
+   },
+   "source": "repo"
+  },
+  {
+   "id": "logs.trace_correlated",
+   "issue": 736,
+   "status": "pass",
+   "reason": "103 of 103 session records have a trace id",
+   "observed": {
+    "records": 103,
+    "with_trace_id": 103,
+    "sampled": false,
+    "relay_records": 358,
+    "relay_with_trace_id": 358
+   },
+   "source": "export"
+  },
+  {
+   "id": "metrics.relay_set_is_subset",
+   "issue": 737,
+   "status": "pass",
+   "reason": "all 1 Relay metrics present",
+   "observed": {
+    "relay": [
+     "gen_ai_client_operation_time_to_first_chunk"
+    ],
+    "ours_count": 18,
+    "missing": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "metrics.ttfc_labels_match",
+   "issue": 737,
+   "status": "pass",
+   "reason": "all 6 Relay labels present",
+   "observed": {
+    "relay_labels": [
+     "gen_ai_operation_name",
+     "gen_ai_provider_name",
+     "gen_ai_request_model",
+     "gen_ai_response_model",
+     "instrumentation_library_name",
+     "instrumentation_library_version"
+    ],
+    "ours_labels": [
+     "gen_ai_operation_name",
+     "gen_ai_provider_name",
+     "gen_ai_request_model",
+     "gen_ai_response_model",
+     "instrumentation_library_name",
+     "instrumentation_library_version",
+     "profile"
+    ],
+    "missing": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "redaction.api_key_absent",
+   "issue": 738,
+   "status": "skipped",
+   "reason": "scenario secret-in-prompt not in this export",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "redaction.password_absent",
+   "issue": 738,
+   "status": "skipped",
+   "reason": "scenario secret-in-prompt not in this export",
+   "observed": {},
+   "source": "export"
+  },
+  {
+   "id": "resource.service_name_configurable",
+   "issue": 739,
+   "status": "pass",
+   "reason": "service.name is the configured 'hermes-otel-parity'",
+   "observed": {
+    "evidence": "export",
+    "configured": "hermes-otel-parity",
+    "seen": [
+     "hermes-otel-parity"
+    ]
+   },
+   "source": "export"
+  },
+  {
+   "id": "sink.documented_or_built",
+   "issue": 740,
+   "status": "pass",
+   "reason": "the Collector's file exporter is documented",
+   "observed": {
+    "built": false,
+    "documented_in": "website/docs/guides/nemo-relay.md"
+   },
+   "source": "repo"
+  },
+  {
+   "id": "harness.baseline_recorded",
+   "issue": 727,
+   "status": "pass",
+   "reason": "2026-12-13-baseline-1.35.0.json covers all 57 checks",
+   "observed": {
+    "reports": [
+     "2026-12-13-baseline-1.35.0.json"
+    ]
+   },
+   "source": "repo"
+  },
+  {
+   "id": "harness.fixture_mode",
+   "issue": 727,
+   "status": "pass",
+   "reason": "fixture 2026-12-13-2.0 loads (208 and 186 spans)",
+   "observed": {
+    "fixtures": {
+     "2026-12-13": [
+      115,
+      134
+     ],
+     "2026-12-13-2.0": [
+      208,
+      186
+     ]
+    }
+   },
+   "source": "repo"
+  },
+  {
+   "id": "ui.relay_trace_tokens_nonzero",
+   "issue": 742,
+   "status": "pass",
+   "reason": "12 of 12 Relay rows",
+   "observed": {
+    "openobserve": "6/6",
+    "phoenix": "6/6"
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_trace_model_present",
+   "issue": 742,
+   "status": "pass",
+   "reason": "12 of 12 Relay rows",
+   "observed": {
+    "openobserve": "6/6",
+    "phoenix": "6/6"
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_prompt_preview",
+   "issue": 742,
+   "status": "pass",
+   "reason": "12 of 12 Relay rows",
+   "observed": {
+    "openobserve": "6/6",
+    "phoenix": "6/6"
+   },
+   "source": "export"
+  },
+  {
+   "id": "cli.stats_counts_relay_turns",
+   "issue": 742,
+   "status": "pass",
+   "reason": "turns 7 · sessions 6 · tokens 83392",
+   "observed": {
+    "openobserve": {
+     "turns": 7,
+     "turns_expected": 6,
+     "sessions": 6,
+     "tokens": 83392
+    },
+    "phoenix": {
+     "turns": 7,
+     "turns_expected": 6,
+     "sessions": 6,
+     "tokens": 83392
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_span_kinds_classified",
+   "issue": 743,
+   "status": "pass",
+   "reason": "76 of 76 Relay spans classified",
+   "observed": {
+    "openobserve": {
+     "spans": 38,
+     "other": 0
+    },
+    "phoenix": {
+     "spans": 38,
+     "other": 0
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_io_panes_filled",
+   "issue": 743,
+   "status": "pass",
+   "reason": "28 of 28 call and tool spans have both panes",
+   "observed": {
+    "openobserve": "14/14",
+    "phoenix": "14/14"
+   },
+   "source": "export"
+  },
+  {
+   "id": "live.tokens_match_chat_spans",
+   "issue": 744,
+   "status": "pass",
+   "reason": "6 of 6 traces match their model calls",
+   "observed": {
+    "traces": 6,
+    "mismatched": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "live.turn_cards_match_backend",
+   "issue": 744,
+   "status": "pass",
+   "reason": "6 of 6 rows match the live summary",
+   "observed": {
+    "rows": 6,
+    "mismatched": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.relay_sessions_listed",
+   "issue": 745,
+   "status": "pass",
+   "reason": "6 sessions from 6 rows",
+   "observed": {
+    "openobserve": {
+     "rows": 6,
+     "sessions": 6,
+     "from_trace": 6
+    },
+    "phoenix": {
+     "rows": 6,
+     "sessions": 6,
+     "from_trace": 6
+    }
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.metrics_scoped_to_service",
+   "issue": 746,
+   "status": "pass",
+   "reason": "the Relay source sums only nemo-relay's points (7, not 1007)",
+   "observed": {
+    "total": 7.0,
+    "expected": 7.0,
+    "queries": [
+     "SELECT * FROM \"gen_ai_client_token_usage_sum\" WHERE service_name = 'nemo-relay' ORDER BY _timestamp DESC LIMIT 10000"
+    ]
+   },
+   "source": "repo"
+  },
+  {
+   "id": "ui.relay_log_rows_have_text",
+   "issue": 747,
+   "status": "pass",
+   "reason": "358 of 358 rows have text",
+   "observed": {
+    "rows": 358,
+    "blank": 0
+   },
+   "source": "export"
+  },
+  {
+   "id": "ui.logs_stream_default",
+   "issue": 747,
+   "status": "pass",
+   "reason": "stream_name: nemorelay reads logs from nemorelay",
+   "observed": {
+    "stream_name": "nemorelay",
+    "logs_stream_queried": "nemorelay"
+   },
+   "source": "repo"
+  },
+  {
+   "id": "tools.otel_py_tree_renders",
+   "issue": 748,
+   "status": "pass",
+   "reason": "18 of 18 trees show call tokens and the total",
+   "observed": {
+    "ours": 6,
+    "relay": 6,
+    "relay-phoenix": 6,
+    "bad": []
+   },
+   "source": "export"
+  },
+  {
+   "id": "tools.dashboard_verify_pass",
+   "issue": 748,
+   "status": "pass",
+   "reason": "no 1.x span-name literals in 2 harness files (the live run is separate)",
+   "observed": {
+    "files": 2,
+    "legacy_names": []
+   },
+   "source": "repo"
+  },
+  {
+   "id": "ui.compat_table_all_pass",
+   "issue": 749,
+   "status": "pass",
+   "reason": "all 13 rows that ran pass",
+   "observed": {
+    "rows": 13,
+    "ran": 13,
+    "failing": []
+   },
+   "source": "export"
+  }
+ ],
+ "differences": [
+  {
+   "id": "truncated-provider-attempt",
+   "what": "A provider response Hermes cuts off at max_tokens (finish_reason length) and retries: Relay's chat span has its usage, output and time to first chunk; ours ends as hermes.span.ended_by superseded, status UNSET, with no usage, output or TTFC. Seen once, on big-prompt in the first full run of 2026-12-13 (Relay 20638 in / 16384 out on that attempt; the scenario's tokens 85323 ours vs 122345 Relay); the final run's big-prompt had no truncated attempt.",
+   "why": "Hermes's truncation recovery (agent/turn_truncation.py) runs before the response intake that fires post_api_request and fires no hook of its own, so no plugin hears how the attempt ended. Relay reads the provider response itself. When it happens, status.never_unset, attrs.ttfc_on_span, tokens.per_scenario_ge_relay and ui.relay_io_panes_filled fail on that scenario.",
+   "more": "relay"
+  },
+  {
+   "id": "oversized-request-payload",
+   "what": "On a long tool loop (todo-tool re-run, 2026-12-13: the last two of 24 calls, 48 messages) ours has no gen_ai.tool.definitions and no gen_ai.request.max_tokens on the chat span; Relay has both.",
+   "why": "Hermes hands pre_api_request a sanitised copy of the request and replaces an oversized one with a preview, so the tools and the body's max_tokens are not in it; the agent's own max_tokens kwarg is None when the provider default applies. Relay reads the request it sends. When it happens, attrs.tool_definitions and attrs.max_tokens fail on that scenario.",
+   "more": "relay"
+  },
+  {
+   "id": "subagent-model-calls",
+   "what": "A delegated sub-agent: ours has the child's session > turn > logical call > chat and its tools under the parent's turn; Relay has the child's session and turn and nothing under them. Ours counts the children's tokens: subagent-one 105237 vs 89377, subagent-two 55564 vs 27067 (24 vs 14 spans, depth 6 vs 4).",
+   "why": "Relay's runtime does not record the child agent's model calls; the plugin does (#734).",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "rotated-session-traces",
+   "what": "A turn in which Hermes rotates the session (compaction with in_place false): Relay starts a new trace per child session, with chat and tool spans directly under a new session root and no turn (compaction: 4 traces, 41 spans); ours keeps every call in the one turn (1 trace, 44 spans), the compression calls as auxiliary:compression logical calls in it.",
+   "why": "Relay opens a scope per session id; the plugin keys the turn by the session it started under and follows rotated_from. tree.names_match takes Relay's edges only from traces that have a turn.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "one-trace-per-turn",
+   "what": "A gateway session with two turns: ours is two traces, each with its own session span (default trace_scope turn), 13 spans; Relay is one trace with one session span and two turns, 12 spans.",
+   "why": "The default keeps a long-lived gateway session from becoming one unbounded trace. With trace_scope: session (the session variant run) ours is one trace too and the span counts match (38 / 38 over its four scenarios).",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "plugin-only-spans",
+   "what": "hermes.approval <pattern> on approval-deny and approval-once (10 vs 9 spans each) and hermes.skill <name> on skill-use (12 vs 11) are ours only.",
+   "why": "Relay records the approval and the skill load as attributes or a mark, not spans.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "status-on-scope-spans",
+   "what": "Session, turn and logical-call spans are OK or ERROR on ours (0 of 350 spans UNSET) and UNSET on Relay.",
+   "why": "The plugin sets the outcome it knows on every span it ends (#729); Relay sets a status only on calls and tools.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "usage-rollups",
+   "what": "Ours carries gen_ai.usage.* on the turn and session spans (the turn's sums); Relay's scope spans carry none.",
+   "why": "Roll-ups let a backend show a turn's tokens without summing its children. On a backend with root_usage: false the exporter strips them from session and turn spans, so a backend that sums every span counts each call once.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "skipped-compaction-mark",
+   "what": "Relay sends a compaction.attempt mark for a compaction it skipped; ours has no counterpart. A committed compaction is a `compaction` record on both sides (3 each in the final run).",
+   "why": "Hermes fires post_compaction only for a committed compaction and no hook for a skipped one; logs.mark_names_match lists such marks under no_hermes_hook.",
+   "more": "relay"
+  },
+  {
+   "id": "stream-chunks",
+   "what": "llm.chunk: Relay sends one mark per provider chunk by default (5176 in the final run, 364 in the chunks variant); ours only with logs.events.stream_chunks: true, one per text delta Hermes's stream observer delivers (31 in the chunks variant).",
+   "why": "Hermes's on_stream_delta reports the text after scrubbing, not each provider chunk, and reasoning deltas only with plugins.stream_reasoning_deltas; per-chunk records are opt-in because a long reply is hundreds of them.",
+   "more": "relay"
+  },
+  {
+   "id": "logs-and-metrics",
+   "what": "Ours sends Hermes's own log lines by logger plus structured events (52 kinds, 1566 records) and 30 metric families; Relay sends its marks and llm.chunk (3 kinds, 5180 records) and 1 metric family.",
+   "why": "The plugin bridges Hermes's Python logging and records its own instruments; Relay exports what its runtime marks.",
+   "more": "hermes-otel"
+  },
+  {
+   "id": "secrets-in-export",
+   "what": "The secret-in-prompt probes: 0 found in our export, 12 in Relay's (the API key 6 times, the password 6 times).",
+   "why": "The plugin redacts span attributes and log bodies with Hermes's redactor before export; Relay exports the prompt as given.",
+   "more": "relay"
+  },
+  {
+   "id": "file-sink",
+   "what": "Relay can write its records to a local file itself (ATOF, its own event schema). hermes-otel has no built-in file sink; the NeMo Relay guide documents the OpenTelemetry Collector's file exporter (docker-compose/collector, COLLECTOR_TARGET=file), which writes the plugin's spans, metrics and logs as OTLP-JSON lines.",
+   "why": "A file sink in the plugin would duplicate what the Collector already does and would need rotation, retention and its own format; the plugin sends OTLP and leaves storage to whatever receives it (#740). The file is OTLP JSON, one export batch per line, not ATOF's schema, so tools that read ATOF do not read it.",
+   "more": "relay"
+  },
+  {
+   "id": "openobserve-cost-columns",
+   "what": "OpenObserve adds gen_ai_usage_cost / gen_ai_usage_cost_status to every chat span on both sides, and fills in gen_ai_usage_*_tokens on a chat span sent without usage.",
+   "why": "OpenObserve's own derivation at ingest, not either sender's. The parity model drops the filled-in token columns when Phoenix shows the span with no usage; the cost columns are kept on both sides.",
+   "more": "neither"
+  }
+ ],
+ "measures": {
+  "hermes-otel": {
+   "spans": 38,
+   "traces": 6,
+   "max_depth": 4,
+   "span_names": 5,
+   "oi_kinds": [
+    "AGENT",
+    "CHAIN",
+    "LLM",
+    "TOOL"
+   ],
+   "provider_calls": 11,
+   "tool_spans": 3,
+   "tokens": 83392,
+   "log_records": 309,
+   "log_kinds": 36,
+   "metric_families": 18,
+   "secrets_found": 0
+  },
+  "relay": {
+   "spans": 38,
+   "traces": 6,
+   "max_depth": 4,
+   "span_names": 5,
+   "oi_kinds": [
+    "AGENT",
+    "CHAIN",
+    "LLM",
+    "TOOL"
+   ],
+   "provider_calls": 11,
+   "tool_spans": 3,
+   "tokens": 83392,
+   "log_records": 358,
+   "log_kinds": 1,
+   "metric_families": 1,
+   "secrets_found": 0
+  },
+  "per_scenario": {
+   "gateway-two-turns": {
+    "hermes-otel": {
+     "spans": 12,
+     "depth": 4,
+     "tokens": 25308
+    },
+    "relay": {
+     "spans": 12,
+     "depth": 4,
+     "tokens": 25308
+    }
+   },
+   "plain-chat": {
+    "hermes-otel": {
+     "spans": 4,
+     "depth": 4,
+     "tokens": 8245
+    },
+    "relay": {
+     "spans": 4,
+     "depth": 4,
+     "tokens": 8245
+    }
+   },
+   "resume-three-turns": {
+    "hermes-otel": {
+     "spans": 15,
+     "depth": 4,
+     "tokens": 33255
+    },
+    "relay": {
+     "spans": 15,
+     "depth": 4,
+     "tokens": 33255
+    }
+   },
+   "single-tool": {
+    "hermes-otel": {
+     "spans": 7,
+     "depth": 4,
+     "tokens": 16584
+    },
+    "relay": {
+     "spans": 7,
+     "depth": 4,
+     "tokens": 16584
+    }
+   }
+  }
+ }
+}

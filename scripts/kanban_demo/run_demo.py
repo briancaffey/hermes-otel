@@ -17,7 +17,7 @@ directory, so the real board under ``~/.hermes`` is never touched):
 the gateway's embedded dispatcher would tick, until every card is terminal.
 The dispatcher-side hooks fire in those ``dispatch`` processes and the
 worker-side hooks fire in each spawned worker; all of them run under the same
-profile, so one live store (``<profile home>/hermes_otel_live.db``) and the
+profile, so one local store (``<profile home>/hermes_otel_local.db``) and the
 profile's configured backends receive everything.
 
 The report (``report.md`` in the output directory) lists the board's event
@@ -195,13 +195,13 @@ def alive(pid: int) -> bool:
 
 def live_rows(store: Path, kind: str, since_ns: int) -> List[Dict[str, Any]]:
     """Rows of one kind written since ``since_ns``, through the plugin's own
-    ``LiveStore`` reader (the schema is its business, #404)."""
+    ``LocalStore`` reader (the schema is its business, #404)."""
     if not store.exists():
         return []
     from hermes_otel import semconv
-    from hermes_otel.live_store import LiveStore
+    from hermes_otel.local_store import LocalStore
 
-    ls = LiveStore(db_path=str(store))
+    ls = LocalStore(db_path=str(store))
     try:
         rows = {"span": ls.spans, "metric": ls.metrics, "log": ls.logs}[kind]()
     finally:
@@ -254,13 +254,13 @@ def collect(store: Path, since_ns: int, ids: Dict[str, str]) -> Dict[str, Any]:
                     "summary": a.get("hermes.kanban.summary") or a.get("hermes.kanban.reason"),
                 }
             )
-    # Worker turns: every turn root stamped with one of our cards. Since #388
-    # it nests under the dispatcher's kanban.claim (one trace per run), so it
-    # is a root only when the worker could not join the run's trace.
+    # Worker turns: every turn (``hermes.turn``, cron turns too since 2.0)
+    # stamped with one of our cards. Since #388 it nests under the
+    # dispatcher's kanban.claim (one trace per run).
     roots = [
         s
         for s in spans
-        if s["_name"] in ("agent", "cron")
+        if s["_name"] == "hermes.turn"
         and s.get("attributes", {}).get("hermes.kanban.task_id") in by_id
     ]
     traces = []
@@ -511,7 +511,7 @@ def report(
     out: Path, token: str, ids, tasks, timeline, result, checks, jaeger, jaeger_url, store, db
 ) -> str:
     L = [f"# Kanban telemetry demo `{token}`", ""]
-    L += [f"- board: `{db}`", f"- live store: `{store}`", ""]
+    L += [f"- board: `{db}`", f"- local store: `{store}`", ""]
     L += ["## Cards", "", "| role | task | status | run |", "|---|---|---|---|"]
     for role, tid in ids.items():
         L.append(
@@ -630,8 +630,8 @@ def main() -> int:
     for k in ("HERMES_KANBAN_TASK", "HERMES_KANBAN_BOARD", "HERMES_KANBAN_RUN_ID"):
         env.pop(k, None)
     home = Path(args.hermes_home).expanduser() if args.hermes_home else profile_home(args.profile)
-    store = home / "hermes_otel_live.db"
-    log(f"token {token}; board {db}; live store {store}")
+    store = home / "hermes_otel_local.db"
+    log(f"token {token}; board {db}; local store {store}")
     started_ns = time.time_ns()
 
     hermes(["-p", args.profile, "kanban", "init"], env)

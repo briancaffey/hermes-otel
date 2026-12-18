@@ -26,7 +26,7 @@
 
 services:
   zipkin:
-    image: ghcr.io/openzipkin-contrib/zipkin-otel:${ZIPKIN_OTEL_VERSION:-0.3.0}
+    image: ghcr.io/openzipkin-contrib/zipkin-otel:0.3.0
     container_name: hermes-otel-zipkin
     restart: unless-stopped
     environment:

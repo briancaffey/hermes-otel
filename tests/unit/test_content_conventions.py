@@ -1,6 +1,6 @@
 """``content_conventions``: the full prompt and response in one convention (#697).
 
-By default an ``api.*`` span carries the request and the response twice: in
+By default a ``chat`` span carries the request and the response twice: in
 the OTel GenAI shape (``gen_ai.input.messages`` / ``gen_ai.output.messages``)
 and in OpenInference's (``input.value`` / ``output.value``). ``genai`` and
 ``openinference`` keep one of the two, and only drop a copy where the other
@@ -15,6 +15,7 @@ import logging
 import pytest
 
 from hermes_otel import hooks
+from hermes_otel import span_names as SN
 from hermes_otel.plugin_config import (
     CONTENT_CONVENTIONS,
     HermesOtelConfig,
@@ -132,7 +133,9 @@ def turn(inmemory_otel_setup):
         hooks.on_session_finalize(session_id="s")
         spans = {}
         for span in exporter.get_finished_spans():
-            spans.setdefault(span.name.split(".")[0], dict(span.attributes))
+            # by family: api (chat), llm (logical call), tool, agent (the turn)
+            family = SN.family(span.name) or {SN.TURN: "agent"}.get(span.name, span.name)
+            spans.setdefault(family, dict(span.attributes))
         return spans
 
     return run
@@ -259,7 +262,7 @@ class TestOnlyADuplicateIsDropped:
 
 
 class TestOtherSpansAreUntouched:
-    """``llm.*``, ``tool.*`` and the root span carry previews, not the full
+    """The turn, ``execute_tool`` and session spans carry previews, not the full
     content, and readers of either convention use them: they keep both."""
 
     @pytest.mark.parametrize("mode", ("genai", "openinference"))
@@ -274,11 +277,12 @@ class TestOtherSpansAreUntouched:
             "gen_ai.tool.call.arguments",
             "gen_ai.tool.call.result",
         )
-        for family in ("llm", "tool", "agent"):
+        # 2.0: the 1.x llm span's content is on the turn (#728).
+        for family in ("tool", "agent"):
             before = {k for k in base[family] if k in content}
             after = {k for k in spans[family] if k in content}
             assert before == after, family
-            assert before or family == "agent", family  # this short turn has no root preview
+            assert before, family
         assert spans["tool"]["input.value"] == spans["tool"]["gen_ai.tool.call.arguments"]
 
     def test_preview_mode_has_no_full_content_to_choose_between(self, turn):
@@ -319,18 +323,18 @@ class TestConfig:
     )
     def test_yaml_spellings(self, tmp_path, raw, expected):
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text(f'content_conventions: "{raw}"\n')
+        path.write_text(f'content_conventions: "{raw}"\n', encoding="utf-8")
         assert load_config(path).content_conventions == expected
 
     def test_env_var_wins_over_yaml(self, tmp_path, monkeypatch):
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text('content_conventions: "genai"\n')
+        path.write_text('content_conventions: "genai"\n', encoding="utf-8")
         monkeypatch.setenv("HERMES_OTEL_CONTENT_CONVENTIONS", "openinference")
         assert load_config(path).content_conventions == "openinference"
 
     def test_an_unknown_value_falls_back_to_both_with_a_warning(self, tmp_path, caplog):
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text('content_conventions: "langfuse"\n')
+        path.write_text('content_conventions: "langfuse"\n', encoding="utf-8")
         with caplog.at_level(logging.WARNING):
             cfg = load_config(path)
         assert cfg.content_conventions == "both"

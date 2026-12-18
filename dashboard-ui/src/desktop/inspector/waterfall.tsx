@@ -6,7 +6,7 @@ import * as React from "react";
 import { SearchField, SegmentedControl, cn } from "@hermes/plugin-sdk";
 
 import { axisTicks } from "../../core/charts";
-import { KIND_COLOR, flatten, fmtDurationMs, kindOf, type TreeSpan } from "../../core/lib";
+import { KIND_COLOR, collapseSingleAttempts, flatten, fmtDurationMs, kindOf, type TreeSpan } from "../../core/lib";
 
 import { IconButton } from "../ui";
 import { barOf, isErrorSpan, overrun, timeScale, visibleRows, type Scale, type WfRow } from "./tree";
@@ -57,6 +57,7 @@ function Row({
         </span>
         <span className="ho-kind-dot" style={{ background: KIND_COLOR[kind] }} aria-hidden="true" />
         <span className="ho-wf-name ho-mono">{span.name}</span>
+        {span.note ? <span className="ho-muted ho-mono ho-wf-note">{span.note}</span> : null}
         {error ? <span className="ho-state-dot ho-state-error" role="img" aria-label="error" /> : null}
       </span>
       <span className="ho-wf-time">
@@ -122,7 +123,7 @@ export function Waterfall({
   const [text, setText] = React.useState("");
   const [errorsOnly, setErrorsOnly] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement>(null);
-  const flat = React.useMemo(() => flatten(roots), [roots]);
+  const flat = React.useMemo(() => flatten(collapseSingleAttempts(roots)), [roots]);
   const rows = React.useMemo(() => visibleRows(flat, folded, { text, errorsOnly }), [flat, folded, text, errorsOnly]);
   const scale = timeScale(all, running, Date.now() * 1e6);
   const after = overrun(roots, all, scale);

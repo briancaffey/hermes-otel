@@ -9,7 +9,7 @@ environment variable, which stays at the process's own home.
 
 Reading the environment therefore gives the wrong answer inside a multiplexed
 gateway: every profile's plugin would share the default profile's config file,
-live store and debug log. This module asks Hermes first and only falls back to
+local store and debug log. This module asks Hermes first and only falls back to
 the environment when Hermes is not importable (tests, the standalone terminal
 tool). Only the standard library is imported at module level.
 """

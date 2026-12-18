@@ -73,7 +73,7 @@ describe("expanded row helpers", () => {
 describe("event and context filters in the URL and the query", () => {
   it("event name wins over events-only and centre sets the window", () => {
     const f = { ...DEFAULT_LOG_FILTERS, eventsOnly: true, eventName: "hermes.tool.call", centerNs: "1700000000500000000", windowS: 30 };
-    const p = Object.fromEntries(logParams(f, "live", 200));
+    const p = Object.fromEntries(logParams(f, "local", 200));
     expect(p.event_name).toBe("hermes.tool.call");
     expect(p.events_only).toBeUndefined();
     expect(p.start_s).toBe("1699999970");

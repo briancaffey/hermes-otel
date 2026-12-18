@@ -24,7 +24,7 @@ export function liveSpan(over: Record<string, any> = {}) {
   };
 }
 
-/** One row of `/live/traces` (lib.LiveTrace). */
+/** One row of `/local/traces` (lib.LiveTrace). */
 export function liveTrace(over: Record<string, any> = {}) {
   return {
     traceId: "t1",
@@ -45,7 +45,7 @@ export function liveTrace(over: Record<string, any> = {}) {
   };
 }
 
-export const LIVE_STATUS = { live: true, spans: 3, path: "/tmp/hermes_otel_live.db" };
+export const LIVE_STATUS = { live: true, spans: 3, path: "/tmp/hermes_otel_local.db" };
 export const STATUS = {
   configured: true,
   active: "jaeger-local",
@@ -137,10 +137,10 @@ export function settingsReport(over: Record<string, any> = {}, reveal = false) {
         value: "preview",
       }),
       settingField({
-        key: "dashboard_live",
+        key: "local_store_enabled",
         group: "Dashboard",
-        description: "Write to the live store",
-        env_var: "HERMES_OTEL_DASHBOARD_LIVE",
+        description: "Write to the local store",
+        env_var: "HERMES_OTEL_LOCAL_STORE_ENABLED",
         default: true,
         value: true,
       }),

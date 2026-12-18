@@ -1,7 +1,7 @@
 // Inline lucide-style SVG icons (the host doesn't expose lucide to plugins).
 // Stroke-width + shapes match Hermes' shadcn-aligned visuals.
 import { React } from "./sdk";
-import { Kind } from "./core/lib";
+import { Kind, kindOf } from "./core/lib";
 
 function svg(size: number | undefined, className: string | undefined, children: any) {
   return (
@@ -85,15 +85,9 @@ export function kindIcon(kind: Kind): (p: IP) => any {
   return (CATEGORY[kind] || CATEGORY.other).Icon;
 }
 export function categorize(rootName: string) {
-  const n = (rootName || "").toLowerCase();
-  if (n.startsWith("api.") || n.startsWith("llm.")) return CATEGORY.llm;
-  if (n.startsWith("skill.")) return CATEGORY.skill;
-  if (n.startsWith("approval")) return CATEGORY.approval;
-  if (n.startsWith("subagent")) return CATEGORY.subagent;
-  if (n.startsWith("tool.")) return CATEGORY.tool;
-  if (n === "agent" || n.startsWith("agent.")) return CATEGORY.agent;
-  if (n === "cron" || n.startsWith("cron")) return CATEGORY.cron;
-  return CATEGORY.other;
+  // The span-name rules of the generated semconv table (2.0 names, #728).
+  const kind = kindOf(rootName || "");
+  return CATEGORY[kind === "api" ? "llm" : kind] || CATEGORY.other;
 }
 
 // Settings tab (gear, refresh, copy, check).
@@ -215,3 +209,5 @@ export const IconScrollText = (p: IP) =>
       <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />
     </>
   );
+export const IconInfo = (p: IP) =>
+  svg(p.size, p.className, [<circle key="a" cx={12} cy={12} r={10} />, <path key="b" d="M12 16v-4" />, <path key="c" d="M12 8h.01" />]);

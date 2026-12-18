@@ -16,7 +16,7 @@ const F = {
 };
 
 describe("liveParams", () => {
-  it("maps every field onto /live/traces", () => {
+  it("maps every field onto /local/traces", () => {
     const p = liveParams(F);
     expect(Object.fromEntries(p)).toEqual({
       lookback_hours: "6",
@@ -42,7 +42,7 @@ describe("backendParams", () => {
     const p = Object.fromEntries(backendParams(F, "phx"));
     expect(p.backend).toBe("phx");
     expect(p.roots_only).toBe("false");
-    expect(p.name_prefix).toBe("tool.");
+    expect(p.name_prefix).toBe("execute_tool ");
     expect(p.name_regex).toBeUndefined();
     expect(p.free_text).toBe("hello");
     expect(p.tool).toBe("terminal");
@@ -51,7 +51,7 @@ describe("backendParams", () => {
     expect(p.min_duration_ms).toBe("250");
   });
   it("keeps roots only and no backend for the default source", () => {
-    const p = Object.fromEntries(backendParams(DEFAULT_FILTERS, "live"));
+    const p = Object.fromEntries(backendParams(DEFAULT_FILTERS, "local"));
     expect(p.backend).toBeUndefined();
     expect(p.roots_only).toBe("true");
     expect(p.name_regex).toBeUndefined();
@@ -83,8 +83,10 @@ describe("groupBySession", () => {
   });
   it("groups cards by their session id with totals from the root attributes", () => {
     const rows = groupBySession([card("a", "s1", 1e18, 100), card("b", "s1", 2e18, 50, true), card("c", "s2", 3e18, 7), card("d", null, 4e18, 1)]);
-    expect(rows.map((r) => r.session)).toEqual(["s2", "s1"]);
-    const s1 = rows[1];
+    // a card without a session id is its own session, keyed by its trace id (#745)
+    expect(rows.map((r) => r.session)).toEqual(["d", "s2", "s1"]);
+    expect(rows.map((r) => !!r.fromTrace)).toEqual([true, false, false]);
+    const s1 = rows[2];
     expect(s1.turns).toBe(2);
     expect(s1.tokens).toBe(150);
     expect(s1.errors).toBe(1);

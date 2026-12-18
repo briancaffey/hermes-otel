@@ -174,6 +174,31 @@ class TestJaeger:
         attrs = {a["key"]: a["value"] for a in card["spanSets"][0]["spans"][0]["attributes"]}
         assert attrs["status"] == {"stringValue": "error"}
 
+    def test_v1_kind_comes_from_the_span_kind_tag(self, monkeypatch):
+        t = self._trace("t", {"span.kind": "internal"}, {"span.kind": "client"})
+        monkeypatch.setattr(jaeger, "http_get_json", lambda *a, **k: {"data": [t]})
+        spans = self._adapter().get_trace("t")["batches"][0]["scopeSpans"][0]["spans"]
+        assert {sp["spanId"]: sp["kind"] for sp in spans} == {"root": 1, "child": 3}
+
+    def test_model_filter_matches_a_2_0_root_through_its_turn(self, monkeypatch):
+        """2.0: the session root carries no model; its turn does (#728)."""
+        t = self._trace(
+            "t",
+            {"hermes.session_id": "s1"},
+            {"llm.model_name": "m1"},
+            root_name="invoke_agent hermes.session",
+        )
+        t["spans"][1]["operationName"] = "hermes.turn"
+        monkeypatch.setattr(jaeger, "http_get_json", lambda *a, **k: {"data": [t]})
+        hit = self._adapter().search(
+            StructuredFilter(attr_equals={"llm.model_name": "m1"}), 0, 10, 5
+        )
+        miss = self._adapter().search(
+            StructuredFilter(attr_equals={"llm.model_name": "m2"}), 0, 10, 5
+        )
+        assert [c["rootTraceName"] for c in hit["traces"]] == ["invoke_agent hermes.session"]
+        assert miss["traces"] == []
+
     # ── Jaeger v2: the v3 query API (#245) ──────────────────────────
     @staticmethod
     def _v3_result(*traces):

@@ -1,7 +1,7 @@
-"""The dashboard's FastAPI routes, driven through a TestClient over a temp live store (#189).
+"""The dashboard's FastAPI routes, driven through a TestClient over a temp local store (#189).
 
 The Hermes dashboard mounts ``plugin_api.router`` at ``/api/plugins/hermes_otel``.
-Here the router is mounted bare and ``live_api._get_live_store`` is pointed at a store
+Here the router is mounted bare and ``local_api._get_local_store`` is pointed at a store
 in ``tmp_path`` filled with a captured turn.
 """
 
@@ -12,10 +12,10 @@ import time
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from helpers.live import span
+from helpers.local_store import span
 
-from hermes_otel.dashboard import live_api, plugin_api
-from hermes_otel.live_store import LiveStore
+from hermes_otel.dashboard import local_api, plugin_api
+from hermes_otel.local_store import LocalStore
 
 NOW_NS = time.time_ns()
 MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning-nvfp4"
@@ -39,24 +39,24 @@ def _span(trace, name, sid, parent, attrs=None, start=None, end=None, status="OK
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    store = LiveStore(db_path=str(tmp_path / "live.db"))
+    store = LocalStore(db_path=str(tmp_path / "live.db"))
     sess = {"hermes.session_id": "sess-1", "gen_ai.request.model": MODEL}
     # Turn 1: three API calls, a failing tool, root total 42,638.
     store.add_span(
-        _span(T1, f"api.{MODEL}", "a1", "l1", {"gen_ai.usage.total_tokens": 13989, **sess})
+        _span(T1, f"chat {MODEL}", "a1", "l1", {"gen_ai.usage.total_tokens": 13989, **sess})
     )
-    store.add_span(_span(T1, "tool.terminal", "t1", "l1", sess, status="ERROR"))
+    store.add_span(_span(T1, "execute_tool terminal", "t1", "l1", sess, status="ERROR"))
     store.add_span(
-        _span(T1, f"api.{MODEL}", "a2", "l1", {"gen_ai.usage.total_tokens": 14268, **sess})
+        _span(T1, f"chat {MODEL}", "a2", "l1", {"gen_ai.usage.total_tokens": 14268, **sess})
     )
     store.add_span(
-        _span(T1, f"api.{MODEL}", "a3", "l1", {"gen_ai.usage.total_tokens": 14381, **sess})
+        _span(T1, f"chat {MODEL}", "a3", "l1", {"gen_ai.usage.total_tokens": 14381, **sess})
     )
-    store.add_span(_span(T1, f"llm.{MODEL}", "l1", "root", sess))
+    store.add_span(_span(T1, "hermes.logical_llm_call", "l1", "root", sess))
     store.add_span(
         _span(
             T1,
-            "agent",
+            "hermes.turn",
             "root",
             None,
             {"gen_ai.usage.total_tokens": 42638, "input.value": "list the files", **sess},
@@ -66,7 +66,7 @@ def client(tmp_path, monkeypatch):
     store.add_span(
         _span(
             T2,
-            f"api.{MODEL}",
+            f"chat {MODEL}",
             "b1",
             "root2",
             {"gen_ai.usage.total_tokens": 13828, **sess},
@@ -77,7 +77,7 @@ def client(tmp_path, monkeypatch):
     store.add_span(
         _span(
             T2,
-            "agent",
+            "hermes.turn",
             "root2",
             None,
             {"gen_ai.usage.total_tokens": 13828, **sess},
@@ -113,7 +113,7 @@ def client(tmp_path, monkeypatch):
             "session_id": "sess-1",
         }
     )
-    monkeypatch.setattr(live_api, "_get_live_store", lambda: store)
+    monkeypatch.setattr(local_api, "_get_local_store", lambda: store)
     app = FastAPI()
     app.include_router(plugin_api.router)
     with TestClient(app) as c:
@@ -123,7 +123,7 @@ def client(tmp_path, monkeypatch):
 
 class TestTraces:
     def test_list_is_newest_first_with_totals_counted_once(self, client):
-        r = client.get("/live/traces").json()
+        r = client.get("/local/traces").json()
         assert r["live"] and r["total"] == 2
         first, second = r["traces"]
         assert first["traceId"] == T2 and second["traceId"] == T1
@@ -132,33 +132,36 @@ class TestTraces:
         assert first["cost"] is None  # nothing carries a cost: no "$0"
 
     def test_filters(self, client):
-        assert client.get("/live/traces", params={"status": "error"}).json()["total"] == 1
+        assert client.get("/local/traces", params={"status": "error"}).json()["total"] == 1
         assert (
-            client.get("/live/traces", params={"kind": "tool"}).json()["traces"][0]["traceId"] == T1
+            client.get("/local/traces", params={"kind": "tool"}).json()["traces"][0]["traceId"]
+            == T1
         )
-        assert client.get("/live/traces", params={"text": "list the files"}).json()["total"] == 1
-        assert client.get("/live/traces", params={"session": "nope"}).json()["total"] == 0
-        assert client.get("/live/traces", params={"name": "tool.term"}).json()["total"] == 1
-        page = client.get("/live/traces", params={"limit": 1, "offset": 1}).json()
+        assert client.get("/local/traces", params={"text": "list the files"}).json()["total"] == 1
+        assert client.get("/local/traces", params={"session": "nope"}).json()["total"] == 0
+        assert (
+            client.get("/local/traces", params={"name": "execute_tool term"}).json()["total"] == 1
+        )
+        page = client.get("/local/traces", params={"limit": 1, "offset": 1}).json()
         assert page["total"] == 2 and [t["traceId"] for t in page["traces"]] == [T1]
 
     def test_lookback_excludes_old_turns(self, client):
         # Both turns are within the last minute; a 1-second window from 'now' misses them.
         r = client.get(
-            "/live/traces", params={"start_s": int(time.time()) - 0, "end_s": int(time.time()) + 1}
+            "/local/traces", params={"start_s": int(time.time()) - 0, "end_s": int(time.time()) + 1}
         ).json()
         assert r["total"] == 0
 
     def test_detail_and_404(self, client):
-        r = client.get(f"/live/traces/{T1}").json()
+        r = client.get(f"/local/traces/{T1}").json()
         assert r["trace"]["spanCount"] == 6 and len(r["spans"]) == 6
-        assert client.get("/live/traces/" + "0" * 32).status_code == 404
-        assert client.get("/live/traces/not%20valid").status_code == 400
+        assert client.get("/local/traces/" + "0" * 32).status_code == 404
+        assert client.get("/local/traces/not%20valid").status_code == 400
 
 
 class TestSessions:
     def test_one_row_per_session(self, client):
-        r = client.get("/live/sessions").json()
+        r = client.get("/local/sessions").json()
         (s,) = r["sessions"]
         assert s["session"] == "sess-1" and s["turns"] == 2 and s["errors"] == 1
         assert s["tokens"] == 42638 + 13828 and s["toolCalls"] == 1
@@ -167,10 +170,10 @@ class TestSessions:
 
 class TestMetrics:
     def test_names_and_buckets(self, client):
-        names = {n["name"]: n["count"] for n in client.get("/live/metrics/names").json()["names"]}
+        names = {n["name"]: n["count"] for n in client.get("/local/metrics/names").json()["names"]}
         assert names == {"token_usage": 6, "tool_duration": 1}
         r = client.get(
-            "/live/metrics/query",
+            "/local/metrics/query",
             params={
                 "name": "token_usage",
                 "group_by": "token_type",
@@ -183,31 +186,31 @@ class TestMetrics:
         total = sum(v for s in r["series"].values() for v in s if v is not None)
         assert total == sum(100 + i for i in range(6))
         avg = client.get(
-            "/live/metrics/query", params={"name": "tool_duration", "agg": "avg", "bucket_s": 3600}
+            "/local/metrics/query", params={"name": "tool_duration", "agg": "avg", "bucket_s": 3600}
         ).json()
         assert [v for v in avg["series"]["_"] if v is not None] == [2.4]
 
     def test_bad_agg_is_rejected(self, client):
         assert (
-            client.get("/live/metrics/query", params={"name": "x", "agg": "median"}).status_code
+            client.get("/local/metrics/query", params={"name": "x", "agg": "median"}).status_code
             == 422
         )
 
 
 class TestLogs:
     def test_search_filters(self, client):
-        r = client.get("/live/logs/search", params={"trace_id": T1}).json()
+        r = client.get("/local/logs/search", params={"trace_id": T1}).json()
         assert [l["level"] for l in r["logs"]] == ["ERROR", "INFO"]  # newest first
-        assert len(client.get("/live/logs/search", params={"min_level": 40}).json()["logs"]) == 1
+        assert len(client.get("/local/logs/search", params={"min_level": 40}).json()["logs"]) == 1
         assert (
-            len(client.get("/live/logs/search", params={"logger": "agent.loop"}).json()["logs"])
+            len(client.get("/local/logs/search", params={"logger": "agent.loop"}).json()["logs"])
             == 1
         )
-        assert len(client.get("/live/logs/search", params={"text": "No such"}).json()["logs"]) == 1
+        assert len(client.get("/local/logs/search", params={"text": "No such"}).json()["logs"]) == 1
         assert (
-            len(client.get("/live/logs/search", params={"session": "sess-1"}).json()["logs"]) == 2
+            len(client.get("/local/logs/search", params={"session": "sess-1"}).json()["logs"]) == 2
         )
-        assert {l["logger"] for l in client.get("/live/loggers").json()["loggers"]} == {
+        assert {l["logger"] for l in client.get("/local/loggers").json()["loggers"]} == {
             "agent.loop",
             "tools.terminal",
         }
@@ -215,9 +218,9 @@ class TestLogs:
 
 class TestCursorEndpointsStillWork:
     def test_spans_and_status(self, client):
-        st = client.get("/live/status").json()
+        st = client.get("/local/status").json()
         assert st["live"] and st["spans"] == 8 and st["metrics"] == 7 and st["logs"] == 2
-        r = client.get("/live/spans", params={"since": 0, "limit": 3}).json()
+        r = client.get("/local/spans", params={"since": 0, "limit": 3}).json()
         assert len(r["spans"]) == 3 and r["cursor"] == 17
 
 
@@ -234,14 +237,14 @@ class TestSearchBarFilters:
     """The search bar's fields reach both sources (#183)."""
 
     def test_live_model_tool_and_duration_filters(self, client):
-        assert client.get("/live/traces", params={"tool": "terminal"}).json()["total"] == 1
-        assert client.get("/live/traces", params={"tool": "write_file"}).json()["total"] == 0
-        assert client.get("/live/traces", params={"model": "nemotron-3-nano"}).json()["total"] == 2
-        assert client.get("/live/traces", params={"model": "gpt-4"}).json()["total"] == 0
+        assert client.get("/local/traces", params={"tool": "terminal"}).json()["total"] == 1
+        assert client.get("/local/traces", params={"tool": "write_file"}).json()["total"] == 0
+        assert client.get("/local/traces", params={"model": "nemotron-3-nano"}).json()["total"] == 2
+        assert client.get("/local/traces", params={"model": "gpt-4"}).json()["total"] == 0
         # turn 1's spans last 4 s, turn 2's 0.4 s
-        assert client.get("/live/traces", params={"min_duration_ms": 3000}).json()["total"] == 1
-        assert client.get("/live/traces", params={"min_duration_ms": 100}).json()["total"] == 2
-        assert client.get("/live/traces", params={"min_duration_ms": 10000}).json()["total"] == 0
+        assert client.get("/local/traces", params={"min_duration_ms": 3000}).json()["total"] == 1
+        assert client.get("/local/traces", params={"min_duration_ms": 100}).json()["total"] == 2
+        assert client.get("/local/traces", params={"min_duration_ms": 10000}).json()["total"] == 0
 
     def test_backend_search_passes_attribute_filters(self, monkeypatch):
         seen = {}
@@ -270,6 +273,7 @@ class TestSearchBarFilters:
                     "status": "error",
                     "min_duration_ms": 250,
                     "free_text": "hello",
+                    "span_kind": "cron",
                 },
             )
         assert r.status_code == 200
@@ -278,6 +282,8 @@ class TestSearchBarFilters:
             "llm.model_name": "m1",
             "hermes.session_id": "s1",
             "tool.name": "terminal",
+            # The cron / subagent kinds share the turn and session names (#728).
+            "hermes.span_kind": "cron",
         }
         assert f.status == "error" and f.min_duration_ms == 250 and f.free_text == "hello"
         assert f.roots_only is False  # a tool filter matches tool spans
@@ -330,95 +336,95 @@ class TestSettingsRoute:
 
 class TestLiveHardening:
     """#290/#291: validation, real reasons, span_id, and the router against a
-    real store resolved from the environment (no monkeypatched ``_get_live_store``)."""
+    real store resolved from the environment (no monkeypatched ``_get_local_store``)."""
 
     def test_bucket_count_is_capped(self, client):
         r = client.get(
-            "/live/metrics/query", params={"name": "x", "bucket_s": 1, "lookback_hours": 8760}
+            "/local/metrics/query", params={"name": "x", "bucket_s": 1, "lookback_hours": 8760}
         )
         assert r.status_code == 422 and "buckets" in r.json()["detail"]
-        ok = client.get("/live/metrics/query", params={"name": "x", "bucket_s": 3600})
+        ok = client.get("/local/metrics/query", params={"name": "x", "bucket_s": 3600})
         assert ok.status_code == 200
 
     def test_inverted_window_is_422(self, client):
-        r = client.get("/live/traces", params={"start_s": 2_000_000_000, "end_s": 1_000_000_000})
+        r = client.get("/local/traces", params={"start_s": 2_000_000_000, "end_s": 1_000_000_000})
         assert r.status_code == 422
-        r = client.get("/live/logs/search", params={"start_s": 20, "end_s": 10})
+        r = client.get("/local/logs/search", params={"start_s": 20, "end_s": 10})
         assert r.status_code == 422
 
     def test_span_id_filter_and_has_more(self, client):
-        r = client.get("/live/logs/search", params={"span_id": "nope"}).json()
+        r = client.get("/local/logs/search", params={"span_id": "nope"}).json()
         assert r["logs"] == []
-        r = client.get("/live/traces", params={"limit": 1}).json()
+        r = client.get("/local/traces", params={"limit": 1}).json()
         assert r["has_more"] is True and r["traces"][0]["partial"] is False
         assert r["traces"][0]["traceId"] == T2 and r["next_before_ns"] == NOW_NS - 900_000_000
-        older = client.get("/live/traces", params={"limit": 1, "before_ns": r["next_before_ns"]})
+        older = client.get("/local/traces", params={"limit": 1, "before_ns": r["next_before_ns"]})
         assert [t["traceId"] for t in older.json()["traces"]] == [T1]
         assert older.json()["has_more"] is False and older.json()["total"] == 2
-        assert client.get("/live/sessions").json()["has_more"] is False
+        assert client.get("/local/sessions").json()["has_more"] is False
 
     def test_status_names_the_real_reason(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(live_api, "_get_live_store", lambda: None)
-        real_plugin_module = live_api.plugin_module
-        monkeypatch.setattr(live_api, "plugin_module", lambda name: None)
+        monkeypatch.setattr(local_api, "_get_local_store", lambda: None)
+        real_plugin_module = local_api.plugin_module
+        monkeypatch.setattr(local_api, "plugin_module", lambda name: None)
         app = FastAPI()
         app.include_router(plugin_api.router)
         with TestClient(app) as c:
-            r = c.get("/live/status").json()
+            r = c.get("/local/status").json()
             assert r["live"] is False and "could not be imported" in r["reason"]
-        monkeypatch.setattr(live_api, "plugin_module", real_plugin_module)
+        monkeypatch.setattr(local_api, "plugin_module", real_plugin_module)
         bad = tmp_path / "bad.db"
         bad.write_bytes(b"junk" * 50)
-        store = LiveStore(db_path=str(bad))
-        monkeypatch.setattr(live_api, "_get_live_store", lambda: store)
+        store = LocalStore(db_path=str(bad))
+        monkeypatch.setattr(local_api, "_get_local_store", lambda: store)
         with TestClient(app) as c:
-            r = c.get("/live/status").json()
+            r = c.get("/local/status").json()
             assert r["live"] is False and "could not be opened" in r["reason"]
             assert r["path"] == str(bad)
         store.close()
 
     def test_status_names_a_store_that_could_not_be_created(self, tmp_path, monkeypatch):
         """The module imported but creating the store raised: say so, not "import" (#616)."""
-        from hermes_otel import live_store_registry as ls
+        from hermes_otel import local_store_registry as ls
 
-        monkeypatch.setattr(ls, "_LIVE_STORE", None)
+        monkeypatch.setattr(ls, "_LOCAL_STORE", None)
         monkeypatch.setattr(ls, "_STORES_BY_PATH", {})
         monkeypatch.setattr(ls, "_CREATE_ERRORS", {})
         db = tmp_path / "nope.db"
-        monkeypatch.setenv("HERMES_OTEL_LIVE_DB", str(db))
+        monkeypatch.setenv("HERMES_OTEL_LOCAL_STORE_PATH", str(db))
 
         def boom(**kwargs):
             raise PermissionError("read-only home")
 
-        monkeypatch.setattr(ls, "LiveStore", boom)
+        monkeypatch.setattr(ls, "LocalStore", boom)
         app = FastAPI()
         app.include_router(plugin_api.router)
         with TestClient(app) as c:
-            r = c.get("/live/status").json()
+            r = c.get("/local/status").json()
         assert r["live"] is False and "could not be imported" not in r["reason"]
         assert r["reason"] == (
-            f"the live store {db} could not be created: PermissionError: read-only home"
+            f"the local store {db} could not be created: PermissionError: read-only home"
         )
         assert r["path"] == str(db)
 
     def test_router_resolves_the_store_from_the_environment(self, tmp_path, monkeypatch):
-        from hermes_otel import live_store_registry as ls
+        from hermes_otel import local_store_registry as ls
 
-        monkeypatch.setattr(ls, "_LIVE_STORE", None)
+        monkeypatch.setattr(ls, "_LOCAL_STORE", None)
         monkeypatch.setattr(ls, "_STORES_BY_PATH", {})
         db = tmp_path / "env.db"
-        monkeypatch.setenv("HERMES_OTEL_LIVE_DB", str(db))
-        writer = LiveStore(db_path=str(db))
-        writer.add_span(_span("t", "agent", "r", None, {"hermes.session_id": "s"}))
+        monkeypatch.setenv("HERMES_OTEL_LOCAL_STORE_PATH", str(db))
+        writer = LocalStore(db_path=str(db))
+        writer.add_span(_span("t", "hermes.turn", "r", None, {"hermes.session_id": "s"}))
         writer.flush()
         app = FastAPI()
         app.include_router(plugin_api.router)
         try:
             with TestClient(app) as c:
-                st = c.get("/live/status").json()
+                st = c.get("/local/status").json()
                 assert st["live"] is True and st["spans"] == 1 and st["path"] == str(db)
-                assert c.get("/live/traces").json()["total"] == 1
-                assert c.get("/live/sessions").json()["sessions"][0]["session"] == "s"
+                assert c.get("/local/traces").json()["total"] == 1
+                assert c.get("/local/sessions").json()["sessions"][0]["session"] == "s"
         finally:
             writer.close()
             for s in ls._STORES_BY_PATH.values():

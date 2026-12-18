@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import List, Tuple
@@ -38,18 +39,19 @@ DOC = ROOT / "website" / "docs" / "reference" / "span-attributes.md"
 TABLES: Tuple[Tuple[str, str], ...] = (
     ("resource", "Resource"),
     ("every-span", "Every span"),
-    ("root-start", "agent / cron: start"),
-    ("root-end", "agent / cron: end"),
-    ("llm", "llm.*"),
-    ("api-start", "api.*: start"),
-    ("api-end", "api.*: end"),
-    ("api-failure", "api.* on failure"),
-    ("tool", "tool.*"),
-    ("skill", "skill.*"),
-    ("approval", "approval.*"),
+    ("session", "invoke_agent hermes.session"),
+    ("root-start", "hermes.turn: start"),
+    ("root-end", "hermes.turn: end"),
+    ("llm", "hermes.logical_llm_call"),
+    ("api-start", "chat: start"),
+    ("api-end", "chat: end"),
+    ("api-failure", "chat on failure"),
+    ("tool", "execute_tool"),
+    ("skill", "hermes.skill"),
+    ("approval", "hermes.approval"),
     ("human-input", "human_input.*"),
     ("kanban", "kanban.*"),
-    ("subagent", "subagent.*"),
+    ("subagent", "sub-agent session"),
 )
 # Rows the page does not render: event-only names and OTel log-record keys
 # are documented on log-events.md / logs.md; a few names exist only because
@@ -105,6 +107,10 @@ def render_ts() -> str:
         _ts_list("KIND_OVERRIDES", semconv.KIND_OVERRIDES),
         "export type KindRule = { kind: string; prefixes: readonly string[]; exact: readonly string[] };\n",
         "export const KIND_RULES: readonly KindRule[] = " + json.dumps(rules, indent=2) + ";\n",
+        f"export const OPENINFERENCE_KIND_ATTR = {json.dumps(semconv.OPENINFERENCE_KIND_ATTR)};\n",
+        "export const OPENINFERENCE_KIND_FALLBACK: Readonly<Record<string, string>> = "
+        + json.dumps(semconv.OPENINFERENCE_KIND_FALLBACK, indent=2)
+        + ";\n",
         "export const KIND_EXAMPLES: readonly { name: string; attrs: Record<string, string>; kind: string }[] = "
         + json.dumps(examples, indent=2)
         + ";\n",
@@ -127,8 +133,23 @@ def _row_convention(row: semconv.Row) -> str:
     return " / ".join(owners)
 
 
+# The registry's descriptions keep issue numbers and release notes for the code's
+# readers; the reference page leaves that history out.
+_HISTORY = (
+    re.compile(r"\s*\(since \d[\d.]*;[^)]*\)"),
+    re.compile(r",\s*#\d+(?=\))"),
+    re.compile(r"\s*\(#\d+(?:,\s*#\d+)*\)"),
+)
+
+
+def _doc_text(text: str) -> str:
+    for pattern in _HISTORY:
+        text = pattern.sub("", text)
+    return text
+
+
 def _cell(text: str) -> str:
-    return text.replace("|", "\\|")
+    return _doc_text(text).replace("|", "\\|")
 
 
 def render_table(where: str) -> str:

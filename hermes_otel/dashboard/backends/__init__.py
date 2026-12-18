@@ -13,8 +13,9 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Type
 
+from hermes_otel import modes as _modes
 from hermes_otel import plugin_config as _plugin_config
-from hermes_otel.backend_specs import SPECS, canonical_type
+from hermes_otel.backend_specs import SPECS, canonical_type, spec_for
 from hermes_otel.coerce import coerce_bool
 from hermes_otel.helpers import named_profile
 from hermes_otel.hermes_home import resolve_profile_name
@@ -132,9 +133,10 @@ def _profile_service_name(top: Dict[str, Any]) -> str:
 
 def default_service_name(cfg: Dict[str, Any]) -> str:
     """The service an adapter scopes its queries to when the filter names none:
-    the entry's ``service_name``, else the plugin's own
-    ``resource_attributes.service.name``, else the service the plugin's
-    resource reports for the requested profile: ``hermes-agent``, or the
+    the entry's ``service_name``, else the ``service.name`` the plugin exports
+    under, in the pipeline's order: ``resource_attributes.service.name``,
+    ``OTEL_SERVICE_NAME``, the top-level ``service_name`` setting
+    (``HERMES_OTEL_SERVICE_NAME`` first), then ``hermes-agent``, or the
     profile's name with ``service_name_from_profile`` (#395). Jaeger needs one
     for every search; Uptrace pins its log queries to it (#295, #298)."""
     explicit = cfg.get("service_name")
@@ -146,6 +148,13 @@ def default_service_name(cfg: Dict[str, Any]) -> str:
         name = resource.get("service.name") if isinstance(resource, dict) else None
         if isinstance(name, str) and name.strip():
             return name.strip()
+        for value in (
+            os.environ.get("OTEL_SERVICE_NAME"),
+            os.environ.get("HERMES_OTEL_SERVICE_NAME"),
+            top.get("service_name"),
+        ):
+            if isinstance(value, str) and value.strip():
+                return value.strip()
         profile = _profile_service_name(top)
         if profile:
             return profile
@@ -154,11 +163,92 @@ def default_service_name(cfg: Dict[str, Any]) -> str:
     return "hermes-agent"
 
 
+def default_mode() -> str:
+    """The top-level ``mode`` the readers apply: ``HERMES_OTEL_MODE``, else the
+    file's ``mode``, else ``read_write`` (2.0)."""
+    env = _modes.parse_mode(os.environ.get("HERMES_OTEL_MODE"))
+    if env:
+        return env
+    return _modes.parse_mode(top_level_config().get("mode")) or _modes.READ_WRITE
+
+
+def _raw_override(b: Dict[str, Any], signal: str) -> Any:
+    """What an entry as written says about one signal: its key (``trace``
+    for ``traces`` too), else its ``signals:`` mapping; ``"false"`` and the
+    other boolean spellings become booleans."""
+    value = b.get(signal)
+    if value is None and signal == "traces":
+        value = b.get("trace")
+    block = b.get("signals")
+    if value is None and isinstance(block, dict):
+        value = block.get(signal)
+    if isinstance(value, str) and _modes.parse_mode(value) is None and not _modes.inherits(value):
+        parsed = coerce_bool(value)
+        return parsed if parsed is not None else None
+    return value
+
+
+def entry_modes(b: Dict[str, Any]) -> Dict[str, str]:
+    """Per signal, the read/write mode of one entry as written (the same rule
+    the exporter applies, :func:`hermes_otel.modes.entry_modes`)."""
+    spec = spec_for(str(b.get("type") or ""))
+    support = (
+        {"traces": True, "metrics": spec.metrics, "logs": spec.logs}
+        if spec is not None
+        else {"traces": True, "metrics": True, "logs": False}
+    )
+    overrides = {s: _raw_override(b, s) for s in _modes.SIGNALS}
+    return _modes.entry_modes(b.get("mode"), overrides, default_mode(), support)
+
+
+def entry_mode_label(b: Dict[str, Any]) -> str:
+    """One word for the entry's mode, over the signals its type takes or it names."""
+    spec = spec_for(str(b.get("type") or ""))
+    support = {
+        "traces": True,
+        "metrics": spec.metrics if spec else True,
+        "logs": spec.logs if spec else False,
+    }
+    relevant = [s for s in _modes.SIGNALS if support[s] or _raw_override(b, s) is not None]
+    return _modes.overall(entry_modes(b), relevant)
+
+
+def readable(b: Dict[str, Any], signal: str = "traces") -> bool:
+    """Whether the readers may read ``signal`` from this entry (its mode reads)."""
+    return _modes.reads(entry_modes(b).get(signal))
+
+
+def relay_setting() -> str:
+    """``relay_config``: ``HERMES_OTEL_RELAY_CONFIG``, else the file's value."""
+    env = os.environ.get("HERMES_OTEL_RELAY_CONFIG", "").strip()
+    if env:
+        return env
+    value = top_level_config().get("relay_config")
+    if value is True:
+        return "true"
+    return "" if value in (None, False) else str(value)
+
+
+def relay_entries() -> List[Dict[str, Any]]:
+    """NeMo Relay's trace endpoints as ``read_only`` entries (``relay_config``)."""
+    setting = relay_setting()
+    if not setting:
+        return []
+    from hermes_otel import relay_config
+
+    entries, status = relay_config.load(setting)
+    if status.get("error"):
+        logging.getLogger(__name__).warning("hermes_otel: relay_config: %s", status["error"])
+    return entries
+
+
 def load_config() -> Tuple[Optional[Path], List[Dict[str, Any]], Optional[str]]:
     """Parse the resolved config file. Returns ``(path, backends_list, query_backend_pin)``.
 
     Absent file, unparseable yaml, and missing ``backends:`` all come
     back as empty. The caller decides how to report this to the user.
+    With ``relay_config`` the entries NeMo Relay's file names follow the
+    file's own, each ``read_only`` and named ``relay-<type>-<n>``.
     """
     cfg_path, data = _load_raw_config()
     raw = data.get("backends") if data else None
@@ -167,6 +257,10 @@ def load_config() -> Tuple[Optional[Path], List[Dict[str, Any]], Optional[str]]:
         for item in raw:
             if isinstance(item, dict) and isinstance(item.get("type"), str):
                 backends.append(item)
+    try:
+        backends.extend(relay_entries())
+    except Exception:  # pragma: no cover: a reader must never fail on this
+        logging.getLogger(__name__).warning("hermes_otel: relay_config failed", exc_info=True)
 
     pin = data.get("query_backend") if data else None
     pin_str = pin.strip() if isinstance(pin, str) and pin.strip() else None
@@ -269,14 +363,17 @@ def resolve_adapter(
 
     if pin:
         match = _find(backends, pin)
-        if match is not None:
+        if match is not None and readable(match, "traces"):
             adapter = _instantiate(match, cfg_path)
             if adapter is not None:
                 return adapter, backends, cfg_path, pin
 
-    # The first entry that has an adapter AND sets up cleanly; a broken entry
-    # is skipped here (asking for it by name reports the error).
+    # The first entry whose traces are readable that has an adapter AND sets
+    # up cleanly; a broken entry is skipped here (asking for it by name
+    # reports the error), and so is a ``write_only`` one (2.0 modes).
     for b in backends:
+        if not readable(b, "traces"):
+            continue
         try:
             adapter = _instantiate(b, cfg_path)
         except ConfigError:

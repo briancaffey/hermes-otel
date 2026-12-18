@@ -1,7 +1,7 @@
 // URL state and cross-tab navigation (#185, #287). The host routes the plugin
 // at /otel; the tab keeps its own state in the query string so a refresh, the
 // back button and a pasted link land on the same view:
-//   ?tab=traces&source=live&view=turns&trace=<id>&status=error&kind=tool&lookback=24
+//   ?tab=traces&source=<backend>&view=turns&trace=<id>&status=error&kind=tool&lookback=24
 //   ?tab=logs&source=signoz&level=30&logger=hermes_otel&session=<id>&trace=<id>
 //        &text=…&lookback=24&size=200&before=<unix ns>
 //   ?tab=metrics&range=24&inst=hermes.token.usage&group=model&agg=sum
@@ -21,6 +21,7 @@ export const TAB_KEYS: Record<string, readonly (keyof NavState)[]> = {
   logs: ["level", "logger", "text", "lookback", "events", "event", "center", "win", "size", "before"],
   metrics: ["range", "inst", "group", "agg"],
   settings: [],
+  about: [],
 };
 export const NAV_KEYS = Array.from(new Set<keyof NavState>([...SHARED_KEYS, ...Object.values(TAB_KEYS).flat()]));
 

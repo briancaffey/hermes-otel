@@ -1,7 +1,7 @@
 // The status-bar item: the last hour at a glance (turns, and failures when
 // there are any), or "running" while a turn is in flight anywhere. Clicking it
 // opens the page; its tooltip spells the figures out. It hides itself when the
-// preference is off, the live store is off, or the plugin API does not answer.
+// preference is off, the local store is off, or the plugin API does not answer.
 import * as React from "react";
 import { Tip, useValue } from "@hermes/plugin-sdk";
 

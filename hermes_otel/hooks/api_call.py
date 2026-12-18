@@ -1,7 +1,7 @@
 """One provider attempt, shared by every hook that records one (#405).
 
 The main loop's ``pre/post_api_request``, the auxiliary ``pre/post_auxiliary_call``
-and ``api_request_error`` all describe the same thing: an ``api.<model>`` span
+and ``api_request_error`` all describe the same thing: a ``chat <model>`` span
 with the request's shape, the response's usage, cost and timing, and a fallback
 span when the end arrives without a start. Each used to carry its own copy of
 that; the copies live here once. Everything here is attribute and metric
@@ -81,7 +81,70 @@ class HookPayload:
 
     @property
     def response_id(self) -> Any:
-        return self.kwargs.get("response_id") or self.kwargs.get("id")
+        """The provider's response id: a ``response_id`` / ``id`` kwarg, else
+        ``response["id"]``. Hermes 1.0 sends none of the three; read here so a
+        Hermes that adds one is recorded without a plugin change."""
+        return (
+            self.kwargs.get("response_id")
+            or self.kwargs.get("id")
+            or as_dict(self.kwargs.get("response")).get("id")
+        )
+
+    @property
+    def max_tokens(self) -> Optional[int]:
+        """The output-token cap of the request: the ``max_tokens`` kwarg (Hermes
+        passes the agent's configured cap, ``None`` when it set none), else the
+        cap the request body carries (``max_tokens``, ``max_completion_tokens``
+        or ``max_output_tokens``: the provider adapter's own default)."""
+        body = self.body
+        for value in (
+            self.kwargs.get("max_tokens"),
+            body.get("max_tokens"),
+            body.get("max_completion_tokens"),
+            body.get("max_output_tokens"),
+        ):
+            if isinstance(value, bool) or value is None:
+                continue
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                continue
+            if number > 0:
+                return number
+        return None
+
+    def tool_definitions(self, mode: str) -> Optional[str]:
+        """``gen_ai.tool.definitions`` for the tools the request offered, as JSON.
+
+        Read from ``request["body"]["tools"]`` (Hermes's sanitised copy of the
+        request: strings capped, an oversized payload replaced by a preview,
+        in which case there is nothing to read and the attribute is left off).
+        ``names`` gives ``{"type", "name"}`` per tool, the shape NeMo Relay
+        sends; ``full`` adds ``description`` and ``parameters`` as Hermes
+        reported them. Accepts the Chat Completions shape (``{"type":
+        "function", "function": {...}}``), the Responses shape (``name`` at the
+        top) and Anthropic's (``input_schema``).
+        """
+        tools = self.body.get("tools")
+        if mode == "off" or not isinstance(tools, list):
+            return None
+        out = []
+        for tool in tools:
+            if not isinstance(tool, dict) or "_truncated_items" in tool:
+                continue
+            fn = tool.get("function") if isinstance(tool.get("function"), dict) else tool
+            name = fn.get("name")
+            if not name:
+                continue
+            entry: Dict[str, Any] = {"type": str(tool.get("type") or "function"), "name": name}
+            if mode == "full":
+                if fn.get("description"):
+                    entry["description"] = fn["description"]
+                params = fn.get("parameters", fn.get("input_schema"))
+                if params is not None:
+                    entry["parameters"] = params
+            out.append(entry)
+        return serialize_full(out)
 
     @property
     def assistant_message(self) -> Tuple[Any, Any]:
@@ -134,7 +197,7 @@ def request_attributes(
     approx_input_tokens: Any,
     max_tokens: Any,
 ) -> Dict[str, Any]:
-    """The attributes every ``api.<model>`` span starts with: the request's
+    """The attributes every ``chat <model>`` span starts with: the request's
     size, the session and model identity in both conventions, the GenAI
     request parameters, the session context, and (in full capture) the
     complete prompt. Hook-specific keys (``llm.api_mode``, the query source,
@@ -148,11 +211,23 @@ def request_attributes(
     attributes.update(_gen_ai_attributes(session_id, "chat"))
     attributes.update(_gen_ai_request_param_attributes(payload.kwargs))
     attributes.update(_session_context_attributes(tracer, session_id, payload.kwargs))
+    max_tokens = max_tokens or payload.max_tokens
     if max_tokens:
         attributes["llm.request.max_tokens"] = max_tokens
         attributes["gen_ai.request.max_tokens"] = max_tokens
     attributes.update(full_prompt_attributes(tracer, payload))
+    attributes.update(tool_definition_attributes(tracer, payload))
     return attributes
+
+
+def tool_definition_attributes(tracer, payload: HookPayload) -> Dict[str, Any]:
+    """``gen_ai.tool.definitions`` (#732): content, so only in full capture, in
+    the shape ``tool_definitions`` asks for (``names`` by default)."""
+    cfg = tracer.config
+    if not cfg.captures_full_prompts():
+        return {}
+    definitions = payload.tool_definitions(cfg.tool_definitions)
+    return {"gen_ai.tool.definitions": definitions} if definitions else {}
 
 
 def full_prompt_attributes(tracer, payload: HookPayload) -> Dict[str, Any]:
@@ -346,14 +421,26 @@ def first_chunk_seconds(started_at: Any, first_chunk_at: Any) -> Optional[float]
 
 
 def record_first_chunk(
-    tracer, attributes: Dict[str, Any], payload: Any, labels: Dict[str, Any]
+    tracer,
+    attributes: Dict[str, Any],
+    payload: Any,
+    labels: Dict[str, Any],
+    genai_dims: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """``hermes.api.ttfc_ms`` on the span and the time-to-first-chunk histogram."""
+    """Time to first chunk on the span, in milliseconds (``hermes.api.ttfc_ms``)
+    and in seconds (``gen_ai.response.time_to_first_chunk``, the GenAI name
+    NeMo Relay sends, #732), and the time-to-first-chunk histograms:
+    ``hermes.api.time_to_first_chunk`` with ``labels`` and, given
+    ``genai_dims``, ``gen_ai.client.operation.time_to_first_chunk``."""
     seconds = first_chunk_seconds(payload.get("started_at"), payload.get("first_chunk_at"))
     if seconds is None:
         return
     attributes["hermes.api.ttfc_ms"] = round(seconds * 1000, 1)
+    attributes["gen_ai.response.time_to_first_chunk"] = round(seconds, 6)
     tracer.record_metric("api_time_to_first_chunk", seconds, labels)
+    if genai_dims is not None:
+        # The GenAI histogram NeMo Relay exports, with its label keys (#737).
+        tracer.record_metric("gen_ai.client.operation.time_to_first_chunk", seconds, genai_dims)
 
 
 def record_operation_duration(
@@ -391,6 +478,8 @@ def ensure_span(
     model: Any,
     provider: Any,
     links: Optional[list] = None,
+    parent: Any = None,
+    family: Optional[str] = None,
 ) -> Tuple[Any, bool]:
     """The in-flight span for ``key``, or a fresh one carrying the identity
     the start hook would have set. Returns ``(span, created)``.
@@ -407,7 +496,15 @@ def ensure_span(
     identity.update(_session_identity_attributes(session_id))
     identity.update(_model_attributes(model, provider))
     span = tracer.start_span(
-        name=name, key=key, kind="llm", attributes=identity, session_id=session_id, links=links
+        name=name,
+        key=key,
+        kind="llm",
+        attributes=identity,
+        session_id=session_id,
+        links=links,
+        parent=parent,
+        family=family,
+        client=True,
     )
     return span, True
 

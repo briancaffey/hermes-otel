@@ -34,9 +34,13 @@ from .base import (
 from .paging import strictly_older_traces, trace_end_bound, trace_page, widened_fetch
 from .shapes import (
     CARD_ATTRIBUTE_SET,
+    TURN_SPAN,
     SpanRow,
+    card_needs_calls,
     card_row,
+    describe_from_rows,
     flatten_dotted,
+    otlp_attrs_to_dict,
     otlp_batches,
     otlp_span,
     otlp_status,
@@ -51,6 +55,8 @@ _DETAIL_SPAN_CAP = 500
 # Projects are listed once per adapter instance (instances are cached while
 # the config file is unchanged, #290).
 _PROJECT_LIST_SIZE = 200
+# Turn and model-call spans read per card when the root needs them (#742).
+_CHILD_ROWS_PER_TRACE = 40
 
 
 def _attributes_of(span: Dict[str, Any]) -> Dict[str, Any]:
@@ -123,7 +129,7 @@ def _root_clause(legacy: bool, roots_only: bool) -> Tuple[str, str, Dict[str, An
 
     Legacy ``rootSpansOnly`` honours the companion ``orphanSpanAsRootSpan``
     flag (default True), which treats a span whose parent is not in the result
-    set as a root and so leaks ``api.*`` / ``tool.*`` spans into the roots-only
+    set as a root and so leaks model-call and tool spans into the roots-only
     view when their parent is paginated out: on only when the user wants any
     span (orphans kept), off for strict roots. Current Phoenix has neither
     argument: roots are the ``parent_id is None`` predicate.
@@ -474,7 +480,62 @@ class PhoenixAdapter(BackendAdapter):
             # trace: its root, the matched span its span set (#558).
             ids = [t["traceID"] for t in page["traces"]]
             recard_roots(page, self._roots(project_id, project_name, ids, time_range))
+        elif f.roots_only and not f.name_prefix and page["traces"]:
+            # The root is the session span (hermes-otel 2.0, NeMo Relay): the
+            # card reads the turn under it and, when the root carries no
+            # roll-up (Relay's), the model calls (#728, #742). One query for
+            # the page, only for cards that lack something.
+            short = [t for t in page["traces"] if card_needs_calls(t)]
+            if short:
+                rows = self._turn_and_call_rows(
+                    project_id, [t["traceID"] for t in short], time_range
+                )
+                for t in short:
+                    describe_from_rows(t, rows.get(t["traceID"], []))
         return page
+
+    def _turn_and_call_rows(
+        self, project_id: str, trace_ids: List[str], time_range: Dict[str, str]
+    ) -> Dict[str, List[SpanRow]]:
+        """The turns and model calls of these traces, by trace id: one span
+        query (``name == 'hermes.turn' or span_kind == 'LLM'``), at most
+        ``_CHILD_ROWS_PER_TRACE`` per trace on average. A failed query leaves
+        the cards as they are."""
+        ids = ", ".join(f"'{_esc(t)}'" for t in trace_ids)
+        fc = f"trace_id in [{ids}] and (name == '{TURN_SPAN}' or span_kind == 'LLM')"
+        try:
+            data = self._gql(
+                _SEARCH_QUERY.format(root_vars="", root_args=""),
+                {
+                    "projectId": project_id,
+                    "first": len(trace_ids) * _CHILD_ROWS_PER_TRACE,
+                    "timeRange": time_range,
+                    "filterCondition": fc,
+                    "sort": {"col": "startTime", "dir": "asc"},
+                },
+            )
+        except BackendError:
+            return {}
+        out: Dict[str, List[SpanRow]] = {}
+        for e in (((data.get("node") or {}).get("spans") or {}).get("edges")) or []:
+            span = e.get("node") or {}
+            tid = (span.get("context") or {}).get("traceId")
+            if not tid:
+                continue
+            otlp = self._span_node_to_otlp(span)
+            start = iso_to_ns(span.get("startTime")) or 0
+            out.setdefault(tid, []).append(
+                SpanRow(
+                    tid,
+                    otlp["spanId"],
+                    span.get("parentId"),
+                    str(span.get("name") or ""),
+                    start_ns=start,
+                    end_ns=iso_to_ns(span.get("endTime")) or start,
+                    attrs=otlp_attrs_to_dict(otlp["attributes"]),
+                )
+            )
+        return out
 
     def _roots(
         self,

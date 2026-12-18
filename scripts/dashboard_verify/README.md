@@ -14,12 +14,12 @@ uv run --with playwright --extra dev python scripts/dashboard_verify/verify_dash
 
 # re-score an earlier batch for several sources (no new turns)
 uv run --with playwright --extra dev python scripts/dashboard_verify/verify_dashboard.py \
-    --source lgtm-local --source openobserve-local --source live \
+    --source lgtm-local --source openobserve-local --source local \
     --profile minimal --batch B261006-200043
 ```
 
 - `verify_dashboard.py` — the driver. S/T/M/L checks go through the plugin
-  API with the profile's live store as the oracle; B checks drive the real
+  API with the profile's local store as the oracle; B checks drive the real
   `/otel` tab in headless Chromium and compare the page with the API.
 - `backends.yaml` — what each backend type must serve (metrics, logs, UI link,
   `status=error` semantics) and its known quirks.

@@ -25,13 +25,14 @@
 #   backends:
 #     - type: gigapipe
 #       endpoint: http://localhost:3110
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:${GIGAPIPE_CLICKHOUSE_VERSION:-24.9.1-alpine}
+    image: clickhouse/clickhouse-server:24.9.3.128-alpine
     container_name: hermes-otel-gigapipe-clickhouse
     restart: unless-stopped
     environment:
@@ -53,7 +54,7 @@ services:
       start_period: 15s
 
   gigapipe:
-    image: ghcr.io/metrico/gigapipe:${GIGAPIPE_VERSION:-latest}
+    image: ghcr.io/metrico/gigapipe:v5.7.0
     container_name: hermes-otel-gigapipe
     restart: unless-stopped
     depends_on:

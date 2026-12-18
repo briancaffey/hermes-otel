@@ -4,7 +4,7 @@
     uv run --extra dev python scripts/scenarios/check.py --manifest <profile home>/scenario_runs/<token>/runs.json
     uv run --extra dev python scripts/scenarios/check.py --manifest ... --sources live --wait 0
 
-For every turn in the manifest and every source (the live store plus each
+For every turn in the manifest and every source (the local store plus each
 configured backend the plugin's query CLI can read), the checker finds the
 turn's trace by its marker, then compares the trace, its spans and its
 trace-correlated log records with the scenario's ``expect:`` block (a turn's
@@ -39,7 +39,8 @@ from _common import profile_home  # noqa: E402
 from common import render_expect  # noqa: E402
 
 Finding = Tuple[str, str]  # (FAIL | WARN | INFO, message)
-TURN_ROOT_NAMES = ("agent", "cron")
+# The 2.0 tree (#728): every turn is ``hermes.turn`` under its session span.
+TURN_ROOT_NAMES = ("hermes.turn",)
 TRUE = (True, "true", "True", 1)
 
 
@@ -108,7 +109,7 @@ class Cli:
 
 
 def discover_sources(cli: Cli) -> List[Dict[str, Any]]:
-    """``[{name, traces, metrics, logs}]`` from `status`: the live store plus every queryable backend."""
+    """``[{name, traces, metrics, logs}]`` from `status`: the local store plus every queryable backend."""
     sources: List[Dict[str, Any]] = [
         {"name": "live", "traces": True, "metrics": True, "logs": True}
     ]
@@ -147,9 +148,9 @@ def name(span: Dict[str, Any]) -> str:
 
 
 def turn_root(spans: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """The turn's own root: the outermost ``agent`` / ``cron`` span (a kanban
-    run hangs the worker's ``agent`` under ``kanban.claim``, a delegation hangs
-    child ``agent`` spans under the parent's), else any parentless span."""
+    """The turn's own span: the outermost ``hermes.turn`` (a kanban run hangs
+    the worker's session and turn under ``kanban.claim``, a delegation hangs
+    the child's turn under the parent's), else any parentless span."""
     by_id = {s.get("span_id"): s for s in spans}
 
     def depth(s: Dict[str, Any]) -> int:
@@ -188,7 +189,7 @@ def overlap_max(spans: List[Dict[str, Any]]) -> int:
 
 
 def tools_per_response(apis: List[Dict[str, Any]], tools: List[Dict[str, Any]]) -> int:
-    """Most tool spans that started after one api.* span ended and before the
+    """Most tool spans that started after one chat span ended and before the
     next began: the tool calls one model response asked for (Hermes may run
     them one after another, so they need not overlap in time)."""
     ends = sorted(int(a.get("end_time_unix_nano") or 0) for a in apis)
@@ -216,8 +217,8 @@ def evaluate(
     out: List[Finding] = []
     parentless = [s for s in spans if not s.get("parent_span_id")]
     root = turn_root(spans)
-    tools = [s for s in spans if name(s).startswith("tool.")]
-    apis = [s for s in spans if name(s).startswith("api.")]
+    tools = [s for s in spans if name(s).startswith("execute_tool ")]
+    apis = [s for s in spans if name(s).startswith("chat ")]
 
     if ex.get("status"):
         got = {str(r.get("status", "")).lower() for r in parentless} or {"?"}
@@ -225,7 +226,7 @@ def evaluate(
         if not any(g.startswith(want) for g in got):
             out.append(("FAIL", f"root status {sorted(got)}, expected {want}"))
     if ex.get("llm_calls_min") is not None and len(apis) < int(ex["llm_calls_min"]):
-        out.append(("FAIL", f"{len(apis)} api.* span(s), expected ≥ {ex['llm_calls_min']}"))
+        out.append(("FAIL", f"{len(apis)} chat span(s), expected ≥ {ex['llm_calls_min']}"))
     if ex.get("tools_min") is not None and len(tools) < int(ex["tools_min"]):
         out.append(("FAIL", f"{len(tools)} tool span(s), expected ≥ {ex['tools_min']}"))
     if ex.get("tools_max") is not None and len(tools) > int(ex["tools_max"]):
@@ -249,18 +250,23 @@ def evaluate(
             out.append(
                 (
                     "FAIL",
-                    f"at most {got} tool call(s) followed one api.* response, expected ≥ {ex['tools_per_response_min']}",
+                    f"at most {got} tool call(s) followed one chat response, expected ≥ {ex['tools_per_response_min']}",
                 )
             )
     for prefix, want in (ex.get("span_prefix_count_min") or {}).items():
         n = sum(1 for s in spans if name(s).startswith(prefix))
         if n < int(want):
             out.append(("FAIL", f"{n} span(s) named {prefix}*, expected ≥ {want}"))
+    if ex.get("subagent_spans_min") is not None:
+        # A sub-agent is its own ``invoke_agent hermes.session`` span (#734).
+        n = sum(1 for s in spans if attrs(s).get("hermes.span_kind") == "subagent")
+        if n < int(ex["subagent_spans_min"]):
+            out.append(("FAIL", f"{n} sub-agent span(s), expected ≥ {ex['subagent_spans_min']}"))
     if ex.get("subagent_roots_min") is not None:
         n = sum(
             1
             for s in spans
-            if name(s) == "agent" and attrs(s).get("hermes.session.is_subagent") in TRUE
+            if name(s) == "hermes.turn" and attrs(s).get("hermes.session.is_subagent") in TRUE
         )
         if n < int(ex["subagent_roots_min"]):
             out.append(
@@ -273,7 +279,7 @@ def evaluate(
             d, seen = 0, set()
             while s is not None and s.get("span_id") not in seen:
                 seen.add(s.get("span_id"))
-                d += name(s) == "agent"
+                d += name(s) == "hermes.turn"
                 s = by_id.get(s.get("parent_span_id"))
             return d
 
@@ -469,7 +475,7 @@ def find_trace(
     cli: Cli, source: str, marker: str, since: str, known: Optional[str]
 ) -> Tuple[Optional[str], List[Dict[str, Any]], List[Finding]]:
     findings: List[Finding] = []
-    # The live store resolved the turn already: ask the backend for that trace
+    # The local store resolved the turn already: ask the backend for that trace
     # id directly. Several backends ignore the free-text filter (Jaeger,
     # Zipkin, Victoria), and a search would only see their newest traces.
     if known and source != "live":
@@ -501,7 +507,7 @@ def find_trace(
         spans = (detail or {}).get("spans") or [] if isinstance(detail, dict) else []
         # A backend that ignores the free-text filter returns its newest traces
         # instead; take one whose spans really carry the marker, or whose id
-        # the live store already resolved (a backend may drop long attributes).
+        # the local store already resolved (a backend may drop long attributes).
         if spans and (cid == known or any(marker in attr_text(sp) for sp in spans)):
             if err:
                 findings.append(("FAIL", f"trace query failed: {err}"))
@@ -528,7 +534,7 @@ def metric_total(
 def evaluate_metrics(ex: Dict[str, Any], cli: Cli, source: str, since: str) -> List[Finding]:
     """``metrics_min``: the instrument's total since the run started, in a
     source that serves metrics. Metrics carry no trace id, so this is per run
-    window, not per turn; the live store counts points, a backend reads its
+    window, not per turn; the local store counts points, a backend reads its
     own samples."""
     out: List[Finding] = []
     for name, want in (ex.get("metrics_min") or {}).items():
@@ -593,7 +599,7 @@ def check(
                     known = trace_id
                 cell["trace"] = trace_id
                 cell["spans"] = len(spans)
-                cell["tools"] = sum(1 for s in spans if name(s).startswith("tool."))
+                cell["tools"] = sum(1 for s in spans if name(s).startswith("execute_tool "))
                 logs: Optional[List[Dict[str, Any]]] = None
                 if src.get("logs"):
                     logs, err = cli.run(

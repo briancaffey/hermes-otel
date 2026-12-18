@@ -1,6 +1,6 @@
 """The metric instrument table (#95): one source of truth for creation and
 recording, consistent value handling, the GenAI gate applied once, and the
-OTLP name mirrored into the live store.
+OTLP name mirrored into the local store.
 """
 
 from __future__ import annotations
@@ -24,13 +24,11 @@ EXPECTED_KEYS = {
     "prompt_cache_tokens",
     "prompt_cache_observations",
     "cost_usage",
-    "tool_duration",
     "message_count",
     "model_usage",
     "skill_inferred",
     "subagent_count",
     "auxiliary_count",
-    "subagent_duration",
     "api_error_count",
     "retry_count",
     "kanban_task_count",
@@ -44,13 +42,13 @@ EXPECTED_KEYS = {
     "kanban_dispatch_result",
     "kanban_task_updated",
     "approval_count",
-    "approval_duration",
-    # seconds-based successors (#233)
+    # seconds histograms (#233); the ms ones were removed in 2.0
     "tool_duration_s",
     "approval_wait_s",
     "subagent_run_s",
     "gen_ai.client.token.usage",
     "gen_ai.client.operation.duration",
+    "gen_ai.client.operation.time_to_first_chunk",
     "gen_ai.agent.token.usage",
     "active_time",
 }
@@ -76,7 +74,9 @@ class TestTable:
             assert spec.unit, key  # every instrument carries a unit
             assert spec.description, key
             assert (spec.kind == "histogram") == (spec.value == "record"), key
-            assert spec.genai == spec.name.startswith("gen_ai."), key
+            # gen_ai.execute_tool.duration is the only tool timing since 2.0
+            # removed hermes.tool.duration, so emit_genai_metrics does not gate it.
+            assert spec.genai == (spec.name.startswith("gen_ai.") and key != "tool_duration_s"), key
             assert bool(spec.compat) == spec.name.startswith("claude_code."), key
             if spec.compat:
                 # a compat instrument mirrors a hermes.* key that exists
@@ -202,7 +202,8 @@ class TestCreation:
             "description": "Tokens consumed by type",
         }
         assert calls["hermes.cost.usage"]["unit"] == "USD"
-        assert calls["hermes.tool.duration"]["unit"] == "ms"
+        assert calls["gen_ai.execute_tool.duration"]["unit"] == "s"
+        assert "hermes.tool.duration" not in calls  # removed in 2.0
         assert calls["gen_ai.client.operation.duration"]["unit"] == "s"
 
     def test_a_failing_instrument_does_not_take_the_others_down(self):
@@ -241,9 +242,9 @@ class TestRecording:
         plugin.pipeline.instruments["cost_usage"].add.assert_called_once_with(
             0.0042, {"profile": "default", "model": "m"}
         )
-        plugin.record_metric("tool_duration", 12.5, {"tool_name": "terminal"})
-        plugin.pipeline.instruments["tool_duration"].record.assert_called_once_with(
-            12.5, {"profile": "default", "tool_name": "terminal"}
+        plugin.record_metric("tool_duration_s", 12.5, {"gen_ai.tool.name": "terminal"})
+        plugin.pipeline.instruments["tool_duration_s"].record.assert_called_once_with(
+            12.5, {"profile": "default", "gen_ai.tool.name": "terminal"}
         )
         # Token histograms record whole tokens; other histograms keep the float.
         plugin.record_metric("gen_ai.client.token.usage", 10.7, {"gen_ai.token.type": "input"})
@@ -262,8 +263,8 @@ class TestRecording:
 
     def test_unknown_key_is_dropped_with_a_debug_line(self, plugin, monkeypatch):
         store = MagicMock()
-        monkeypatch.setattr("hermes_otel.live_store_registry.get_live_store", lambda **kw: store)
-        plugin.pipeline.live_active = True
+        monkeypatch.setattr("hermes_otel.local_store_registry.get_local_store", lambda **kw: store)
+        plugin.pipeline.local_store_active = True
         lines = []
         monkeypatch.setattr("hermes_otel.tracer.debug_log", lines.append)
         plugin.record_metric("not_a_metric", 1, {})
@@ -288,20 +289,20 @@ class TestRecording:
         p.config = HermesOtelConfig()
         p.record_metric("token_usage", 5, {})  # nothing to do, nothing raised
 
-    def test_live_store_gets_the_otlp_name(self, plugin, monkeypatch):
+    def test_local_store_gets_the_otlp_name(self, plugin, monkeypatch):
         store = MagicMock()
-        monkeypatch.setattr("hermes_otel.live_store_registry.get_live_store", lambda **kw: store)
-        plugin.pipeline.live_active = True
+        monkeypatch.setattr("hermes_otel.local_store_registry.get_local_store", lambda **kw: store)
+        plugin.pipeline.local_store_active = True
         plugin.record_metric("token_usage", 3, {"token_type": "output"})
         name, value, attrs, ts = store.add_metric.call_args.args
         assert name == "hermes.token.usage" and value == 3
         assert attrs == {"profile": "default", "token_type": "output"}
         assert isinstance(ts, int)
 
-    def test_live_store_respects_the_genai_gate(self, plugin, monkeypatch):
+    def test_local_store_respects_the_genai_gate(self, plugin, monkeypatch):
         store = MagicMock()
-        monkeypatch.setattr("hermes_otel.live_store_registry.get_live_store", lambda **kw: store)
-        plugin.pipeline.live_active = True
+        monkeypatch.setattr("hermes_otel.local_store_registry.get_local_store", lambda **kw: store)
+        plugin.pipeline.local_store_active = True
         plugin.config = HermesOtelConfig(emit_genai_metrics=False)
         plugin.record_metric("gen_ai.client.token.usage", 3, {})
         store.add_metric.assert_not_called()

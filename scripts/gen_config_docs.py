@@ -105,9 +105,14 @@ def render_events_table() -> str:
     for name, spec in EV.EVENTS.items():
         out.append(f"### `{name}`")
         out.append("")
-        out.append(
-            f"Emitted from **`{spec['hook']}`**. Severity: {spec['severity']}. Body: `{spec['body']}`."
-        )
+        # The hook names are set in code; a trailing note in parentheses
+        # (``hook (only with `x`)``) keeps its own code spans.
+        names, sep, note = spec["hook"].partition(" (")
+        hook = f"`{names}`{sep}{note}"
+        out.append(f"Emitted from {hook}. Severity: {spec['severity']}. Body: `{spec['body']}`.")
+        if spec.get("relay"):
+            out.append("")
+            out.append(f"Relay parity: {spec['relay']}.")
         out.append("")
         out.append("| Attribute | Content-gated |")
         out.append("|---|---|")

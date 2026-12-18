@@ -116,7 +116,7 @@
         {
          "traceId": "ab43116e1d6d4a1a449db547c36ca808",
          "spanId": "aaaa000000000001",
-         "name": "tool.terminal",
+         "name": "execute_tool terminal",
          "kind": 1,
          "startTimeUnixNano": "1791750001500000000",
          "endTimeUnixNano": "1791750002620770000",
@@ -143,7 +143,7 @@
         {
          "traceId": "ab43116e1d6d4a1a449db547c36ca808",
          "spanId": "aaaa000000000002",
-         "name": "tool.read_file",
+         "name": "execute_tool read_file",
          "kind": 1,
          "startTimeUnixNano": "1791750003000000000",
          "endTimeUnixNano": "1791750003003595000",
@@ -177,7 +177,7 @@
  {
   "method": "GET",
   "path": "/api/search",
-  "query_contains": "name =~ \"^tool",
+  "query_contains": "name =~ \"^execute_tool",
   "json": {
    "traces": [
     {
@@ -197,7 +197,7 @@
        "spans": [
         {
          "spanID": "aaaa000000000001",
-         "name": "tool.terminal",
+         "name": "execute_tool terminal",
          "startTimeUnixNano": "1791750001500000000",
          "durationNanos": "1120770000",
          "attributes": [
@@ -216,7 +216,7 @@
           {
            "key": "name",
            "value": {
-            "stringValue": "tool.terminal"
+            "stringValue": "execute_tool terminal"
            }
           }
          ]
@@ -243,7 +243,7 @@
        "spans": [
         {
          "spanID": "aaaa000000000001",
-         "name": "tool.terminal",
+         "name": "execute_tool terminal",
          "startTimeUnixNano": "1791749401500000000",
          "durationNanos": "1120770000",
          "attributes": [
@@ -262,7 +262,7 @@
           {
            "key": "name",
            "value": {
-            "stringValue": "tool.terminal"
+            "stringValue": "execute_tool terminal"
            }
           }
          ]
@@ -302,7 +302,7 @@
        "spans": [
         {
          "spanID": "aaaa000000000001",
-         "name": "tool.terminal",
+         "name": "execute_tool terminal",
          "startTimeUnixNano": "1791750001500000000",
          "durationNanos": "1120770000",
          "attributes": [
@@ -321,7 +321,7 @@
           {
            "key": "name",
            "value": {
-            "stringValue": "tool.terminal"
+            "stringValue": "execute_tool terminal"
            }
           }
          ]
@@ -348,7 +348,7 @@
        "spans": [
         {
          "spanID": "aaaa000000000001",
-         "name": "tool.terminal",
+         "name": "execute_tool terminal",
          "startTimeUnixNano": "1791749401500000000",
          "durationNanos": "1120770000",
          "attributes": [
@@ -367,7 +367,7 @@
           {
            "key": "name",
            "value": {
-            "stringValue": "tool.terminal"
+            "stringValue": "execute_tool terminal"
            }
           }
          ]

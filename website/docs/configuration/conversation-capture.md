@@ -1,86 +1,96 @@
 ---
-sidebar_position: 6
+sidebar_position: 1
 title: "Conversation capture"
 description: "content_capture: full (the default), preview or off — what of the prompts, tool I/O and responses lands on spans, and how to see the complete conversation the model saw."
 ---
 
 # Conversation capture
 
-One setting decides how much of the conversation content (prompts, tool input and output, responses) the plugin records:
+`content_capture` decides how much conversation content (prompts, tool input and output, responses) the plugin records:
 
 ```yaml
-# hermes_otel.yaml
 content_capture: "full"     # full (default) · preview · off
 ```
 
-Or `HERMES_OTEL_CONTENT_CAPTURE=full|preview|off`. Quote the value in YAML: a bare `off` is YAML for `false` (the plugin accepts it and reads it as `off`, but `"off"` is clearer).
+or `HERMES_OTEL_CONTENT_CAPTURE`. Quote `"off"` in YAML for clarity; a bare `off` is read the same way.
 
-| Mode | `api.*` spans (one per model call) | `llm.*`, `tool.*`, `approval.*`, `subagent.*` spans | Use it when |
+| Mode | `chat <model>` spans (one per provider call) | Turn, session, `execute_tool`, `hermes.approval`, sub-agent spans | Use it when |
 |---|---|---|---|
-| **`full`** (default) | The complete request as sent to the provider (system prompt, every message, every tool result) and the complete response, unclipped | Clipped previews (`preview_max_chars`, 1200 by default) | You own the backend and want to answer "what did the model actually see and say?" |
-| `preview` | No content | Clipped previews, with `hermes.preview.*.truncated` markers when clipped | Storage or bandwidth is tight |
-| `off` | No content | No content; names, timings, tokens and status only | Content must not leave the process, see [Privacy mode](/configuration/privacy) |
-
-The dashboard's **Settings** tab shows the mode in force and where it was set.
+| **`full`** (default) | The complete request (system prompt, every message, every tool result) and the complete response, not clipped | Previews clipped at `preview_max_chars` (1200) | You own the backend and want to see what the model saw and said |
+| `preview` | No content | Clipped previews | Storage or bandwidth is tight |
+| `off` | No content | No content | Content must not leave the machine. See [Privacy mode](/configuration/privacy) |
 
 ## What `full` writes
 
-On every `api.*` span, once per attribute convention so both Phoenix (OpenInference) and Langfuse or any OTel GenAI reader render it, and never a third copy:
+Each `chat` span carries the content once per attribute convention, so OpenInference readers (Phoenix) and OTel GenAI readers (Langfuse and others) both show it:
 
 | Attribute | Content |
 |---|---|
-| `gen_ai.input.messages`, `input.value` (`input.mime_type: application/json`) | The message list: system prompt first, then the history, tool calls and tool results. `input.value` is exactly as sent; `gen_ai.input.messages` is the same list in the [GenAI parts schema](/reference/span-attributes#gen-ai-message-schema) |
-| `gen_ai.system_instructions` | The system prompt on its own, as a list of text parts, when it is sent apart from the message list (an explicit system parameter, the Responses API `instructions`). A `system` message inside the list stays in `gen_ai.input.messages` only, so backends do not show it twice |
-| `gen_ai.output.messages`, `output.value` | The assistant's reply: its text (`text/plain`) and, inside the one assistant message, the tool calls it made; tool calls alone become the JSON `output.value` |
-| `hermes.content.input_chars`, `hermes.content.output_chars` | Sizes, so a backend can chart payload growth without parsing the payload |
+| `gen_ai.input.messages`, `input.value` (`application/json`) | The message list: system prompt, history, tool calls and tool results. `input.value` is exactly as sent; `gen_ai.input.messages` is the same list in the [GenAI parts schema](/reference/span-attributes#gen-ai-message-schema). |
+| `gen_ai.system_instructions` | The system prompt, only when it is sent apart from the message list (a system parameter, the Responses API `instructions`) |
+| `gen_ai.output.messages`, `output.value` | The reply: its text and the tool calls it made |
+| `hermes.content.input_chars`, `hermes.content.output_chars` | Sizes, to chart payload growth without parsing |
 
-Intermediate calls inside a tool loop are included, so "why did the model call that tool?" is answerable from the span that made the call. Phoenix shows the messages in its Input and Output panels; Langfuse in the observation's input and output.
+Calls inside a tool loop are included, so you can see why the model called a tool.
 
-Two things to know:
+- **The plugin clips nothing.** It reads the raw `request_messages` Hermes sent, not Hermes's shortened copy. If you see a `[truncated N chars]` marker, the value came only through the shortened copy; raise `HERMES_PLUGIN_PAYLOAD_MAX_CHARS` in Hermes's environment.
+- **It is large.** Each `chat` span repeats the whole conversation so far, on every backend. The export batch drops to 64 spans per request (`span_batch_max_export_batch_size` overrides). See [Limitations](/reference/limitations#full-content-capture-is-the-default-and-large).
 
-- **Nothing is clipped by the plugin.** Hermes hands the hook both a sanitised copy of the request, where long strings are cut and end in `...[truncated N chars]`, and the raw `request_messages` list it actually sent. The plugin reads the raw list, so a 15,000-character system prompt arrives whole. A `[truncated N chars]` marker inside captured content means the value came through a payload only the sanitised copy carried; raise `HERMES_PLUGIN_PAYLOAD_MAX_CHARS` in Hermes's environment.
-- **It is large and verbatim.** Each `api.*` span in a turn repeats the whole prefix, so a long turn stores the conversation several times over, and it is stored on every configured backend. The export batch drops to 64 spans per POST automatically (`span_batch_max_export_batch_size` overrides). See [Limitations](/reference/limitations#full-content-capture-is-the-default-and-large).
-
-Tool spans carry previews in both `full` and `preview` mode: in `full` mode the complete tool result is already inside the next `api.*` span's message list, as the model saw it. MCP tool spans (`mcp_*`) are the exception: in `full` mode they carry their full arguments and result.
+Tool spans carry previews in `full` mode too, because the complete tool result is already in the next `chat` span. MCP tool spans (`mcp_*`) are the exception: in `full` mode they carry their full arguments and result.
 
 ## One convention instead of two {#one-convention}
 
-The two copies are the same messages in two shapes, so a backend cannot deduplicate them, and a deployment that exports to one kind of backend never reads one of them. `content_conventions` keeps one:
+The two copies hold the same messages in two shapes. If your backends read only one convention, keep only that one and store about half as much per `chat` span:
 
 ```yaml
-content_conventions: "genai"   # or "openinference"; "both" is the default
+content_conventions: "genai"   # genai · openinference · both (default)
 ```
 
-| Value | `api.*` spans carry | For |
+| Value | `chat` spans carry | For |
 |---|---|---|
-| `both` (default) | `gen_ai.input.messages`, `gen_ai.output.messages` and `input.value`, `output.value` | A mix of backends, or when unsure |
-| `genai` | `gen_ai.input.messages`, `gen_ai.output.messages` | Backends that read the OTel GenAI conventions (Langfuse, generic OTLP stores) |
-| `openinference` | `input.value`, `output.value` (and their `*.mime_type`) | Phoenix and other OpenInference readers |
+| `both` (default) | `gen_ai.*.messages` and `input.value` / `output.value` | A mix of backends |
+| `genai` | `gen_ai.input.messages`, `gen_ai.output.messages` | OTel GenAI readers (Langfuse, generic OTLP stores) |
+| `openinference` | `input.value`, `output.value` and their `*.mime_type` | Phoenix and other OpenInference readers |
 
-The request is most of a span's size, so one copy is close to half the content stored per `api.*` span. The setting is also `HERMES_OTEL_CONTENT_CONVENTIONS`, and the plugin logs the value in force at startup.
+Env var: `HERMES_OTEL_CONTENT_CONVENTIONS`. The startup log shows the value in force.
 
-A copy is dropped only where the other one holds the same content:
+A copy is dropped only where the other holds the same content:
 
-- `gen_ai.system_instructions` stays in every mode. It is set only when the instructions travel apart from the message list, so `input.value` does not hold them.
-- In `openinference` mode, a reply with both text and tool calls keeps `gen_ai.output.messages`: `output.value` is the text alone, and the tool calls are in the GenAI message only. A reply that is text only, or tool calls only, has one copy.
-- `llm.*`, `tool.*`, sub-agent and root spans are unchanged. They carry previews, not the full content.
-- `hermes.content.input_chars` and `hermes.content.output_chars` are the same in every mode, as are the model, usage and finish-reason attributes of both conventions.
+- `gen_ai.system_instructions` stays in every mode.
+- In `openinference` mode, a reply with both text and tool calls keeps `gen_ai.output.messages`, because `output.value` holds only the text.
+- Other spans, the size attributes, model, usage and finish reason do not change.
 
-The [`gen_ai.client.inference.operation.details` event](/configuration/logs) copies its content from the span, so it follows the setting. The plugin's own dashboard, Desktop page and `otel.py` read whichever copy a span has.
+The [`gen_ai.client.inference.operation.details` event](/configuration/logs) copies its content from the span, so it follows this setting. Hermes Desktop and `otel.py` read whichever copy a span has.
 
-## Previews and the truncation markers
+## Tool definitions {#tool-definitions}
 
-Outside `api.*` spans, content is a preview: ANSI stripped, whitespace collapsed, clipped at `preview_max_chars` (or the per-category `tool_input_preview_max_chars`, `tool_output_preview_max_chars`, `llm_input_preview_max_chars`, `llm_output_preview_max_chars`). When a preview was clipped the span also carries `hermes.preview.input.truncated: true` and `hermes.preview.input.original_chars` (or `output`), so a short-looking value is distinguishable from a clipped one.
+In `full` mode each `chat` span also carries `gen_ai.tool.definitions`: the tools the request offered the model, in NeMo Relay's format. `tool_definitions` (`HERMES_OTEL_TOOL_DEFINITIONS`) sets how much:
 
-## The turn on the `llm.*` span
+| Value | `gen_ai.tool.definitions` holds |
+|---|---|
+| `names` (default) | `{"type": "function", "name": ...}` per tool |
+| `full` | Also `description` and `parameters`. Several KB per span, because every request offers every tool |
+| `off` | Nothing |
 
-`capture_conversation_history: true` additionally attaches the conversation as Hermes held it at the start of the turn to the `llm.*` span (`input.value` as JSON, capped at `conversation_history_max_chars`, 20,000 by default; `gen_ai.input.messages` carries the same messages in the GenAI parts schema). Over the cap, the oldest whole messages are left out (a leading system message is kept while it fits) and one `system` placeholder message, `[N earlier messages dropped by hermes-otel]`, stands in for them, so both attributes stay valid JSON; the span records `hermes.conversation.dropped_messages: N` and `hermes.preview.input.truncated` / `original_chars`. Only when the newest message alone is over the cap are its strings clipped. It predates `content_capture: full` and is mostly redundant with it; keep it for backends where you look at the turn span rather than the per-call spans.
+The list comes from Hermes's shortened copy of the request (`request["body"]["tools"]`). When that copy was over `HERMES_PLUGIN_PAYLOAD_MAX_CHARS`, the attribute is left off.
+
+## Previews
+
+Outside `chat` spans, content is a preview: ANSI codes removed, whitespace collapsed, clipped at `preview_max_chars`. Per-category caps override it: `tool_input_preview_max_chars`, `tool_output_preview_max_chars`, `llm_input_preview_max_chars`, `llm_output_preview_max_chars`. A clipped preview carries `hermes.preview.input.truncated: true` and `hermes.preview.input.original_chars` (or `output`).
+
+## The conversation on the turn span {#the-turn-on-the-llm-span}
+
+`capture_conversation_history: true` also puts the conversation, as Hermes held it at the start of the turn, on `hermes.turn` (`input.value` as JSON, and `gen_ai.input.messages`).
 
 ```yaml
 capture_conversation_history: true
-conversation_history_max_chars: 40000
+conversation_history_max_chars: 40000   # default 20000
 ```
 
-## The pre-1.11 keys
+Over the cap, the oldest whole messages are left out. A leading system message is kept while it fits. One `system` message, `[N earlier messages dropped by hermes-otel]`, takes their place, so the JSON stays valid. The span records `hermes.conversation.dropped_messages: N`. Only a newest message that is alone over the cap is clipped.
 
-`capture_previews`, `capture_full_prompts` and `capture_full_responses` still work and are kept consistent with `content_capture`: `capture_previews: false` is `off`; either full flag `true` is `full`; a full flag `false` while the other is `true` keeps that side as previews. When `content_capture` is set it wins and a conflicting legacy key is warned about. New configs should use `content_capture` only.
+With `content_capture: full` this is mostly redundant. Use it for backends where you read the turn span rather than the `chat` spans.
+
+## Older keys
+
+`capture_previews`, `capture_full_prompts` and `capture_full_responses` still work. `capture_previews: false` means `off`. Either full flag `true` means `full`. When `content_capture` is set, it wins, and a conflicting older key logs a warning.

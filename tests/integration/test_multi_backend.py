@@ -94,9 +94,9 @@ class TestSpanFanOut:
         names_a = sorted(s.name for s in exp_a.get_finished_spans())
         names_b = sorted(s.name for s in exp_b.get_finished_spans())
         assert names_a == names_b
-        assert "agent" in names_a
-        assert any(n.startswith("api.") for n in names_a)
-        assert any(n.startswith("tool.") for n in names_a)
+        assert "hermes.turn" in names_a
+        assert any(n.startswith("chat ") for n in names_a)
+        assert any(n.startswith("execute_tool ") for n in names_a)
 
 
 class TestForceFlushFansOut:
@@ -245,12 +245,12 @@ class TestConfigBackendsRouting:
         assert len(plugin.pipeline.span_processors) == 1
 
     def test_all_backends_invalid_returns_false(self, monkeypatch):
-        # With the live store on this falls back to live-only (#610,
+        # With the local store on this falls back to local-store-only (#610,
         # test_invalid_backends_live_only.py); off, there is nothing to do.
         _clear_backend_env(monkeypatch)
         cfg = HermesOtelConfig(
             backends=(BackendConfig(type="phoenix"),),  # missing endpoint
-            dashboard_live=False,
+            local_store_enabled=False,
         )
         plugin = HermesOTelPlugin(config=cfg)
         assert plugin.init() is False
@@ -299,7 +299,7 @@ class TestPartialBackendFailure:
         _clear_backend_env(monkeypatch)
         cfg = HermesOtelConfig(
             backends=(BackendConfig(type="phoenix", endpoint="http://broken/v1/traces"),),
-            dashboard_live=False,  # isolate the OTLP path; live store would otherwise keep it up
+            local_store_enabled=False,  # isolate the OTLP path; local store would otherwise keep it up
         )
         plugin = HermesOTelPlugin(config=cfg)
 

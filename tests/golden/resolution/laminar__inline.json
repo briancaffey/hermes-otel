@@ -41,6 +41,11 @@
   "metrics_endpoint": null,
   "metrics_headers": null,
   "metrics_temporality": null,
+  "modes": {
+   "logs": "read_write",
+   "metrics": "read_only",
+   "traces": "read_write"
+  },
   "protocol": "http/protobuf",
   "resource_attributes": null,
   "root_usage": true,
@@ -68,22 +73,33 @@
    "source": "SDK default",
    "value": "cumulative"
   },
+  "mode": "read_write",
+  "mode_source": "top-level mode",
   "name": "laminar-entry",
   "query_fields": {},
   "signals": {
    "logs": {
     "configured": "auto",
     "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
     "supported": true
    },
    "metrics": {
     "configured": "auto",
     "exported": false,
+    "mode": "read_only",
+    "override": null,
+    "readable": true,
     "supported": false
    },
    "traces": {
     "configured": "auto",
     "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
     "supported": true
    }
   },

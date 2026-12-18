@@ -123,7 +123,7 @@
         {
          "node": {
           "spanId": "aaaa000000000001",
-          "name": "tool.terminal",
+          "name": "execute_tool terminal",
           "latencyMs": 1120.77,
           "statusCode": "OK",
           "statusMessage": "",
@@ -155,7 +155,7 @@
         {
          "node": {
           "spanId": "aaaa000000000002",
-          "name": "tool.read_file",
+          "name": "execute_tool read_file",
           "latencyMs": 3.595,
           "statusCode": "ERROR",
           "statusMessage": "No such file",
@@ -197,7 +197,7 @@
  {
   "method": "POST",
   "path": "/graphql",
-  "body_contains": "'tool.' in name",
+  "body_contains": "'execute_tool ' in name",
   "json": {
    "data": {
     "node": {
@@ -207,7 +207,7 @@
        {
         "node": {
          "spanId": "aaaa000000000001",
-         "name": "tool.terminal",
+         "name": "execute_tool terminal",
          "latencyMs": 1120.77,
          "statusCode": "OK",
          "statusMessage": "",
@@ -239,7 +239,7 @@
        {
         "node": {
          "spanId": "aaaa000000000002",
-         "name": "tool.read_file",
+         "name": "execute_tool read_file",
          "latencyMs": 3.595,
          "statusCode": "ERROR",
          "statusMessage": "No such file",
@@ -271,7 +271,7 @@
        {
         "node": {
          "spanId": "aaaa000000000001",
-         "name": "tool.terminal",
+         "name": "execute_tool terminal",
          "latencyMs": 1120.77,
          "statusCode": "OK",
          "statusMessage": "",

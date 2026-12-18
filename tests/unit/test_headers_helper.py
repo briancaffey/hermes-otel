@@ -181,10 +181,10 @@ class TestSpawn:
         if os.name == "nt":
             # Windows finds a program by extension (PATHEXT), not a mode bit.
             tool = tmp_path / "mint-token.cmd"
-            tool.write_text("@echo a=b\n")
+            tool.write_text("@echo a=b\n", encoding="utf-8")
         else:
             tool = tmp_path / "mint-token"
-            tool.write_text("#!/bin/sh\necho a=b\n")
+            tool.write_text("#!/bin/sh\necho a=b\n", encoding="utf-8")
             tool.chmod(0o755)
         monkeypatch.setenv("PATH", str(tmp_path))
         calls = []
@@ -243,7 +243,7 @@ class TestSpawn:
 
     def test_a_real_helper_still_runs(self, tmp_path):
         script = tmp_path / "mint.py"
-        script.write_text("print('x-token=abc')\n")
+        script.write_text("print('x-token=abc')\n", encoding="utf-8")
         helper = HeadersHelper(f"{sys.executable} {script}")
         assert helper.headers() == {"x-token": "abc"}
 
@@ -666,7 +666,7 @@ class TestResolveAndTarget:
                 headers_helper_timeout_ms=SLOW_START_MS,
             )
         )
-        cfg = HermesOtelConfig(dashboard_live=False, probe_backends=False)
+        cfg = HermesOtelConfig(local_store_enabled=False, probe_backends=False)
         with caplog.at_level("ERROR"):
             pipeline = build_pipeline(cfg, [rb], "default")
         assert pipeline is None  # the only backend was skipped
@@ -778,7 +778,7 @@ class TestExporterKwargs:
                 logs=True,
             )
         )
-        cfg = HermesOtelConfig(dashboard_live=False, probe_backends=False, capture_logs=True)
+        cfg = HermesOtelConfig(local_store_enabled=False, probe_backends=False, capture_logs=True)
         built = pipeline.build_pipeline(cfg, [rb], "default")
         assert built is not None
         seen = []

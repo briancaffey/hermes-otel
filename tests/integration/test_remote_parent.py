@@ -34,7 +34,7 @@ def _root(exporter, session_id: str):
     return next(
         s
         for s in exporter.get_finished_spans()
-        if s.name == "agent" and s.attributes.get("session.id") == session_id
+        if s.name == "invoke_agent hermes.session" and s.attributes.get("session.id") == session_id
     )
 
 

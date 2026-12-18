@@ -1,4 +1,4 @@
-// The data source the tab reads from: the in-process live store or one of the
+// The data source the tab reads from: the in-process local store or one of the
 // configured backends, chosen per request through the API's `backend=`
 // parameter (#177). One provider at the root holds the choice and the
 // server's view of what is available (#287); pages read it through
@@ -6,22 +6,22 @@
 // `source` wins.
 import { React, useState, useEffect, useCallback, useContext, createContext, client } from "./sdk";
 
-import { LIVE, withBackend, FilterSupport } from "./core/params";
-import { BackendInfo, SourceStatus, Need, backendUsable, LIVE_FILTERS } from "./core/sources";
+import { LOCAL, withBackend, FilterSupport, normalizeSource } from "./core/params";
+import { BackendInfo, SourceStatus, Need, backendUsable, LOCAL_FILTERS, localReadable } from "./core/sources";
 export { backendUsable };
 export type { BackendInfo, SourceStatus, Need };
 import { readNav, writeNav } from "./nav";
-export { LIVE, withBackend };
+export { LOCAL, withBackend };
 const KEY = "hermes_otel.source";
 
 /** The source to start from: the URL's `source` (a pasted link wins), else the remembered one. */
 export function readSource(search?: string): string {
   const fromUrl = readNav(search).source;
-  if (fromUrl) return fromUrl;
+  if (fromUrl) return normalizeSource(fromUrl);
   try {
-    return localStorage.getItem(KEY) || LIVE;
+    return normalizeSource(localStorage.getItem(KEY));
   } catch {
-    return LIVE;
+    return LOCAL;
   }
 }
 
@@ -32,7 +32,7 @@ export function writeSource(v: string): void {
     /* private mode etc. */
   }
   // Keep the URL in step so "copy link" names the source it was looking at (#268).
-  writeNav({ source: v === LIVE ? "" : v });
+  writeNav({ source: v === LOCAL ? "" : v });
 }
 
 export type SourceContextValue = {
@@ -41,7 +41,7 @@ export type SourceContextValue = {
   /** The `/status` payload for the selected backend (filters, query_url, …); the same object for live. */
   status: SourceStatus | null;
   refresh: () => void;
-  isLive: boolean;
+  isLocal: boolean;
   /** Filter support of the selected source (live: everything server-side). */
   filters: FilterSupport | null;
 };
@@ -58,17 +58,25 @@ export function useSourceState(enabled = true): SourceContextValue {
       .status(source)
       .then((st: SourceStatus) => {
         setStatus(st);
-        // A remembered backend that is no longer configured falls back to live.
-        if (source !== LIVE && !(st.available || []).some((b) => b.name === source)) {
-          setSourceState(LIVE);
-          writeSource(LIVE);
+        // A remembered backend that is no longer configured falls back to the
+        // local store; an unreadable local store (2.0 modes) falls back to the
+        // first readable backend.
+        if (source !== LOCAL && !(st.available || []).some((b) => b.name === source)) {
+          setSourceState(LOCAL);
+          writeSource(LOCAL);
+        } else if (source === LOCAL && !localReadable(st)) {
+          const first = (st.available || []).find((b) => backendUsable(b, "traces"));
+          if (first) {
+            setSourceState(first.name);
+            writeSource(first.name);
+          }
         }
       })
       .catch(() => {
         setStatus({ configured: false, active: null, available: [], reason: "status unavailable" });
-        if (source !== LIVE) {
-          setSourceState(LIVE);
-          writeSource(LIVE);
+        if (source !== LOCAL) {
+          setSourceState(LOCAL);
+          writeSource(LOCAL);
         }
       });
   }, [source]);
@@ -82,10 +90,10 @@ export function useSourceState(enabled = true): SourceContextValue {
     setSourceState(s);
   }, []);
 
-  const isLive = source === LIVE;
+  const isLocal = source === LOCAL;
   const entry = status?.available?.find((b) => b.name === source) || null;
-  const filters = isLive ? LIVE_FILTERS : entry?.filters || status?.filters || null;
-  return { source, setSource, status, refresh, isLive, filters };
+  const filters = isLocal ? LOCAL_FILTERS : entry?.filters || status?.filters || null;
+  return { source, setSource, status, refresh, isLocal, filters };
 }
 
 export function SourceProvider({ children }: { children: any }) {

@@ -28,11 +28,17 @@
 # HERMES_OTEL_PROJECT_NAME; OTEL_PROJECT_NAME is used when neither is set.
 # project_name: hermes-agent
 
+# service.name on every signal (traces, metrics, logs); default hermes-agent.
+# OTEL_SERVICE_NAME wins over it, resource_attributes.service.name over both.
+# Env: HERMES_OTEL_SERVICE_NAME
+# service_name: hermes-agent
+
 # Fleets: report each named profile as its own service, so service pickers and
 # service maps show `coder`, `reviewer`... instead of one `hermes-agent`.
 # Sets service.name=<profile> and service.namespace=hermes-agent; the default
-# profile stays service.name=hermes-agent. resource_attributes.service.name
-# still wins. Also settable via HERMES_OTEL_SERVICE_NAME_FROM_PROFILE.
+# profile stays service.name=hermes-agent. service_name, OTEL_SERVICE_NAME and
+# resource_attributes.service.name still win.
+# Also settable via HERMES_OTEL_SERVICE_NAME_FROM_PROFILE.
 # service_name_from_profile: false
 
 # Free-form key/value pairs merged into the OTel Resource of every span.
@@ -77,6 +83,23 @@
 # Master kill switch. Set to false to disable the plugin without uninstalling.
 # enabled: true
 
+# Read and write modes (2.0): what the plugin does with each destination (the
+# local store and every backend). read_write (default) exports and lets the
+# Dashboard, the Desktop page and otel.py read; write_only exports only;
+# read_only exports nothing and only reads (another exporter, such as NeMo
+# Relay, writes the data); off does neither (so does false, or a bare off;
+# true or on keeps the inherited mode). A backend entry's own `mode:` and per-signal
+# `traces:` / `metrics:` / `logs:` values win over this. With nothing written
+# anywhere the plugin registers no hooks. See /configuration/read-write-modes.
+# Also settable via HERMES_OTEL_MODE.
+# mode: read_write
+
+# Add NeMo Relay's own OTLP exporters (its plugins.toml) as read_only backends,
+# so Hermes Desktop reads what Relay wrote. `true` finds the file the way Relay
+# does (HERMES_NEMO_RELAY_PLUGINS_TOML, then ~/.config/nemo-relay/plugins.toml);
+# or give the path. See /guides/nemo-relay.
+# relay_config: ""
+
 # Sampling ratio (0.0 - 1.0). Leave unset or null for AlwaysOn (100%).
 # Set e.g. 0.1 to sample 10% of traces; ParentBased sampler preserves trace
 # consistency — if the root span is sampled, its descendants are too.
@@ -95,9 +118,9 @@
 
 # What of the conversation content is recorded on spans:
 #   full     the complete prompt (system prompt + every message) and the
-#            complete response on every api.* span, unclipped; previews on the
+#            complete response on every chat span, unclipped; previews on the
 #            other spans. The default: this is a debugging tool and the data
-#            goes only to the backends you configure. Large: every api.* span
+#            goes only to the backends you configure. Large: every chat span
 #            in a turn carries the whole prefix.
 #   preview  clipped previews only (preview_max_chars and the caps above).
 #   off      no prompt, tool or response content at all; metadata only.
@@ -105,7 +128,7 @@
 # Also settable via HERMES_OTEL_CONTENT_CAPTURE.
 # content_capture: "full"
 
-# Which convention carries the complete prompt and response on api.* spans
+# Which convention carries the complete prompt and response on chat spans
 # in `full` mode. By default each is written twice, so every backend reads it:
 #   both           (default) gen_ai.input.messages / gen_ai.output.messages
 #                  AND input.value / output.value
@@ -113,10 +136,19 @@
 #                  generic OTLP backends)
 #   openinference  the input.value / output.value copy only (Phoenix and
 #                  other OpenInference readers)
-# One copy is about half the content stored per api.* span. A copy is dropped
-# only where the other holds the same content; llm.*, tool.* and root spans
+# One copy is about half the content stored per chat span. A copy is dropped
+# only where the other holds the same content; turn, tool and session spans
 # carry previews and are unchanged. Env: HERMES_OTEL_CONTENT_CONVENTIONS
 # content_conventions: "both"
+
+# gen_ai.tool.definitions on chat spans (full mode only): the tools the request
+# offered, read from Hermes's sanitised copy of the request.
+#   names  (default) [{"type": "function", "name": ...}] per tool, NeMo Relay's shape
+#   full   the same plus each tool's description and parameter schema: several
+#          KB on every chat span, since every request offers every tool
+#   off    nothing
+# Env: HERMES_OTEL_TOOL_DEFINITIONS
+# tool_definitions: "names"
 
 # Pre-1.11 spellings, still honoured and kept consistent with content_capture:
 # capture_previews: false is `off`; capture_full_prompts / capture_full_responses
@@ -136,7 +168,7 @@
 
 # Tool commands, tool targets and error text are recorded in every
 # content_capture mode, `off` included. Set one to false to leave that text
-# out of every span and event, for every backend and the dashboard's store:
+# out of every span and event, for every backend and the local store:
 #   capture_tool_command   hermes.tool.command, hermes.turn.tool_commands
 #   capture_tool_target    hermes.tool.target (file path or URL),
 #                          hermes.turn.tool_targets
@@ -152,12 +184,12 @@
 # capture_tool_target: true
 # capture_error_message: true
 
-# Put the entire conversation_history the model is about to see on the
-# llm.* span's input.value. The api.* spans don't carry message-level
-# detail, so flipping this on is the easiest way to see what the model saw.
+# Put the entire conversation_history the model is about to see on
+# hermes.turn's input.value (the turn's own input is otherwise the latest user
+# message).
 # Output is JSON (input.mime_type=application/json) — Phoenix pretty-prints it.
 # Mostly redundant with content_capture: full, which already puts the complete
-# request on every api.* span. Nothing is attached when content_capture is off.
+# request on every chat span. Nothing is attached when content_capture is off.
 # capture_conversation_history: false
 
 # Max serialized size for the conversation history (JSON, UTF-8 bytes ~ chars).
@@ -168,7 +200,7 @@
 #
 # Opt-in: forward Python `logging` records to every log-capable backend
 # (SigNoz, Loki via LGTM, OpenObserve, Uptrace, Parseable, Honeycomb, any
-# OTLP collector) and to the dashboard's Logs tab. One processor runs ahead
+# OTLP collector) and to the local store (the Logs view). One processor runs ahead
 # of every sink: it stamps the trace/span ids of the turn the line belongs to
 # (exactly, never by guessing), adds the session attributes, drops Hermes'
 # host-internal record attributes and redacts secrets with Hermes' own
@@ -182,7 +214,7 @@
 # log_logger_levels, log_only_in_turn, log_max_attribute_length,
 # log_batch_schedule_delay_ms, log_batch_max_queue_size,
 # log_batch_max_export_batch_size, log_batch_export_timeout_ms,
-# log_live_min_level, log_events, log_events_content) and as
+# log_events, log_events_content) and as
 # HERMES_OTEL_<FIELD> environment variables; the flat spellings keep working.
 #
 # logs:
@@ -197,15 +229,15 @@
 #   logger_levels: {gateway.config: WARNING}   # per-logger floors
 #   only_in_turn: false            # drop lines the plugin cannot attribute to a session
 #   max_attribute_length: 4096     # longest exported string attribute
-#   live_min_level: INFO           # floor for the dashboard's live Logs tab
 #   batch:                         # BatchLogRecordProcessor knobs
 #     schedule_delay_ms: 1000
 #     max_queue_size: 2048
 #     max_export_batch_size: 512
 #     export_timeout_ms: 30000
-#   events:                        # structured hermes.* / GenAI events (off by default)
-#     enabled: false
+#   events:                        # structured hermes.* / GenAI events (off by default;
+#     enabled: false               #   `events: true` is short for `enabled: true`)
 #     content: inherit             # inherit (follow content_capture) | full | preview | off
+#     stream_chunks: false         # one llm.chunk event per streamed delta (high volume)
 #
 # Per backend, `logs:` on an entry may be `true` / `false` (the signal switch)
 # or a mapping with the same `level`, `exclude_loggers`, `logger_levels`,
@@ -259,18 +291,21 @@
 # ── Disabling metrics and span families (#479) ────────────────────────────────
 #
 # Instruments never created, recorded or exported: the OTLP name, the hook key
-# (tool_duration) or the key with dots (tool.duration); `all` for every
+# (model_usage) or the key with dots (model.usage); `all` for every
 # instrument. An unknown name logs a warning listing the valid ones.
 # Also settable via HERMES_OTEL_DISABLE_METRICS (comma-separated).
 # disable_metrics:
-#   - tool.duration
-#   - hermes.approval.duration
+#   - model.usage
+#   - hermes.approval.wait.duration
 #
 # Span families never recorded. A disabled span's children parent to the
-# nearest recording ancestor (with llm disabled api.* sits under the turn
-# root, with api disabled tool.* sits under llm.*). The hooks still run, so a
+# nearest recording ancestor (with llm disabled, each chat span sits under
+# hermes.turn). The families keep the 1.x prefixes: api = chat, llm =
+# hermes.logical_llm_call, tool = execute_tool, approval = hermes.approval,
+# skill = hermes.skill, subagent = a sub-agent's session span, auxiliary = an
+# auxiliary call's logical call and chat span. The hooks still run, so a
 # disabled family's metrics are still recorded; use disable_metrics for those.
-# `all` is refused: the turn root always records, a backend's `traces: false`
+# `all` is refused: the session span and turn always record, a backend's `traces: false`
 # switches whole traces off. Also settable via HERMES_OTEL_DISABLE_SPANS.
 # disable_spans:
 #   - approval
@@ -288,13 +323,11 @@
 #   hermes.prompt_cache.tokens           prompt.cache.tokens / prompt_cache.tokens / prompt_cache_tokens
 #   hermes.prompt_cache.observations     prompt.cache.observations / prompt_cache.observations / prompt_cache_observations
 #   hermes.cost.usage                    cost.usage / cost_usage
-#   hermes.tool.duration                 tool.duration / tool_duration
 #   hermes.message.count                 message.count / message_count
 #   hermes.model.usage                   model.usage / model_usage
 #   hermes.auxiliary.count               auxiliary.count / auxiliary_count
 #   hermes.skill.inferred                skill.inferred / skill_inferred
 #   hermes.subagent.count                subagent.count / subagent_count
-#   hermes.subagent.duration             subagent.duration / subagent_duration
 #   hermes.api.error.count               api.error.count / api_error_count
 #   hermes.retry.count                   retry.count / retry_count
 #   hermes.kanban.task.count             kanban.task.count / kanban_task_count
@@ -308,12 +341,12 @@
 #   hermes.kanban.dispatch.result        kanban.dispatch.result / kanban_dispatch_result
 #   hermes.kanban.task.updated           kanban.task.updated / kanban_task_updated
 #   hermes.approval.count                approval.count / approval_count
-#   hermes.approval.duration             approval.duration / approval_duration
 #   gen_ai.execute_tool.duration         tool.duration.s / tool_duration_s
 #   hermes.approval.wait.duration        approval.wait.duration / approval.wait.s / approval_wait_s
 #   hermes.subagent.run.duration         subagent.run.duration / subagent.run.s / subagent_run_s
 #   gen_ai.client.token.usage
 #   gen_ai.client.operation.duration
+#   gen_ai.client.operation.time_to_first_chunk
 #   gen_ai.agent.token.usage
 #   claude_code.session.count
 #   claude_code.token.usage
@@ -327,9 +360,9 @@
 # ── Skill execution-window spans ──────────────────────────────────────────────
 #
 # When the agent successfully loads a skill — via the skill_view tool or a read
-# of a file under /skills/ — the plugin opens a skill.<name> span that runs from
+# of a file under /skills/ — the plugin opens a `hermes.skill <name>` span that runs from
 # the end of the loading tool call until the turn boundary, nested under the
-# turn's agent span. <name> is always the bare skill name Hermes uses
+# turn's hermes.turn span. <name> is always the bare skill name Hermes uses
 # (``skills/<category>/<name>/SKILL.md`` → ``<name>``). Failed loads get no
 # skill span and are not listed in hermes.turn.skills. Skills overlap freely
 # (two loaded in one turn → two concurrent spans). Attributes:
@@ -370,23 +403,25 @@
 # Also settable via HERMES_OTEL_DISCOVERY_PROMPT.
 # discovery_prompt: false
 
-# ── Live dashboard (local store) ──────────────────────────────────────────────
+# ── Local store ───────────────────────────────────────────────────────────────
 #
-# The built-in dashboard tab has a "Live" mode that renders your agent's recent
-# spans + metrics + logs from a small SQLite file the plugin keeps at
-# $HERMES_HOME/hermes_otel_live.db (override: HERMES_OTEL_LIVE_DB) — so the
-# dashboard works the instant you install the plugin, with NO external backend,
-# and the gateway and dashboard processes share it. Each kind (spans, metrics,
-# logs) keeps its last dashboard_live_max_spans rows, and rows older than
-# dashboard_live_retention_hours are dropped too (0 = only the row cap). It is
-# a recent-activity buffer, not a record: configure a backend for history.
-# Set dashboard_live: false to disable it entirely (the dashboard then needs a
-# configured backend to show anything). Also settable via
-# HERMES_OTEL_DASHBOARD_LIVE / HERMES_OTEL_DASHBOARD_LIVE_MAX_SPANS /
-# HERMES_OTEL_DASHBOARD_LIVE_RETENTION_HOURS.
-# dashboard_live: true
-# dashboard_live_max_spans: 1000
-# dashboard_live_retention_hours: 168
+# A SQLite file on this machine ($HERMES_HOME/hermes_otel_local.db) that keeps
+# the most recent spans, metrics and logs, so Hermes Desktop, the web dashboard
+# and otel.py work with NO backend. The gateway writes it, the plugin API
+# process reads it. Each signal keeps its last max_rows rows; rows older than
+# retention_hours are dropped (0 = only the row cap). A recent-activity buffer,
+# not a record: configure a backend for history. `local_store: false` opens
+# and writes no file. mode follows the top-level `mode` unless set here
+# (read_only: the readers open an existing file, nothing is written).
+# Env: HERMES_OTEL_LOCAL_STORE_ENABLED, _PATH, _MAX_ROWS, _RETENTION_HOURS,
+# _MODE, _LOG_MIN_LEVEL. See /configuration/local-store.
+# local_store:
+#   enabled: true
+#   path: ""                 # default $HERMES_HOME/hermes_otel_local.db
+#   max_rows: 1000           # per signal
+#   retention_hours: 168
+#   mode: read_write
+#   log_min_level: INFO      # floor for log records kept in the store
 
 # ── Host & GPU metrics (opt-in) ───────────────────────────────────────────────
 #
@@ -398,7 +433,7 @@
 #   hw.gpu.utilization        Gauge 1   per hw.id        (needs pynvml / amdsmi)
 #   hw.gpu.memory.usage       UpDownCounter By per hw.id
 #   hw.power                  Gauge W   per hw.id, hw.type=gpu
-# Each tool.* span also gets hermes.tool.cpu.utilization.avg/.peak (and
+# Each execute_tool span also gets hermes.tool.cpu.utilization.avg/.peak (and
 # .gpu. when a GPU is probed) for its execution window. One daemon thread per
 # process, nothing on disk. psutil ships with hermes-agent.
 # Also settable via HERMES_OTEL_HOST_METRICS / _HOST_METRICS_GPU /
@@ -425,10 +460,19 @@
 # so long-abandoned sessions don't stay open forever in the backend UI.
 # root_span_ttl_ms: 600000   # 10 minutes
 
-# Delegation-span TTL. A `subagent.*` span stays open across the parent's turns
+# Delegation-span TTL. A sub-agent's session span stays open across the parent's turns
 # (Hermes runs delegations in the background); if its subagent_stop never
 # arrives, it is closed after this with `hermes.subagent.swept=true`.
 # subagent_span_ttl_ms: 86400000   # 24 hours
+
+# Trace scope (#735). `turn` (default): every turn is its own trace under its
+# own `invoke_agent hermes.session` span. `session`: the session span stays
+# open across the session's turns, so a session is one trace; it ends on
+# finalize or reset, at process exit, or after session_idle_timeout_ms without
+# a turn (the next turn then opens a new one). Backends show the root of a
+# session-scoped trace only once it ends.
+# trace_scope: turn
+# session_idle_timeout_ms: 1800000   # 30 minutes
 
 # Metrics export interval (how often the PeriodicExportingMetricReader flushes).
 # flush_interval_ms: 60000
@@ -521,18 +565,20 @@
 
 # [//]: # (generated:backend-types:end)
 #
-# `traces: false`, `metrics: false`, or `logs: false` per entry opt a backend
-# out of that signal. This is useful when an entry is dashboard/query-only
-# (for example Tempo query URL) while trace export still goes through an OTel
-# Collector entry. `trace: false` is accepted as a friendly alias.
+# `traces: false`, `metrics: false`, or `logs: false` per entry switch that
+# signal off for the backend: neither exported nor read. For a
+# dashboard/query-only entry (for example a Tempo query URL while export goes
+# through an OTel Collector entry), write `mode: read_only` instead.
+# `trace: false` is accepted as a friendly alias.
 #
-# `root_usage: false` sends this backend the `agent` / `cron` root without
-# its token roll-up (`gen_ai.usage.*` / `llm.token_count.*`); the api.* spans
+# `root_usage: false` sends this backend the session span and hermes.turn
+# without the turn's token roll-up (`gen_ai.usage.*` / `llm.token_count.*`);
+# the chat spans
 # and `hermes.cost.*` are untouched and every other backend still gets the
 # roll-up. Preset off for `opik` and `langwatch`, which sum usage over every
-# span and would show twice the turn's tokens (#327); `true` overrides.
+# span and would show the turn's tokens more than once (#327); `true` overrides.
 #
-# `ui_url:` links the entry's card in the dashboard's Settings tab to the
+# `ui_url:` links the entry's card in the Setup view to the
 # backend's web UI (needed where the UI is not on the OTLP origin, e.g.
 # Grafana for `lgtm`, Jaeger's :16686, SigNoz's :8080).
 #

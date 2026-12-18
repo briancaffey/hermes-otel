@@ -1,6 +1,6 @@
 // Traces tab (#183, #281): one search bar, one card, cursor paging and URL
-// state for both sources. Rows come from the live store's own query
-// (/live/traces, #184) or a backend adapter (/traces/search); both answer
+// state for both sources. Rows come from the local store's own query
+// (/local/traces, #184) or a backend adapter (/traces/search); both answer
 // the same page shape (contract §3) and the cards are built from one
 // normalised row (lib.TraceRow).
 import { React, useState, useEffect, useRef, useCallback, useMemo, client, Card, CardHeader, CardContent, Badge, Button, cn } from "./sdk";
@@ -10,7 +10,7 @@ import { MiniLabel, ErrorBanner, Pager, Segmented, Empty, Toggle } from "./atoms
 import { IconPause, IconPlay } from "./icons";
 import { SpanTreeView, TraceCard, LiveTraceDetail } from "./spantree";
 import { usePolling } from "./poll";
-import { useSource } from "./source";
+import { useSource, LOCAL } from "./source";
 import { SourceSelect } from "./sourceselect";
 import { FilterBar, TraceFilters, DEFAULT_FILTERS, isDefaultFilters } from "./filters";
 import { traceFiltersFromNav, navFromTraceFilters, cursorsFromNav, navFromCursors, lookbackLabel, cursorOf, olderCursors, newerCursors } from "./core/params";
@@ -53,7 +53,7 @@ function useTracePaging(initialNav: NavState) {
   return { filters, setFilters, applied, submit, cursors, before, older, newer, newest, page: cursors.length + 1 };
 }
 
-// ════════════════════════════════ LIVE SOURCE ════════════════════════════
+// ════════════════════════════════ LOCAL SOURCE ════════════════════════════
 function LiveTraces({ view, wanted, active }: { view: "turns" | "sessions"; wanted: NavState; active: boolean }) {
   const paging = useTracePaging(wanted);
   const { applied, before } = paging;
@@ -521,7 +521,7 @@ function BackendTraces({
 
 // ═══════════════════════════════════ PAGE ════════════════════════════════
 export function TracesPage() {
-  const { source, setSource, status, refresh, isLive, filters } = useSource();
+  const { source, setSource, status, refresh, isLocal, filters } = useSource();
   const active = useActive();
   const [nav, setNav] = useState<NavState>(() => readNav());
   const [view, setViewState] = useState<"turns" | "sessions">((nav.view as any) || readView());
@@ -549,7 +549,7 @@ export function TracesPage() {
     return () => window.removeEventListener(NAV_EVENT, onNav);
   }, [setSource]);
   useEffect(() => {
-    if (active) writeNav({ tab: "traces", source: source === "live" ? "" : source, view });
+    if (active) writeNav({ tab: "traces", source: source === LOCAL ? "" : source, view });
   }, [source, view, active]);
 
   const key = `${source}:${nav.trace || ""}:${nav.session || ""}`;
@@ -568,9 +568,9 @@ export function TracesPage() {
             ]}
           />
         </div>
-        {isLive ? <MiniLabel>queried from the in-process store</MiniLabel> : null}
+        {isLocal ? <MiniLabel>queried from the in-process store</MiniLabel> : null}
       </div>
-      {isLive ? (
+      {isLocal ? (
         <LiveTraces key={key} view={view} wanted={nav} active={active} />
       ) : (
         <BackendTraces key={key} status={status} onRefresh={refresh} source={source} view={view} wanted={nav} support={filters} active={active} />

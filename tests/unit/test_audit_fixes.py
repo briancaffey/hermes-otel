@@ -130,7 +130,7 @@ class TestNoBackendMessage:
         # stale (#413). It now derives from the env priority list.
         clear_backend_env(monkeypatch)
         monkeypatch.delenv("LANGSMITH_TRACING", raising=False)
-        plugin = HermesOTelPlugin(config=HermesOtelConfig(dashboard_live=False))
+        plugin = HermesOTelPlugin(config=HermesOtelConfig(local_store_enabled=False))
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
             assert plugin._backends_from_env() is None
         text = " ".join(r.getMessage() for r in caplog.records)

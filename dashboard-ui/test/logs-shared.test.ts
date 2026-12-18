@@ -83,8 +83,8 @@ describe("log sources", () => {
     ],
   };
 
-  it("serves logs from the live store, a logs backend, or the active backend that says it does", () => {
-    expect(servesLogs(null, "live", true)).toBe(true);
+  it("serves logs from the local store, a logs backend, or the active backend that says it does", () => {
+    expect(servesLogs(null, "local", true)).toBe(true);
     expect(servesLogs(status, "loki", false)).toBe(true);
     expect(servesLogs(status, "jaeger", false)).toBe(false);
     expect(servesLogs(status, "tempo", false)).toBe(true);

@@ -26,7 +26,7 @@ class TestToolSpanExport:
         spans = exporter.get_finished_spans()
         assert len(spans) == 1
         span = spans[0]
-        assert span.name == "tool.bash"
+        assert span.name == "execute_tool bash"
         attrs = dict(span.attributes)
         assert attrs["tool.name"] == "bash"
         assert attrs["gen_ai.tool.name"] == "bash"
@@ -93,8 +93,16 @@ class TestToolSpanExport:
         assert "gen_ai.tool.call.result" not in attrs
 
 
-class TestLlmSpanExport:
-    def test_llm_span_exports(self, inmemory_otel_setup):
+def _end(session_id="s1"):
+    on_session_end(
+        session_id=session_id, completed=True, interrupted=False, model="gpt-4", platform="cli"
+    )
+
+
+class TestTurnIoExport:
+    """2.0 (#728): what the 1.x ``llm.*`` span recorded is on ``hermes.turn``."""
+
+    def test_turn_carries_the_turn_io(self, inmemory_otel_setup):
         exporter, plugin = inmemory_otel_setup
 
         on_pre_llm_call(
@@ -114,12 +122,12 @@ class TestLlmSpanExport:
             platform="cli",
         )
 
+        _end()
         spans = exporter.get_finished_spans()
-        assert len(spans) == 1
+        assert [s.name for s in spans] == ["hermes.turn", "invoke_agent hermes.session"]
         span = spans[0]
-        assert span.name == "llm.gpt-4"
         attrs = dict(span.attributes)
-        assert attrs["openinference.span.kind"] == "LLM"
+        assert attrs["openinference.span.kind"] == "CHAIN"
         assert attrs["input.value"] == "hello"
         assert attrs["output.value"] == "hi there"
         assert attrs["gen_ai.input.messages"] == (
@@ -130,9 +138,9 @@ class TestLlmSpanExport:
             ' "finish_reason": "stop"}]'
         )
 
-    def test_llm_output_message_carries_the_last_api_finish_reason(self, inmemory_otel_setup):
-        """post_llm_call has no finish_reason; the llm.* span's output message
-        takes the one the turn's last API attempt reported (#647)."""
+    def test_turn_output_message_carries_the_last_api_finish_reason(self, inmemory_otel_setup):
+        """post_llm_call has no finish_reason; the turn's output message takes
+        the one the turn's last API attempt reported (#647)."""
         exporter, plugin = inmemory_otel_setup
         common = dict(task_id="t1", session_id="s1", platform="cli", model="gpt-4")
         on_pre_llm_call(
@@ -177,7 +185,8 @@ class TestLlmSpanExport:
             model="gpt-4",
             platform="cli",
         )
-        llm = next(s for s in exporter.get_finished_spans() if s.name == "llm.gpt-4")
+        _end()
+        llm = next(s for s in exporter.get_finished_spans() if s.name == "hermes.turn")
         out = json.loads(llm.attributes["gen_ai.output.messages"])
         assert out == [
             {
@@ -228,7 +237,7 @@ class TestApiSpanExport:
         spans = exporter.get_finished_spans()
         assert len(spans) == 1
         span = spans[0]
-        assert span.name == "api.gpt-4"
+        assert span.name == "chat gpt-4"
         attrs = dict(span.attributes)
         # Dual conventions
         assert attrs["llm.token_count.prompt"] == 100
@@ -302,11 +311,19 @@ class TestSessionSpanExport:
         )
 
         spans = exporter.get_finished_spans()
-        assert len(spans) == 1
-        span = spans[0]
-        assert span.name == "agent"
+        assert len(spans) == 2
+        span, session = spans
+        assert span.name == "hermes.turn"
+        assert session.name == "invoke_agent hermes.session"
+        assert span.parent.span_id == session.context.span_id
+        s_attrs = dict(session.attributes)
+        assert s_attrs["openinference.span.kind"] == "AGENT"
+        assert s_attrs["gen_ai.operation.name"] == "invoke_agent"
+        assert s_attrs["hermes.execution_surface"] == "api_server"
+        assert s_attrs["gen_ai.conversation.id"] == "s1"
         attrs = dict(span.attributes)
-        assert attrs["openinference.span.kind"] == "AGENT"
+        assert attrs["openinference.span.kind"] == "CHAIN"
+        assert attrs["hermes.execution_surface"] == "api_server"
         assert attrs["hermes.session.completed"] is True
         assert attrs["gen_ai.operation.name"] == "invoke_agent"
         assert attrs["gen_ai.agent.name"] == "hermes-agent"

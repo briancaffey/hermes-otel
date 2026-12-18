@@ -31,9 +31,9 @@ const TURNS = [
 ];
 
 const ROUTES = {
-  "/live/status": LIVE_STATUS,
-  "/live/traces": { traces: TURNS },
-  "/live/sessions": {
+  "/local/status": LIVE_STATUS,
+  "/local/traces": { traces: TURNS },
+  "/local/sessions": {
     live: true,
     sessions: [{ session: "sess-1", turns: 3, toolCalls: 7, subagentTokens: 30, errors: 1, startNs: 0, endNs: 0, traceIds: [] }],
   },
@@ -47,11 +47,11 @@ describe("chat pane", () => {
     expect(m.text()).toContain("Send a message: this chat's turns will appear here");
   });
 
-  it("asks the live store for the focused chat's turns and shows its totals", async () => {
+  it("asks the local store for the focused chat's turns and shows its totals", async () => {
     host.state.focusedStoredSessionId.set("sess-1");
     const { calls } = serve(ROUTES);
     m = await mount(<SessionPane />);
-    const turnsCall = calls.find((c) => c.startsWith("/live/traces?"))!;
+    const turnsCall = calls.find((c) => c.startsWith("/local/traces?"))!;
     expect(turnsCall).toContain("session=sess-1");
     expect(turnsCall).toContain("lookback_hours=168");
     const figures = m.el.querySelector(".ho-pane-figures")!.textContent;
@@ -66,7 +66,7 @@ describe("chat pane", () => {
 
   it("shows a cost only when it was priced, never a zero", async () => {
     host.state.focusedStoredSessionId.set("sess-1");
-    serve({ ...ROUTES, "/live/traces": { traces: [liveTrace({ cost: null })] } });
+    serve({ ...ROUTES, "/local/traces": { traces: [liveTrace({ cost: null })] } });
     m = await mount(<SessionPane />);
     const figures = m.el.querySelector(".ho-pane-figures")!.textContent;
     expect(figures).toContain("Cost—no pricing data");
@@ -90,7 +90,7 @@ describe("chat pane", () => {
     m = await mount(<SessionPane />);
     const first = m.el.querySelector(".ho-rows .ho-turn") as HTMLButtonElement;
     first.click();
-    expect($openTrace.get()).toMatchObject({ traceId: "t3", source: "live" });
+    expect($openTrace.get()).toMatchObject({ traceId: "t3", source: "local" });
     expect(navigate).toHaveBeenCalledWith("/otel");
   });
 
@@ -125,23 +125,23 @@ describe("chat pane", () => {
 
   it("says when the chat has no turns yet", async () => {
     host.state.focusedStoredSessionId.set("sess-new");
-    serve({ ...ROUTES, "/live/traces": { traces: [] } });
+    serve({ ...ROUTES, "/local/traces": { traces: [] } });
     m = await mount(<SessionPane />);
     expect(m.text()).toContain("sess-new");
     expect(m.text()).toContain("Send a message: this chat's turns will appear here");
   });
 
-  it("says how to turn the live store on", async () => {
+  it("says how to turn the local store on", async () => {
     host.state.focusedStoredSessionId.set("sess-1");
-    serve({ ...ROUTES, "/live/status": { live: false, reason: "dashboard_live is false" } });
+    serve({ ...ROUTES, "/local/status": { live: false, reason: "local_store_enabled is false" } });
     m = await mount(<SessionPane />);
-    expect(m.text()).toContain("The live store is off");
-    expect(m.text()).toContain("dashboard_live is false");
+    expect(m.text()).toContain("The local store is off");
+    expect(m.text()).toContain("local_store_enabled is false");
   });
 
   it("says how to enable the Python half when the plugin API does not answer", async () => {
     host.state.focusedStoredSessionId.set("sess-1");
-    serve({ ...ROUTES, "/live/status": new Error('404: {"detail":"Not Found"}') });
+    serve({ ...ROUTES, "/local/status": new Error('404: {"detail":"Not Found"}') });
     m = await mount(<SessionPane />);
     expect(m.text()).toContain("not reachable");
     expect(m.text()).toContain("plugins.enabled");
@@ -149,19 +149,19 @@ describe("chat pane", () => {
 
   it("reads a failed turns request as an error with a retry", async () => {
     host.state.focusedStoredSessionId.set("sess-1");
-    serve({ ...ROUTES, "/live/traces": new Error('503: {"detail":"store busy","kind":"backend"}') });
+    serve({ ...ROUTES, "/local/traces": new Error('503: {"detail":"store busy","kind":"backend"}') });
     m = await mount(<SessionPane />);
     expect(m.el.querySelector("[role=alert]")?.textContent).toContain("store busy");
   });
 });
 
 describe("status-bar item", () => {
-  const RECENT = { "/live/status": LIVE_STATUS, "/live/traces": { traces: TURNS.map((t) => ({ ...t, partial: false })) } };
+  const RECENT = { "/local/status": LIVE_STATUS, "/local/traces": { traces: TURNS.map((t) => ({ ...t, partial: false })) } };
 
   it("shows the last hour's turns and failures and spells them out", async () => {
     const { calls } = serve(RECENT);
     m = await mount(<StatusItem />);
-    expect(calls).toContain("/live/traces?lookback_hours=1&limit=50");
+    expect(calls).toContain("/local/traces?lookback_hours=1&limit=50");
     const button = m.el.querySelector("button.ho-status")!;
     expect(m.el.children).toHaveLength(1);
     expect(button.textContent).toContain("3 turns");
@@ -177,7 +177,7 @@ describe("status-bar item", () => {
   });
 
   it("says running while a turn is in flight", async () => {
-    serve({ ...RECENT, "/live/traces": { traces: TURNS } });
+    serve({ ...RECENT, "/local/traces": { traces: TURNS } });
     m = await mount(<StatusItem />);
     expect(m.el.querySelector("button.ho-status")!.textContent).toBe("running");
   });
@@ -197,12 +197,12 @@ describe("status-bar item", () => {
     expect(m.el.innerHTML).toBe("");
   });
 
-  it("hides when the live store is off or the plugin API does not answer", async () => {
-    serve({ ...RECENT, "/live/status": { live: false } });
+  it("hides when the local store is off or the plugin API does not answer", async () => {
+    serve({ ...RECENT, "/local/status": { live: false } });
     m = await mount(<StatusItem />);
     expect(m.el.innerHTML).toBe("");
     m.unmount();
-    serve({ ...RECENT, "/live/status": new Error('404: {"detail":"Not Found"}') });
+    serve({ ...RECENT, "/local/status": new Error('404: {"detail":"Not Found"}') });
     m = await mount(<StatusItem />);
     expect(m.el.innerHTML).toBe("");
   });

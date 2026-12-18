@@ -1,0 +1,18 @@
+{
+  "_about": "How this recording was made (parity/make_fixture.py from a live parity run); parity/model.py:load_fixture reads it. known_broken: the scenarios left out of the checks at the time.",
+  "recorded": "2026-12-14",
+  "hermes_otel_version": "1.35.0",
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "variant": null,
+  "variants": {
+    "content_capture": "full",
+    "logs.events.enabled": true,
+    "logs.events.stream_chunks": false,
+    "trace_scope": "turn",
+    "service_name": "hermes-otel-parity"
+  },
+  "unmatched_traces_dropped": true,
+  "logs_sampled": true,
+  "metric_labels": false,
+  "known_broken": {}
+}

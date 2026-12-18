@@ -6,7 +6,7 @@
 import * as React from "react";
 import { cn } from "@hermes/plugin-sdk";
 
-import { fmtAxis, isolatedPoints, linePath, nearestIndex, shares, yScale } from "../core/charts";
+import { distinctLabels, fmtAxis, isolatedPoints, linePath, nearestIndex, shares, yScale } from "../core/charts";
 import { fmtInt } from "../core/lib";
 
 /** The colour of the i-th series (0-based), from the plugin's series palette. */
@@ -213,12 +213,15 @@ export function BarList({
   const show = fmt || ((n: number) => fmtInt(Math.round(n)));
   const top = rows.slice(0, limit);
   const share = shares(top.map((r) => r.value));
+  const names = distinctLabels(top.map((r) => r.label));
   return (
     <div className="ho-barlist">
       <ul aria-label={label}>
         {top.map((r, i) => (
           <li key={r.label} className="ho-barlist-row">
-            <span className="ho-barlist-label ho-mono">{r.label}</span>
+            <span className="ho-barlist-label ho-mono" title={r.label}>
+              {names[i]}
+            </span>
             <span className="ho-barlist-track" aria-hidden="true">
               <span className="ho-barlist-bar" style={{ width: `${share[i] * 100}%`, background: color || seriesColor(0) }} />
             </span>

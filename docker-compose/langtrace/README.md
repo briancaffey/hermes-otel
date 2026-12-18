@@ -1,10 +1,11 @@
 # Langtrace
 
 [Langtrace](https://github.com/Scale3-Labs/langtrace) (**AGPL-3.0**; last
-release 4.0.11 on 2025-04-17, last push 2025-11) ingests OpenTelemetry traces on
-a custom path, `/api/trace`. Three containers: the Next.js app, Postgres and
-ClickHouse. Issue #224 tracks whether hermes-otel should support it at all;
-this folder exists so that decision can be made against a running instance.
+release 4.0.11 on 2025-04-17) ingests OpenTelemetry traces on a custom path,
+`/api/trace`. Three containers: the Next.js app, Postgres and ClickHouse.
+Pinned: `langtrace-client:4.0.11`, Postgres 16.16, ClickHouse 24.5.8.10. There
+is no plugin type; this folder exists to decide whether to support it, against
+a running instance.
 
 ## Why pick it
 - Simple LLM trace UI with its own `gen_ai.*`-based schema.
@@ -15,7 +16,7 @@ this folder exists so that decision can be made against a running instance.
 docker compose -f docker-compose/langtrace/docker-compose.yaml up -d
 docker compose -f docker-compose/langtrace/docker-compose.yaml down -v
 ```
-UI: http://localhost:3040 — `admin@langtrace.ai` / `langtraceadminpw`.
+UI: http://localhost:3040, `admin@langtrace.ai` / `langtraceadminpw`.
 
 ## Get a project API key
 In the UI: create a project, then "Generate API Key". Or with curl and `jq`
@@ -47,14 +48,15 @@ backends:
 docker exec hermes-otel-langtrace-clickhouse clickhouse-client --user lt_clickhouse_user --password clickhousepw -d langtrace_traces \
   -q "SHOW TABLES"            # one table per project id
 ```
+Not yet checked on 2.0.
 
 ## Caveats
 - **Partial attribute fidelity**: the ingest keeps string and int attribute
-  values only. Verified: 40 keys on the `agent` span, token counts intact, no
-  bool or double attribute present (consistent with the source reading in
-  #224). Only `resourceSpans[0]` of a batch is read.
-- The docs say JSON only; the protobuf the plugin sends was accepted (4.0.11).
+  values only; bool and double attributes are dropped. Measured with
+  hermes-otel 1.x: 40 keys on the `agent` root span (the 1.x name), token
+  counts intact. Only `resourceSpans[0]` of a batch is read.
+- Upstream's docs say JSON only; the plugin's protobuf was accepted (4.0.11).
 - The app image is **4.45 GB**; ClickHouse adds 0.5 GB resident.
-- Upstream ClickHouse healthcheck used `localhost`, which resolved to `::1`
-  inside the container and never passed; this file probes `127.0.0.1`.
+- Upstream's ClickHouse healthcheck used `localhost`, which resolves to `::1`
+  in the container and never passed; this file probes `127.0.0.1`.
 - `TELEMETRY_ENABLED=false` is set (upstream ships PostHog analytics on).

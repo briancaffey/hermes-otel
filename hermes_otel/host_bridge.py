@@ -1,5 +1,5 @@
 """Host metrics (CPU / GPU) wired into the plugin: :class:`HostMetrics` owns
-the sampler's lifecycle, the mirror into the live store and the observable
+the sampler's lifecycle, the mirror into the local store and the observable
 instruments on the meter. The plugin holds one when ``config.host_metrics``
 is on (#506). The instrument names are ``instruments.HOST_METRIC_NAMES``.
 """
@@ -14,10 +14,10 @@ from .debug_utils import logger
 class HostMetrics:
     """The sampler and its wiring, created (not started) from the config.
 
-    The sampler's readings are mirrored into the live store when
-    ``live_active`` (so the built-in dashboard sees them) and read by the
+    The sampler's readings are mirrored into the local store when
+    ``local_store_active`` (so the built-in dashboard sees them) and read by the
     observable instruments registered on ``meter`` (none without a meter:
-    the live-only pipeline). ``start()`` runs the sampler thread after init,
+    the local-store-only pipeline). ``start()`` runs the sampler thread after init,
     ``stop()`` ends it at shutdown.
     """
 
@@ -26,15 +26,15 @@ class HostMetrics:
         config: Any,
         *,
         meter: Any = None,
-        live_active: bool = False,
-        live_store: Any = None,
+        local_store_active: bool = False,
+        local_store: Any = None,
     ) -> None:
         from .host_metrics import HostMetricsSampler
 
         self.config = config
-        self.live_active = live_active
+        self.local_store_active = local_store_active
         # This tracer's own store: a process can hold one per Hermes home (#720).
-        self.live_store = live_store
+        self.local_store = local_store
         self.sampler = HostMetricsSampler(
             interval_ms=config.host_metrics_interval_ms,
             gpu_vendor=config.host_metrics_gpu,
@@ -77,15 +77,15 @@ class HostMetrics:
         return self.sampler.window(started_at, ended_at)
 
     def mirror_sample(self, sample: Any) -> None:
-        """Push each reading into the live store so the built-in dashboard sees it."""
-        if not self.live_active:
+        """Push each reading into the local store so the built-in dashboard sees it."""
+        if not self.local_store_active:
             return
         try:
-            store = self.live_store
+            store = self.local_store
             if store is None:
-                from .live_store_registry import get_live_store
+                from .local_store_registry import get_local_store
 
-                store = get_live_store()
+                store = get_local_store()
             if store is None:
                 return
             ts = sample.wall_ns

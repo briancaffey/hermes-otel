@@ -235,7 +235,7 @@ class TestThroughThePipeline:
     def _pipeline(self, receiver, helper_command):
         rb = _backend(receiver, helper_command, logs=True, metrics=True)
         cfg = HermesOtelConfig(
-            dashboard_live=False,
+            local_store_enabled=False,
             probe_backends=False,
             capture_logs=True,
             log_attach_logger=self.LOGGER,

@@ -26,9 +26,8 @@
  },
  "mcp": {
   "backend_type": "lgtm",
-  "backend_url": "http://localhost:3200",
   "name": "lgtm-entry",
-  "server_backend_type": "tempo"
+  "reason": "traces are off on this entry (mode)"
  },
  "path": "signal_overrides",
  "preset_temporality": null,
@@ -46,6 +45,11 @@
   "metrics_endpoint": null,
   "metrics_headers": null,
   "metrics_temporality": null,
+  "modes": {
+   "logs": "read_write",
+   "metrics": "read_write",
+   "traces": "off"
+  },
   "protocol": "http/protobuf",
   "resource_attributes": null,
   "root_usage": true,
@@ -68,22 +72,33 @@
    "source": "SDK default",
    "value": "cumulative"
   },
+  "mode": "read_write",
+  "mode_source": "top-level mode",
   "name": "lgtm-entry",
   "query_fields": {},
   "signals": {
    "logs": {
     "configured": "on",
     "exported": true,
+    "mode": "read_write",
+    "override": true,
+    "readable": true,
     "supported": true
    },
    "metrics": {
     "configured": "on",
     "exported": true,
+    "mode": "read_write",
+    "override": true,
+    "readable": true,
     "supported": true
    },
    "traces": {
     "configured": "off",
     "exported": false,
+    "mode": "off",
+    "override": false,
+    "readable": false,
     "supported": true
    }
   },

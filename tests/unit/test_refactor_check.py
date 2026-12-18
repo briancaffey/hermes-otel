@@ -134,7 +134,7 @@ class TestCompare:
 
 # ── the auxiliary race (#552) ──────────────────────────────────────────
 # The no-tools turn of scripts/refactor_check/out/int-wave-e-vs-main, as the
-# live store shapes it: the root, the auxiliary api.* span (a child of the
+# local store shapes it: the root, the auxiliary api.* span (a child of the
 # main api.* span), the main api.* span under the llm span, the llm span.
 
 API = "api.nvidia/nemotron-3-super-120b-a12b"
@@ -252,7 +252,7 @@ class TestAuxiliaryRace:
         assert tolerated[1] == f"metric names: {SWEPT} only on base, from the race above"
         for name, side in (("base", base), ("branch", branch)):
             (tmp_path / name).mkdir()
-            (tmp_path / name / "side.json").write_text(json.dumps(side))
+            (tmp_path / name / "side.json").write_text(json.dumps(side), encoding="utf-8")
         assert rc.main(["--recompare", str(tmp_path)]) == 0
         out = capsys.readouterr().out
         assert "No differences outside the allowlist." in out
@@ -277,6 +277,74 @@ class TestAuxiliaryRace:
         assert "unmarked" not in branch["live"]
         diffs, _ = rc.compare(base, branch, {})
         assert diffs == []
+
+
+# The same turn as 2.0 exports it (#728): session span, then the turn, the
+# auxiliary call's logical call and chat span, the main logical call and chat.
+CHAT = "chat nvidia/nemotron-3.5-lightning-30b-a3b"
+LOGICAL = "hermes.logical_llm_call"
+SESSION = "invoke_agent hermes.session"
+
+
+def _turn_2_0(aux_landed):
+    session = _shape(
+        SESSION, None, ["gen_ai.operation.name"], **{"gen_ai.operation.name": "invoke_agent"}
+    )
+    turn = _shape(
+        "hermes.turn",
+        SESSION,
+        ROOT_KEYS + (AUX_ROOT_KEYS if aux_landed else []),
+        **{"hermes.platform": "cli", "hermes.turn.number": 1},
+    )
+    aux_logical = _shape(
+        LOGICAL,
+        "hermes.turn",
+        ["hermes.call_role", "hermes.query_source"] + ([] if aux_landed else SWEEP_KEYS),
+        **{"hermes.query_source": "auxiliary"},
+    )
+    aux_values = {"gen_ai.operation.name": "chat", "hermes.query_source": "auxiliary"}
+    if aux_landed:
+        aux_values["hermes.cost.status"] = "unknown"
+    aux = _shape(
+        CHAT, LOGICAL, REQUEST_KEYS + (RESPONSE_KEYS if aux_landed else SWEEP_KEYS), **aux_values
+    )
+    main_logical = _shape(
+        LOGICAL, "hermes.turn", ["hermes.call_role"], **{"hermes.query_source": "main"}
+    )
+    main = _shape(
+        CHAT,
+        LOGICAL,
+        REQUEST_KEYS + RESPONSE_KEYS,
+        **{"gen_ai.operation.name": "chat", "hermes.query_source": "main"},
+    )
+    return [session, turn, aux_logical, aux, main_logical, main]
+
+
+class TestAuxiliaryRace2:
+    """The race on the 2.0 tree: the turn is ``hermes.turn``, not the root."""
+
+    def _sides(self, swept):
+        base = _side(
+            {"no-tools": [_turn_2_0(aux_landed=swept != "base")]},
+            metrics=METRICS + ([SWEPT] if swept == "base" else []),
+        )
+        branch = _side(
+            {"no-tools": [_turn_2_0(aux_landed=swept != "branch")]},
+            metrics=METRICS + ([SWEPT] if swept == "branch" else []),
+        )
+        return base, branch
+
+    @pytest.mark.parametrize("swept", ["base", "branch"])
+    def test_is_tolerated(self, rc, swept):
+        diffs, tolerated = rc.compare(*self._sides(swept), {})
+        assert diffs == []
+        assert f"swept on {swept}" in tolerated[0]
+
+    def test_another_difference_on_the_turn_still_fails(self, rc):
+        base, branch = self._sides("base")
+        branch["live"]["traces"]["no-tools"][0][1]["keys"].append("hermes.turn.extra")
+        diffs, _ = rc.compare(base, branch, {})
+        assert diffs
 
 
 class TestExactMarker:
@@ -328,7 +396,8 @@ class TestExactMarker:
                         {"turns": [{"marker": "other-token-x"}]},
                     ]
                 }
-            )
+            ),
+            encoding="utf-8",
         )
         assert rc.batch_marker_ids(manifest, self.TOKEN) == [
             "multi-s1t1",
@@ -338,12 +407,12 @@ class TestExactMarker:
         assert rc.batch_marker_ids(tmp_path / "missing.json", self.TOKEN) == []
 
     def test_dump_live_sets_the_stray_trace_aside(self, rc, tmp_path, monkeypatch):
-        from hermes_otel.live_store import LIVE_DB_FILENAME, LiveStore
+        from hermes_otel.local_store import LOCAL_STORE_FILENAME, LocalStore
 
         home = tmp_path / "home"
         home.mkdir()
         monkeypatch.setattr(rc, "profile_home", lambda profile: home)
-        store = LiveStore(db_path=str(home / LIVE_DB_FILENAME))
+        store = LocalStore(db_path=str(home / LOCAL_STORE_FILENAME))
         now = time.time_ns()
         marker_line = f"(scenario marker: {self.TOKEN}-shell-echo)"
         for trace_id, span_id, name, text in (
@@ -425,17 +494,17 @@ class TestPackageInstall:
         assert label.startswith("HEAD @") and (staged / "hermes_otel" / "plugin.yaml").exists()
         plugin_dir = tmp_path / "plugins" / "hermes_otel"
         plugin_dir.mkdir(parents=True)
-        (plugin_dir / "config.yaml").write_text("keep: me\n")
-        (plugin_dir / "stale.py").write_text("gone\n")
+        (plugin_dir / "config.yaml").write_text("keep: me\n", encoding="utf-8")
+        (plugin_dir / "stale.py").write_text("gone\n", encoding="utf-8")
         rc.install_package(staged, plugin_dir)
         assert (plugin_dir / "plugin.yaml").exists() and (plugin_dir / "hooks" / "llm.py").exists()
-        assert (plugin_dir / "config.yaml").read_text() == "keep: me\n"
+        assert (plugin_dir / "config.yaml").read_text(encoding="utf-8") == "keep: me\n"
         assert not (plugin_dir / "stale.py").exists()
         backup = tmp_path / "backup"
         rc.backup_plugin(plugin_dir, backup)
-        (plugin_dir / "plugin.yaml").write_text("broken")
+        (plugin_dir / "plugin.yaml").write_text("broken", encoding="utf-8")
         rc.restore_plugin(backup, plugin_dir)
-        assert (plugin_dir / "plugin.yaml").read_text() != "broken"
+        assert (plugin_dir / "plugin.yaml").read_text(encoding="utf-8") != "broken"
 
     def test_materialise_working_tree_copies_the_package(self, rc, tmp_path):
         label = rc.materialise(None, tmp_path)
@@ -444,25 +513,25 @@ class TestPackageInstall:
 
 
 class TestBatchMetricNames:
-    """#532: metric names are compared for the batch, not for the whole live store."""
+    """#532: metric names are compared for the batch, not for the whole local store."""
 
     def test_batch_started_ns_reads_the_manifest(self, rc, tmp_path):
         manifest = tmp_path / "runs.json"
-        manifest.write_text(json.dumps({"started_unix": 1792238308.5}))
+        manifest.write_text(json.dumps({"started_unix": 1792238308.5}), encoding="utf-8")
         assert rc.batch_started_ns(manifest) == 1792238308500000000
-        manifest.write_text("{}")
+        manifest.write_text("{}", encoding="utf-8")
         assert rc.batch_started_ns(manifest) == 0
         assert rc.batch_started_ns(tmp_path / "missing.json") == 0
 
     def test_dump_live_keeps_only_names_recorded_since_the_batch_start(
         self, rc, tmp_path, monkeypatch
     ):
-        from hermes_otel.live_store import LIVE_DB_FILENAME, LiveStore
+        from hermes_otel.local_store import LOCAL_STORE_FILENAME, LocalStore
 
         home = tmp_path / "home"
         home.mkdir()
         monkeypatch.setattr(rc, "profile_home", lambda profile: home)
-        store = LiveStore(db_path=str(home / LIVE_DB_FILENAME))
+        store = LocalStore(db_path=str(home / LOCAL_STORE_FILENAME))
         # Recent timestamps: the store's retention sweep drops old rows on flush.
         old_ns = time.time_ns() - 120 * 1_000_000_000
         store.add_metric("hermes.skill.inferred", 1, {}, ts_ns=old_ns)
@@ -502,10 +571,10 @@ def test_recompare_scores_saved_sides_with_the_current_allowlist(rc, tmp_path, c
     branch["live"]["traces"]["p"][0][0]["keys"] = ["a", "llm.token_count.prompt_details.cache_read"]
     for name, side in (("base", base), ("branch", branch)):
         (tmp_path / name).mkdir()
-        (tmp_path / name / "side.json").write_text(json.dumps(side))
+        (tmp_path / name / "side.json").write_text(json.dumps(side), encoding="utf-8")
     assert rc.main(["--recompare", str(tmp_path)]) == 0
     assert "No differences outside the allowlist" in capsys.readouterr().out
     assert (tmp_path / "report.md").exists()
     branch["live"]["traces"]["p"][0][0]["keys"] = ["a", "brand.new.key"]
-    (tmp_path / "branch" / "side.json").write_text(json.dumps(branch))
+    (tmp_path / "branch" / "side.json").write_text(json.dumps(branch), encoding="utf-8")
     assert rc.main(["--recompare", str(tmp_path)]) == 1

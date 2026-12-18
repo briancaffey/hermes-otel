@@ -172,6 +172,7 @@ const call =
         { label: "tool calls", value: a["llm.response.tool_calls"] },
         { label: "http", value: http, tone: http != null && Number(http) >= 400 ? "bad" : undefined },
         { label: "retries", value: retries != null ? `${retries}${a["hermes.max_retries"] != null ? ` of ${a["hermes.max_retries"]}` : ""}` : null },
+        { label: "role", value: a["hermes.call_role"], mono: true },
       ]),
       errorBlock(a),
       value(a, kind === "llm" ? "input" : "prompt", ["llm.input_messages", "input.value", "gen_ai.input.messages"]),
@@ -180,8 +181,17 @@ const call =
     ];
   };
 
+/** A JSON object where a prompt or an answer is expected: NeMo Relay's scope
+ *  input / output (`{"cwd": ...}`, `{"outcome": "success"}`) on its session
+ *  and turn spans (#743). Mirrors local_summary.looks_like_scope_value. */
+export function looksLikeScopeValue(v: any): boolean {
+  return (v != null && typeof v === "object" && !Array.isArray(v)) || (typeof v === "string" && v.trim().startsWith("{"));
+}
+
 const turn: Builder = (a) => {
   const f = headerFacts(a);
+  const scopeIn = looksLikeScopeValue(a["input.value"]);
+  const scopeOut = looksLikeScopeValue(a["output.value"]);
   const tools = turnTools(a);
   const skills = splitList("hermes.turn.skills", a["hermes.turn.skills"]);
   return [
@@ -200,13 +210,16 @@ const turn: Builder = (a) => {
       { label: "tokens", value: f.totalTokens != null ? fmtTokens(f.totalTokens) : null },
       { label: "cost", value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? "no pricing data" : null },
       { label: "platform", value: a["hermes.platform"] },
+      { label: "surface", value: a["hermes.execution_surface"] },
       { label: "profile", value: a["hermes.profile"] },
       { label: "turn", value: a["hermes.turn.number"] },
       { label: "previous session", value: a["hermes.session.previous_id"], mono: true },
     ]),
     errorBlock(a),
-    value(a, "user message", ["input.value", "gen_ai.input.messages"], true),
-    value(a, "final response", ["output.value", "gen_ai.output.messages"]),
+    value(a, "user message", scopeIn ? ["gen_ai.input.messages"] : ["input.value", "gen_ai.input.messages"], true),
+    value(a, "final response", scopeOut ? ["gen_ai.output.messages"] : ["output.value", "gen_ai.output.messages"]),
+    scopeIn ? value(a, "scope input", ["input.value"]) : null,
+    scopeOut ? value(a, "scope output", ["output.value"]) : null,
     tools.tools.length || tools.commands.length || tools.targets.length
       ? { t: "tools", label: tools.tools.length ? `tools · ${tools.tools.length}` : "tools", tools }
       : null,
@@ -272,6 +285,8 @@ const generic: Builder = (a, span) => [
     { label: "duration", value: fmtDurationMs(span.durationMs) },
     { label: "status", value: span.status?.code === 2 ? "error" : span.status?.code === 1 ? "ok" : null },
     { label: "kind", value: a["openinference.span.kind"] || a["hermes.span_kind"] || null },
+    { label: "role", value: a["hermes.call_role"], mono: true },
+    { label: "surface", value: a["hermes.execution_surface"] },
   ]),
   errorBlock(a),
   value(a, "input", ["input.value"]),

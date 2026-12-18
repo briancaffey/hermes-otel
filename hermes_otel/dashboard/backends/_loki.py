@@ -30,7 +30,7 @@ DEFAULT_SELECTOR = '{service_name=~".+"}'
 # stream labels. Everything that is not a row column is exposed under
 # ``attributes``, mapped back to its dotted name where the plugin documents
 # one (``hermes.log.attribution``; see :func:`_dotted`) so the dashboard
-# groups and reads them like the live store's rows (#268). Loki's own
+# groups and reads them like the local store's rows (#268). Loki's own
 # bookkeeping labels (``flags``, ``observed_timestamp``) are dropped.
 LOG_COLUMNS = LogColumns(
     level=("severity_text", "detected_level"),
@@ -73,7 +73,7 @@ def logql_for(f: LogFilter, selector: str = DEFAULT_SELECTOR) -> str:
 
 
 def _record(labels: Dict[str, Any], ts_ns: Any, line: str) -> Dict[str, Any]:
-    """Stream labels plus structured metadata → the live store's row shape
+    """Stream labels plus structured metadata → the local store's row shape
     (see :data:`LOG_COLUMNS`); the line is the body."""
     return log_row({**labels, "body": line}, LOG_COLUMNS, time_ns=int(ts_ns or 0))
 

@@ -176,7 +176,8 @@ def runs_from_jaeger(base: str, task_ids: List[str]) -> Dict[str, List[Dict[str,
                 (
                     s
                     for s in spans
-                    if s["name"] == "agent" and s["attributes"].get("hermes.kanban.task_id") == tid
+                    if s["name"] == "hermes.turn"
+                    and s["attributes"].get("hermes.kanban.task_id") == tid
                 ),
                 None,
             )

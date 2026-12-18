@@ -79,8 +79,8 @@ function SessionCard({ row, open, onToggle, children, partial }: { row: SessionR
   );
 }
 
-// Live source: rows from /live/sessions (lookback + limit), turns from
-// /live/traces?session=. The view keeps only the lookback of the search bar
+// Local store source: rows from /local/sessions (lookback + limit), turns from
+// /local/traces?session=. The view keeps only the lookback of the search bar
 // (the session query does not take the other fields), polls like the Turns
 // view, and opens the session a link asked for.
 export function LiveSessions({
@@ -214,14 +214,8 @@ import { rowFromLive as rowFromLiveLocal } from "./core/lib";
 export function BackendSessions({ rows, wantedSession, renderTrace }: { rows: TraceRow[]; wantedSession: string; renderTrace: (t: TraceRow) => any }) {
   const [open, setOpen] = useState<string | null>(wantedSession || null);
   const grouped = groupBySession(rows.map((r) => r.raw));
-  const unattributed = rows.length - grouped.reduce((n, r) => n + r.turns, 0);
+  const fromTrace = grouped.filter((r) => r.fromTrace).length;
   if (!rows.length) return null;
-  if (!grouped.length)
-    return (
-      <div className="border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-        None of the {rows.length} results carries a session id, so they cannot be grouped. The Turns view lists them.
-      </div>
-    );
   const byId: Record<string, TraceRow> = {};
   for (const t of rows) byId[t.traceId] = t;
   const shown = wantedSession ? grouped.filter((r) => r.session === wantedSession) : grouped;
@@ -229,7 +223,7 @@ export function BackendSessions({ rows, wantedSession, renderTrace }: { rows: Tr
     <div className="flex flex-col gap-2">
       <div className="text-xs text-muted-foreground">
         {shown.length} session{shown.length === 1 ? "" : "s"} grouped from the {rows.length} results on this page
-        {unattributed ? ` · ${unattributed} without a session id` : ""}
+        {fromTrace ? ` · ${fromTrace} without a session id, each shown as its own session (named by its trace id)` : ""}
         {wantedSession ? (
           <>
             {" · "}

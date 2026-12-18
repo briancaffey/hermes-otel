@@ -183,9 +183,9 @@ class TempoAdapter(PrometheusMetrics, LokiLogs, BackendAdapter):
         if f.service:
             predicates.append(f'resource.service.name = "{_esc(f.service)}"')
         if f.name_prefix:
-            # Tempo anchors a regex at both ends (RE2 full match): ``^tool\.``
-            # alone matches only the literal ``tool.``, so the prefix needs a
-            # trailing ``.*`` to match ``tool.terminal``.
+            # Tempo anchors a regex at both ends (RE2 full match): ``^execute_tool ``
+            # alone matches only that literal, so the prefix needs a
+            # trailing ``.*`` to match ``execute_tool terminal``.
             predicates.append(f'name =~ "^{_re_esc(f.name_prefix)}.*"')
         if f.name_regex:
             predicates.append(f'name =~ "{_esc(f.name_regex)}"')

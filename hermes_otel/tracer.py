@@ -29,6 +29,8 @@ from __future__ import annotations
 import atexit
 import contextlib
 import functools
+import os
+import sys
 import threading
 import time
 from contextvars import ContextVar
@@ -36,6 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import backends as _backends
+from . import span_names as SN
 from .backend_config import BackendConfig
 from .backend_specs import ENV_PRIORITY
 from .backends import _ResolvedBackend
@@ -54,23 +57,46 @@ from .instruments import (
     _INSTRUMENTS,
     COMPAT_SESSION_LABEL,
 )
+from .local_store import warn_old_store_files
 from .pipeline import _OTEL_AVAILABLE, Pipeline, build_pipeline
 from .plugin_config import SHORT_FINGERPRINT_CHARS, HermesOtelConfig, load_config
+from .semconv import SESSION_ROLLUP_PREFIXES, turn_describing_attributes
 from .session_state import PerSession, SessionState
 from .severity import severity_number
-from .span_tracker import SpanTracker, superseded_attributes, sweep_attributes
+from .span_tracker import (
+    SpanTracker,
+    logical_key,
+    session_scope_key,
+    superseded_attributes,
+    sweep_attributes,
+    turn_key,
+)
 
 try:
     from opentelemetry.trace import (
         INVALID_SPAN,
         INVALID_SPAN_CONTEXT,
         NonRecordingSpan,
+        SpanKind,
+        Status,
+        StatusCode,
         set_span_in_context,
     )
 except ImportError:  # pragma: no cover — plugin is unusable without OTel
     # If OTel itself is missing we short-circuit via is_enabled=False before
     # ever returning this; the None is just to keep module-level references valid.
     INVALID_SPAN = None  # type: ignore[assignment]
+
+
+# The ``span_kind`` label of ``hermes.span.swept.count`` keeps its 1.x values
+# (#728): the logical call stands where the ``llm.*`` span stood, and an
+# auxiliary call's spans count as ``aux`` as the 1.x span did.
+_SWEPT_LABELS = {"logical": "llm", "auxlogical": "aux", "auxsession": "aux"}
+
+
+def _swept_label(key: str) -> str:
+    prefix = key.split(":", 1)[0]
+    return _SWEPT_LABELS.get(prefix, prefix)
 
 
 class HermesOTelPlugin:
@@ -94,7 +120,8 @@ class HermesOTelPlugin:
         "tool": "TOOL",
         "llm": "LLM",
         "general": "GENERAL",
-        "agent": "AGENT",
+        SN.AGENT_KIND: "AGENT",
+        "chain": "CHAIN",
     }
     # Traceloop's ``TraceloopSpanKindValues`` (openllmetry's
     # opentelemetry-semantic-conventions-ai): lowercase ``workflow`` / ``task``
@@ -105,7 +132,8 @@ class HermesOTelPlugin:
         "tool": "tool",
         "llm": "task",
         "general": "task",
-        "agent": "agent",
+        SN.AGENT_KIND: SN.AGENT_KIND,
+        "chain": "workflow",
     }
 
     def __init__(self, config: Optional[HermesOtelConfig] = None):
@@ -129,10 +157,10 @@ class HermesOTelPlugin:
         # built from (``HermesOtelConfig.fingerprint``; None without one).
         self.config: HermesOtelConfig = config if config is not None else load_config()
         self.config_fingerprint: Optional[str] = None
-        # Pipelines whose providers are shut down but whose shared live-store
+        # Pipelines whose providers are shut down but whose shared local-store
         # release failed. Keep them reachable so a later shutdown/atexit call
         # can retry without treating a dead pipeline as active.
-        self._pending_live_store_releases: List[Pipeline] = []
+        self._pending_local_store_releases: List[Pipeline] = []
         # The home and profile this instance serves. Captured here, while the
         # profile's scope is active (Hermes imports the plugin once per
         # profile, inside that profile's home override), so a multiplexed
@@ -180,8 +208,10 @@ class HermesOTelPlugin:
         self.profile_name = resolve_profile_name()
         # Debug mode also captures what the SDK's exporters log (#167).
         install_sdk_log_forwarding()
+        if self.config.enabled:
+            warn_old_store_files(self.hermes_home, self.config.local_store_path)
         try:
-            backends = self._resolve_backends(endpoint)
+            backends = self._writers_or_none(self._resolve_backends(endpoint))
             pipeline = (
                 None
                 if backends is None
@@ -193,7 +223,13 @@ class HermesOTelPlugin:
                     context_resolver=self.active_span_for_logs,
                 )
             )
-        except Exception:
+        except Exception as e:
+            # A process that is already exiting (``hermes chat -q`` failing
+            # before its first hook) cannot start the SDK's worker threads:
+            # nothing would be recorded anyway, so say so in the debug log only.
+            if sys.is_finalizing() or "interpreter shutdown" in str(e):
+                debug_log(f"init: skipped, the interpreter is shutting down ({e})")
+                return False
             # The plugin fails open: a bug in pipeline init disables telemetry
             # for this process, with its traceback in the log, and Hermes keeps
             # running. Configuration errors are reported (and return False)
@@ -204,13 +240,20 @@ class HermesOTelPlugin:
             return False
         self.pipeline = pipeline
         self.config_fingerprint = fingerprint
+        # A launcher that parents the session span (kanban's TRACEPARENT,
+        # HERMES_OTEL_TRACEPARENT) fixes its trace id: ids reserved for log
+        # correlation could not be used, so none are (#736).
+        self.spans.reservations = not (
+            os.environ.get("HERMES_KANBAN_TASK", "").strip()
+            or (self.config.remote_parent and os.environ.get("HERMES_OTEL_TRACEPARENT", "").strip())
+        )
         self._register_atexit_flush()
         if self.config.host_metrics:
             self.host_metrics = HostMetrics(
                 self.config,
                 meter=pipeline.meter,
-                live_active=pipeline.live_active,
-                live_store=pipeline.live_store,
+                local_store_active=pipeline.local_store_active,
+                local_store=pipeline.local_store,
             )
             self.host_metrics.start()
         return True
@@ -230,6 +273,11 @@ class HermesOTelPlugin:
         debug_log(f"shutdown: begin (flush pending={self.flusher.pending.is_set()})")
         pipeline = self.pipeline
         with contextlib.suppress(Exception):
+            # trace_scope: session: a session span left open between turns
+            # ends with the process, and says so (#735).
+            for sid in self.spans.idle_scopes(-1.0):
+                self.end_session_scope(sid, "process_exit")
+        with contextlib.suppress(Exception):
             self.spans.end_all(attributes=sweep_attributes("shutdown"))
         with contextlib.suppress(Exception):
             self.flusher.wait(timeout_s=2.0)
@@ -243,16 +291,16 @@ class HermesOTelPlugin:
         # shut down: a pipeline built after a failed release shares that store
         # (the registry kept it), so closing it first would refuse the final
         # records this pipeline's providers emit while they drain.
-        pending_releases, self._pending_live_store_releases = (
-            self._pending_live_store_releases,
+        pending_releases, self._pending_local_store_releases = (
+            self._pending_local_store_releases,
             [],
         )
         if pipeline is not None:
             if not pipeline.shutdown(self.config.log_attach_logger):
-                self._pending_live_store_releases.append(pipeline)
+                self._pending_local_store_releases.append(pipeline)
         for pending in pending_releases:
-            if not pending.release_live_store():
-                self._pending_live_store_releases.append(pending)
+            if not pending.release_local_store():
+                self._pending_local_store_releases.append(pending)
         self.spans.end_all()
         self.spans.clear_turns()
         self.sessions.clear()
@@ -263,15 +311,15 @@ class HermesOTelPlugin:
 
     def _resolve_backends(self, endpoint: str = None) -> Optional[List[_ResolvedBackend]]:
         """The backends to build the pipeline for, or ``None`` when there is
-        nothing to do (OTel missing, disabled, no valid backend and no live store).
+        nothing to do (OTel missing, disabled, no valid backend and no local store).
 
         Resolution order:
           1. ``config.backends`` non-empty → every valid entry (fan-out); with
-             none valid, live-only like step 3.
+             none valid, local-store-only like step 3.
           2. Explicit ``endpoint`` arg → single Phoenix backend.
           3. Legacy env-var detection (single backend, first match wins, in
              the order of ``backend_specs.ENV_PRIORITY``); with none set and
-             the live store on, ``[]`` (live-only).
+             the local store on, ``[]`` (local-store-only).
         """
         if not _OTEL_AVAILABLE:
             logger.error("[hermes-otel] ✗ OpenTelemetry packages not available")
@@ -286,22 +334,33 @@ class HermesOTelPlugin:
             backends: List[_ResolvedBackend] = []
             for bc in self.config.backends:
                 try:
-                    rb = _backends.resolve(bc)
+                    rb = _backends.resolve(bc, self.config.mode)
                 except Exception as e:
                     logger.warning(f"[hermes-otel] ✗ backend {bc.type!r} skipped: {e}")
                     continue
                 if rb is not None:
                     backends.append(rb)
+                    if bc.traces is False and rb.is_off():
+                        logger.warning(
+                            f"[hermes-otel] ⚠ {rb.display_name}: traces: false turns this backend "
+                            "off in 2.0 (in 1.x it could still be read). To read it without "
+                            "exporting to it, set mode: read_only "
+                            "(see /guides/migrating-to-2#modes-and-false)"
+                        )
             if not backends:
                 logger.warning("[hermes-otel] ✗ config.backends had no valid entries")
-                # Same as an empty config (#610): the live store keeps the
+                # Same as an empty config (#610): the local store keeps the
                 # dashboard working, so one bad entry does not hide the turn.
-                return self._live_only_or_none()
+                return self._local_store_only_or_none()
             return backends
 
         # 2. Explicit endpoint arg → single Phoenix backend.
         if endpoint:
-            return [_backends.resolve(BackendConfig(type="phoenix", endpoint=endpoint))]
+            return [
+                _backends.resolve(
+                    BackendConfig(type="phoenix", endpoint=endpoint), self.config.mode
+                )
+            ]
 
         # 3. Legacy env-var detection (single backend).
         return self._backends_from_env()
@@ -314,14 +373,14 @@ class HermesOTelPlugin:
         logs support, per-signal headers and resource attributes exactly
         like ``backends:`` entries do (#90).
         """
-        rb = _backends.resolve_from_env()
+        rb = _backends.resolve_from_env(self.config.mode)
         if rb is None:
             # Vendor SDK credentials that used to select a backend on their own
             # are ignored without an OTEL_* opt-in (#255); say so, once, so the
-            # switch to live-only mode is not silent (#259).
+            # switch to local-store-only mode is not silent (#259).
             for hint in _backends.env_opt_in_hints():
                 logger.info("[hermes-otel] %s", hint)
-            live = self._live_only_or_none()
+            live = self._local_store_only_or_none()
             if live is None:
                 types = ", ".join(ENV_PRIORITY)
                 logger.warning(
@@ -332,17 +391,44 @@ class HermesOTelPlugin:
             return live
         return [rb]
 
-    def _live_only_or_none(self) -> Optional[List[_ResolvedBackend]]:
-        """``[]`` (a live-only pipeline) when the live store is on, else ``None``.
+    def _writers_or_none(
+        self, backends: Optional[List[_ResolvedBackend]]
+    ) -> Optional[List[_ResolvedBackend]]:
+        """The backends the pipeline exports to, or ``None`` when nothing at all
+        is written (2.0 modes): every backend ``read_only`` or off and the local
+        store not written. Then no pipeline is built and no hook registers, so
+        a read-only install (NeMo Relay writes, the Dashboard reads) costs the
+        agent nothing; the readers open the destinations on their own."""
+        if backends is None:
+            return None
+        writers = [b for b in backends if b.writes_anything()]
+        for b in backends:
+            if not b.writes_anything():
+                state = (
+                    "off, neither exported to nor read"
+                    if b.is_off()
+                    else "read_only, nothing exported to it"
+                )
+                logger.info(f"[hermes-otel] {b.display_name}: {state}")
+        if writers or self.config.local_store_writes():
+            return writers
+        logger.info(
+            "[hermes-otel] nothing to write (every destination is read_only or off): no export "
+            "pipeline and no hooks; the Dashboard, the Desktop page and otel.py still read"
+        )
+        return None
 
-        With no usable external backend the in-process live store still gives
+    def _local_store_only_or_none(self) -> Optional[List[_ResolvedBackend]]:
+        """``[]`` (a local-store-only pipeline) when the local store is on, else ``None``.
+
+        With no usable external backend the in-process local store still gives
         a working dashboard, so the plugin stays enabled and its hooks register.
         """
-        if not self.config.dashboard_live:
+        if not self.config.local_store_writes():
             return None
         logger.info(
             "[hermes-otel] No OTLP backend configured — running in "
-            "live-only mode (in-process dashboard store)."
+            "local-store-only mode (in-process dashboard store)."
         )
         return []
 
@@ -381,9 +467,7 @@ class HermesOTelPlugin:
                 attrs.setdefault("hermes.session_id", str(session_id))
                 attrs.setdefault("gen_ai.conversation.id", str(session_id))
                 if span is None:
-                    span = self.spans.get_current_parent(
-                        str(session_id)
-                    ) or self.spans.get_session_root(str(session_id))
+                    span = self.spans.correlation_span(str(session_id))
             context = set_span_in_context(span) if span is not None else None
             otel_logger = provider.get_logger(_ev.SCOPE_NAME, self.plugin_version)
             from opentelemetry._logs import LogRecord, SeverityNumber
@@ -430,7 +514,7 @@ class HermesOTelPlugin:
         The innermost open span of the single session with a turn in flight
         (its root when nothing is nested), else ``None``: with several sessions
         active a line is left unattributed rather than attributed wrongly, the
-        policy the live store's handler already follows (#186).
+        policy the local store's handler already follows (#186).
         """
         try:
             found = self.spans.single_active_session()
@@ -473,13 +557,13 @@ class HermesOTelPlugin:
         One pipeline: the spec decides whether the point is recorded at all
         (``InstrumentSpec.recorded``: the GenAI gate and the compat family,
         applied here once rather than at every call site), the labels are
-        built and capped, the live store gets the point under the OTLP name
+        built and capped, the local store gets the point under the OTLP name
         (so the dashboard and the backends agree, with no MeterProvider at
         all on the zero-config path), and the spec applies the value to the
         instrument when it is exported (``exported``: the exclusive compat
         mode keeps a replaced ``hermes.*`` instrument out of the OTLP export
-        while the live store still sees it). Compat points never reach the
-        live store. A key missing from the table is dropped with a debug line.
+        while the local store still sees it). Compat points never reach the
+        local store. A key missing from the table is dropped with a debug line.
         """
         spec = _INSTRUMENTS.get(name)
         if spec is None:
@@ -503,14 +587,14 @@ class HermesOTelPlugin:
         if spec.compat and session_label and self.config.metric_name_compat_session_id:
             attributes[COMPAT_SESSION_LABEL] = str(session_label)
         attributes = self._bound_labels(attributes)
-        if pipeline.live_active and not spec.compat:
+        if pipeline.local_store_active and not spec.compat:
             with contextlib.suppress(Exception):  # never break the hot path
                 # This tracer's own store: a process can hold one per home (#720).
-                store = pipeline.live_store
+                store = pipeline.local_store
                 if store is None:
-                    from .live_store_registry import get_live_store
+                    from .local_store_registry import get_local_store
 
-                    store = get_live_store()
+                    store = get_local_store()
                 if store is not None:
                     store.add_metric(spec.name, value, attributes, time.time_ns())
 
@@ -533,6 +617,7 @@ class HermesOTelPlugin:
         links: Optional[list] = None,
         sweep_with_turn: bool = True,
         family: Optional[str] = None,
+        client: bool = False,
     ):
         """Create and track a new span.
 
@@ -552,7 +637,10 @@ class HermesOTelPlugin:
                         turn sweep: a delegation span outlives the turn that
                         opened it and has its own TTL (#392).
             family: The span's ``disable_spans`` family when it is not the
-                    first segment of ``name`` (the auxiliary ``api.*`` span).
+                    one ``span_names.family`` gives for ``name`` (the
+                    auxiliary call's spans, a sub-agent's session span).
+            client: OTel span kind ``CLIENT`` (a provider request, #729);
+                    every other span is ``INTERNAL``.
             parent: Explicit parent span to nest under, overriding the
                     session-keyed parent stack. Used for sub-agent delegation,
                     where a child's root span must nest under the delegation
@@ -595,7 +683,7 @@ class HermesOTelPlugin:
             if effective_parent is not None and hasattr(effective_parent, "get_span_context"):
                 span_ctx = set_span_in_context(effective_parent)
 
-            if (family or name.split(".", 1)[0]) in self.config.disable_spans:
+            if (family or SN.family(name)) in self.config.disable_spans:
                 span = NonRecordingSpan(
                     effective_parent.get_span_context()
                     if span_ctx is not None
@@ -604,7 +692,11 @@ class HermesOTelPlugin:
                 debug_log(f"start_span: {name} (key={key}) not recorded: family disabled")
             else:
                 span = pipeline.tracer.start_span(
-                    name, attributes=attrs, context=span_ctx, links=links
+                    name,
+                    attributes=attrs,
+                    context=span_ctx,
+                    links=links,
+                    kind=SpanKind.CLIENT if client else SpanKind.INTERNAL,
                 )
                 debug_log(f"start_span: {name} (key={key}, kind={kind})")
             self.spans.start_span(key, span)
@@ -679,6 +771,9 @@ class HermesOTelPlugin:
         for sid in expired:
             self._finalize_orphan(sid)
         self.sweep_expired_delegations()
+        # trace_scope: session: a swept turn leaves its session span open; the
+        # span itself ends only after session_idle_timeout_ms without a turn.
+        self.sweep_idle_sessions()
         return expired
 
     def sweep_expired_delegations(self) -> list:
@@ -706,7 +801,7 @@ class HermesOTelPlugin:
         ps = self.sessions.peek(session_id)
         if ps is None or not ps.last_api_failed:
             return False
-        if not self.spans.has_span(f"session:{session_id}"):
+        if not self.spans.has_span(turn_key(session_id)):
             return False
         self._finalize_orphan(session_id, reason="turn_failed")
         self.unregister_turn(session_id)
@@ -734,7 +829,7 @@ class HermesOTelPlugin:
     def end_leftover_children(self, session_id: str, reason: str) -> int:
         """End every child span still open under ``session_id`` and say why (#477).
 
-        A tool whose ``post_tool_call`` never fired, an ``api.*`` span cut by a
+        A tool whose ``post_tool_call`` never fired, a ``chat`` span cut by a
         stream abort or an approval that timed out used to stay open past
         the turn's end: never exported until shutdown, and exported with no
         trace of what happened. Each one is ended with status OK (a sweep is
@@ -743,9 +838,17 @@ class HermesOTelPlugin:
         ``hermes.span.swept.count``. Ends children before the root so the
         root still contains them. Returns how many were ended.
         """
-        session_key = f"session:{session_id}"
+        session_key = turn_key(session_id)
+        step_key = logical_key(session_id)
+        # An open model step whose requests all finished ends with the outcome
+        # of its last attempt (#728); one cut mid-request is swept like the
+        # request, after it, so it still contains it.
+        ps = self.sessions.peek(session_id)
+        if not (ps is not None and ps.chat_keys):
+            self.end_logical_call(session_id)
+        keys = sorted(self.spans.pop_session_keys(session_id), key=lambda k: k == step_key)
         swept = 0
-        for key in self.spans.pop_session_keys(session_id):
+        for key in keys:
             span = self.spans.get_span(key)
             if key == session_key or span is None:
                 continue
@@ -755,10 +858,10 @@ class HermesOTelPlugin:
             self.end_span(key, attributes=sweep_attributes(reason), status="ok")
             if not recording:
                 continue
-            self.record_metric(
-                "span_swept", 1, {"span_kind": key.split(":", 1)[0], "reason": reason}
-            )
+            self.record_metric("span_swept", 1, {"span_kind": _swept_label(key), "reason": reason})
             swept += 1
+        if ps is not None:
+            ps.chat_keys.clear()
         if swept:
             debug_log(f"swept {swept} leftover span(s) of session={session_id}: {reason}")
         return swept
@@ -766,7 +869,7 @@ class HermesOTelPlugin:
     def end_skill_spans(
         self, session_id: str, result_status: str, end_time: Optional[int] = None
     ) -> None:
-        """Close the ``skill.<name>`` windows opened this turn (``skill_spans``).
+        """Close the ``hermes.skill <name>`` windows opened this turn (``skill_spans``).
 
         Called before the root is ended so they close as its children;
         overlapping skills each get their own close. Status is OK: a skill
@@ -789,9 +892,9 @@ class HermesOTelPlugin:
         Marks the session span (if present) with `hermes.turn.final_status=timed_out`
         and status OK (per PRD: timeouts must not inflate error rates).
         """
-        # End non-session active spans first (api.*, tool.*, llm.*) so the
-        # session span ends last and contains them in the hierarchy.
-        session_key = f"session:{session_id}"
+        # End the turn's children first (chat, tool, logical calls) so the
+        # turn ends last and contains them in the hierarchy.
+        session_key = turn_key(session_id)
         self.end_leftover_children(session_id, reason)
 
         if self.spans.has_span(session_key):
@@ -804,8 +907,8 @@ class HermesOTelPlugin:
                 if ps.stop_reason
                 else ps.api_failure_close("timed_out")
             )
-            self.end_span(
-                session_key, attributes=attributes, status=status, error_message=error_message
+            self.end_turn(
+                session_id, attributes=attributes, status=status, error_message=error_message
             )
             if reason == "ttl":
                 # The turn may only have been quiet (one operation longer than
@@ -817,6 +920,213 @@ class HermesOTelPlugin:
         # belongs to whichever session runs in the *calling* context (#105).
         self.spans.drop_session(session_id)
         self.sessions.pop(session_id)
+
+    # ── The turn's scopes: session, turn, logical call (#728) ─────────────
+
+    def start_session_scope(
+        self,
+        session_id: str,
+        attributes: Dict[str, Any],
+        *,
+        parent: Any = None,
+        links: Optional[list] = None,
+    ):
+        """Open the ``invoke_agent hermes.session`` span a turn nests under.
+
+        One per turn: the trace stays one per turn, the session span its root
+        (or the child of whatever the launcher named: a kanban claim, a remote
+        parent). It is not on the parent stack (the turn is the stack's
+        bottom) and not in the turn's sweep set: :meth:`end_turn` ends it, and
+        is the only place that does.
+        """
+        if self.session_scoped:
+            # trace_scope: session (#735): the session's span, still open from
+            # an earlier turn, takes this turn too.
+            open_scope = self.spans.get_span(session_scope_key(session_id))
+            if open_scope is not None:
+                self.spans.scope_busy(session_id)
+                return open_scope
+        reserved = self.spans.pop_reserved(session_id)
+        gen = self.spans.id_generator
+        use = (
+            gen.use(reserved.trace_id, reserved.span_id)
+            if reserved is not None and gen is not None and parent is None
+            else contextlib.nullcontext()
+        )
+        with use:
+            return self.start_span(
+                name=SN.SESSION,
+                key=session_scope_key(session_id),
+                kind=SN.AGENT_KIND,
+                attributes=attributes,
+                session_id=session_id,
+                parent=parent,
+                links=links,
+                sweep_with_turn=False,
+            )
+
+    #: Turn attributes the session span repeats: the usage and cost roll-up.
+    _SESSION_ROLLUP_PREFIXES = SESSION_ROLLUP_PREFIXES
+
+    def end_turn(
+        self,
+        session_id: str,
+        attributes: Optional[dict] = None,
+        status: Optional[str] = None,
+        error_message: Optional[str] = None,
+        end_time: Optional[int] = None,
+    ) -> None:
+        """End the session's ``hermes.turn`` span, then its session scope.
+
+        Every path that closes a turn comes here (``on_session_end``, finalize
+        and reset, the orphan sweep), so the session span always ends with its
+        turn and with the turn's status, number and usage roll-up. A delegated child's
+        session span belongs to the delegation (``subagent:<child id>``): it
+        takes the roll-up and stays open until ``subagent_stop`` or the
+        child's next turn.
+        """
+        attrs = dict(attributes or {})
+        turn = self.spans.get_span(turn_key(session_id))
+        number = attrs.get("hermes.turn.number")
+        if number is None and turn is not None:
+            number = (getattr(turn, "attributes", None) or {}).get("hermes.turn.number")
+        self.end_span(
+            turn_key(session_id),
+            attributes=attrs,
+            status=status,
+            error_message=error_message,
+            end_time=end_time,
+        )
+        rollup = {k: v for k, v in attrs.items() if k.startswith(self._SESSION_ROLLUP_PREFIXES)}
+        if number is not None:
+            rollup["hermes.turn.number"] = number
+        scope = session_scope_key(session_id)
+        if self.session_scoped and self.spans.has_span(scope):
+            self._fold_turn_into_session(scope, rollup, status, error_message)
+            self.spans.mark_scope_idle(session_id)
+            return
+        if self.spans.has_span(scope):
+            # trace_scope: turn: the session span wraps exactly this turn, so it
+            # can say what the turn was (model, provider, prompt, answer). A
+            # backend's trace list, model filter and free-text search read the
+            # root; without these the 2.0 root lists as "no model" there.
+            rollup = {**turn_describing_attributes(turn), **rollup}
+            self.end_span(
+                scope,
+                attributes=rollup,
+                status=status or "ok",
+                error_message=error_message,
+                end_time=end_time,
+            )
+            return
+        record = self.spans.get_subagent(session_id) or {}
+        span = record.get("span")
+        if span is not None and rollup:
+            with contextlib.suppress(Exception):
+                span.set_attributes(rollup)
+
+    # ── trace_scope: session (#735) ──────────────────────────────────────
+
+    @property
+    def session_scoped(self) -> bool:
+        """True with ``trace_scope: session``: the session span outlives its turns."""
+        return getattr(self.config, "trace_scope", "turn") == "session"
+
+    def _fold_turn_into_session(
+        self, scope_key: str, rollup: Dict[str, Any], status: Optional[str], error: Optional[str]
+    ) -> None:
+        """Add an ended turn to the session span that stays open: numeric usage
+        and cost sum across the turns, the rest is the latest turn's; the turn
+        count goes up by one, and a failed turn marks the span ERROR (an
+        explicit OK at the end never hides it, see :meth:`end_session_scope`)."""
+        span = self.spans.get_span(scope_key)
+        if span is None:
+            return
+        current = dict(getattr(span, "attributes", None) or {})
+        folded: Dict[str, Any] = {}
+        for key, value in rollup.items():
+            prev = current.get(key)
+            numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
+            if (
+                numeric
+                and key != "hermes.turn.number"
+                and isinstance(prev, (int, float))
+                and not isinstance(prev, bool)
+            ):
+                folded[key] = round(prev + value, 9) if isinstance(value, float) else prev + value
+            else:
+                folded[key] = value
+        folded["hermes.session.turn_count"] = int(current.get("hermes.session.turn_count") or 0) + 1
+        with contextlib.suppress(Exception):
+            span.set_attributes(folded)
+            if status == "error":
+                span.set_status(Status(StatusCode.ERROR, error or ""))
+
+    def end_session_scope(
+        self, session_id: str, reason: str, *, end_time: Optional[int] = None
+    ) -> bool:
+        """End a session span ``trace_scope: session`` kept open, saying why
+        (``finalize``, ``reset``, ``idle_timeout``). Its status is ERROR when a
+        turn failed, else OK. Returns False when none was open."""
+        key = session_scope_key(session_id)
+        span = self.spans.get_span(key)
+        self.spans.scope_busy(session_id)
+        if span is None:
+            return False
+        failed = False
+        with contextlib.suppress(Exception):
+            failed = span.status.status_code == StatusCode.ERROR
+        self.end_span(
+            key,
+            attributes={"hermes.session.end_reason": reason},
+            status=None if failed else "ok",
+            end_time=end_time,
+        )
+        return True
+
+    def sweep_idle_sessions(self) -> list:
+        """End the session spans (``trace_scope: session``) that have had no
+        turn for ``session_idle_timeout_ms``; returns their session ids."""
+        idle = self.spans.idle_scopes(self.config.session_idle_timeout_ms / 1000.0)
+        for sid in idle:
+            self.end_session_scope(sid, "idle_timeout")
+        return idle
+
+    def end_logical_call(
+        self,
+        session_id: Optional[str],
+        failed: Optional[bool] = None,
+        error_type: str = "",
+        *,
+        if_idle: bool = False,
+    ) -> bool:
+        """End the session's open ``hermes.logical_llm_call``, if any.
+
+        Its status is its last attempt's: ERROR when that attempt failed (the
+        retries gave up), else OK. ``failed`` overrides what the session's
+        aggregator says (``on_session_end`` has already drained it). With
+        ``if_idle`` the call stays open while one of its requests is in
+        flight. Returns True when a call was ended.
+        """
+        if not session_id:
+            return False
+        key = logical_key(session_id)
+        if not self.spans.has_span(key):
+            return False
+        ps = self.sessions.peek(session_id)
+        if if_idle and ps is not None and ps.chat_keys:
+            return False
+        if ps is not None:
+            ps.chat_keys.clear()
+        if failed is None:
+            failed = bool(ps is not None and ps.last_api_failed)
+            error_type = error_type or (ps.last_error_type if ps is not None else "")
+        self.end_span(
+            key,
+            status="error" if failed else "ok",
+            error_message=(error_type or "model call failed") if failed else None,
+        )
+        return True
 
     # ── Lifecycle ────────────────────────────────────────────────────────
 

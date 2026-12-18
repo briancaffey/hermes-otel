@@ -29,7 +29,7 @@
 
 services:
   otel-desktop-viewer:
-    image: ghcr.io/ctrlspice/otel-desktop-viewer:${ODV_VERSION:-v0.5.0}
+    image: ghcr.io/ctrlspice/otel-desktop-viewer:v0.9.1
     container_name: hermes-otel-otel-desktop-viewer
     restart: unless-stopped
     # The image's CMD is the same flags with an in-memory database; `--db`

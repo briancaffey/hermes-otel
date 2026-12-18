@@ -10,7 +10,7 @@ What the observers see, and what they cannot see:
 
 * ``transform_terminal_output`` fires inside the terminal tool with the **raw**
   output, before Hermes applies its own output limit. The raw size, return
-  code and environment type go on the open ``tool.terminal`` span;
+  code and environment type go on the open ``execute_tool terminal`` span;
   ``on_post_tool_call`` later compares the raw size with the output that
   actually entered the result, so Hermes' truncation becomes visible as
   ``hermes.terminal.output.truncated`` / ``dropped_chars``.
@@ -34,7 +34,7 @@ from ..debug_utils import debug_log
 from ..helpers import truncate_string
 from ._common import _fail_open, get_tracer, set_span_attributes
 from .session import end_fork_turn
-from .tools import _tool_call_id, char_count
+from .tools import char_count, open_span_key
 
 # Hermes' environment-type strings are short identifiers (``local``,
 # ``docker``, ``ssh``, ...); the clip only guards against a surprise.
@@ -58,8 +58,7 @@ def on_transform_terminal_output(
     if not tracer.is_enabled:
         return None
 
-    tool_call_id = _tool_call_id(str(task_id or ""), kwargs)
-    key = f"terminal:{tool_call_id}"
+    key = open_span_key(tracer, "terminal", str(task_id or ""), kwargs)
     raw_chars = char_count(output)
     debug_log(f"transform_terminal_output observed: key={key} chars={raw_chars}")
 

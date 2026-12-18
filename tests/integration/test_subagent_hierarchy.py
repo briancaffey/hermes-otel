@@ -10,10 +10,10 @@ import time
 
 import pytest
 from _helpers import parent_span_id as _parent_span_id
-from _helpers import span_by_name as _span_by_name
 from _helpers import span_where as _span_where
 from opentelemetry.trace import StatusCode
 
+from hermes_otel import span_names as SN
 from hermes_otel.hooks import (
     on_post_api_request,
     on_post_llm_call,
@@ -26,6 +26,20 @@ from hermes_otel.hooks import (
     on_subagent_start,
     on_subagent_stop,
 )
+
+
+def _delegations(spans):
+    """The delegated sub-agents' session spans (2.0, #734)."""
+    return [s for s in spans if s.attributes.get("hermes.span_kind") == "subagent"]
+
+
+def _delegation(spans, role):
+    """The (last) session span of the delegation to ``role``."""
+    found = [s for s in _delegations(spans) if s.attributes.get("hermes.subagent.role") == role]
+    if not found:
+        raise ValueError(f"no delegation to {role!r} in {[s.name for s in spans]}")
+    return found[-1]
+
 
 # ── Helpers to drive parent turn state up to "an API request is in flight" ──
 
@@ -160,17 +174,20 @@ class TestSingleDelegationOneTrace:
         trace_ids = {s.context.trace_id for s in spans}
         assert len(trace_ids) == 1, f"expected 1 trace, got {len(trace_ids)}"
 
-        delegation = _span_by_name(spans, "subagent.researcher")
-        parent_api = _span_by_name(spans, "api.gpt-4")
-        parent_agent = _span_where(spans, "agent", "session.id", "parent")
-        child_agent = _span_where(spans, "agent", "hermes.session.is_subagent", True)
+        delegation = _delegation(spans, "researcher")
+        parent_agent = _span_where(spans, SN.TURN, "session.id", "parent")
+        parent_session = _span_where(spans, SN.SESSION, "session.id", "parent")
+        child_agent = _span_where(spans, SN.TURN, "hermes.session.is_subagent", True)
 
-        # Delegation span nests under the parent's in-flight API span.
-        assert _parent_span_id(delegation) == parent_api.context.span_id
-        # The child's own root span nests under the delegation span.
+        # The child's session span nests under the parent's turn (#734).
+        assert delegation.name == SN.SESSION
+        assert _parent_span_id(delegation) == parent_agent.context.span_id
+        # The child's own turn nests under its session span.
         assert _parent_span_id(child_agent) == delegation.context.span_id
-        # ...which traces back to the parent agent root.
-        assert _parent_span_id(parent_agent) is None
+        # ...which traces back to the parent's session span.
+        assert _parent_span_id(parent_agent) == parent_session.context.span_id
+        assert _parent_span_id(parent_session) is None
+        assert delegation.attributes["hermes.execution_surface"] == "subagent"
 
         d_attrs = dict(delegation.attributes)
         assert d_attrs["hermes.subagent.role"] == "researcher"
@@ -225,7 +242,7 @@ class TestFailedDelegation:
         )
         _close_parent_turn()
 
-        delegation = _span_by_name(exporter.get_finished_spans(), "subagent.builder")
+        delegation = _delegation(exporter.get_finished_spans(), "builder")
         assert delegation.status.status_code == StatusCode.ERROR
         assert dict(delegation.attributes)["hermes.subagent.status"] == "failed"
 
@@ -258,10 +275,11 @@ class TestLinkFallbackCrossProcess:
             session_id="child-x", completed=True, interrupted=False, model="gpt-4", platform="cli"
         )
 
-        child_agent = _span_where(
-            exporter.get_finished_spans(), "agent", "hermes.session.is_subagent", True
+        # The child's own session span carries the link.
+        child_session = _span_where(
+            exporter.get_finished_spans(), SN.SESSION, "session.id", "child-x"
         )
-        link_ctxs = [link.context.span_id for link in child_agent.links]
+        link_ctxs = [link.context.span_id for link in child_session.links]
         assert delegation_ctx.span_id in link_ctxs
 
 
@@ -354,10 +372,10 @@ class TestNestedDelegation:
         spans = exporter.get_finished_spans()
         assert len({s.context.trace_id for s in spans}) == 1, "nested delegation must be one trace"
 
-        child_delegation = _span_by_name(spans, "subagent.orchestrator")
-        grandchild_delegation = _span_by_name(spans, "subagent.leaf")
+        child_delegation = _delegation(spans, "orchestrator")
+        grandchild_delegation = _delegation(spans, "leaf")
         grandchild_agent = _span_where(
-            spans, "agent", "hermes.subagent.parent_session_id", "child-1"
+            spans, SN.TURN, "hermes.subagent.parent_session_id", "child-1"
         )
         # grandchild delegation nests under the child's API span; grandchild
         # root nests under the grandchild delegation span.
@@ -390,12 +408,12 @@ class TestConcurrentDelegations:
         _close_parent_turn()
 
         spans = exporter.get_finished_spans()
-        alpha = _span_by_name(spans, "subagent.alpha")
-        beta = _span_by_name(spans, "subagent.beta")
-        api = _span_by_name(spans, "api.gpt-4")
+        alpha = _delegation(spans, "alpha")
+        beta = _delegation(spans, "beta")
+        turn = _span_where(spans, SN.TURN, "session.id", "parent")
         assert alpha.context.span_id != beta.context.span_id
-        assert _parent_span_id(alpha) == api.context.span_id
-        assert _parent_span_id(beta) == api.context.span_id
+        assert _parent_span_id(alpha) == turn.context.span_id
+        assert _parent_span_id(beta) == turn.context.span_id
 
 
 class TestSubagentMetrics:
@@ -427,9 +445,9 @@ class TestSubagentMetrics:
         assert count_dp.attributes["role"] == "researcher"
         assert count_dp.attributes["status"] == "ok"
 
-        assert "hermes.subagent.duration" in metrics
-        dur_dp = list(metrics["hermes.subagent.duration"].data.data_points)[0]
-        assert dur_dp.sum == 3000
+        assert "hermes.subagent.duration" not in metrics  # removed in 2.0
+        dur_dp = list(metrics["hermes.subagent.run.duration"].data.data_points)[0]
+        assert dur_dp.sum == 3.0
         assert dur_dp.attributes["role"] == "researcher"
 
 
@@ -449,7 +467,7 @@ class TestSubagentFanOut:
 
         for exp in (exporter_a, exporter_b):
             names = [s.name for s in exp.get_finished_spans()]
-            assert "subagent.researcher" in names
+            assert SN.SESSION in names
 
 
 class TestOrphanedDelegationSwept:
@@ -474,7 +492,7 @@ class TestOrphanedDelegationSwept:
         assert "parent" in plugin.sweep_expired_turns()
 
         names = [s.name for s in exporter.get_finished_spans()]
-        assert "agent" in names and "subagent.researcher" not in names
+        assert SN.TURN in names and not _delegations(exporter.get_finished_spans())
         assert plugin.spans.has_span("subagent:c1")
 
     def test_unfinished_delegation_is_closed_by_its_own_ttl(self, inmemory_otel_setup):
@@ -493,7 +511,7 @@ class TestOrphanedDelegationSwept:
         plugin.spans.register_subagent("c1", record, started_at=time.perf_counter() - 10.0)
         assert plugin.sweep_expired_delegations() == ["c1"]
 
-        span = _span_by_name(exporter.get_finished_spans(), "subagent.researcher")
+        span = _delegation(exporter.get_finished_spans(), "researcher")
         assert span.attributes["hermes.subagent.swept"] is True
         assert span.status.status_code != StatusCode.ERROR
         assert plugin.spans.get_subagent("c1") is None
@@ -519,7 +537,7 @@ class TestDelegationLifecycle:
             child_goal="background work",
         )
         _close_parent_turn()  # turn N ends with the child still running
-        turn_n_api = _span_by_name(exporter.get_finished_spans(), "api.gpt-4")
+        turn_n = _span_where(exporter.get_finished_spans(), SN.TURN, "session.id", "parent")
 
         _open_parent_turn()  # turn N+1, which then outlives the TTL
         plugin.register_turn("parent", started_at=time.perf_counter() - 10.0)
@@ -534,9 +552,9 @@ class TestDelegationLifecycle:
             duration_ms=90_000,
         )
 
-        delegation = _span_by_name(exporter.get_finished_spans(), "subagent.leaf")
-        assert _parent_span_id(delegation) == turn_n_api.context.span_id
-        assert delegation.context.trace_id == turn_n_api.context.trace_id
+        delegation = _delegation(exporter.get_finished_spans(), "leaf")
+        assert _parent_span_id(delegation) == turn_n.context.span_id
+        assert delegation.context.trace_id == turn_n.context.trace_id
         attrs = dict(delegation.attributes)
         assert attrs["hermes.subagent.status"] == "completed"
         assert attrs["hermes.subagent.duration_ms"] == 90_000.0
@@ -565,16 +583,11 @@ class TestDelegationLifecycle:
 
         spans = exporter.get_finished_spans()
         status = {
-            s.name: s.attributes["hermes.subagent.status"]
-            for s in spans
-            if s.name.startswith("subagent.")
+            s.attributes["hermes.subagent.role"]: s.attributes["hermes.subagent.status"]
+            for s in _delegations(spans)
         }
-        assert status == {
-            "subagent.w1": "failed",
-            "subagent.w2": "completed",
-            "subagent.w3": "completed",
-        }
-        assert _span_by_name(spans, "subagent.w1").status.status_code == StatusCode.ERROR
+        assert status == {"w1": "failed", "w2": "completed", "w3": "completed"}
+        assert _delegation(spans, "w1").status.status_code == StatusCode.ERROR
         assert not plugin.spans._subagent_registry
 
     def test_stop_after_a_restart_is_harmless(self, inmemory_otel_with_metrics):
@@ -635,7 +648,7 @@ class TestPerAgentModels:
         )
         _close_parent_turn(model="big-model")
 
-        d = dict(_span_by_name(exporter.get_finished_spans(), "subagent.leaf").attributes)
+        d = dict(_delegation(exporter.get_finished_spans(), "leaf").attributes)
         assert d["gen_ai.request.model"] == "small-model"
         assert d["hermes.subagent.model_inherited"] is False
 
@@ -651,7 +664,7 @@ class TestPerAgentModels:
         )
         _close_parent_turn(model="big-model")
 
-        d = dict(_span_by_name(exporter.get_finished_spans(), "subagent.leaf").attributes)
+        d = dict(_delegation(exporter.get_finished_spans(), "leaf").attributes)
         assert d["hermes.subagent.model_inherited"] is True
 
 
@@ -685,13 +698,13 @@ class TestModelOverride:
         exporter, _ = inmemory_otel_setup
         self._fake_hermes_config(monkeypatch, cfg)
         _run_child("solo", model=model)  # any plain turn
-        root = _span_where(exporter.get_finished_spans(), "agent", "session.id", "solo")
+        root = _span_where(exporter.get_finished_spans(), SN.TURN, "session.id", "solo")
         assert root.attributes.get("hermes.agent.model_override") is expected
 
     def test_absent_outside_hermes(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         _run_child("solo")
-        root = _span_where(exporter.get_finished_spans(), "agent", "session.id", "solo")
+        root = _span_where(exporter.get_finished_spans(), SN.TURN, "session.id", "solo")
         assert "hermes.agent.model_override" not in root.attributes
 
 
@@ -791,8 +804,8 @@ class TestCostPerAgent:
         _close_parent_turn()
 
         spans = exporter.get_finished_spans()
-        a = dict(_span_by_name(spans, "subagent.small").attributes)
-        b = dict(_span_by_name(spans, "subagent.big").attributes)
+        a = dict(_delegation(spans, "small").attributes)
+        b = dict(_delegation(spans, "big").attributes)
         assert (
             a["hermes.subagent.usage.input_tokens"],
             a["hermes.subagent.usage.output_tokens"],
@@ -803,7 +816,7 @@ class TestCostPerAgent:
         ) == (1000, 100)
         assert a["hermes.subagent.api_call_count"] == b["hermes.subagent.api_call_count"] == 1
         # the parent root keeps only its own call (100/50 in _close_parent_turn)
-        parent_root = _span_where(spans, "agent", "session.id", "parent")
+        parent_root = _span_where(spans, SN.TURN, "session.id", "parent")
         assert parent_root.attributes["gen_ai.usage.input_tokens"] == 100
 
     def test_nested_orchestrator_counts_each_grandchild_once(self, inmemory_otel_setup):
@@ -831,8 +844,8 @@ class TestCostPerAgent:
         _close_parent_turn()
 
         spans = exporter.get_finished_spans()
-        leaf = dict(_span_by_name(spans, "subagent.leaf").attributes)
-        orch = dict(_span_by_name(spans, "subagent.orchestrator").attributes)
+        leaf = dict(_delegation(spans, "leaf").attributes)
+        orch = dict(_delegation(spans, "orchestrator").attributes)
         assert leaf["hermes.subagent.usage.input_tokens"] == 300
         assert orch["hermes.subagent.usage.input_tokens"] == 320  # its own 20 + the leaf's 300
         assert orch["hermes.subagent.api_call_count"] == 2

@@ -259,6 +259,13 @@
   white-space: nowrap;
 }
 
+.ho-wf-note {
+  flex-shrink: 0;
+  margin-left: 6px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .ho-wf-tree .ho-state-dot {
   margin-left: 6px;
 }

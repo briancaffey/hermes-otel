@@ -62,7 +62,7 @@ describe("report readers", () => {
 });
 
 describe("setupSummary", () => {
-  it("reads the switch, the exporting backends and the live store", () => {
+  it("reads the switch, the exporting backends and the local store", () => {
     const s = setupSummary(report());
     expect(s.enabled).toBe(true);
     expect(s.exporting.map((b) => b.name)).toEqual(["jaeger-local"]);
@@ -110,6 +110,15 @@ describe("setupProblems", () => {
       expect.arrayContaining(["cred-quiet-api_key", "silent-quiet", "forced-loud-logs", "env-flush_interval_ms", "unknown-tpyo", "deprecated", "notice-0"])
     );
     expect(problems.find((p) => p.id === "env-flush_interval_ms")?.title).toContain("HERMES_OTEL_FLUSH=soon");
+  });
+
+  it("does not call a read_only destination silent", () => {
+    const reader = settingsBackend(false, {
+      name: "relay",
+      signals: { traces: { supported: true, configured: "auto", exported: false, mode: "read_only", readable: true } },
+    });
+    const ids = setupProblems(report({ fields: [settingField({ key: "backends", kind: "backends", group: "Backends", value: [reader] })] })).map((p) => p.id);
+    expect(ids).not.toContain("silent-relay");
   });
 });
 

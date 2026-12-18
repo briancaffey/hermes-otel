@@ -1,5 +1,5 @@
 """Keyset paging for logs (#186/#194): the cursor on LogFilter, the page
-envelope, the live store and every adapter that serves logs."""
+envelope, the local store and every adapter that serves logs."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from hermes_otel.dashboard.backends import uptrace as up
 from hermes_otel.dashboard.backends.base import LogFilter
 from hermes_otel.dashboard.backends.openobserve import OpenObserveAdapter
 from hermes_otel.dashboard.backends.paging import log_end_ns, log_page, strictly_older
-from hermes_otel.live_store import LiveStore
+from hermes_otel.local_store import LocalStore
 
 NS = 1_000_000_000
 
@@ -52,9 +52,9 @@ class TestHelpers:
         assert [r["time_unix_nano"] for r in nxt] == [5]
 
 
-class TestLiveStore:
+class TestLocalStore:
     def test_before_ns_pages_without_repeats_or_gaps(self, tmp_path):
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
         for i in range(1, 8):
             store.add_log(
                 {"time_unix_nano": i * NS, "body": f"line {i}", "level": "INFO", "logger": "t"}

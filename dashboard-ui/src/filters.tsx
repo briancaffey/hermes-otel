@@ -1,5 +1,5 @@
 // One search bar for every source (#183, #281). The same fields drive the live
-// store's /live/traces query and a backend adapter's /traces/search; the
+// store's /local/traces query and a backend adapter's /traces/search; the
 // selected source's `filters` capability (contract §1) says which fields it
 // honours, and the bar says so on each field instead of silently ignoring it.
 import { React, Input, Label, Select, SelectOption, Button, cn } from "./sdk";

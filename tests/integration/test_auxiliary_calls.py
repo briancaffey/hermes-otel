@@ -14,8 +14,9 @@ import json
 import pytest
 from _helpers import parent_span_id as _parent_span_id
 from _helpers import span_by_name as _span_by_name
-from opentelemetry.trace import StatusCode
+from opentelemetry.trace import SpanKind, StatusCode
 
+from hermes_otel import span_names as SN
 from hermes_otel.hooks import (
     on_post_api_request,
     on_post_auxiliary_call,
@@ -132,11 +133,19 @@ def _post(base, *, usage=None, error=None, duration=0.25):
 
 
 def _aux_spans(exporter):
+    """The auxiliary request spans (``chat <model>``, not their logical calls)."""
     return [
         s
         for s in exporter.get_finished_spans()
-        if s.attributes.get("hermes.query_source") == "auxiliary"
+        if s.attributes.get("hermes.query_source") == "auxiliary" and s.name.startswith("chat ")
     ]
+
+
+def _after_turn_session(spans):
+    """The session span opened for an auxiliary call that followed its turn."""
+    return next(
+        s for s in spans if s.name == SN.SESSION and s.attributes.get("hermes.span.after_turn")
+    )
 
 
 class TestSpanShape:
@@ -148,12 +157,18 @@ class TestSpanShape:
         _close_turn()
 
         spans = exporter.get_finished_spans()
-        aux = _span_by_name(spans, "api.gpt-4o-mini")
-        llm = _span_by_name(spans, "llm.gpt-4")
-        root = _span_by_name(spans, "agent")
+        aux = _span_by_name(spans, "chat gpt-4o-mini")
+        llm = _span_by_name(spans, SN.LOGICAL_LLM_CALL)
+        root = _span_by_name(spans, SN.TURN)
+        # turn > logical call (auxiliary:<task>) > chat (#733)
         assert _parent_span_id(aux) == llm.context.span_id
+        assert _parent_span_id(llm) == root.context.span_id
+        assert llm.attributes["hermes.call_role"] == "auxiliary:title_generation"
+        assert llm.status.status_code == StatusCode.OK
+        assert aux.kind == SpanKind.CLIENT
         assert aux.context.trace_id == root.context.trace_id
         a = aux.attributes
+        assert a["hermes.call_role"] == "auxiliary:title_generation"
         assert a["hermes.query_source"] == "auxiliary"
         assert a["hermes.auxiliary.task"] == "title_generation"
         assert a["openinference.span.kind"] == "LLM"
@@ -169,13 +184,23 @@ class TestSpanShape:
         assert a["llm.request.max_tokens"] == 32
         assert aux.status.status_code == StatusCode.OK
 
-    def test_turn_less_call_is_its_own_root(self, inmemory_otel_setup):
+    def test_turn_less_call_gets_its_own_session_span(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         base = _pre(task="kanban_decomposer", session_id="", request_id="req-9")
         _post(base)
 
-        aux = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini")
-        assert _parent_span_id(aux) is None
+        spans = exporter.get_finished_spans()
+        aux = _span_by_name(spans, "chat gpt-4o-mini")
+        session = _span_by_name(spans, SN.SESSION)
+        logical = _span_by_name(spans, SN.LOGICAL_LLM_CALL)
+        assert _parent_span_id(session) is None
+        assert _parent_span_id(logical) == session.context.span_id
+        assert _parent_span_id(aux) == logical.context.span_id
+        assert session.attributes["hermes.execution_surface"] == "unknown"
+        assert session.attributes["hermes.auxiliary.task"] == "kanban_decomposer"
+        # No turn under it: a backend's trace row reads the model off the root (#754).
+        assert session.attributes["gen_ai.request.model"] == "gpt-4o-mini"
+        assert {s.status.status_code for s in spans} == {StatusCode.OK}
         assert "gen_ai.conversation.id" not in aux.attributes
         assert "session.id" not in aux.attributes
         assert aux.attributes["hermes.auxiliary.task"] == "kanban_decomposer"
@@ -189,18 +214,20 @@ class TestSpanShape:
         _post(base)
 
         spans = exporter.get_finished_spans()
-        aux = _span_by_name(spans, "api.gpt-4o-mini")
-        root = _span_by_name(spans, "agent")
-        assert _parent_span_id(aux) is None
-        assert aux.context.trace_id != root.context.trace_id
+        aux = _span_by_name(spans, "chat gpt-4o-mini")
+        root = _span_by_name(spans, SN.TURN)
+        own = _after_turn_session(spans)
+        assert _parent_span_id(own) is None
+        assert aux.context.trace_id == own.context.trace_id != root.context.trace_id
+        assert own.attributes["hermes.execution_surface"] == "cli"
         assert aux.attributes["hermes.span.after_turn"] is True
         assert aux.attributes["hermes.query_source"] == "auxiliary"
         assert aux.attributes["hermes.auxiliary.task"] == "title_generation"
         assert aux.attributes["gen_ai.usage.input_tokens"] == 12
-        assert [(ln.context.trace_id, ln.context.span_id) for ln in aux.links] == [
+        assert [(ln.context.trace_id, ln.context.span_id) for ln in own.links] == [
             (root.context.trace_id, root.context.span_id)
         ]
-        assert aux.links[0].attributes["hermes.link"] == "turn_root"
+        assert own.links[0].attributes["hermes.link"] == "turn_root"
 
     def test_in_turn_call_has_no_after_turn_link(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
@@ -210,18 +237,21 @@ class TestSpanShape:
         _open_turn()
         _post(_pre(request_id="req-2"))
         _close_turn()
-        aux = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini")
+        spans = exporter.get_finished_spans()
+        aux = _span_by_name(spans, "chat gpt-4o-mini")
         assert _parent_span_id(aux) is not None
         assert "hermes.span.after_turn" not in aux.attributes
-        assert not aux.links
+        assert not [s for s in spans if s.links]
 
     def test_session_without_a_closed_root_gets_no_link(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         _post(_pre(session_id="s-never-rooted", request_id="req-3"))
-        aux = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini")
-        assert _parent_span_id(aux) is None
+        spans = exporter.get_finished_spans()
+        aux = _span_by_name(spans, "chat gpt-4o-mini")
+        own = _span_by_name(spans, SN.SESSION)
+        assert _parent_span_id(own) is None
         assert "hermes.span.after_turn" not in aux.attributes
-        assert not aux.links
+        assert not [s for s in spans if s.links]
 
     def test_post_without_pre_after_the_turn_is_linked_too(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
@@ -230,13 +260,15 @@ class TestSpanShape:
         _post(_base(request_id="late-title"))
 
         spans = exporter.get_finished_spans()
-        aux = _span_by_name(spans, "api.gpt-4o-mini")
-        root = _span_by_name(spans, "agent")
-        assert _parent_span_id(aux) is None
+        aux = _span_by_name(spans, "chat gpt-4o-mini")
+        root = _span_by_name(spans, SN.TURN)
+        own = _after_turn_session(spans)
+        assert _parent_span_id(own) is None
+        assert aux.context.trace_id == own.context.trace_id
         assert aux.attributes["hermes.span.after_turn"] is True
         assert aux.attributes["hermes.query_source"] == "auxiliary"
-        assert [ln.context.span_id for ln in aux.links] == [root.context.span_id]
-        assert aux.links[0].attributes["hermes.link"] == "turn_root"
+        assert [ln.context.span_id for ln in own.links] == [root.context.span_id]
+        assert own.links[0].attributes["hermes.link"] == "turn_root"
 
     def test_full_prompt_and_response_capture(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
@@ -244,7 +276,7 @@ class TestSpanShape:
         base = _pre()
         _post(base)
         _close_turn()
-        a = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini").attributes
+        a = _span_by_name(exporter.get_finished_spans(), "chat gpt-4o-mini").attributes
         assert "name this chat" in a["gen_ai.input.messages"]
         assert "name this chat" in a["input.value"]
         assert json.loads(a["gen_ai.system_instructions"]) == [
@@ -262,14 +294,14 @@ class TestSpanShape:
         base = _pre()
         _post(base)
         _close_turn()
-        a = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini").attributes
+        a = _span_by_name(exporter.get_finished_spans(), "chat gpt-4o-mini").attributes
         assert "input.value" not in a
         assert "output.value" not in a
         assert "gen_ai.system_instructions" not in a
 
     def test_is_not_pushed_as_a_parent(self, inmemory_otel_setup):
-        # Nothing runs *inside* an auxiliary attempt: a main-loop api request
-        # that follows nests under the llm span, not under the aux span.
+        # Nothing runs *inside* an auxiliary attempt: a main-loop request that
+        # follows nests under its own logical call, not under the aux span.
         exporter, _ = inmemory_otel_setup
         _open_turn()
         base = _pre()
@@ -308,8 +340,12 @@ class TestSpanShape:
         )
         _close_turn()
         spans = exporter.get_finished_spans()
-        main = _span_by_name(spans, "api.gpt-4")
-        llm = _span_by_name(spans, "llm.gpt-4")
+        main = _span_by_name(spans, "chat gpt-4")
+        llm = next(
+            s
+            for s in spans
+            if s.name == SN.LOGICAL_LLM_CALL and s.attributes["hermes.call_role"] == "primary"
+        )
         assert _parent_span_id(main) == llm.context.span_id
         assert main.attributes["hermes.query_source"] == "main"
 
@@ -323,13 +359,13 @@ class TestOutcomes:
         _close_turn()
 
         spans = exporter.get_finished_spans()
-        aux = _span_by_name(spans, "api.gpt-4o-mini")
+        aux = _span_by_name(spans, "chat gpt-4o-mini")
         assert aux.status.status_code == StatusCode.ERROR
         assert aux.attributes["error.type"] == "RateLimitError"
         assert "gen_ai.usage.input_tokens" not in aux.attributes
         exc = [e for e in aux.events if e.name == "exception"]
         assert exc and exc[0].attributes["exception.type"] == "RateLimitError"
-        root = _span_by_name(spans, "agent")
+        root = _span_by_name(spans, SN.TURN)
         assert root.attributes["hermes.turn.auxiliary.api_call_count"] == 1
         assert root.attributes["hermes.turn.auxiliary.error_count"] == 1
         # A failed auxiliary call is not the turn's failure.
@@ -342,7 +378,7 @@ class TestOutcomes:
         base = _pre(task="moa_aggregator", streaming=True)
         _post(base)
         _close_turn()
-        aux = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini")
+        aux = _span_by_name(exporter.get_finished_spans(), "chat gpt-4o-mini")
         assert aux.status.status_code == StatusCode.OK
         assert aux.attributes["gen_ai.request.stream"] is True
         assert "gen_ai.usage.input_tokens" not in aux.attributes
@@ -352,7 +388,7 @@ class TestOutcomes:
         _open_turn()
         _post(_base(request_id="late"))
         _close_turn()
-        aux = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini")
+        aux = _span_by_name(exporter.get_finished_spans(), "chat gpt-4o-mini")
         assert aux.attributes["gen_ai.usage.input_tokens"] == 12
         assert aux.attributes["hermes.auxiliary.task"] == "title_generation"
 
@@ -405,7 +441,7 @@ class TestTurnRollup:
             _post(base)
         _close_turn()
 
-        root = _span_by_name(exporter.get_finished_spans(), "agent")
+        root = _span_by_name(exporter.get_finished_spans(), SN.TURN)
         a = root.attributes
         # Main-loop totals untouched by the three auxiliary attempts.
         assert a["gen_ai.usage.input_tokens"] == 100
@@ -427,11 +463,11 @@ class TestTurnRollup:
         _open_turn(turn_id=f"{SID}:t:2", first=False)
         _close_turn()
 
-        roots = [s for s in exporter.get_finished_spans() if s.name == "agent"]
+        roots = [s for s in exporter.get_finished_spans() if s.name == "hermes.turn"]
         assert len(roots) == 2
         for root in roots:
             assert "hermes.turn.auxiliary.api_call_count" not in root.attributes
-        aux = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini")
+        aux = _span_by_name(exporter.get_finished_spans(), "chat gpt-4o-mini")
         assert aux.attributes["hermes.span.after_turn"] is True
 
     def test_after_finalize_call_does_not_recreate_the_session(self, inmemory_otel_setup):
@@ -459,10 +495,10 @@ class TestTurnRollup:
         _open_turn(turn_id=T2, first=False)
         _close_turn()
 
-        aux = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini")
+        aux = _span_by_name(exporter.get_finished_spans(), "chat gpt-4o-mini")
         assert "hermes.span.after_turn" not in aux.attributes
         assert not aux.links
-        roots = [s for s in exporter.get_finished_spans() if s.name == "agent"]
+        roots = [s for s in exporter.get_finished_spans() if s.name == "hermes.turn"]
         turn2 = max(roots, key=lambda r: r.attributes["hermes.turn.number"])
         assert turn2.attributes["hermes.turn.auxiliary.api_call_count"] == 1
 
@@ -480,7 +516,7 @@ class TestTurnRollup:
             _post(base)
         _close_turn()
         spans = exporter.get_finished_spans()
-        root = _span_by_name(spans, "agent")
+        root = _span_by_name(spans, SN.TURN)
         aux = _aux_spans(exporter)
         assert len(aux) == 3
         assert {s.context.trace_id for s in aux} == {root.context.trace_id}
@@ -489,7 +525,7 @@ class TestTurnRollup:
             "moa_reference",
             "moa_reference",
         ]
-        assert {s.name for s in aux} == {"api.ref-a", "api.ref-b", "api.agg"}
+        assert {s.name for s in aux} == {"chat ref-a", "chat ref-b", "chat agg"}
 
 
 class TestMetricsAndEvents:
@@ -621,7 +657,7 @@ class TestMetricsAndEvents:
             assistant_tool_call_count=0,
         )
         _close_turn("child", model="gpt-4o-mini")
-        child_api = _span_by_name(exporter.get_finished_spans(), "api.gpt-4o-mini")
+        child_api = _span_by_name(exporter.get_finished_spans(), "chat gpt-4o-mini")
         assert child_api.attributes["hermes.query_source"] == "subagent"
         tokens = self._points(reader, "hermes.token.usage")
         assert {a["query_source"] for a, _ in tokens} == {"subagent"}

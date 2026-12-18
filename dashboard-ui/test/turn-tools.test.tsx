@@ -12,7 +12,17 @@ import type { TreeSpan } from "../src/core/lib";
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 function mount(attrs: Record<string, any>): HTMLElement {
-  const span: TreeSpan = { spanId: "s", parentSpanId: null, name: "agent", startNs: 0, endNs: 1, durationMs: 1, status: null, _attrs: attrs, children: [] };
+  const span: TreeSpan = {
+    spanId: "s",
+    parentSpanId: null,
+    name: "hermes.turn",
+    startNs: 0,
+    endNs: 1,
+    durationMs: 1,
+    status: null,
+    _attrs: attrs,
+    children: [],
+  };
   const el = document.createElement("div");
   document.body.appendChild(el);
   const r = createRoot(el);

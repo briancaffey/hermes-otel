@@ -387,7 +387,7 @@ class TestLogs:
             LogFilter(events_only=True), T0, T0 + 1
         )
 
-    def test_rows_become_live_store_records(self, monkeypatch):
+    def test_rows_become_local_store_records(self, monkeypatch):
         a = _adapter()
         rows = [
             {

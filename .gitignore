@@ -11,7 +11,7 @@ dashboard-ui/node_modules/
 node_modules/
 dashboard-ui/.esbuild/
 
-# Dashboard live store (shared SQLite ring buffer; runtime, per-machine)
+# Dashboard local store (shared SQLite ring buffer; runtime, per-machine)
 live.db
 live.db-wal
 live.db-shm
@@ -261,3 +261,8 @@ scripts/refactor_check/out/
 # Throwaway venvs of `make ci-floor` / `make ci-newest`
 .venv-floor/
 .venv-newest/
+.parity/
+.parity-*/
+
+# The collector stack's file target writes here (docker-compose/collector/targets/file.yaml)
+docker-compose/collector/out/

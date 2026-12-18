@@ -91,7 +91,7 @@ def build_entry(
         "provides_tools": [],
         "provides_hooks": hooks,
         "provides_middleware": [],
-        # Every backend variable is optional (live-only mode needs none) and
+        # Every backend variable is optional (local-store-only mode needs none) and
         # requires_env gates loading in Hermes, so it must stay empty.
         "requires_env": [],
     }

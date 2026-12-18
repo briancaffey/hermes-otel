@@ -3,6 +3,7 @@
  "entry": {
   "api_key": "signoz-test-key",
   "endpoint": "http://localhost:3301",
+  "metrics_temporality": "cumulative",
   "type": "signoz"
  },
  "gauge": "system.cpu.utilization",

@@ -71,8 +71,17 @@ describe("trace filters in the URL (#281)", () => {
   });
   it("sends the cursor and the kind prefix", () => {
     expect(liveParams(DEFAULT_FILTERS, 50, "123").get("before_ns")).toBe("123");
-    expect(backendParams({ ...DEFAULT_FILTERS, kind: "llm" }, "phx", 50, "9").get("name_prefix")).toBe("llm.");
+    expect(backendParams({ ...DEFAULT_FILTERS, kind: "llm" }, "phx", 50, "9").get("name_prefix")).toBe("hermes.logical_llm_call");
     expect(backendParams(DEFAULT_FILTERS, "phx", 50, "x").get("before_ns")).toBeNull();
+  });
+  it("narrows the cron and subagent kinds by hermes.span_kind (#728)", () => {
+    const cron = backendParams({ ...DEFAULT_FILTERS, kind: "cron" }, "phx");
+    expect(cron.get("name_prefix")).toBe("hermes.turn");
+    expect(cron.get("span_kind")).toBe("cron");
+    const sub = backendParams({ ...DEFAULT_FILTERS, kind: "subagent" }, "phx");
+    expect(sub.get("name_prefix")).toBe("invoke_agent ");
+    expect(sub.get("span_kind")).toBe("subagent");
+    expect(backendParams({ ...DEFAULT_FILTERS, kind: "agent" }, "phx").get("span_kind")).toBeNull();
   });
   it("reads a source's filter support", () => {
     expect(fieldSupport({ name: "server", free_text: "none" }, "kind")).toBe("server");
@@ -99,12 +108,16 @@ describe("metrics explorer in the URL (#284)", () => {
     expect(resolveInstrument(names, "hermes.cost.usage")).toBe("hermes.cost.usage");
     expect(resolveInstrument(names, "hermes.model.usage")).toBe("custom_total");
     expect(resolveInstrument(names, "hw.gpu.utilization")).toBeNull();
-    const hist = [{ name: "hermes_tool_duration_sum" }, { name: "hermes_tool_duration_count" }, { name: "hermes_tool_duration" }];
-    expect(resolveInstrument(hist, "hermes.tool.duration", "_count")).toBe("hermes_tool_duration_count");
-    expect(resolveInstrument(hist, "hermes.tool.duration")).toBe("hermes_tool_duration");
-    const dotted = [{ name: "hermes.tool.duration.sum" }, { name: "hermes.tool.duration.count" }];
-    expect(resolveInstrument(dotted, "hermes.tool.duration", "_count")).toBe("hermes.tool.duration.count");
-    expect(resolveInstrument(dotted, "hermes.tool.duration", "_sum")).toBe("hermes.tool.duration.sum");
+    const hist = [
+      { name: "gen_ai_execute_tool_duration_seconds_sum" },
+      { name: "gen_ai_execute_tool_duration_seconds_count" },
+      { name: "gen_ai_execute_tool_duration" },
+    ];
+    expect(resolveInstrument(hist, "gen_ai.execute_tool.duration", "_count")).toBe("gen_ai_execute_tool_duration_seconds_count");
+    expect(resolveInstrument(hist, "gen_ai.execute_tool.duration")).toBe("gen_ai_execute_tool_duration");
+    const dotted = [{ name: "gen_ai.execute_tool.duration.sum" }, { name: "gen_ai.execute_tool.duration.count" }];
+    expect(resolveInstrument(dotted, "gen_ai.execute_tool.duration", "_count")).toBe("gen_ai.execute_tool.duration.count");
+    expect(resolveInstrument(dotted, "gen_ai.execute_tool.duration", "_sum")).toBe("gen_ai.execute_tool.duration.sum");
   });
   it("picks readable y ticks", () => {
     expect(yTicks(0)).toEqual([0]);
@@ -117,7 +130,7 @@ describe("one row shape for both sources (#281)", () => {
   it("normalises a backend card", () => {
     const t = {
       traceID: "abc",
-      rootTraceName: "agent",
+      rootTraceName: "invoke_agent hermes.session",
       rootServiceName: "hermes-agent",
       startTimeUnixNano: "1700000000000000000",
       durationMs: 1500,
@@ -126,7 +139,7 @@ describe("one row shape for both sources (#281)", () => {
         {
           spans: [
             {
-              name: "agent",
+              name: "invoke_agent hermes.session",
               attributes: [
                 { key: "gen_ai.request.model", value: { stringValue: "nano" } },
                 { key: "gen_ai.usage.total_tokens", value: { intValue: "42" } },
@@ -143,8 +156,8 @@ describe("one row shape for both sources (#281)", () => {
     const r = rowFromBackend(t);
     expect(r).toMatchObject({
       traceId: "abc",
-      rootName: "agent",
-      rootKind: "agent",
+      rootName: "invoke_agent hermes.session",
+      rootKind: "session",
       service: "hermes-agent",
       durationMs: 1500,
       spanCount: 7,
@@ -161,7 +174,7 @@ describe("one row shape for both sources (#281)", () => {
   it("keeps a live row's flags", () => {
     const r = rowFromLive({
       traceId: "t",
-      rootName: "api.x",
+      rootName: "chat x",
       rootKind: "api",
       service: "hermes",
       startNs: 1,

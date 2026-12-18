@@ -62,7 +62,8 @@ class TestValidation:
             "  team: ${COMMON_TEAM}\n"
             "  env: prod\n"
             "  hermes.profile: nope\n"
-            "  tags: [a, b]\n"
+            "  tags: [a, b]\n",
+            encoding="utf-8",
         )
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
             cfg = pc.load_config(path=path)
@@ -118,7 +119,7 @@ class TestSpanProcessor:
             on_pre_tool_call(tool_name="bash", args={"cmd": "ls"}, task_id="t1")
             on_post_tool_call(tool_name="bash", args={"cmd": "ls"}, result="ok", task_id="t1")
             (span,) = pipe.span_exporter.get_finished_spans()
-            assert span.name == "tool.bash"
+            assert span.name == "execute_tool bash"
             assert span.attributes["team"] == "otel"
             assert span.attributes["tool.name"] == "bash"
         finally:
@@ -244,13 +245,13 @@ class TestRecordMetric:
         finally:
             pipe.shutdown()
 
-    def test_live_store_points_carry_the_keys(self):
+    def test_local_store_points_carry_the_keys(self):
         from hermes_otel.testing import attach_pipeline
 
         plugin = __import__("hermes_otel.tracer", fromlist=["HermesOTelPlugin"]).HermesOTelPlugin(
             config=HermesOtelConfig(common_attributes={"team": "otel"})
         )
-        attach_pipeline(plugin, live_active=True)
+        attach_pipeline(plugin, local_store_active=True)
         seen = []
 
         class Store:
@@ -259,7 +260,7 @@ class TestRecordMetric:
 
         from unittest.mock import patch
 
-        with patch("hermes_otel.live_store_registry.get_live_store", return_value=Store()):
+        with patch("hermes_otel.local_store_registry.get_local_store", return_value=Store()):
             plugin.record_metric("session_count", 1, {"platform": "cli"})
         assert seen == [
             ("hermes.session.count", {"profile": "default", "team": "otel", "platform": "cli"})
@@ -275,7 +276,9 @@ class TestSettingsReport:
         monkeypatch.delenv(pc.CONFIG_PATH_ENV, raising=False)
         monkeypatch.setattr(pc, "DURABLE_CONFIG_PATH", tmp_path / "hermes_otel.yaml")
         monkeypatch.setattr(pc, "DEFAULT_CONFIG_PATH", tmp_path / "plugins" / "config.yaml")
-        (tmp_path / "hermes_otel.yaml").write_text("common_attributes:\n  team: otel\n  tier: 2\n")
+        (tmp_path / "hermes_otel.yaml").write_text(
+            "common_attributes:\n  team: otel\n  tier: 2\n", encoding="utf-8"
+        )
         by_key = {f["key"]: f for f in build_settings_report()["fields"]}
         field = by_key["common_attributes"]
         assert field["value"] == {"team": "otel", "tier": 2}

@@ -34,7 +34,7 @@ class _Exporter(InMemorySpanExporter):
 def _config(project: str) -> HermesOtelConfig:
     return HermesOtelConfig(
         project_name=project,
-        dashboard_live=False,
+        local_store_enabled=False,
         probe_backends=False,
         # Spans only: the metric reader and the log exporter are not stubbed.
         backends=(
@@ -131,7 +131,7 @@ class TestReinitByFingerprint:
 
     def test_explicit_endpoint_counts_as_config(self, exporters):
         plugin = HermesOTelPlugin(
-            config=HermesOtelConfig(dashboard_live=False, probe_backends=False)
+            config=HermesOtelConfig(local_store_enabled=False, probe_backends=False)
         )
         assert plugin.init(endpoint="http://phoenix:6006/v1/traces") is True
         first = plugin.pipeline

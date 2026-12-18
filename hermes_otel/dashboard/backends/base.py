@@ -413,7 +413,7 @@ class StructuredFilter:
     # Renaming the field is a UI change; until then this is the contract, and
     # ``span_matches`` re-checks it as an exact match.
     name_regex: Optional[str] = None
-    # The kind filter (#292): a span-name prefix such as ``tool.`` or ``agent``.
+    # The kind filter (#292): a span-name prefix such as ``execute_tool `` or ``hermes.turn``.
     # Every backend can express a prefix (a regex anchor, ``like 'x%'``, a
     # substring plus a client-side check); a regex only some could.
     name_prefix: Optional[str] = None
@@ -730,7 +730,7 @@ class BackendAdapter:
         is merged over every adapter's set (``__init_subclass__``)."""
         return self._helper_reads.headers() if self._helper_reads is not None else {}
 
-    # ── metrics (same shapes as the live store's endpoints) ───────────
+    # ── metrics (same shapes as the local store's endpoints) ───────────
     def metric_names(self, start_s: int, end_s: int) -> List[Dict[str, Any]]:
         """``[{name, count?, lastTs?}]`` for instruments with data in the window."""
         raise NotImplementedError
@@ -747,7 +747,7 @@ class BackendAdapter:
         """``{name, agg, bucketS, buckets: [ns...], series: {label: [v|null...]}, points}``."""
         raise NotImplementedError
 
-    # ── logs (same record shape as the live store: level, logger, body, ─
+    # ── logs (same record shape as the local store: level, logger, body, ─
     # ── time_unix_nano, trace_id, session_id, plus since #268 span_id, ───
     # ── severity_number, event_name and attributes) ──────────────────────
     def logs_search(
@@ -796,6 +796,10 @@ LOG_ROW_KEYS = (
 )
 
 
+#: Where NeMo Relay puts a log record's name (dotted, and as OpenObserve stores it).
+_MARK_NAME_KEYS = ("nemo_relay.mark.name", "nemo_relay_mark_name")
+
+
 def finish_log_row(row: Dict[str, Any], extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Normalise one adapter row: OTel level spelling, severity number, the
     event name and the leftover fields under ``attributes`` (#268)."""
@@ -810,7 +814,13 @@ def finish_log_row(row: Dict[str, Any], extra: Optional[Dict[str, Any]] = None) 
             continue
         attrs.setdefault(str(k), v)
     event_name = (
-        row.get("event_name") or attrs.pop("event_name", None) or attrs.pop("event.name", None)
+        row.get("event_name")
+        or attrs.pop("event_name", None)
+        or attrs.pop("event.name", None)
+        # NeMo Relay names its log records (``llm.chunk``, ``skill.load``) in
+        # a mark attribute and leaves the body empty (#747); the name stays in
+        # the attributes too, where Relay put it.
+        or next((attrs[k] for k in _MARK_NAME_KEYS if attrs.get(k)), None)
     )
     row["event_name"] = str(event_name) if event_name else None
     row["attributes"] = attrs
@@ -856,7 +866,7 @@ class LogColumns:
 
 
 def log_row(raw: Dict[str, Any], cols: LogColumns, *, time_ns: int) -> Dict[str, Any]:
-    """One raw backend log row → the live store's record shape (#514): the
+    """One raw backend log row → the local store's record shape (#514): the
     fields from the columns ``cols`` names (the first non-empty of a fallback
     tuple), ``time_ns`` as the time, and every other key of ``raw`` through
     :func:`finish_log_row`, which spells the level the OTel way, fills a

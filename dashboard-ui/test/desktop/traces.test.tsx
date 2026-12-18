@@ -1,4 +1,4 @@
-// The Desktop Traces view: the search over the live store and a backend,
+// The Desktop Traces view: the search over the local store and a backend,
 // rendered against fixture routes.
 import React from "react";
 import { act } from "react";
@@ -27,7 +27,7 @@ const LIVE_PAGE = {
   next_before_ns: 123,
 };
 
-const ROUTES = { "/live/status": LIVE_STATUS, "/status": STATUS, "/live/traces": LIVE_PAGE };
+const ROUTES = { "/local/status": LIVE_STATUS, "/status": STATUS, "/local/traces": LIVE_PAGE };
 
 /** The last request to a route, as its query parameters. */
 function lastQuery(calls: string[], route: string): Record<string, string> {
@@ -48,7 +48,7 @@ async function typeInto(m: Mounted, label: string, value: string, enter = true) 
   await m.settle();
 }
 
-describe("Traces view, live store", () => {
+describe("Traces view, local store", () => {
   it("lists a page of turns with their figures, the count and the paging state", async () => {
     serve(ROUTES);
     view = await mount(<TracesView />);
@@ -64,11 +64,11 @@ describe("Traces view, live store", () => {
     const { calls } = serve(ROUTES);
     view = await mount(<TracesView />);
     await click(view, "Errors");
-    expect(lastQuery(calls, "/live/traces").status).toBe("error");
+    expect(lastQuery(calls, "/local/traces").status).toBe("error");
     expect(view.text()).toContain("errors only");
     expect(view.text()).toContain("matching in the last 1h");
     await click(view, "Remove errors only");
-    expect(lastQuery(calls, "/live/traces").status).toBeUndefined();
+    expect(lastQuery(calls, "/local/traces").status).toBeUndefined();
     expect(view.text()).not.toContain("errors only");
   });
 
@@ -78,10 +78,10 @@ describe("Traces view, live store", () => {
     await typeInto(view, "Search text", "deploy", false);
     await act(async () => void (await new Promise((r) => setTimeout(r, 450))));
     await view.settle();
-    expect(lastQuery(calls, "/live/traces").text).toBe("deploy");
+    expect(lastQuery(calls, "/local/traces").text).toBe("deploy");
     await typeInto(view, "Model", "nano");
     await typeInto(view, "Minimum duration (ms)", "250");
-    const q = lastQuery(calls, "/live/traces");
+    const q = lastQuery(calls, "/local/traces");
     expect(q.model).toBe("nano");
     expect(q.min_duration_ms).toBe("250");
     expect(view.el.querySelector('[aria-label="More filters, 2 set"]')).not.toBeNull();
@@ -93,17 +93,17 @@ describe("Traces view, live store", () => {
     const { calls } = serve(ROUTES);
     view = await mount(<TracesView />);
     await click(view, "Older");
-    expect(lastQuery(calls, "/live/traces").before_ns).toBe("123");
+    expect(lastQuery(calls, "/local/traces").before_ns).toBe("123");
     expect(view.text()).toContain("older page, not following");
     await click(view, "Newest");
-    expect(lastQuery(calls, "/live/traces").before_ns).toBeUndefined();
+    expect(lastQuery(calls, "/local/traces").before_ns).toBeUndefined();
   });
 
   it("opens a turn in the inspector, and a trace by its id", async () => {
     serve(ROUTES);
     view = await mount(<TracesView />);
     await click(view, /llm\.chat/);
-    expect($openTrace.get()).toMatchObject({ traceId: "t2", source: "live" });
+    expect($openTrace.get()).toMatchObject({ traceId: "t2", source: "local" });
     await typeInto(view, "Trace id", "abc123");
     expect($openTrace.get()).toMatchObject({ traceId: "abc123", row: null });
   });
@@ -112,31 +112,31 @@ describe("Traces view, live store", () => {
     const { calls } = serve(ROUTES);
     $traceFilters.set({ ...DEFAULT_FILTERS, session: "sess-9" });
     view = await mount(<TracesView />);
-    expect(lastQuery(calls, "/live/traces").session).toBe("sess-9");
+    expect(lastQuery(calls, "/local/traces").session).toBe("sess-9");
     expect(view.text()).toContain("session sess-9");
   });
 
   it("hides keep-alive pings unless asked, and says when they are all that matched", async () => {
-    serve({ ...ROUTES, "/live/traces": { traces: [liveTrace({ rootName: "MCP send ping", rootKind: "other" })], total: 1 } });
+    serve({ ...ROUTES, "/local/traces": { traces: [liveTrace({ rootName: "MCP send ping", rootKind: "other" })], total: 1 } });
     view = await mount(<TracesView />);
     expect(view.text()).toContain("Only keep-alive pings matched");
     expect(view.text()).toContain("(1 hidden)");
   });
 
   it("says when there is nothing yet, and reads a failed search as an error", async () => {
-    serve({ ...ROUTES, "/live/traces": { traces: [], total: 0 } });
+    serve({ ...ROUTES, "/local/traces": { traces: [], total: 0 } });
     view = await mount(<TracesView />);
     expect(view.text()).toContain("No traces yet");
     view.unmount();
-    serve({ ...ROUTES, "/live/traces": new Error('503: {"detail":"store busy"}') });
+    serve({ ...ROUTES, "/local/traces": new Error('503: {"detail":"store busy"}') });
     view = await mount(<TracesView />);
     expect(view.el.querySelector("[role=alert]")?.textContent).toContain("store busy");
   });
 
-  it("says so when the live store is off", async () => {
-    serve({ ...ROUTES, "/live/status": { live: false, reason: "dashboard_live is false" } });
+  it("says so when the local store is off", async () => {
+    serve({ ...ROUTES, "/local/status": { live: false, reason: "local_store_enabled is false" } });
     view = await mount(<TracesView />);
-    expect(view.text()).toContain("The live store is off");
+    expect(view.text()).toContain("The local store is off");
   });
 });
 

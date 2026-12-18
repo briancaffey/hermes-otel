@@ -29,14 +29,14 @@ describe("queryString", () => {
 });
 
 describe("createClient: routes", () => {
-  it("reads the live store under /live and a backend without the prefix, with backend=", async () => {
+  it("reads the local store under /local and a backend without the prefix, with backend=", async () => {
     const { calls, client } = recorder({ logs: [], names: [], loggers: [] });
-    await client.logs("live", DEFAULT_LOG_FILTERS, 100);
+    await client.logs("local", DEFAULT_LOG_FILTERS, 100);
     await client.logs("signoz", DEFAULT_LOG_FILTERS, 100);
-    await client.metricNames("live", 1);
+    await client.metricNames("local", 1);
     await client.metricNames("signoz", 24);
     await client.loggers("signoz", 24);
-    expect(calls.map((c) => c.path)).toEqual(["/live/logs/search", "/logs/search", "/live/metrics/names", "/metrics/names", "/loggers"]);
+    expect(calls.map((c) => c.path)).toEqual(["/local/logs/search", "/logs/search", "/local/metrics/names", "/metrics/names", "/loggers"]);
     expect(calls[0].q).not.toContain("backend=");
     expect(calls[1].q).toContain("backend=signoz");
     expect(calls[3].q).toBe("?lookback_hours=24&backend=signoz");
@@ -44,7 +44,7 @@ describe("createClient: routes", () => {
 
   it("asks /status for the selected backend and nothing for live", async () => {
     const { calls, client } = recorder();
-    await client.status("live");
+    await client.status("local");
     await client.status("phoenix");
     expect(calls).toEqual([
       { path: "/status", q: "" },
@@ -56,14 +56,14 @@ describe("createClient: routes", () => {
     const { calls, client } = recorder();
     await client.liveTrace("a/b");
     await client.backendTrace("jaeger", "a/b");
-    expect(calls[0].path).toBe("/live/traces/a%2Fb");
+    expect(calls[0].path).toBe("/local/traces/a%2Fb");
     expect(calls[1]).toEqual({ path: "/traces/a%2Fb", q: "?backend=jaeger" });
   });
 
   it("sends group_by only when a metric query groups", async () => {
     const { calls, client } = recorder({});
-    await client.metricQuery("live", { name: "hermes.token.usage", agg: "sum", lookbackHours: 1, bucketS: 15 });
-    await client.metricQuery("live", { name: "hermes.token.usage", agg: "sum", groupBy: "model", lookbackHours: 1, bucketS: 15 });
+    await client.metricQuery("local", { name: "hermes.token.usage", agg: "sum", lookbackHours: 1, bucketS: 15 });
+    await client.metricQuery("local", { name: "hermes.token.usage", agg: "sum", groupBy: "model", lookbackHours: 1, bucketS: 15 });
     expect(calls[0].q).toBe("?name=hermes.token.usage&agg=sum&lookback_hours=1&bucket_s=15");
     expect(calls[1].q).toContain("group_by=model");
   });
@@ -79,7 +79,7 @@ describe("createClient: routes", () => {
 describe("createClient: page shapes", () => {
   const liveRow = (id: string, startNs: number) => ({ traceId: id, rootName: "agent", startNs, endNs: startNs + 1, durationMs: 1, spanCount: 3 });
 
-  it("takes the live store's cursor, else the last row's start when the page is full", async () => {
+  it("takes the local store's cursor, else the last row's start when the page is full", async () => {
     const full = recorder({ traces: [liveRow("a", 30), liveRow("b", 20)], total: 9, has_more: true });
     const page = await full.client.liveTraces(DEFAULT_FILTERS, 2);
     expect(page.rows.map((r) => r.traceId)).toEqual(["a", "b"]);
@@ -101,7 +101,7 @@ describe("createClient: page shapes", () => {
   it("drops exact repeats in a page of logs", async () => {
     const row = { time_unix_nano: 5, logger: "x", body: "same" };
     const { client } = recorder({ logs: [row, { ...row }], has_more: true, next_before_ns: 5 });
-    const page = await client.logs("live", DEFAULT_LOG_FILTERS, 100);
+    const page = await client.logs("local", DEFAULT_LOG_FILTERS, 100);
     expect(page.logs).toHaveLength(1);
     expect(page).toMatchObject({ hasMore: true, nextBefore: "5" });
   });
@@ -109,7 +109,7 @@ describe("createClient: page shapes", () => {
 
 describe("traceLogParams", () => {
   it("searches the trace's own window with five minutes of margin", () => {
-    const p = traceLogParams("live", "abc", [1_000_000_000_000, 1_060_000_000_000]);
+    const p = traceLogParams("local", "abc", [1_000_000_000_000, 1_060_000_000_000]);
     expect(p.get("trace_id")).toBe("abc");
     expect(p.get("start_s")).toBe("700");
     expect(p.get("end_s")).toBe("1360");

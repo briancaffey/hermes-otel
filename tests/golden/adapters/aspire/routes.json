@@ -138,7 +138,7 @@
          {
           "traceId": "ab43116e1d6d4a1a449db547c36ca808",
           "spanId": "aaaa000000000001",
-          "name": "tool.terminal",
+          "name": "execute_tool terminal",
           "kind": 1,
           "startTimeUnixNano": "1791750001500000000",
           "endTimeUnixNano": "1791750002620770000",
@@ -165,7 +165,7 @@
          {
           "traceId": "ab43116e1d6d4a1a449db547c36ca808",
           "spanId": "aaaa000000000002",
-          "name": "tool.read_file",
+          "name": "execute_tool read_file",
           "kind": 1,
           "startTimeUnixNano": "1791750003000000000",
           "endTimeUnixNano": "1791750003003595000",
@@ -237,7 +237,7 @@
          {
           "traceId": "ab43116e1d6d4a1a449db547c36ca808",
           "spanId": "aaaa000000000001",
-          "name": "tool.terminal",
+          "name": "execute_tool terminal",
           "kind": 1,
           "startTimeUnixNano": "1791750001500000000",
           "endTimeUnixNano": "1791750002620770000",
@@ -264,7 +264,7 @@
          {
           "traceId": "ab43116e1d6d4a1a449db547c36ca808",
           "spanId": "aaaa000000000002",
-          "name": "tool.read_file",
+          "name": "execute_tool read_file",
           "kind": 1,
           "startTimeUnixNano": "1791750003000000000",
           "endTimeUnixNano": "1791750003003595000",
@@ -439,7 +439,7 @@
          {
           "traceId": "5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1",
           "spanId": "aaaa000000000001",
-          "name": "tool.terminal",
+          "name": "execute_tool terminal",
           "kind": 1,
           "startTimeUnixNano": "1791749401500000000",
           "endTimeUnixNano": "1791749402620770000",
@@ -466,7 +466,7 @@
          {
           "traceId": "5e0ef1f1f6ab4b5eb8c5c7e6a0d3c2b1",
           "spanId": "aaaa000000000002",
-          "name": "tool.read_file",
+          "name": "execute_tool read_file",
           "kind": 1,
           "startTimeUnixNano": "1791749403000000000",
           "endTimeUnixNano": "1791749403003595000",

@@ -79,7 +79,7 @@ export const fetchJSON: (url: string, opts?: any) => Promise<any> = hostFetch
       throw new Error("0: dashboard SDK unavailable");
     };
 
-/** `fetchJSON` for a plugin route: `api("/live/status", {limit: 5})`. */
+/** `fetchJSON` for a plugin route: `api("/local/status", {limit: 5})`. */
 export function api(path: string, params?: ApiParams): Promise<any> {
   return fetchJSON(`${API}${path}${queryString(params)}`);
 }

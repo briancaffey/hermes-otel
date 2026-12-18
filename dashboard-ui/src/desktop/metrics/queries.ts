@@ -1,5 +1,5 @@
 // The Metrics view's data: the instrument catalogue, the overview panels and
-// the explorer's one query. Every bucket is computed by the server (live store
+// the explorer's one query. Every bucket is computed by the server (local store
 // or backend); nothing is aggregated here. No query keeps the previous answer
 // while a new key loads: figures from another range or instrument would be
 // shown under the wrong label.
@@ -43,7 +43,7 @@ export type Overview = { data: PanelData; errors: Partial<Record<PanelKey, unkno
  * keeps its error and the others still draw; an instrument the source never
  * recorded is null.
  */
-export function useOverview(source: string, range: Range, names: MetricName[] | undefined, isLive: boolean) {
+export function useOverview(source: string, range: Range, names: MetricName[] | undefined, isLocal: boolean) {
   const scope = useScope();
   const catalogue = (names || []).map((n) => n.name).join(",");
   return useQuery<Overview>({
@@ -52,7 +52,7 @@ export function useOverview(source: string, range: Range, names: MetricName[] | 
       const out: Overview = { data: {}, errors: {} };
       await Promise.all(
         PANEL_QUERIES.map(async (def) => {
-          const req = panelRequest(names || [], def, isLive);
+          const req = panelRequest(names || [], def, isLocal);
           out.data[def.key] = null;
           if (!req) return;
           try {

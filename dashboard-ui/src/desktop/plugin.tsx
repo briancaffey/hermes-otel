@@ -19,6 +19,7 @@ import { PANE_ID, PLUGIN_ID, ROUTE, bind } from "./host";
 import { Page } from "./page";
 import { CSS, STYLE_ID } from "./styles";
 import { SessionPane } from "./surfaces/pane";
+import { managePane, resetPane } from "./surfaces/pane-presence";
 import { registerSettings } from "./surfaces/settings";
 import { StatusItem } from "./surfaces/statusbar";
 
@@ -52,10 +53,16 @@ export default {
     ctx.registerMany([
       { id: "page", area: ROUTES_AREA, title: "OpenTelemetry", data: { path: ROUTE }, render: () => <Page /> },
       { id: "nav", area: SIDEBAR_NAV_AREA, order: 60, data: { path: ROUTE, label: "OpenTelemetry", codicon: "broadcast" } },
-      { id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => <SessionPane /> },
       { id: "status", area: STATUSBAR_AREAS.right, order: 85, render: () => <StatusItem /> },
       ...commands(),
     ]);
+    // The pane is registered apart: it is taken away while the page is on screen.
+    if (typeof ctx.register === "function") {
+      managePane(() => ctx.register({ id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => <SessionPane /> }));
+      ctx.onDispose?.(resetPane);
+    } else {
+      ctx.registerMany([{ id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => <SessionPane /> }]);
+    }
     registerSettings(ctx);
   },
 };

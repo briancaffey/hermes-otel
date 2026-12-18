@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { host } from "@hermes/plugin-sdk";
 
-import { LIVE } from "../../src/core/params";
+import { LOCAL } from "../../src/core/params";
 import { $source } from "../../src/desktop/state";
 import { SetupView } from "../../src/desktop/views/setup";
 import { serve } from "../desktop-harness";
@@ -16,7 +16,7 @@ let view: Mounted | null = null;
 afterEach(() => {
   view?.unmount();
   view = null;
-  $source.set(LIVE);
+  $source.set(LOCAL);
   host.state.viewport.narrow.set(false);
 });
 
@@ -115,8 +115,8 @@ describe("Setup view", () => {
   it("filters the options across sections", async () => {
     serve(ROUTES);
     view = await mount(<SetupView />);
-    await search(view, "live store");
-    expect(view.text()).toContain("dashboard_live");
+    await search(view, "local store");
+    expect(view.text()).toContain("local_store_enabled");
     expect(view.text()).not.toContain("sample_rate");
     await search(view, "nothing like this");
     expect(view.text()).toContain("No setting matches");

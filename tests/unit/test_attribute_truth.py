@@ -57,7 +57,7 @@ class TestProviderIsNeverThePlatform:
         hooks.on_session_start(session_id="s", model="m", platform="telegram")
         _api("s", "t1", provider="anthropic", response_model="claude-x")
         _end("s", platform="telegram")
-        agent = _one(exporter.get_finished_spans(), "agent")
+        agent = _one(exporter.get_finished_spans(), "hermes.turn")
         a = dict(agent.attributes)
         assert a["hermes.platform"] == "telegram"
         assert a["gen_ai.provider.name"] == a["gen_ai.system"] == a["llm.provider"] == "anthropic"
@@ -69,7 +69,7 @@ class TestProviderIsNeverThePlatform:
         exporter, _ = inmemory_otel_setup
         hooks.on_session_start(session_id="s", model="m", platform="cli")
         _end("s")
-        a = dict(_one(exporter.get_finished_spans(), "agent").attributes)
+        a = dict(_one(exporter.get_finished_spans(), "hermes.turn").attributes)
         assert a["hermes.platform"] == "cli"
         for key in (
             "llm.provider",
@@ -100,7 +100,7 @@ class TestProviderIsNeverThePlatform:
             platform="cli",
         )
         _end("s")
-        llm = dict(_one(exporter.get_finished_spans(), "llm.m").attributes)
+        llm = dict(_one(exporter.get_finished_spans(), "hermes.turn").attributes)
         # The pre-call attributes had no provider; the post-call ones report what the API said.
         assert llm["gen_ai.provider.name"] == llm["llm.provider"] == "openrouter"
         assert llm["gen_ai.response.model"] == "m-v2"
@@ -130,7 +130,7 @@ class TestNoPlaceholders:
         _api("s", "t1", response_model=None)
         _api("s", "t2", response_model="m-served")
         _end("s")
-        spans = [s for s in exporter.get_finished_spans() if s.name == "api.m"]
+        spans = [s for s in exporter.get_finished_spans() if s.name == "chat m"]
         assert "gen_ai.response.model" not in spans[0].attributes
         assert spans[1].attributes["gen_ai.response.model"] == "m-served"
 
@@ -143,7 +143,11 @@ class TestNoPlaceholders:
             parent_session_id="p", child_session_id="c", child_status="completed"
         )
         _end("p")
-        span = _one(exporter.get_finished_spans(), "subagent")
+        (span,) = [
+            s
+            for s in exporter.get_finished_spans()
+            if s.attributes.get("hermes.span_kind") == "subagent"
+        ]
         assert "hermes.subagent.role" not in span.attributes
         assert "gen_ai.agent.name" not in span.attributes
         labels = next(
@@ -160,7 +164,7 @@ class TestNoPlaceholders:
             command="ls", choice="once", turn_id=turn, tool_call_id="tc"
         )
         _end("s")
-        span = _one(exporter.get_finished_spans(), "approval")
+        span = _one(exporter.get_finished_spans(), "hermes.approval")
         assert "hermes.approval.pattern_key" not in span.attributes
         assert span.attributes["hermes.approval.choice"] == "once"
 
@@ -170,7 +174,7 @@ class TestReportedTurnOutcome:
         exporter, _ = inmemory_otel_setup
         hooks.on_session_start(session_id="s", model="m", platform="cli")
         _end("s", completed=True, failed=True, turn_exit_reason="session_persistence_failed")
-        agent = _one(exporter.get_finished_spans(), "agent")
+        agent = _one(exporter.get_finished_spans(), "hermes.turn")
         a = dict(agent.attributes)
         assert a["hermes.session.failed"] is True
         assert a["hermes.turn.final_status"] == "failed"
@@ -181,7 +185,7 @@ class TestReportedTurnOutcome:
         exporter, _ = inmemory_otel_setup
         hooks.on_session_start(session_id="s", model="m", platform="cli")
         _end("s", turn_exit_reason="completed")
-        agent = _one(exporter.get_finished_spans(), "agent")
+        agent = _one(exporter.get_finished_spans(), "hermes.turn")
         assert agent.attributes["hermes.turn.final_status"] == "completed"
         assert agent.attributes["hermes.session.failed"] is False
         assert agent.status.status_code.name == "OK"
@@ -190,7 +194,7 @@ class TestReportedTurnOutcome:
         exporter, _ = inmemory_otel_setup
         hooks.on_session_start(session_id="s", model="m", platform="cli")
         _end("s", completed=False, interrupted=True, turn_exit_reason="interrupted_by_user")
-        agent = _one(exporter.get_finished_spans(), "agent")
+        agent = _one(exporter.get_finished_spans(), "hermes.turn")
         assert agent.attributes["hermes.turn.final_status"] == "interrupted"
         assert agent.attributes["hermes.turn.exit_reason"] == "interrupted_by_user"
         assert agent.status.status_code.name == "OK"

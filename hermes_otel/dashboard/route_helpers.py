@@ -1,5 +1,5 @@
 """Helpers shared by the dashboard's route modules (``plugin_api`` for the
-backend routes, ``live_api`` for the live store): plugin-module import,
+backend routes, ``local_api`` for the local store): plugin-module import,
 query windows and the bucket-count guard (#403)."""
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def window_ns(
 def check_bucket_count(start_ns: int, end_ns: int, bucket_s: int) -> None:
     """422 when a window / bucket pair would produce more than ``MAX_BUCKETS``
     buckets (``bucket_s=1`` over a year is 31.5 M per series, #290). Shared by
-    the live and the backend metric routes."""
+    the local store's and the backend metric routes."""
     n = (int(end_ns) - int(start_ns)) // (max(1, int(bucket_s)) * 1_000_000_000) + 1
     if n > MAX_BUCKETS:
         raise HTTPException(

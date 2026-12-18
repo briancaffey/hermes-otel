@@ -15,7 +15,7 @@ class TestToolTargetAttributes:
         on_post_tool_call(
             tool_name="read", args={"path": "/tmp/foo.txt"}, result="contents", task_id="t1"
         )
-        span = _span_by_name(exporter.get_finished_spans(), "tool.read")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool read")
         assert span.attributes["hermes.tool.target"] == "/tmp/foo.txt"
 
     def test_target_attribute_from_file_path(self, inmemory_otel_setup):
@@ -24,21 +24,21 @@ class TestToolTargetAttributes:
         on_post_tool_call(
             tool_name="edit", args={"file_path": "/etc/hosts"}, result="ok", task_id="t1"
         )
-        span = _span_by_name(exporter.get_finished_spans(), "tool.edit")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool edit")
         assert span.attributes["hermes.tool.target"] == "/etc/hosts"
 
     def test_command_attribute_from_command(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         on_pre_tool_call(tool_name="bash", args={"command": "ls -la"}, task_id="t1")
         on_post_tool_call(tool_name="bash", args={"command": "ls -la"}, result="ok", task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.bash")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool bash")
         assert span.attributes["hermes.tool.command"] == "ls -la"
 
     def test_no_target_or_command_when_absent(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         on_pre_tool_call(tool_name="noop", args={"foo": "bar"}, task_id="t1")
         on_post_tool_call(tool_name="noop", args={"foo": "bar"}, result="ok", task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.noop")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool noop")
         assert "hermes.tool.target" not in span.attributes
         assert "hermes.tool.command" not in span.attributes
 
@@ -48,21 +48,21 @@ class TestToolOutcomeAttribute:
         exporter, _ = inmemory_otel_setup
         on_pre_tool_call(tool_name="bash", args={}, task_id="t1")
         on_post_tool_call(tool_name="bash", args={}, result="ok", task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.bash")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool bash")
         assert span.attributes["hermes.tool.outcome"] == "completed"
 
     def test_error_on_error_result(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         on_pre_tool_call(tool_name="bash", args={}, task_id="t1")
         on_post_tool_call(tool_name="bash", args={}, result='{"error": "boom"}', task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.bash")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool bash")
         assert span.attributes["hermes.tool.outcome"] == "error"
 
     def test_explicit_status_overrides(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         on_pre_tool_call(tool_name="bash", args={}, task_id="t1")
         on_post_tool_call(tool_name="bash", args={}, result='{"status": "timeout"}', task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.bash")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool bash")
         assert span.attributes["hermes.tool.outcome"] == "timeout"
 
     def test_lifecycle_timeout_overrides_plain_result(self, inmemory_otel_setup):
@@ -76,7 +76,7 @@ class TestToolOutcomeAttribute:
             status="timeout",
             error_type="tool_timeout",
         )
-        span = _span_by_name(exporter.get_finished_spans(), "tool.terminal")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool terminal")
         assert span.attributes["hermes.tool.outcome"] == "timeout"
 
     def test_floor_block_keeps_span_status_ok(self, inmemory_otel_setup):
@@ -96,7 +96,7 @@ class TestToolOutcomeAttribute:
             status="error",
             error_type="tool_error",
         )
-        span = _span_by_name(exporter.get_finished_spans(), "tool.terminal")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool terminal")
         assert span.attributes["hermes.tool.outcome"] == "blocked"
         assert span.status.status_code == StatusCode.OK
 
@@ -107,7 +107,7 @@ class TestToolOutcomeAttribute:
         exporter, _ = inmemory_otel_setup
         on_pre_tool_call(tool_name="bash", args={}, task_id="t1")
         on_post_tool_call(tool_name="bash", args={}, result='{"status": "timeout"}', task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.bash")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool bash")
         assert span.status.status_code == StatusCode.OK
 
     def test_error_flips_span_status(self, inmemory_otel_setup):
@@ -116,7 +116,7 @@ class TestToolOutcomeAttribute:
         exporter, _ = inmemory_otel_setup
         on_pre_tool_call(tool_name="bash", args={}, task_id="t1")
         on_post_tool_call(tool_name="bash", args={}, result='{"error": "boom"}', task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.bash")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool bash")
         assert span.status.status_code == StatusCode.ERROR
 
 
@@ -126,7 +126,7 @@ class TestSkillNameInference:
         args = {"path": "/repo/skills/monitor/SKILL.md"}
         on_pre_tool_call(tool_name="read", args=args, task_id="t1")
         on_post_tool_call(tool_name="read", args=args, result="ok", task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.read")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool read")
         assert span.attributes["hermes.skill.name"] == "monitor"
 
     def test_no_skill_on_regular_path(self, inmemory_otel_setup):
@@ -134,7 +134,7 @@ class TestSkillNameInference:
         args = {"path": "/tmp/scratch.txt"}
         on_pre_tool_call(tool_name="read", args=args, task_id="t1")
         on_post_tool_call(tool_name="read", args=args, result="ok", task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.read")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool read")
         assert "hermes.skill.name" not in span.attributes
 
     def test_no_skill_on_optional_skills_references(self, inmemory_otel_setup):
@@ -143,7 +143,7 @@ class TestSkillNameInference:
         args = {"path": "/repo/optional-skills/monitor/references/api.md"}
         on_pre_tool_call(tool_name="read", args=args, task_id="t1")
         on_post_tool_call(tool_name="read", args=args, result="ok", task_id="t1")
-        span = _span_by_name(exporter.get_finished_spans(), "tool.read")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool read")
         assert "hermes.skill.name" not in span.attributes
 
 
@@ -178,7 +178,7 @@ class TestGitCommitAttribute:
             "git add . && git commit -m 'add note'",
             '{"output": "[main 1234abc] add note", "exit_code": 0}',
         )
-        span = _span_by_name(exporter.get_finished_spans(), "tool.terminal")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool terminal")
         assert span.attributes["hermes.tool.git_commit"] is True
         assert span.attributes["hermes.tool.outcome"] == "completed"
 
@@ -189,13 +189,42 @@ class TestGitCommitAttribute:
             "git commit -m 'x'",
             '{"output": "nothing to commit, working tree clean", "exit_code": 1}',
         )
-        span = _span_by_name(exporter.get_finished_spans(), "tool.terminal")
+        span = _span_by_name(exporter.get_finished_spans(), "execute_tool terminal")
         assert "hermes.tool.git_commit" not in span.attributes
 
     def test_absent_for_other_commands_and_other_tools(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         self._call("terminal", "git commit-tree HEAD^{tree}", '{"output": "", "exit_code": 0}', "a")
         self._call("read_file", "git commit -m x", '{"output": "", "exit_code": 0}', "b")
-        for name in ("tool.terminal", "tool.read_file"):
+        for name in ("execute_tool terminal", "execute_tool read_file"):
             span = _span_by_name(exporter.get_finished_spans(), name)
             assert "hermes.tool.git_commit" not in span.attributes
+
+
+class TestRefusedBeforeThePreHook:
+    """Hermes reports some refused calls with post_tool_call only (#754)."""
+
+    def test_post_alone_still_records_the_call(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        result = (
+            '{"error": "tool_call to \'todo_list\' failed argument validation at '
+            'arguments.todos[2] (required). The tool was NOT invoked."}'
+        )
+        on_post_tool_call(
+            tool_name="tool_call",
+            args={"calls": [{"name": "todo_list"}]},
+            result=result,
+            task_id="t1",
+            tool_call_id="call-refused",
+            status="blocked",
+        )
+        spans = [s for s in exporter.get_finished_spans() if s.name == "execute_tool tool_call"]
+        assert len(spans) == 1
+        assert spans[0].attributes["gen_ai.tool.call.id"] == "call-refused"
+        assert spans[0].attributes["hermes.tool.outcome"] == "blocked"
+
+    def test_a_normal_call_gets_one_span(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        on_pre_tool_call(tool_name="read", args={}, task_id="t1", tool_call_id="c1")
+        on_post_tool_call(tool_name="read", args={}, result="ok", task_id="t1", tool_call_id="c1")
+        assert [s.name for s in exporter.get_finished_spans()].count("execute_tool read") == 1

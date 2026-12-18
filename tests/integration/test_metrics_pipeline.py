@@ -362,15 +362,16 @@ class TestGenAISpecMetrics:
         assert pts[0].sum == pytest.approx(0.5)
         assert pts[0].attributes.get("gen_ai.operation.name") == "chat"
 
-    def test_tool_duration_stays_milliseconds(self, inmemory_otel_with_metrics):
+    def test_tool_duration_is_seconds_only(self, inmemory_otel_with_metrics):
         _, metric_reader, _ = inmemory_otel_with_metrics
         on_pre_tool_call(tool_name="bash", args={}, task_id="t1")
         on_post_tool_call(tool_name="bash", args={}, result="ok", task_id="t1")
 
-        tool = _get_metric(metric_reader, "hermes.tool.duration")
+        tool = _get_metric(metric_reader, "gen_ai.execute_tool.duration")
         assert tool is not None
-        # The hermes.* duration histogram keeps ms for backward compatibility.
-        assert tool.unit == "ms"
+        assert tool.unit == "s"
+        # The ms histogram was removed in 2.0.
+        assert _get_metric(metric_reader, "hermes.tool.duration") is None
 
     def test_agent_token_usage_on_session_end(self, inmemory_otel_with_metrics):
         _, metric_reader, _ = inmemory_otel_with_metrics
@@ -409,7 +410,7 @@ class TestToolDurationMetric:
         on_pre_tool_call(tool_name="bash", args={}, task_id="t1")
         on_post_tool_call(tool_name="bash", args={}, result="ok", task_id="t1")
 
-        metric = _get_metric(metric_reader, "hermes.tool.duration")
+        metric = _get_metric(metric_reader, "gen_ai.execute_tool.duration")
         assert metric is not None
         # Should have at least one data point
         assert len(metric.data.data_points) > 0
@@ -713,13 +714,12 @@ class TestDisableMetrics:
         )
 
     def test_disabled_instrument_is_absent_from_the_reader(self, reader_for):
-        reader = reader_for("tool.duration")
+        reader = reader_for("tool.duration.s")
         on_session_start(session_id="s1", model="gpt-4", platform="cli")
         self._tool_call()
         _api_call()
-        assert _get_metric(reader, "hermes.tool.duration") is None
-        # the seconds twin and everything else still land
-        assert _get_metric(reader, "gen_ai.execute_tool.duration") is not None
+        assert _get_metric(reader, "gen_ai.execute_tool.duration") is None
+        # everything else still lands
         assert _get_metric_value(reader, "hermes.token.usage") == 150
         assert _get_metric_value(reader, "hermes.session.count") == 1
 

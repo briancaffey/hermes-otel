@@ -73,7 +73,7 @@ ROOT = _span(
 )
 TOOL = _span(
     "d7e786e4c9365323",
-    "tool.terminal",
+    "execute_tool terminal",
     "2026-10-11T21:38:21.382649Z",
     "2026-10-11T21:38:22.294476Z",
     "36db3ca3f8aec389",
@@ -82,7 +82,7 @@ TOOL = _span(
 )
 FAILED = _span(
     "aaaa000000000002",
-    "tool.read_file",
+    "execute_tool read_file",
     "2026-10-11T21:38:22.500000Z",
     "2026-10-11T21:38:22.503000Z",
     "36db3ca3f8aec389",
@@ -194,7 +194,7 @@ class TestQuery:
             "value": "s1",
         } in conds
         # The tool filter is the span name, which every Agenta version keeps (#630).
-        assert {"field": "span_name", "operator": "is", "value": "tool.terminal"} in conds
+        assert {"field": "span_name", "operator": "is", "value": "execute_tool terminal"} in conds
         assert not any(c.get("key") == "tool.name" for c in conds)
         assert {
             "field": "attributes",
@@ -314,9 +314,9 @@ class TestRows:
             [{"count": 2, "spans": [FAILED, TOOL]}, {"count": 3, "spans": [ROOT, TOOL, FAILED]}],
         )
         rows = _adapter().search(
-            StructuredFilter(name_prefix="tool.", roots_only=False), T0 - 60, T0 + 60, 10
+            StructuredFilter(name_prefix="execute_tool ", roots_only=False), T0 - 60, T0 + 60, 10
         )["traces"]
-        assert [r["rootTraceName"] for r in rows] == ["tool.terminal"]
+        assert [r["rootTraceName"] for r in rows] == ["execute_tool terminal"]
         attrs = {x["key"]: x["value"] for x in rows[0]["spanSets"][0]["spans"][0]["attributes"]}
         assert attrs["tool.name"] == {"stringValue": "terminal"}
 
@@ -331,7 +331,7 @@ class TestRows:
         assert row["rootTraceName"] == "agent" and row["startTimeUnixNano"] == str(T0 * NS)
         assert row["durationMs"] == 3884 and row["spanCount"] == 3
         shown = row["spanSets"][0]["spans"][0]
-        assert shown["name"] == "tool.terminal"
+        assert shown["name"] == "execute_tool terminal"
         attrs = {x["key"]: x["value"] for x in shown["attributes"]}
         assert attrs["tool.name"] == {"stringValue": "terminal"}
         # The root missing from the trace's spans: the matched span stays the card.
@@ -340,7 +340,7 @@ class TestRows:
             [{"count": 1, "spans": [TOOL]}, {"count": 2, "spans": [TOOL, FAILED]}],
         )
         row = _adapter().search(f, T0 - 60, T0 + 60, 10)["traces"][0]
-        assert row["rootTraceName"] == "tool.terminal"
+        assert row["rootTraceName"] == "execute_tool terminal"
 
     def test_error_card_and_min_duration_client_side(self, monkeypatch):
         _capture(monkeypatch, [{"count": 1, "spans": [FAILED]}, {"count": 1, "spans": [FAILED]}])
@@ -468,7 +468,7 @@ CUR_TOOL: Dict[str, Any] = {
     "trace_type": "invocation",
     "span_type": "tool",
     "span_kind": "SPAN_KIND_INTERNAL",
-    "span_name": "tool.terminal",
+    "span_name": "execute_tool terminal",
     "start_time": "2026-10-18T21:01:21.821168Z",
     "end_time": "2026-10-18T21:01:23.413995Z",
     "status_code": "STATUS_CODE_OK",
@@ -558,7 +558,7 @@ class TestCurrentAgentaShape:
         f = StructuredFilter(attr_equals={"tool.name": "terminal"}, roots_only=False)
         row = _adapter().search(f, CUR_T0 - 60, CUR_T0 + 60, 10)["traces"][0]
         assert calls[0]["body"]["filtering"]["conditions"] == [
-            {"field": "span_name", "operator": "is", "value": "tool.terminal"}
+            {"field": "span_name", "operator": "is", "value": "execute_tool terminal"}
         ]
         assert row["traceID"] == CUR_TRACE and row["rootTraceName"] == "agent"
         assert _card_attrs(row)["tool.name"] == {"stringValue": "terminal"}

@@ -18,6 +18,7 @@ import {
   KIND_COLOR,
   TreeSpan,
   flatten,
+  collapseSingleAttempts,
   LiveTrace,
   TraceRow,
   rowFromLive,
@@ -25,6 +26,7 @@ import {
   SubagentTotals,
 } from "./core/lib";
 import { kindIcon, IconChevronRight } from "./icons";
+import { LOCAL } from "./core/params";
 import { TraceHeader, TraceTabs, SpanSummary, AttrGroups } from "./detail";
 import { Clickable } from "./atoms";
 import { axisTicks } from "./core/charts";
@@ -82,6 +84,14 @@ function SpanSection({
         <span className="truncate font-mono text-sm" title={span.name}>
           {span.name}
         </span>
+        {span.note ? (
+          <span
+            className="shrink-0 font-mono text-[10px] text-muted-foreground"
+            title={span.collapsedFrom ? "the logical call's one attempt, shown as one row" : undefined}
+          >
+            {span.note}
+          </span>
+        ) : null}
         {hasKids ? (
           <span className="text-[10px] text-muted-foreground" title="direct child spans">
             {span.children.length} child{span.children.length === 1 ? "" : "ren"}
@@ -126,7 +136,9 @@ function SpanSection({
 // Reusable span tree: collapsible cards, each topped by its kind colour.
 // Collapsed by default for both sources (#283); "Expand all" opens every row.
 export function SpanTreeView({ roots, defaultOpen, source }: { roots: TreeSpan[]; defaultOpen?: boolean; source?: string }) {
-  const flat = useMemo(() => flatten(roots), [roots]);
+  const flat = useMemo(() => flatten(collapseSingleAttempts(roots)), [roots]);
+  // every span, the collapsed logical calls included (#744)
+  const spanCount = useMemo(() => flatten(roots).length, [roots]);
   const [openIds, setOpenIds] = useState<Record<string, boolean>>(() => (defaultOpen ? Object.fromEntries(flat.map((n) => [n.span.spanId, true])) : {}));
   // Spans that arrive later (a live trace still running) follow the current choice.
   const [allOpen, setAllOpen] = useState(!!defaultOpen);
@@ -150,7 +162,7 @@ export function SpanTreeView({ roots, defaultOpen, source }: { roots: TreeSpan[]
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-[11px] text-muted-foreground">
-          {flat.length} span{flat.length === 1 ? "" : "s"} · {fmtDurationMs(total / 1e6)} total · {roots.length > 1 ? `${roots.length} roots` : "1 root"}
+          {spanCount} span{spanCount === 1 ? "" : "s"} · {fmtDurationMs(total / 1e6)} total · {roots.length > 1 ? `${roots.length} roots` : "1 root"}
         </span>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={expandAll}>
@@ -301,7 +313,7 @@ export function LiveTraceDetail({
   trace,
   roots,
   onBack,
-  source = "live",
+  source = LOCAL,
   loading,
 }: {
   trace: LiveTrace;

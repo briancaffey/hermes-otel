@@ -31,6 +31,11 @@ def register(ctx):
         on_unload(tracer.shutdown)
 
     if not tracer.is_enabled:
+        # Nothing is written (2.0 ``mode: read_only`` everywhere, or no
+        # destination at all): no hooks. The query skill still helps whoever
+        # reads what another exporter (NeMo Relay) wrote.
+        if tracer.config.enabled:
+            _register_skill(ctx, debug_log)
         return
 
     # Every hook the manifest declares, in one table (hooks.HOOKS). Each is
@@ -38,6 +43,17 @@ def register(ctx):
     # break registration of the rest.
     registered = 0
     for hook_name, callback in hooks.HOOKS:
+        try:
+            ctx.register_hook(hook_name, bind_tracer(tracer, callback))
+            registered += 1
+        except Exception:
+            debug_log(f"{hook_name} hook unavailable")
+
+    # Opt-in hooks (#736): registered only when their switch is on, so the
+    # default install declares and registers the same set.
+    for hook_name, callback, field_name in hooks.OPT_IN_HOOKS:
+        if not getattr(tracer.config, field_name, False):
+            continue
         try:
             ctx.register_hook(hook_name, bind_tracer(tracer, callback))
             registered += 1
@@ -71,29 +87,7 @@ def register(ctx):
 
     logger.info(f"[hermes-otel] Registered {registered} hooks")
 
-    # Bundle a companion Hermes skill that explains how to turn on and read this
-    # plugin's telemetry. Resolvable as `hermes_otel:observability` via
-    # skill_view — and because the plugin instruments skill loads, invoking it
-    # emits its own `skill.observability` span (the feature dogfooding itself).
-    # Forward-compatible: older Hermes builds may not expose register_skill.
-    skill_registered = False
-    try:
-        from pathlib import Path
-
-        skill_path = Path(__file__).resolve().parent / "skills" / "observability" / "SKILL.md"
-        if skill_path.exists():
-            ctx.register_skill(
-                "observability",
-                skill_path,
-                description=(
-                    "Use for historical Hermes behavior, skill/tool usage, latency, errors, or cost. "
-                    "Configure and query this agent's OpenTelemetry."
-                ),
-            )
-            skill_registered = True
-            debug_log("registered bundled skill: hermes_otel:observability")
-    except Exception:
-        debug_log("register_skill unavailable; skipping bundled observability skill")
+    skill_registered = _register_skill(ctx, debug_log)
 
     # Plugin skills are explicit-load only and therefore do not appear in
     # Hermes' <available_skills> catalog. Optionally (``discovery_prompt:
@@ -116,3 +110,31 @@ def register(ctx):
             debug_log("registered hermes-otel telemetry discovery prompt")
         except Exception as exc:  # AttributeError on old Hermes, ValueError on policy
             debug_log(f"skipping telemetry discovery prompt: {exc!r}")
+
+
+def _register_skill(ctx, debug_log) -> bool:
+    """Register the bundled ``observability`` skill; ``False`` when it did not."""
+    skill_registered = False
+    # Bundle a companion Hermes skill that explains how to turn on and read this
+    # plugin's telemetry. Resolvable as `hermes_otel:observability` via
+    # skill_view — and because the plugin instruments skill loads, invoking it
+    # emits its own `hermes.skill observability` span (the feature dogfooding itself).
+    # Forward-compatible: older Hermes builds may not expose register_skill.
+    try:
+        from pathlib import Path
+
+        skill_path = Path(__file__).resolve().parent / "skills" / "observability" / "SKILL.md"
+        if skill_path.exists():
+            ctx.register_skill(
+                "observability",
+                skill_path,
+                description=(
+                    "Use for historical Hermes behavior, skill/tool usage, latency, errors, or cost. "
+                    "Configure and query this agent's OpenTelemetry."
+                ),
+            )
+            skill_registered = True
+            debug_log("registered bundled skill: hermes_otel:observability")
+    except Exception:
+        debug_log("register_skill unavailable; skipping bundled observability skill")
+    return skill_registered

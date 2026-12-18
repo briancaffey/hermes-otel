@@ -5,7 +5,17 @@
 import * as React from "react";
 
 import { bucketAxisLabels, bucketTimes, chartSeries } from "../../core/charts";
-import { OVERVIEW_PANELS, breakdown, labelName, overviewHeadlines, panelFigure, panelFormat, type Buckets, type OverviewPanel } from "../../core/metrics-lib";
+import {
+  OVERVIEW_PANELS,
+  breakdown,
+  labelName,
+  overviewHeadlines,
+  panelFigure,
+  panelFormat,
+  visiblePanels,
+  type Buckets,
+  type OverviewPanel,
+} from "../../core/metrics-lib";
 
 import { BarList, Legend, LineChart, seriesColor } from "../charts";
 import { fault } from "../data";
@@ -14,8 +24,8 @@ import { Busy, Fault, Stat } from "../ui";
 import type { Overview } from "./queries";
 
 /** Tokens, cost, model calls, tool calls, cache-read share. */
-export function Headlines({ overview, isLive }: { overview: Overview | undefined; isLive: boolean }) {
-  const figures = overviewHeadlines(overview?.data || {}, isLive);
+export function Headlines({ overview, isLocal }: { overview: Overview | undefined; isLocal: boolean }) {
+  const figures = overviewHeadlines(overview?.data || {}, isLocal);
   return (
     <div className="ho-stats ho-metric-headlines">
       {figures.map((h) => (
@@ -26,14 +36,13 @@ export function Headlines({ overview, isLive }: { overview: Overview | undefined
 }
 
 /** The curated panels in a grid; host utilisation panels appear only where the source records them. */
-export function PanelGrid({ overview, loading, isLive, bucketS }: { overview: Overview | undefined; loading: boolean; isLive: boolean; bucketS: number }) {
+export function PanelGrid({ overview, loading, isLocal, bucketS }: { overview: Overview | undefined; loading: boolean; isLocal: boolean; bucketS: number }) {
   return (
     <div className="ho-metric-grid">
-      {OVERVIEW_PANELS.map((panel) => {
+      {(overview ? visiblePanels(overview.data, overview.errors, isLocal) : OVERVIEW_PANELS.filter((p) => !p.onlyWithData)).map((panel) => {
         const b = overview?.data[panel.query] ?? null;
         const error = overview?.errors[panel.query];
-        if (panel.onlyWithData && !b && !error) return null;
-        return <MetricPanel key={panel.id} panel={panel} b={b} error={error} loading={loading && !overview} isLive={isLive} bucketS={bucketS} />;
+        return <MetricPanel key={panel.id} panel={panel} b={b} error={error} loading={loading && !overview} isLocal={isLocal} bucketS={bucketS} />;
       })}
     </div>
   );
@@ -44,43 +53,43 @@ function MetricPanel({
   b,
   error,
   loading,
-  isLive,
+  isLocal,
   bucketS,
 }: {
   panel: OverviewPanel;
   b: Buckets | null;
   error: unknown;
   loading: boolean;
-  isLive: boolean;
+  isLocal: boolean;
   bucketS: number;
 }) {
-  const title = panel.title(isLive);
-  const fmt = panelFormat(panel, isLive);
-  const figure = panelFigure(panel, b, isLive);
+  const title = panel.title(isLocal);
+  const fmt = panelFormat(panel, isLocal);
+  const figure = panelFigure(panel, b, isLocal);
   const problem = fault(error);
   return (
     <section className="ho-metric-panel" aria-label={title}>
       <header className="ho-metric-head">
         <h3 className="ho-metric-title">{title}</h3>
-        {panel.sub?.(isLive, b, bucketS) ? <span className="ho-metric-sub">{panel.sub(isLive, b, bucketS)}</span> : null}
+        {panel.sub?.(isLocal, b, bucketS) ? <span className="ho-metric-sub">{panel.sub(isLocal, b, bucketS)}</span> : null}
       </header>
       <div className="ho-metric-figure">
         <span className="ho-num">{figure != null ? fmt(figure) : "—"}</span>
         {/* a formatter already names its unit ($, ms) */}
         {figure != null && !panel.fmt ? <span className="ho-metric-unit">{panel.unit}</span> : null}
-        {figure != null && panel.rows(isLive) === "mean" ? <span className="ho-metric-unit">average</span> : null}
+        {figure != null && panel.rows(isLocal) === "mean" ? <span className="ho-metric-unit">average</span> : null}
       </div>
       {problem ? (
         <Fault error={problem} compact />
       ) : loading ? (
         <Busy />
       ) : figure == null ? (
-        <div className="ho-chart-note">Nothing recorded in this range.</div>
+        <div className="ho-chart-note">{b?.note || "Nothing recorded in this range."}</div>
       ) : panel.chart === "line" ? (
-        <SeriesChart b={b!} title={title} fmt={fmt} mode={panel.rows(isLive)} />
+        <SeriesChart b={b!} title={title} fmt={fmt} mode={panel.rows(isLocal)} />
       ) : (
         <BarList
-          rows={breakdown(b, panel.rows(isLive)).map((r) => ({ ...r, label: labelName(r.label) }))}
+          rows={breakdown(b, panel.rows(isLocal)).map((r) => ({ ...r, label: labelName(r.label) }))}
           fmt={fmt}
           color={seriesColor((panel.color || 1) - 1)}
           label={`${title}, in ${panel.unit}`}

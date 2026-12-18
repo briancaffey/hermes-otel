@@ -56,7 +56,7 @@ from .base import (
     require_credential,
     resolve_env_or_literal,
 )
-from .metrics_math import bucketize, increases_per_process
+from .metrics_math import bucketize
 from .paging import (
     log_end_ns,
     strictly_older,
@@ -217,6 +217,14 @@ def log_systems_for(min_level: int) -> List[str]:
 _INSTANCE_KEY = "service_instance_id"
 
 
+def _interval_ns(points: List[Tuple[int, float, str, str]]) -> int:
+    """The spacing of Uptrace's interval grid in an answer (its smallest gap
+    between two stamps), or 0 when the answer has fewer than two stamps."""
+    stamps = sorted({p[0] for p in points})
+    gaps = [b - a for a, b in zip(stamps, stamps[1:]) if b > a]
+    return min(gaps) if gaps else 0
+
+
 def mql_for(instrument: str, agg: str, group_by: Optional[str]) -> str:
     expr = _MQL.get(instrument, _MQL["gauge"]).get(agg, "$m")
     return f"{expr} group by {group_by.replace('.', '_')}" if group_by else expr
@@ -226,7 +234,7 @@ def mql_for(instrument: str, agg: str, group_by: Optional[str]) -> str:
 class UptraceAdapter(BackendAdapter):
     handles = frozenset({"uptrace"})
     query_lang_label = "UQL"
-    raw_placeholder = 'where _name like "api.%" | where _duration > 1s'
+    raw_placeholder = 'where _name like "chat %" | where _duration > 1s'
     supports_metrics = True
     supports_logs = True
     filter_support = {
@@ -418,7 +426,7 @@ class UptraceAdapter(BackendAdapter):
         server_roots = bool(f.roots_only and root_filter)
         # Rows are spans. Roots on 2.1 are one row per trace, so ``limit + 1``
         # makes has_more exact. Widened (the kind/tool filter) or on 2.0, a
-        # trace contributes several rows (three ``tool.terminal`` spans of one
+        # trace contributes several rows (three ``tool.terminal`` spans, 1.x names, of one
         # turn filled a two-row page and hid the other turn, #298): ask for
         # more, dedupe, and when the fetch came back full say so.
         rows_wanted = widened_fetch(limit, server_roots)
@@ -483,17 +491,26 @@ class UptraceAdapter(BackendAdapter):
             return {}
         d = self._dialect()
         ids = ", ".join(f'"{_esc(t)}"' for t in trace_ids)
-        parts = [root_filter] if root_filter else []
-        parts.append(f"where _trace_id in ({ids})")
-        params: List[Tuple[str, Any]] = [
-            *self._systems(d["span_systems"]),
-            ("query", " | ".join(parts)),
-            *d["sort"],
-            ("limit", len(trace_ids) * (1 if root_filter else _ROOT_ROWS_PER_TRACE)),
-        ]
-        try:
-            data = self._get(self._path("spans"), start_s, end_s, params)
-        except BackendError:
+        # 2.2 rejects ``_trace_id in (...)`` ("unsupported trace id filter:
+        # in") and takes the same set as ``=`` terms joined by ``or``.
+        either = " or ".join(f'_trace_id = "{_esc(t)}"' for t in trace_ids)
+        data: Any = None
+        for id_filter in (f"where _trace_id in ({ids})", f"where {either}"):
+            parts = [root_filter] if root_filter else []
+            parts.append(id_filter)
+            params: List[Tuple[str, Any]] = [
+                *self._systems(d["span_systems"]),
+                ("query", " | ".join(parts)),
+                *d["sort"],
+                ("limit", len(trace_ids) * (1 if root_filter else _ROOT_ROWS_PER_TRACE)),
+            ]
+            try:
+                data = self._get(self._path("spans"), start_s, end_s, params)
+                break
+            except BackendError as e:
+                if "unsupported trace id filter" not in str(e.detail):
+                    return {}
+        if data is None:
             return {}
         out: Dict[str, SpanRow] = {}
         for sp in (data.get("spans") if isinstance(data, dict) else None) or []:
@@ -551,10 +568,8 @@ class UptraceAdapter(BackendAdapter):
         cumulative = instrument == "counter" or (
             instrument == "histogram" and agg in ("sum", "count")
         )
-        # A cumulative value is per process: without the instance in the
-        # grouping Uptrace adds the processes' running totals together and the
-        # increases of that sum are meaningless once two turns share an
-        # interval (#298). The instance is a series key here, never a label.
+        # The instance stays a series key (never a label) so the histogram
+        # count below divides each process's own sum by its own average (#298).
         group_keys = [group_by.replace(".", "_")] if group_by else []
         if cumulative:
             group_keys.append(_INSTANCE_KEY)
@@ -610,17 +625,23 @@ class UptraceAdapter(BackendAdapter):
                     if value is None:
                         continue
                     points.append((int(ts_ms) * 1_000_000, float(value), label, instance))
-        # Uptrace picks its own interval and, for a counter's ``$m`` and a
-        # histogram's ``sum($m)`` / ``count($m)``, answers the CUMULATIVE value
-        # at each interval end, forward-filled into later intervals (verified
-        # on 2.1.0-beta.5: two turns of 2 calls read 4, 4 at 00:16 and 00:20;
-        # ``delta($m)`` loses the first interval). The increases between its
-        # points are what the chart wants, and a series that starts inside the
-        # window counts its first value, exactly as for the other stores (#298).
-        if cumulative:
-            points = increases_per_process(points, window_start_ns=start_s * 1_000_000_000)
-        else:
-            points = [(ts, v, label) for ts, v, label, _instance in points]
+        # Uptrace 2.2 answers a counter's ``$m`` and a histogram's ``sum($m)``
+        # as the amount added in each interval, whichever temporality was
+        # exported, so the values are summed as they come. (2.1.0-beta.5 read
+        # like running totals and the adapter took increases between points;
+        # on 2.2.0 that turned one process's deltas 2, 3, 3 into 1.) An
+        # interval is stamped at its start on Uptrace's own grid, so the one
+        # that holds the window's first samples can start before the window:
+        # it is counted at the window start. A cumulative export loses its
+        # first point in Uptrace's conversion (QUIRKS); the plugin exports
+        # delta to the ``uptrace`` type by default.
+        start_ns = start_s * 1_000_000_000
+        step_ns = _interval_ns(points)
+        points = [
+            (max(ts, start_ns), v, label)
+            for ts, v, label, _instance in points
+            if ts + step_ns > start_ns
+        ]
         out = bucketize(points, start_s * 1_000_000_000, end_s * 1_000_000_000, bucket_s, "sum")
         out["agg"] = agg
         out["name"] = name
@@ -700,6 +721,13 @@ def _attrs_dotted(raw: Any) -> Dict[str, Any]:
     return {_dotted(k): v for k, v in plain_attrs(raw).items()}
 
 
+def _row_time_ms(sp: Dict[str, Any]) -> Any:
+    """A span or log row's start in ms: ``time`` up to 2.1, ``startTime`` from
+    2.2 on (the list rows of 2.2.0 carry no ``time``)."""
+    value = sp.get("time")
+    return sp.get("startTime") if value in (None, "") else value
+
+
 def _row_start_ns(sp: Dict[str, Any]) -> int:
     """Start of a raw span/log row in ns (``time`` is in milliseconds)."""
     try:
@@ -722,7 +750,7 @@ def _search_hit(sp: Dict[str, Any], trace_id: str) -> Dict[str, Any]:
         span_id=sp.get("id"),
         name=sp.get("name") or sp.get("displayName") or "",
         attrs=attrs,
-        start_ns=_ns_from_ms(sp.get("time")),
+        start_ns=_ns_from_ms(_row_time_ms(sp)),
         duration_ms=int(float(sp.get("duration") or 0)),
         service=raw.get("service_name") or "",
         # Rows are spans; the trace's span count is not among them.
@@ -731,7 +759,7 @@ def _search_hit(sp: Dict[str, Any], trace_id: str) -> Dict[str, Any]:
 
 def _row(sp: Dict[str, Any]) -> SpanRow:
     """One span row of a trace as a row: ms to ns, attribute keys dotted."""
-    start_ns = _ns_from_ms(sp.get("time"))
+    start_ns = _ns_from_ms(_row_time_ms(sp))
     return SpanRow(
         sp.get("traceId"),
         sp.get("id"),
@@ -774,7 +802,7 @@ _LOG_COLUMNS = LogColumns(
 
 
 def _log_record(sp: Dict[str, Any]) -> Dict[str, Any]:
-    """One ``log:*`` row → the live store's record shape: the attributes plus
+    """One ``log:*`` row → the local store's record shape: the attributes plus
     the body and the ids the row carries beside them (see :func:`log_row`).
 
     Standalone log rows carry a synthetic trace id of their own; only a log
@@ -790,15 +818,18 @@ def _log_record(sp: Dict[str, Any]) -> Dict[str, Any]:
     )
     if not raw.get("log_severity"):
         raw["log_severity"] = str(sp.get("system") or "log:info").split(":")[-1]
-    return log_row(raw, _LOG_COLUMNS, time_ns=_ns_from_ms(sp.get("time")))
+    return log_row(raw, _LOG_COLUMNS, time_ns=_ns_from_ms(_row_time_ms(sp)))
 
 
 def _raise_query_errors(data: Any) -> None:
     """Uptrace answers 200 with per-part ``error`` strings; surface them."""
     if not isinstance(data, dict):
         return
+    # Up to 2.1 an error is a string; 2.2 sends ``{"message", "start", "end"}``.
     errors = [
-        p.get("error") for p in data.get("query") or [] if isinstance(p, dict) and p.get("error")
+        str(e.get("message") or e) if isinstance(e, dict) else str(e)
+        for e in (p.get("error") for p in data.get("query") or [] if isinstance(p, dict))
+        if e
     ]
     if errors:
         raise BackendError(502, f"Uptrace rejected the query: {'; '.join(errors)}")

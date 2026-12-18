@@ -1,4 +1,4 @@
-// The Live view's figures, from the rows /live/traces answers: KPI totals and
+// The Live view's figures, from the rows /local/traces answers: KPI totals and
 // the activity sparkline's buckets. Pure, shared by both UIs.
 import type { Kind, TraceRow } from "./lib";
 

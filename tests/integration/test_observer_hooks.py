@@ -43,7 +43,7 @@ def test_clarify_wait_is_a_span_under_the_turn(inmemory_otel_with_metrics):
     on_session_end(session_id="h", completed=True, interrupted=False, model="m", platform="cli")
     spans = exporter.get_finished_spans()
     wait = _span_by_name(spans, "human_input.clarify")
-    root = _span_by_name(spans, "agent")
+    root = _span_by_name(spans, "hermes.turn")
     assert wait.parent.span_id == root.context.span_id
     assert wait.attributes["hermes.human_input.outcome"] == "answered"
     assert wait.attributes["hermes.human_input.wait_s"] >= 0

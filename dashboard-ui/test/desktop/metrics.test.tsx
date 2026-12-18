@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BarList, LineChart } from "../../src/desktop/charts";
 import { $explorer, $paused, $source } from "../../src/desktop/state";
 import { MetricsView } from "../../src/desktop/views/metrics";
-import { LIVE, RANGES } from "../../src/core/params";
+import { LOCAL, RANGES } from "../../src/core/params";
 import { serve } from "../desktop-harness";
 import { LIVE_STATUS, NOW_NS, STATUS } from "./fixtures";
 import { click, mount, type Mounted } from "./mount";
@@ -14,7 +14,7 @@ let view: Mounted | null = null;
 afterEach(() => {
   view?.unmount();
   view = null;
-  $source.set(LIVE);
+  $source.set(LOCAL);
   $paused.set(false);
   $explorer.set({ range: RANGES[1], instrument: "", groupBy: "", agg: "sum" });
 });
@@ -23,7 +23,7 @@ const NAMES = [
   { name: "hermes.token.usage", count: 4 },
   { name: "hermes.cost.usage", count: 2 },
   { name: "hermes.model.usage", count: 3 },
-  { name: "hermes.tool.duration", count: 2 },
+  { name: "gen_ai.execute_tool.duration", count: 2 },
 ];
 
 function buckets(name: string, series: Record<string, (number | null)[]>, agg = "sum") {
@@ -32,22 +32,22 @@ function buckets(name: string, series: Record<string, (number | null)[]>, agg = 
   return { name, agg, bucketS: 60, buckets: Array.from({ length: n }, (_, i) => NOW_NS - (n - 1 - i) * 60e9), series, points };
 }
 
-/** /live/metrics/query answers by instrument name. */
+/** /local/metrics/query answers by instrument name. */
 function query(path: string) {
   const p = new URLSearchParams(path.split("?")[1]);
   const name = p.get("name") || "";
   if (name === "hermes.token.usage") return buckets(name, { input: [10, null, 32], output: [5, null, 7] });
   if (name === "hermes.cost.usage") return new Error('503: {"detail":"cost store busy"}');
   if (name === "hermes.model.usage") return buckets(name, { "gpt-4o-mini": [1, 2, null] }, "count");
-  if (name === "hermes.tool.duration") return buckets(name, { terminal: [100, 300, null] }, p.get("agg") || "avg");
+  if (name === "gen_ai.execute_tool.duration") return buckets(name, { terminal: [0.1, 0.3, null] }, p.get("agg") || "avg");
   return buckets(name, {});
 }
 
 const ROUTES = {
-  "/live/status": LIVE_STATUS,
+  "/local/status": LIVE_STATUS,
   "/status": STATUS,
-  "/live/metrics/names": { names: NAMES },
-  "/live/metrics/query": query,
+  "/local/metrics/names": { names: NAMES },
+  "/local/metrics/query": query,
 };
 
 async function choose(m: Mounted, option: string) {
@@ -91,12 +91,12 @@ describe("Metrics view: dashboard", () => {
     const { calls } = serve(ROUTES);
     view = await mount(<MetricsView />);
     await click(view, "6h");
-    expect(calls.some((c) => c.startsWith("/live/metrics/names?lookback_hours=6"))).toBe(true);
-    expect(calls.some((c) => c.includes("lookback_hours=6") && c.includes("bucket_s=300") && c.startsWith("/live/metrics/query"))).toBe(true);
+    expect(calls.some((c) => c.startsWith("/local/metrics/names?lookback_hours=6"))).toBe(true);
+    expect(calls.some((c) => c.includes("lookback_hours=6") && c.includes("bucket_s=300") && c.startsWith("/local/metrics/query"))).toBe(true);
   });
 
   it("says what to do when nothing was recorded", async () => {
-    serve({ ...ROUTES, "/live/metrics/names": { names: [] } });
+    serve({ ...ROUTES, "/local/metrics/names": { names: [] } });
     view = await mount(<MetricsView />);
     expect(view.text()).toContain("No metrics recorded in this range");
   });
@@ -110,7 +110,7 @@ describe("Metrics view: dashboard", () => {
   });
 
   it("reads a failed catalogue as an error with a retry", async () => {
-    serve({ ...ROUTES, "/live/metrics/names": new Error('500: {"detail":"store locked"}') });
+    serve({ ...ROUTES, "/local/metrics/names": new Error('500: {"detail":"store locked"}') });
     view = await mount(<MetricsView />);
     expect(view.el.querySelector("[role=alert]")?.textContent).toContain("store locked");
   });
@@ -128,18 +128,31 @@ describe("Metrics view: explorer", () => {
     expect(view.text()).toContain("Totals by label");
     await click(view, "avg");
     await choose(view, "model");
-    const last = calls.filter((c) => c.startsWith("/live/metrics/query")).pop() || "";
+    const last = calls.filter((c) => c.startsWith("/local/metrics/query")).pop() || "";
     expect(last).toContain("name=hermes.token.usage");
     expect(last).toContain("agg=avg");
     expect(last).toContain("group_by=model");
   });
 
   it("shows the OTLP name of a Prometheus-style instrument", async () => {
-    serve({ ...ROUTES, "/live/metrics/names": { names: [{ name: "hermes_token_usage_total", count: 1 }] } });
+    serve({ ...ROUTES, "/local/metrics/names": { names: [{ name: "hermes_token_usage_total", count: 1 }] } });
     $explorer.set({ ...$explorer.get(), instrument: "hermes_token_usage_total" });
     view = await mount(<MetricsView />);
     expect(view.text()).toContain("hermes.token.usage");
     expect(view.text()).toContain("· tokens");
+  });
+
+  it("says why an empty answer is empty when the backend can tell", async () => {
+    const note = "No samples for service 'relay' in this range. x holds samples only from: hermes-agent.";
+    serve({
+      ...ROUTES,
+      "/local/metrics/names": { names: [{ name: "x", count: 1 }] },
+      "/local/metrics/query": { ...buckets("x", {}), note },
+    });
+    $explorer.set({ ...$explorer.get(), instrument: "x" });
+    view = await mount(<MetricsView />);
+    expect(view.text()).toContain(note);
+    expect(view.text()).not.toContain("Nothing recorded for x");
   });
 });
 

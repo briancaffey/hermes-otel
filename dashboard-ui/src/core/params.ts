@@ -1,16 +1,24 @@
 // Pure helpers for the search bars (#183, #281, #284): the filter shapes, how
-// they map onto the live store's /live/* queries and a backend adapter's
+// they map onto the local store's /local/* queries and a backend adapter's
 // /traces/search, and how they round-trip through the URL (nav.ts).
 // No SDK import, so the vitest suite can load it.
 import { fmtAbsTime } from "./lib";
+import { KIND_RULES } from "./semconv.generated";
 import { contextWindow } from "./logs-lib";
 import type { NavState } from "./nav-state";
 
-export const LIVE = "live";
+export const LOCAL = "local";
+/** The 1.x name of the local store source; a remembered or linked "live" means LOCAL. */
+export const LEGACY_LOCAL = "live";
 
-/** Append `backend=<name>` for a backend source (nothing for live). */
+/** A source value as 2.0 names it ("live" from 1.x storage or links becomes LOCAL). */
+export function normalizeSource(source: string | null | undefined): string {
+  return !source || source === LEGACY_LOCAL ? LOCAL : source;
+}
+
+/** Append `backend=<name>` for a backend source (nothing for the local store). */
 export function withBackend(params: URLSearchParams, source: string): URLSearchParams {
-  if (source && source !== LIVE) params.set("backend", source);
+  if (source && source !== LOCAL) params.set("backend", source);
   return params;
 }
 
@@ -54,7 +62,7 @@ export function clearedFilters(f: TraceFilters): TraceFilters {
   return { ...DEFAULT_FILTERS, lookback: f.lookback, rootsOnly: f.rootsOnly };
 }
 
-/** The backend-only fields: the live store has no raw query, service or roots-only switch. */
+/** The backend-only fields: the local store has no raw query, service or roots-only switch. */
 export const BACKEND_ONLY_FILTERS: (keyof TraceFilters)[] = ["q", "service", "rootsOnly"];
 
 /**
@@ -109,21 +117,25 @@ export function lookbackLabel(hours: number): string {
 
 export const KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
 // A kind is a span-name prefix. The API takes `name_prefix` (contract §2);
-// the live store takes `kind` directly.
-export const KIND_PREFIX: Record<string, string> = {
-  agent: "agent",
-  cron: "cron",
-  subagent: "subagent",
-  tool: "tool.",
-  llm: "llm.",
-  api: "api.",
-  approval: "approval",
-  human_input: "human_input.",
-  skill: "skill.",
-  session: "session",
+// the local store takes `kind` directly. The prefixes are the generated span
+// rules' (2.0 names, #728). A cron turn and a sub-agent's session span share
+// their names with other turns / sessions (only `hermes.span_kind` tells them
+// apart), so a backend filters them by the turn / session name.
+// hermes-otel's own name is the first prefix, else the first exact name (the
+// exact names after it are other instrumentations' spellings, NeMo Relay's
+// OpenInference `hermes.session` and `openai.chat_completions`, #743).
+const firstName = (kind: string) => {
+  const rule = KIND_RULES.find((r) => r.kind === kind);
+  return rule ? [...rule.prefixes, ...rule.exact][0] : undefined;
 };
+export const KIND_PREFIX: Record<string, string> = Object.fromEntries(
+  KINDS.map((k) => [k, firstName(k === "cron" ? "agent" : k === "subagent" ? "session" : k)]).filter((e): e is [string, string] => !!e[1])
+);
+// ...and the same span's `hermes.span_kind`, which a backend that can filter
+// on an attribute adds to the name prefix (the API's `span_kind`).
+export const KIND_SPAN_KIND: Record<string, string> = { cron: "cron", subagent: "subagent" };
 
-/** Query for /live/traces; `beforeNs` is the keyset cursor past the first page. */
+/** Query for /local/traces; `beforeNs` is the keyset cursor past the first page. */
 export function liveParams(f: TraceFilters, limit = 50, beforeNs?: string | null): URLSearchParams {
   const p = new URLSearchParams({ lookback_hours: String(f.lookback), limit: String(limit) });
   if (f.status) p.set("status", f.status);
@@ -145,6 +157,7 @@ export function backendParams(f: TraceFilters, source: string, limit = 50, befor
   p.set("roots_only", String(rootsOnly));
   if (f.status) p.set("status", f.status);
   if (f.kind && KIND_PREFIX[f.kind]) p.set("name_prefix", KIND_PREFIX[f.kind]);
+  if (f.kind && KIND_SPAN_KIND[f.kind]) p.set("span_kind", KIND_SPAN_KIND[f.kind]);
   if (f.tool.trim()) p.set("tool", f.tool.trim());
   if (f.model.trim()) p.set("model", f.model.trim());
   if (f.session.trim()) p.set("session", f.session.trim());

@@ -57,8 +57,8 @@ class TestApprovalSpanFlow:
         )
 
         spans = exporter.get_finished_spans()
-        approval = _one(spans, "approval.rm_rf")
-        agent = _one(spans, "agent")
+        approval = _one(spans, "hermes.approval rm_rf")
+        agent = _one(spans, "hermes.turn")
         attrs = dict(approval.attributes)
         assert attrs["hermes.approval.choice"] == "once"
         assert attrs["hermes.approval.granted"] is True
@@ -77,7 +77,7 @@ class TestApprovalSpanFlow:
         on_session_end(
             session_id=SID, completed=True, interrupted=False, model="gpt-4", platform="telegram"
         )
-        attrs = dict(_one(exporter.get_finished_spans(), "approval.rm_rf").attributes)
+        attrs = dict(_one(exporter.get_finished_spans(), "hermes.approval rm_rf").attributes)
         assert attrs["hermes.approval.choice"] == "deny"
         assert attrs["hermes.approval.granted"] is False
         assert attrs["hermes.approval.timed_out"] is False
@@ -89,7 +89,7 @@ class TestApprovalSpanFlow:
         on_session_end(
             session_id=SID, completed=True, interrupted=False, model="gpt-4", platform="telegram"
         )
-        attrs = dict(_one(exporter.get_finished_spans(), "approval.rm_rf").attributes)
+        attrs = dict(_one(exporter.get_finished_spans(), "hermes.approval rm_rf").attributes)
         assert attrs["hermes.approval.timed_out"] is True
         assert attrs["hermes.approval.granted"] is False
 
@@ -103,7 +103,7 @@ class TestApprovalSpanFlow:
         on_session_end(
             session_id=SID, completed=True, interrupted=False, model="gpt-4", platform="telegram"
         )
-        assert [s for s in exporter.get_finished_spans() if s.name == "approval.rm_rf"] == []
+        assert [s for s in exporter.get_finished_spans() if s.name == "hermes.approval rm_rf"] == []
 
 
 class TestApprovalPrivacy:
@@ -117,7 +117,7 @@ class TestApprovalPrivacy:
         on_session_end(
             session_id=SID, completed=True, interrupted=False, model="gpt-4", platform="telegram"
         )
-        attrs = dict(_one(exporter.get_finished_spans(), "approval.rm_rf").attributes)
+        attrs = dict(_one(exporter.get_finished_spans(), "hermes.approval rm_rf").attributes)
         # The privacy kill-switch suppresses the command/description previews,
         # but the decision metadata still flows.
         assert "hermes.approval.command" not in attrs
@@ -135,7 +135,7 @@ class TestApprovalFanout:
             session_id=SID, completed=True, interrupted=False, model="gpt-4", platform="telegram"
         )
         for exp in (exporter_a, exporter_b):
-            assert any(s.name == "approval.rm_rf" for s in exp.get_finished_spans())
+            assert any(s.name == "hermes.approval rm_rf" for s in exp.get_finished_spans())
 
 
 class TestApprovalMetrics:
@@ -152,7 +152,8 @@ class TestApprovalMetrics:
             m.name: m for rm in data.resource_metrics for sm in rm.scope_metrics for m in sm.metrics
         }
         assert "hermes.approval.count" in metrics
-        assert "hermes.approval.duration" in metrics
+        assert "hermes.approval.wait.duration" in metrics
+        assert "hermes.approval.duration" not in metrics  # removed in 2.0
         count_pt = next(iter(metrics["hermes.approval.count"].data.data_points))
         assert count_pt.attributes.get("choice") == "once"
         # pattern_key is free-form command text — never a metric label (#89).

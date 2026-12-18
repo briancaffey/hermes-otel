@@ -1,5 +1,5 @@
 // The "Telemetry" pane beside a chat: the OpenTelemetry record of the
-// conversation in focus, from the live store, refreshed while the agent works.
+// conversation in focus, from the local store, refreshed while the agent works.
 // Its totals, a bar per turn, and the turns themselves, each opening its trace
 // on the page.
 //
@@ -11,7 +11,7 @@ import * as React from "react";
 import { atom, host, useQuery, useValue } from "@hermes/plugin-sdk";
 
 import { isMcpKeepalivePing, rowFromLive, type SessionRow, type TraceRow } from "../../core/lib";
-import { DEFAULT_FILTERS, LIVE } from "../../core/params";
+import { DEFAULT_FILTERS, LOCAL } from "../../core/params";
 
 import { fault, useLiveStatus, usePollMs, useScope } from "../data";
 import { client } from "../host";
@@ -25,7 +25,7 @@ import { PaneHeader, SessionTotals } from "./session/summary";
 const LOOKBACK_HOURS = 168;
 /** The newest turns the pane lists. */
 const TURNS = 200;
-/** Sessions asked of `/live/sessions` to find this one's tool calls; the chat in focus is nearly always among the newest. */
+/** Sessions asked of `/local/sessions` to find this one's tool calls; the chat in focus is nearly always among the newest. */
 const SESSIONS = 50;
 
 // Stands in for the host atom on a Desktop that does not publish it.
@@ -90,8 +90,8 @@ export function SessionPane() {
     }
     if (status.data?.live === false) {
       return (
-        <Blank title="The live store is off">
-          {status.data.reason || "Set dashboard_live: true in hermes_otel.yaml (it is on by default), then run a turn."}
+        <Blank title="The local store is off">
+          {status.data.reason || "Set local_store.enabled: true in hermes_otel.yaml (it is on by default), then run a turn."}
         </Blank>
       );
     }
@@ -101,7 +101,7 @@ export function SessionPane() {
     const error = fault(turns.error);
     const all = turns.data || [];
     const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
-    const open = (row: TraceRow) => revealTrace(row.traceId, LIVE);
+    const open = (row: TraceRow) => revealTrace(row.traceId, LOCAL);
     return (
       <>
         <PaneHeader session={session} rows={rows} />

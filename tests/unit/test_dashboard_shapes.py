@@ -323,3 +323,41 @@ class TestTagDecoders:
         ]
         assert out["batches"][0]["scopeSpans"][0]["spans"][0]["n"] == 1
         assert dedupe_spans("not a trace") == "not a trace"
+
+
+class TestSessionRootDescribesItsTurn:
+    """2.0 (#728): the root is ``invoke_agent hermes.session``; a roots-only
+    card carries its turn's prompt and model, and keeps its own ids and roll-up."""
+
+    SESSION = _row(
+        "s",
+        "invoke_agent hermes.session",
+        10 * NS,
+        5 * NS,
+        **{"hermes.session_id": "s1", "gen_ai.usage.input_tokens": 900},
+    )
+    TURN = _row(
+        "t",
+        "hermes.turn",
+        10 * NS,
+        4 * NS,
+        "s",
+        **{"input.value": "hi", "llm.model_name": "m1", "gen_ai.usage.input_tokens": 5},
+    )
+
+    @staticmethod
+    def _attrs(card):
+        from hermes_otel.dashboard.backends.shapes import otlp_attrs_to_dict
+
+        return otlp_attrs_to_dict(card["spanSets"][0]["spans"][0]["attributes"])
+
+    def test_roots_only_card(self):
+        card = card_from_trace(StructuredFilter(), [self.TURN, self.SESSION])
+        a = self._attrs(card)
+        assert card["rootTraceName"] == "invoke_agent hermes.session"
+        assert a["input.value"] == "hi" and a["llm.model_name"] == "m1"
+        assert a["gen_ai.usage.input_tokens"] == 900 and a["hermes.session_id"] == "s1"
+
+    def test_a_1x_root_is_left_alone(self):
+        card = card_from_trace(StructuredFilter(), TRACE)
+        assert "llm.model_name" not in self._attrs(card)

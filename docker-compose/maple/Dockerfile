@@ -2,8 +2,8 @@
 # container image. This wraps the GitHub release tarball so it runs like the
 # other stacks here. Licence: FSL-1.1-ALv2 (source-available, converts to
 # Apache-2.0 after two years), not OSI open source.
-FROM debian:bookworm-slim
-ARG MAPLE_VERSION=v0.0.23
+FROM debian:bookworm-20261123-slim
+ARG MAPLE_VERSION=v0.6.4
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \

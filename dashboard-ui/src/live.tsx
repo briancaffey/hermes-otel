@@ -1,5 +1,5 @@
-// Live tab (#280): the last hour of turns from the live store's own query
-// (/live/traces, the same rows and totals the Traces tab shows), KPIs over
+// Live tab (#280): the last hour of turns from the local store's own query
+// (/local/traces, the same rows and totals the Traces tab shows), KPIs over
 // that window, an activity sparkline built from the rows, and one card per
 // turn. Nothing is assembled from raw spans in the browser any more, so a
 // turn never renders from a partial span set and the first load is one page.
@@ -95,8 +95,8 @@ export function LivePage() {
 
   if (status && status.live === false) {
     return (
-      <Empty title="Live store unavailable">
-        {status.reason || "Set dashboard_live: true in the plugin config (it's on by default), then run a turn."}
+      <Empty title="Local store unavailable">
+        {status.reason || "Set local_store.enabled: true in the plugin config (it's on by default), then run a turn."}
         {status.path ? <div className="mt-1 font-mono text-xs">{status.path}</div> : null}
       </Empty>
     );
@@ -135,7 +135,7 @@ export function LivePage() {
       </div>
 
       {error ? <ErrorBanner error={error} /> : null}
-      {status?.write_error ? <ErrorBanner error={`0: ${status.write_error}`} prefix="Live store write failed" /> : null}
+      {status?.write_error ? <ErrorBanner error={`0: ${status.write_error}`} prefix="Local store write failed" /> : null}
 
       <div className="flex items-center gap-2">
         <MiniLabel>

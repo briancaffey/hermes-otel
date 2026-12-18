@@ -40,10 +40,10 @@ def _warnings(caplog) -> str:
 class TestDisableMetricsParsing:
     @pytest.mark.parametrize(
         "spelling",
-        ["tool_duration", "tool.duration", "hermes.tool.duration", " Hermes.Tool.Duration "],
+        ["message_count", "message.count", "hermes.message.count", " Hermes.Message.Count "],
     )
     def test_every_spelling_means_the_otlp_name(self, spelling):
-        assert instrument_name(spelling) == "hermes.tool.duration"
+        assert instrument_name(spelling) == "hermes.message.count"
 
     def test_names_outside_hermes_are_their_own_spelling(self):
         assert instrument_name("gen_ai.client.token.usage") == "gen_ai.client.token.usage"
@@ -65,36 +65,55 @@ class TestDisableMetricsParsing:
     def test_normalises_dedupes_and_keeps_all(self, caplog):
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
             kept = validate_disable_metrics(
-                ["tool.duration", "TOKEN_USAGE", "hermes.tool.duration", "nope", "all", ""]
+                ["message.count", "TOKEN_USAGE", "hermes.message.count", "nope", "all", ""]
             )
-        assert kept == ("hermes.tool.duration", "hermes.token.usage", "all")
+        assert kept == ("hermes.message.count", "hermes.token.usage", "all")
         text = _warnings(caplog)
         assert "'nope'" in text and "disable_metrics" in text
         # the warning lists every valid name
         for name in ("all", "hermes.token.usage", "gen_ai.client.token.usage"):
             assert name in text
 
+    @pytest.mark.parametrize(
+        "spelling, replacement",
+        [
+            ("hermes.tool.duration", "gen_ai.execute_tool.duration"),
+            ("tool_duration", "gen_ai.execute_tool.duration"),
+            ("subagent.duration", "hermes.subagent.run.duration"),
+            (" Hermes.Approval.Duration ", "hermes.approval.wait.duration"),
+        ],
+    )
+    def test_a_name_removed_in_2_0_warns_with_its_replacement(self, caplog, spelling, replacement):
+        with caplog.at_level(logging.WARNING, logger="hermes_otel"):
+            assert validate_disable_metrics([spelling, "token_usage"]) == ("hermes.token.usage",)
+        text = _warnings(caplog)
+        assert "removed in 2.0" in text and replacement in text
+        assert "Valid:" not in text  # not the unknown-name warning
+
     def test_disabled_names_expands_all(self):
         assert disabled_names(("all",)) == frozenset(ALL_NAMES)
-        assert disabled_names(("hermes.tool.duration",)) == frozenset({"hermes.tool.duration"})
+        assert disabled_names(("hermes.message.count",)) == frozenset({"hermes.message.count"})
         assert disabled_names(()) == frozenset()
 
     def test_dataclass_normalises_on_construction(self):
-        cfg = HermesOtelConfig(disable_metrics=["tool_duration", "bogus"])
-        assert cfg.disable_metrics == ("hermes.tool.duration",)
+        cfg = HermesOtelConfig(disable_metrics=["message_count", "bogus"])
+        assert cfg.disable_metrics == ("hermes.message.count",)
         assert HermesOtelConfig().disable_metrics == ()
-        assert HermesOtelConfig(disable_metrics="tool.duration, model_usage").disable_metrics == (
-            "hermes.tool.duration",
+        assert HermesOtelConfig(disable_metrics="message.count, model_usage").disable_metrics == (
+            "hermes.message.count",
             "hermes.model.usage",
         )
 
     def test_yaml_list_then_env_override(self, tmp_path, monkeypatch):
         pytest.importorskip("yaml")
         path = tmp_path / "hermes_otel.yaml"
-        path.write_text("disable_metrics:\n  - tool.duration\n  - hermes.approval.duration\n")
+        path.write_text(
+            "disable_metrics:\n  - message.count\n  - hermes.approval.wait.duration\n",
+            encoding="utf-8",
+        )
         assert load_config(path=path).disable_metrics == (
-            "hermes.tool.duration",
-            "hermes.approval.duration",
+            "hermes.message.count",
+            "hermes.approval.wait.duration",
         )
         monkeypatch.setenv("HERMES_OTEL_DISABLE_METRICS", "token_usage, cost.usage")
         assert load_config(path=path).disable_metrics == (
@@ -134,11 +153,11 @@ class TestDisableSpansParsing:
 
 class TestDisabledInstruments:
     def test_drop_view_replaces_the_label_view(self):
-        views = metric_views(disabled=("hermes.tool.duration",))
+        views = metric_views(disabled=("hermes.message.count",))
         assert len(views) == len(_INSTRUMENTS)
         by_name = {v._instrument_name: v for v in views}
-        assert isinstance(by_name["hermes.tool.duration"]._aggregation, DropAggregation)
-        assert by_name["hermes.tool.duration"]._attribute_keys is None
+        assert isinstance(by_name["hermes.message.count"]._aggregation, DropAggregation)
+        assert by_name["hermes.message.count"]._attribute_keys is None
         assert "profile" in by_name["hermes.token.usage"]._attribute_keys
         assert not isinstance(by_name["hermes.token.usage"]._aggregation, DropAggregation)
 
@@ -150,12 +169,12 @@ class TestDisabledInstruments:
         assert not any(isinstance(v._aggregation, DropAggregation) for v in metric_views())
 
     def test_disabled_instrument_is_neither_created_nor_recorded(self):
-        cfg = HermesOtelConfig(disable_metrics=("tool.duration",))
-        spec = _INSTRUMENTS["tool_duration"]
+        cfg = HermesOtelConfig(disable_metrics=("message.count",))
+        spec = _INSTRUMENTS["message_count"]
         assert not spec.enabled(cfg) and not spec.recorded(cfg)
         assert _INSTRUMENTS["token_usage"].enabled(cfg)
         created = create_instruments(MagicMock(), cfg)
-        assert "tool_duration" not in created and "token_usage" in created
+        assert "message_count" not in created and "token_usage" in created
 
     def test_all_creates_nothing(self):
         cfg = HermesOtelConfig(disable_metrics=("all",), metric_name_compat="both")
@@ -183,7 +202,9 @@ class TestDisabledSpanFamilies:
     def test_disabled_family_yields_a_tracked_non_recording_span(self, plugin_for):
         pipe = plugin_for(disable_spans=("tool",))
         plugin = pipe.plugin
-        span = plugin.start_span("tool.terminal", "terminal:1", kind="tool", session_id="s1")
+        span = plugin.start_span(
+            "execute_tool terminal", "terminal:1", kind="tool", session_id="s1"
+        )
         assert not span.is_recording()
         assert plugin.spans.get_span("terminal:1") is span
         # the hooks' end path is a no-op on it and forgets it
@@ -193,53 +214,54 @@ class TestDisabledSpanFamilies:
 
     def test_without_a_parent_the_stand_in_has_no_context(self, plugin_for):
         plugin = plugin_for(disable_spans=("approval",)).plugin
-        span = plugin.start_span("approval", "approval:s1:c1", session_id="s1")
+        span = plugin.start_span("hermes.approval", "approval:s1:c1", session_id="s1")
         assert span.get_span_context() == INVALID_SPAN_CONTEXT
 
     def test_child_parents_to_the_nearest_recording_ancestor(self, plugin_for):
         pipe = plugin_for(disable_spans=("llm",))
         plugin = pipe.plugin
-        root = plugin.start_span("agent", "session:s1", kind="agent", session_id="s1")
+        root = plugin.start_span("hermes.turn", "turn:s1", kind="agent", session_id="s1")
         plugin.spans.push_parent(root, session_id="s1")
-        llm = plugin.start_span("llm.gpt-4", "llm:s1", kind="llm", session_id="s1")
+        llm = plugin.start_span("hermes.logical_llm_call", "llm:s1", kind="llm", session_id="s1")
         plugin.spans.push_parent(llm, session_id="s1")
         assert not llm.is_recording()
         assert llm.get_span_context() == root.get_span_context()
-        api = plugin.start_span("api.gpt-4", "api:t1", kind="llm", session_id="s1")
+        api = plugin.start_span("chat gpt-4", "api:t1", kind="llm", session_id="s1")
         assert api.is_recording()
         assert api.parent.span_id == root.get_span_context().span_id
         plugin.end_span("api:t1")
         plugin.end_span("llm:s1")
-        plugin.end_span("session:s1")
-        assert [s.name for s in pipe.span_exporter.get_finished_spans()] == ["api.gpt-4", "agent"]
+        plugin.end_span("turn:s1")
+        assert [s.name for s in pipe.span_exporter.get_finished_spans()] == [
+            "chat gpt-4",
+            "hermes.turn",
+        ]
 
     def test_explicit_family_overrides_the_name(self, plugin_for):
         plugin = plugin_for(disable_spans=("auxiliary",)).plugin
-        aux = plugin.start_span("api.gpt-4o-mini", "aux:1", kind="llm", family="auxiliary")
-        main = plugin.start_span("api.gpt-4", "api:1", kind="llm")
+        aux = plugin.start_span("chat gpt-4o-mini", "aux:1", kind="llm", family="auxiliary")
+        main = plugin.start_span("chat gpt-4", "api:1", kind="llm")
         assert not aux.is_recording() and main.is_recording()
 
     def test_api_leaves_the_auxiliary_span_alone(self, plugin_for):
         plugin = plugin_for(disable_spans=("api",)).plugin
-        aux = plugin.start_span("api.gpt-4o-mini", "aux:1", kind="llm", family="auxiliary")
-        main = plugin.start_span("api.gpt-4", "api:1", kind="llm")
+        aux = plugin.start_span("chat gpt-4o-mini", "aux:1", kind="llm", family="auxiliary")
+        main = plugin.start_span("chat gpt-4", "api:1", kind="llm")
         assert aux.is_recording() and not main.is_recording()
 
     def test_the_root_is_never_disabled(self, plugin_for):
         plugin = plugin_for(disable_spans=tuple(SPAN_FAMILIES)).plugin
-        assert plugin.start_span(
-            "agent", "session:s1", kind="agent", session_id="s1"
-        ).is_recording()
-        assert plugin.start_span("cron", "session:s2", kind="agent", session_id="s2").is_recording()
+        assert plugin.start_span("agent", "turn:s1", kind="agent", session_id="s1").is_recording()
+        assert plugin.start_span("cron", "turn:s2", kind="agent", session_id="s2").is_recording()
 
     def test_swept_stand_in_is_not_counted(self, plugin_for):
         pipe = plugin_for(disable_spans=("tool",))
         plugin = pipe.plugin
-        root = plugin.start_span("agent", "session:s1", kind="agent", session_id="s1")
+        root = plugin.start_span("hermes.turn", "turn:s1", kind="agent", session_id="s1")
         plugin.spans.push_parent(root, session_id="s1")
         plugin.register_turn("s1")
-        plugin.start_span("tool.terminal", "terminal:1", kind="tool", session_id="s1")
-        plugin.start_span("api.gpt-4", "api:t1", kind="llm", session_id="s1")
+        plugin.start_span("execute_tool terminal", "terminal:1", kind="tool", session_id="s1")
+        plugin.start_span("chat gpt-4", "api:t1", kind="llm", session_id="s1")
         assert plugin.end_leftover_children("s1", "turn_end") == 1
         assert plugin.spans.get_span("terminal:1") is None
         assert plugin.spans.get_span("api:t1") is None

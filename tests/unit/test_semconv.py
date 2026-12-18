@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from hermes_otel import live_store, live_summary, log_events, semconv
+from hermes_otel import local_store, local_summary, log_events, semconv
 from hermes_otel.dashboard.backends import _attrs
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -49,8 +49,10 @@ class TestRegistry:
         listed in several rows takes its meaning from the first."""
         assert gen.check_rows() == []
         home = semconv.attribute("gen_ai.operation.name")
-        assert (home.where, home.doc) == ("agent / cron: start", "`invoke_agent`")
-        assert semconv.attribute("hermes.span_kind").where == "skill.*"
+        assert home.where == "invoke_agent hermes.session"
+        assert home.doc.startswith("`invoke_agent`")
+        assert semconv.attribute("hermes.span_kind").where == "hermes.skill"
+        assert semconv.attribute("hermes.call_role").where == "hermes.logical_llm_call"
 
     def test_key_chains_are_registered(self):
         for chain in (
@@ -82,46 +84,58 @@ class TestSpanKinds:
     @pytest.mark.parametrize(
         "name, attrs, kind",
         [
-            ("agent", {}, "agent"),
-            ("agent.x", {}, "agent"),
-            ("agentic", {}, "other"),
-            ("cron", {}, "cron"),
-            ("session:1", {}, "session"),
-            ("skill.foo", {}, "skill"),
-            ("tool.skill_view", {"hermes.span_kind": "skill"}, "skill"),
-            ("tool.terminal", {"hermes.span_kind": "approval"}, "approval"),
-            ("tool.terminal", {"hermes.span_kind": "bogus"}, "tool"),
-            ("approval.rm", {}, "approval"),
+            ("hermes.turn", {}, "agent"),
+            ("hermes.turnaround", {}, "other"),
+            ("hermes.turn", {"hermes.span_kind": "cron"}, "cron"),
+            ("invoke_agent hermes.session", {}, "session"),
+            ("invoke_agent hermes.session", {"hermes.span_kind": "subagent"}, "subagent"),
+            ("hermes.skill foo", {}, "skill"),
+            ("execute_tool skill_view", {"hermes.span_kind": "skill"}, "skill"),
+            ("execute_tool terminal", {"hermes.span_kind": "approval"}, "approval"),
+            ("execute_tool terminal", {"hermes.span_kind": "bogus"}, "tool"),
+            ("hermes.approval rm", {}, "approval"),
             ("human_input.clarify", {}, "human_input"),
             ("human_input.approval", {"hermes.span_kind": "human_input"}, "human_input"),
             ("ask", {"hermes.span_kind": "human_input"}, "human_input"),
-            ("subagent.r", {}, "subagent"),
-            ("llm.m", {}, "llm"),
-            ("api.m", {}, "api"),
+            ("hermes.logical_llm_call", {}, "llm"),
+            ("chat m", {}, "api"),
+            ("chatter", {}, "other"),
+            # the 1.x names are gone (#728)
+            ("agent", {}, "other"),
+            ("llm.m", {}, "other"),
+            ("api.m", {}, "other"),
+            ("tool.terminal", {}, "other"),
             ("kanban.claim", {}, "other"),
             ("", {}, "other"),
         ],
     )
     def test_span_kind(self, name, attrs, kind):
         assert semconv.span_kind(name, attrs) == kind
-        # the live store's classifier is the registry's
-        assert live_summary.span_kind(name, attrs) == kind
+        # the local store's classifier is the registry's
+        assert local_summary.span_kind(name, attrs) == kind
 
-    def test_live_store_tables_derive_from_the_registry(self):
-        assert live_store._KIND_PREFIXES == semconv.KIND_PREFIXES
-        assert live_summary._SESSION_KEYS == semconv.SESSION_KEYS
-        assert live_store._MODEL_KEYS == live_summary._MODEL_KEYS == semconv.MODEL_KEYS
-        assert live_summary._TOKEN_KEYS == semconv.TOTAL_TOKEN_KEYS
+    def test_local_store_tables_derive_from_the_registry(self):
+        assert local_store._KIND_PREFIXES == semconv.KIND_PREFIXES
+        assert local_summary._SESSION_KEYS == semconv.SESSION_KEYS
+        assert local_store._MODEL_KEYS == local_summary._MODEL_KEYS == semconv.MODEL_KEYS
+        assert local_summary._TOKEN_KEYS == semconv.TOTAL_TOKEN_KEYS
         assert set(_attrs.KNOWN_ATTRIBUTES) == set(semconv.ATTRIBUTE_NAMES)
 
     def test_every_kind_has_a_prefix_table(self):
         assert set(semconv.KIND_PREFIXES) == set(semconv.KINDS) - {"other"}
-        assert semconv.KIND_PREFIXES["agent"] == ("agent", "agent.")
+        assert semconv.KIND_PREFIXES["agent"] == ("hermes.turn",)
 
     def test_every_override_the_hooks_set_is_a_kind(self):
         """``hermes.span_kind`` values the hooks write (skill, approval,
-        human_input) must be kinds the table knows, or they classify as other (#556)."""
-        assert set(semconv.KIND_OVERRIDES) == {"skill", "approval", "human_input"}
+        human_input, cron, subagent) must be kinds the table knows, or they
+        classify as other (#556)."""
+        assert set(semconv.KIND_OVERRIDES) == {
+            "skill",
+            "approval",
+            "human_input",
+            "cron",
+            "subagent",
+        }
         assert set(semconv.KIND_OVERRIDES) <= set(semconv.KIND_PREFIXES)
 
 

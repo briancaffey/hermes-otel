@@ -1,70 +1,56 @@
 ---
-sidebar_position: 3
+sidebar_position: 5
 title: "Langfuse"
-description: "Send Hermes traces to Langfuse Cloud (free tier) or self-hosted Langfuse, with Basic Auth constructed automatically from your public/secret keys."
+description: "Send Hermes traces to Langfuse Cloud or a self-hosted Langfuse; the plugin builds Basic auth from your public and secret keys."
 ---
 
 # Langfuse
 
-[Langfuse](https://langfuse.com) is an open-source LLM engineering platform with a polished tracing UI, session grouping, and cost attribution. It has a generous free cloud tier and a self-host option via docker-compose.
+[Langfuse](https://langfuse.com) is an open-source LLM engineering platform with a tracing UI, session grouping and cost attribution. Use Langfuse Cloud (free tier and paid) or self-host it.
 
-**Signals:** traces only. **Deployment:** local (docker compose) or cloud. **Cost:** OSS (self-host) / free tier + paid (cloud).
+| `type:` | `langfuse` |
+|---|---|
+| Signals accepted | traces |
+| Read back (`mode: read_only`) | traces |
+| Compose stack | `docker-compose/langfuse/`: Langfuse 3.227.1 (`LANGFUSE_VERSION=4` for v4) |
+| Checked on 2.0 | 2026-12-14 (v3; v4 not yet) |
 
-## Cloud (fastest)
+:::tip Verified live
+2026-12-14, hermes-otel 2.0 (unreleased branch), bundled compose stack. Four turns on two models, one with three tool calls. **Langfuse 3.227.1.** Read back: traces: the 2.0 tree (`invoke_agent hermes.session` → `hermes.turn` → `hermes.logical_llm_call` → `chat <model>`, `execute_tool` under the turn), status and chat-span tokens equal the plugin's local record. Langfuse keeps observation types, not span kinds. Dashboard adapter: Re-checked after the root fix (the session root now carries its turn's model, provider and prompt): every check passed (28 pass, 11 skipped). Span kinds are not kept: Langfuse stores no OTLP kind.
+:::
 
-Sign up at [cloud.langfuse.com](https://cloud.langfuse.com), create a project, and grab the public + secret keys from Settings → API Keys.
+## Cloud
 
-**Option A — plugin-specific env vars:**
+Create a project at [cloud.langfuse.com](https://cloud.langfuse.com) and copy the public and secret keys from Settings → API Keys.
 
 ```bash
 export OTEL_LANGFUSE_PUBLIC_API_KEY="pk-lf-..."
 export OTEL_LANGFUSE_SECRET_API_KEY="sk-lf-..."
-# Optional — defaults to EU cloud. A root URL, ".../api/public/otel" or the
-# full ".../api/public/otel/v1/traces" all work; the plugin completes the path.
-export OTEL_LANGFUSE_ENDPOINT="https://cloud.langfuse.com/api/public/otel/v1/traces"
-# US region:
-# export OTEL_LANGFUSE_ENDPOINT="https://us.cloud.langfuse.com/api/public/otel/v1/traces"
+# Optional; default EU cloud. US: https://us.cloud.langfuse.com
+export OTEL_LANGFUSE_ENDPOINT="https://cloud.langfuse.com"
 ```
 
-**Option B — Langfuse-standard env vars from their docs:**
+The endpoint may be the root, `…/api/public/otel` or the full `…/api/public/otel/v1/traces`; the plugin completes it. It builds the `Authorization: Basic ...` header from the two keys.
 
-```bash
-export LANGFUSE_PUBLIC_KEY="pk-lf-..."
-export LANGFUSE_SECRET_KEY="sk-lf-..."
-export LANGFUSE_BASE_URL="https://cloud.langfuse.com"
-```
-
-Both forms work for the credentials. In env-var mode (no `backends:` list), Langfuse is only selected when at least one `OTEL_LANGFUSE_*` variable is set, so Option B alone does not turn export on; add `OTEL_LANGFUSE_ENDPOINT` (or use a `backends:` entry). The plugin automatically constructs the `Authorization: Basic ...` header from the two keys — you don't need to base64-encode anything yourself.
+Langfuse's own variables (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`) also supply the credentials. On their own they do not turn export on: in env-var mode add one `OTEL_LANGFUSE_*` variable, or use a `backends:` entry.
 
 ## Self-hosted
 
-Langfuse self-host is a full stack (Langfuse + Postgres + Redis + ClickHouse + MinIO). The plugin ships with a ready-to-go compose file:
+The stack is Langfuse, Postgres, Redis, ClickHouse and MinIO:
 
 ```bash
 cd ~/.hermes/plugins/hermes_otel
-docker compose -f docker-compose/langfuse/docker-compose.yaml up -d
-# Wait ~60s for ClickHouse to start
-```
-
-Pre-seeded test keys:
-
-```bash
+docker compose -f docker-compose/langfuse/docker-compose.yaml up -d   # ClickHouse needs ~60 s
 export OTEL_LANGFUSE_PUBLIC_API_KEY="lf_pk_hermes_dev"
 export OTEL_LANGFUSE_SECRET_API_KEY="lf_sk_hermes_dev"
-export OTEL_LANGFUSE_ENDPOINT="http://localhost:3000"   # completed to /api/public/otel/v1/traces
+export OTEL_LANGFUSE_ENDPOINT="http://localhost:3000"
 ```
 
-UI at http://localhost:3000.
+The keys are pre-seeded. UI at http://localhost:3000.
 
-The same file runs **Langfuse v4** with `LANGFUSE_VERSION=4 docker compose -f
-docker-compose/langfuse/docker-compose.yaml up -d` (use `down -v` when switching major versions). Export
-works unchanged on v4. Its default `events_only` mode removes `/api/public/traces`,
-`/api/public/observations` and `/api/public/sessions` (all 404, #246); the dashboard's Langfuse
-adapter detects that once per query URL and reads v4 through `/api/public/v2/observations`
-and `/api/public/v2/metrics` instead (see [Dashboard](#dashboard)). Verified on 4.56.0 and on
-3.225.11 on 2026-10-09; `query_api: v3` or `v4` on the entry pins the API.
+For **Langfuse v4**, start the same file with `LANGFUSE_VERSION=4` (`down -v` when switching majors). Export is unchanged. v4's default `events_only` mode removes `/api/public/traces`, `/api/public/observations` and `/api/public/sessions`; the read adapter detects that and reads v4 through the v2 API (see [below](#dashboard)). `query_api: v3` or `v4` pins it.
 
-## Multi-backend config
+## Config file
 
 ```yaml
 # ~/.hermes/hermes_otel.yaml
@@ -73,53 +59,34 @@ backends:
     public_key_env: LANGFUSE_PUBLIC_KEY
     secret_key_env: LANGFUSE_SECRET_KEY
     base_url: https://cloud.langfuse.com
-    # Or override the full OTLP path:
     # endpoint: https://cloud.langfuse.com/api/public/otel/v1/traces
 ```
 
-Secrets should live in env vars (`*_env:` keys). Plaintext `public_key:` / `secret_key:` also work but are discouraged.
+Inline `public_key:` / `secret_key:` also work; prefer the `*_env` keys.
 
 ## What you'll see
 
-Langfuse groups traces into sessions automatically. hermes-otel's `agent` / `cron` root spans show up as top-level traces; nested `llm.*` / `api.*` / `tool.*` appear as observations within.
+Langfuse groups traces into sessions. `invoke_agent hermes.session` is the top-level trace; `hermes.turn`, the logical calls, `chat` and `execute_tool` spans are observations inside it. Langfuse reads `gen_ai.*`, which the plugin sends next to OpenInference ([Attribute conventions](/architecture/attributes)).
 
-- **User message** lands on `input.value` / `gen_ai.input.messages` on the `llm.*` span; the full request messages are on each `api.*` span (with the default `content_capture: full`).
-- **Assistant response** lands on `output.value` / `gen_ai.output.messages`.
-- **Token counts** use `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` on `api.*` spans.
-- **Tool calls** appear as child spans with inputs/outputs.
+- The user message is `input.value` / `gen_ai.input.messages` on `hermes.turn` and the session span; each `chat` span has the full request (default `content_capture: full`).
+- The reply is `output.value` / `gen_ai.output.messages`.
+- Tokens are `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` on the `chat` spans.
 
-## Attribute convention
+Langfuse takes no OTLP metrics or logs, so the type sends traces only. For metrics, [fan out](/backends/multi-backend) to a second backend.
 
-Langfuse keys off `gen_ai.*`. The plugin emits that alongside the OpenInference convention so the same span serves both UIs — see [Attribute conventions](/architecture/attributes).
+## Reading it back {#dashboard}
 
-## Metrics
-
-Langfuse doesn't accept OTLP metrics or logs — it's trace-only. The `langfuse` type turns metrics and logs off by default, so the plugin builds no metrics exporter for this entry. If you want token/tool/cost metrics too, fan out to a metrics-capable backend in parallel; see [Multi-backend](/backends/multi-backend).
-
-## Dashboard
-
-A trace ingested through OTLP keeps its real root observation (the plugin's `agent` span); only when Langfuse holds no single parentless observation does the bundled dashboard build one top-level node from the trace record to hold the tree together. That node carries `synthetic: true` and a `synthetic.reason`, so it is never mistaken for a span the agent emitted.
-
-**Langfuse v3** keeps an OTLP-ingested observation's span attributes verbatim under `metadata.attributes`; the trace detail lifts them onto each span, so the attribute table shows what the plugin exported and the header reads the model and the turn's token roll-up from the `agent` root exactly as on every other backend. Langfuse's own derived fields (`model`, `usage`, `input`, `output`) are only the fallback for observations written through its SDKs, which carry no `metadata.attributes`; its `usage` object is skipped for OTLP observations because Langfuse zero-fills it on every non-GENERATION type, and a zero on the root used to make the header show `0` tokens while the `api.*` rows below carried the counts.
-
-**Langfuse v4** (`events_only`, the default): the trace list is built from the AGENT root observations of `/api/public/v2/observations` (one per Hermes turn; session id, an `ERROR` level and the native `k=v` parameters filter server-side, name prefix and minimum duration on the rows), and each page's token totals, cost, observation count and model join from one `/api/public/v2/metrics` query grouped by trace. The detail is the trace's observations with their parent links and status; the v4 public API carries no input, output or per-observation usage, so the previews and per-span tokens are absent and the trace's totals sit on the root. Langfuse Cloud retires the v3 endpoints on 2026-11-16, so cloud projects read through this path from then on.
+- The root is the plugin's `invoke_agent hermes.session` observation. Only when Langfuse holds no single parentless observation does the reader build a top-level node from the trace record, marked `synthetic: true` with a `synthetic.reason`.
+- **v3:** an OTLP observation keeps its span attributes under `metadata.attributes`. The reader lifts them onto each span, so model and token roll-up come from the root as on other backends. Langfuse's derived `model`, `usage`, `input`, `output` are the fallback for SDK-written observations only. Its `usage` is skipped for OTLP observations, because Langfuse zero-fills it on non-GENERATION types.
+- **v4** (`events_only`): the trace list is the AGENT root observations of `/api/public/v2/observations`, one per turn. Session id, `ERROR` level and `k=v` parameters filter on the server; name prefix and minimum duration on the rows. Token totals, cost, observation count and model come from one `/api/public/v2/metrics` query per page. The v4 API has no input, output or per-observation usage, so previews and per-span tokens are missing and totals sit on the root. Langfuse Cloud retired the v3 endpoints on 2026-11-16, so cloud projects are read this way.
+- Every span reads back as `INTERNAL`: Langfuse stores no OTLP span kind.
 
 ## Troubleshooting
 
-**"Auth failed / 401 from Langfuse"**
+**401.** Both keys are needed. `LANGFUSE_BASE_URL` / `base_url` take the site root.
 
-- You need *both* keys (public + secret). Langfuse won't authenticate with only one.
-- `LANGFUSE_BASE_URL` / `base_url` take the site root; `OTEL_LANGFUSE_ENDPOINT` / `endpoint` accept the root, `…/api/public/otel` or the full `…/api/public/otel/v1/traces` — every form is completed to the traces URL (a root URL used to be posted to as-is and answered `405`).
+**Nothing arrives, no error.** Set `HERMES_OTEL_DEBUG=true`. `$HERMES_HOME/plugins/hermes_otel/debug.log` gets one line per batch, `export Langfuse: N span(s) -> SUCCESS` or `-> FAILURE`; the `opentelemetry` logger records the HTTP status behind a failure.
 
-**"Nothing arrives and there is no error"**
+**No message content.** `content_capture: off` (or the older `capture_previews: false`) suppresses it. By default `input.value` is the latest user message; for the whole history turn on [conversation capture](/configuration/conversation-capture).
 
-- Turn on the plugin's debug log (`HERMES_OTEL_DEBUG=true`; it writes `$HERMES_HOME/plugins/hermes_otel/debug.log`). Every batch gets one line, `export Langfuse: N span(s) -> SUCCESS` or `-> FAILURE` ([#167](https://github.com/briancaffey/hermes-otel/issues/167)). The HTTP status behind a failure (a `405` or `401` from Langfuse) is logged by the `opentelemetry` Python logger.
-
-**"Spans show up but without message content"**
-
-- Check `content_capture` (or the older `capture_previews`) — with `content_capture: off` the plugin suppresses `input.value` / `output.value` at the source.
-- Remember: by default `input.value` is just the latest user turn. To capture the full conversation history, enable [conversation capture](/configuration/conversation-capture).
-
-**"Self-hosted Langfuse won't start"**
-
-- ClickHouse needs ~60 seconds to come up. The plugin will show connection refused errors until it's ready. Wait and retry.
+**Self-hosted stack refuses connections.** ClickHouse needs about 60 s. Wait and retry.

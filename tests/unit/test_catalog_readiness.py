@@ -280,4 +280,4 @@ class TestCatalogEntry:
         mod = _render_module()
         out = tmp_path / "plugin-catalog" / "hermes_otel.yaml"
         assert mod.main(["--sha", SHA, "-o", str(out)]) == 0
-        assert yaml.safe_load(out.read_text())["name"] == "hermes_otel"
+        assert yaml.safe_load(out.read_text(encoding="utf-8"))["name"] == "hermes_otel"

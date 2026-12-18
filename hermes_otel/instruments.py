@@ -20,7 +20,7 @@ except ImportError:  # pragma: no cover — plugin is unusable without OTel
 
 
 # One table drives both instrument creation and ``record_metric``: the
-# hook-side key, the OTLP name every backend and the live store see, the
+# hook-side key, the OTLP name every backend and the local store see, the
 # instrument kind, the unit, the description, how the value is applied, and
 # whether the instrument is part of the OTel GenAI conventions (gated by
 # ``emit_genai_metrics``). The routing decisions that read these fields are
@@ -47,8 +47,6 @@ class InstrumentSpec:
     # View so a stray attribute can never fan a series out. ``profile`` and
     # the ``common_attributes`` keys are always allowed (added by record_metric).
     labels: Tuple[str, ...] = ()
-    # Superseded by a seconds instrument; documented as deprecated.
-    deprecated: bool = False
     # Metric-name compatibility family this instrument belongs to (#485):
     # ``claude_code`` instruments are created and recorded only when
     # ``metric_name_compat`` selects that family; ``compat_of`` names the
@@ -78,7 +76,7 @@ class InstrumentSpec:
         return self.enabled(config)
 
     def exported(self, key: str, config: Any) -> bool:
-        """Whether the point reaches the OTLP instrument (the live store is
+        """Whether the point reaches the OTLP instrument (the local store is
         not an export). ``key`` is this spec's hook-side key.
 
         The exclusive compat mode (``metric_name_compat`` set to a family's
@@ -108,9 +106,7 @@ def _replaced_keys(compat_mode: str) -> FrozenSet[str]:
 
 # Bucket boundaries. The seconds/token lists are the ones the OTel GenAI
 # conventions specify; the human-timescale list is the spec's
-# ``gen_ai.invoke_workflow.duration`` list reused for sessions and approvals;
-# the millisecond lists keep the deprecated ``ms`` histograms readable until
-# they are removed (2.0).
+# ``gen_ai.invoke_workflow.duration`` list reused for sessions and approvals.
 _B_OP_SECONDS = (
     0.01,
     0.02,
@@ -145,9 +141,6 @@ _B_TOKENS = (
 )
 _B_HUMAN_SECONDS = (1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200)
 _B_SMALL_COUNTS = (1, 2, 4, 8, 16, 32, 64, 128)
-_B_TOOL_MS = (1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000)
-_B_WAIT_MS = (100, 500, 1000, 5000, 10000, 30000, 60000, 300000, 600000)
-_B_RUN_MS = (1000, 5000, 10000, 30000, 60000, 120000, 300000, 600000, 1800000)
 _MODEL_LABELS = ("model", "provider")
 _GENAI_LABELS = (
     "gen_ai.operation.name",
@@ -232,16 +225,6 @@ _INSTRUMENTS: Dict[str, InstrumentSpec] = {
         "float",
         labels=_MODEL_LABELS + ("cost_status", "query_source"),
     ),
-    "tool_duration": InstrumentSpec(
-        "hermes.tool.duration",
-        "histogram",
-        "ms",
-        "Tool execution time",
-        "record",
-        boundaries=_B_TOOL_MS,
-        labels=("tool_name", "gen_ai.tool.name"),
-        deprecated=True,
-    ),
     "message_count": InstrumentSpec(
         "hermes.message.count",
         "counter",
@@ -281,16 +264,6 @@ _INSTRUMENTS: Dict[str, InstrumentSpec] = {
         "Delegated sub-agent runs by role and status",
         "one",
         labels=("role", "status", "child_status"),
-    ),
-    "subagent_duration": InstrumentSpec(
-        "hermes.subagent.duration",
-        "histogram",
-        "ms",
-        "Delegated sub-agent wall-clock duration",
-        "record",
-        boundaries=_B_RUN_MS,
-        labels=("role",),
-        deprecated=True,
     ),
     "api_error_count": InstrumentSpec(
         "hermes.api.error.count",
@@ -397,25 +370,12 @@ _INSTRUMENTS: Dict[str, InstrumentSpec] = {
         "one",
         labels=("choice",),
     ),
-    "approval_duration": InstrumentSpec(
-        "hermes.approval.duration",
-        "histogram",
-        "ms",
-        "Human-decision wait time on approval prompts",
-        "record",
-        boundaries=_B_WAIT_MS,
-        labels=("choice",),
-        deprecated=True,
-    ),
-    # Seconds-based successors of the ``ms`` histograms above (#233). The
-    # ``ms`` ones stay, marked deprecated, until they are removed in 2.0.
     "tool_duration_s": InstrumentSpec(
         "gen_ai.execute_tool.duration",
         "histogram",
         "s",
         "Duration of a single tool execution (OTel GenAI convention)",
         "record",
-        genai=True,
         boundaries=_B_OP_SECONDS,
         labels=("gen_ai.tool.name", "error.type"),
     ),
@@ -460,6 +420,16 @@ _INSTRUMENTS: Dict[str, InstrumentSpec] = {
         boundaries=_B_OP_SECONDS,
         labels=_GENAI_LABELS + ("error.type",),
     ),
+    "gen_ai.client.operation.time_to_first_chunk": InstrumentSpec(
+        "gen_ai.client.operation.time_to_first_chunk",
+        "histogram",
+        "s",
+        "Streamed client (LLM) operations: seconds from the call's start to the first response chunk (the one metric NeMo Relay exports)",
+        "record",
+        genai=True,
+        boundaries=_B_OP_SECONDS,
+        labels=_GENAI_LABELS,
+    ),
     "gen_ai.agent.token.usage": InstrumentSpec(
         "gen_ai.agent.token.usage",
         "histogram",
@@ -475,7 +445,7 @@ _INSTRUMENTS: Dict[str, InstrumentSpec] = {
     # with Claude Code's units and label names, so a Grafana / Datadog
     # dashboard built for Claude Code reads Hermes as one more agent. Created
     # only when ``metric_name_compat`` is ``claude_code`` or ``both``; never
-    # written to the live store (the plugin's dashboard keeps reading the
+    # written to the local store (the plugin's dashboard keeps reading the
     # ``hermes.*`` twins). Units are Claude Code's literal ones (``tokens``,
     # ``USD``, ``s``) because Prometheus-family stores put them in the series
     # name: ``claude_code_token_usage_tokens_total``,
@@ -540,12 +510,31 @@ COMPAT_SESSION_LABEL = "session.id"
 CLAUDE_CODE_TOKEN_TYPES = ("input", "output", "cacheRead", "cacheCreation")
 
 
-# ``disable_metrics`` (#479). A spelling is the hook-side key (``tool_duration``),
-# the key with dots (``tool.duration``), the OTLP name (``hermes.tool.duration``)
+# ``disable_metrics`` (#479). A spelling is the hook-side key (``model_usage``),
+# the key with dots (``model.usage``), the OTLP name (``hermes.model.usage``)
 # or the OTLP name without its ``hermes.`` prefix; the config stores the OTLP
 # name, the one a backend and the metrics reference show. ``all`` is every
 # instrument.
 DISABLE_ALL = "all"
+
+# Instruments removed in 2.0, by OTLP name, with the one that replaces each.
+# A ``disable_metrics`` entry naming one is ignored with a warning that says so.
+REMOVED_INSTRUMENTS: Dict[str, str] = {
+    "hermes.tool.duration": "gen_ai.execute_tool.duration",
+    "hermes.subagent.duration": "hermes.subagent.run.duration",
+    "hermes.approval.duration": "hermes.approval.wait.duration",
+}
+
+
+def removed_instrument(spelling: str) -> Optional[str]:
+    """The OTLP name of a removed instrument that ``spelling`` means (its hook
+    key, dotted key, OTLP name or name without ``hermes.``), else ``None``."""
+    text = str(spelling).strip().lower()
+    for name in REMOVED_INSTRUMENTS:
+        short = name[len("hermes.") :]
+        if text in (name, short, short.replace(".", "_")):
+            return name
+    return None
 
 
 @lru_cache(maxsize=None)

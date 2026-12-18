@@ -78,7 +78,7 @@ child span with status ERROR, the plugin rolls that up to the turn, and the clip
 --capture-input` on `demo_bashrc`, and plays the scene: `type` (one character at a time,
 ~17 characters/s with jitter, a beat after punctuation, rare hesitations; seeded so a re-take types
 the same way), `key`, `pause`, `wait_for` (text on screen), `say` (type a message, Enter, wait for
-the turn) and `run` (a shell command). A turn has ended when the plugin's live store has a new
+the turn) and `run` (a shell command). A turn has ended when the plugin's local store has a new
 `agent` root span **and** the screen is quiet **and** the prompt reads `promo ❯` again.
 
 `edit_cast.py` keeps typing at real speed, plays each model wait (Enter → Hermes's answer box)

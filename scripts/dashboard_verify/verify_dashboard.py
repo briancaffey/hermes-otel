@@ -8,7 +8,7 @@
 
 The plan this implements is .claude/skills/hermes-otel-dashboard-verify/SKILL.md.
 In short: a fixed, marked workload runs through Hermes (scripts/scenarios),
-the plugin's live store is the oracle, every backend answer through the plugin
+the plugin's local store is the oracle, every backend answer through the plugin
 API is compared with it (S/T/M/L checks), then headless Chromium drives the
 real dashboard tab and compares what the page shows with what the API said
 (B checks). One report per source: report.md, report.json and screenshots.
@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -87,9 +88,18 @@ class Host:
         self.api_base = self.base + "/api/plugins/hermes_otel"
         self.profile = profile if profile not in ("", "default") else ""
         self.timeout = timeout
-        html = urllib.request.urlopen(self.base + "/", timeout=30).read().decode("utf-8", "replace")
-        m = re.search(r'__HERMES_SESSION_TOKEN__="([^"]+)"', html)
-        self.token = m.group(1) if m else ""
+        # Hermes 1.x no longer injects the token into the page; a dashboard
+        # started with HERMES_DASHBOARD_SESSION_TOKEN set uses that value, so
+        # the same variable in this process authenticates the API calls.
+        self.token = os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "")
+        if not self.token:
+            html = (
+                urllib.request.urlopen(self.base + "/", timeout=30)
+                .read()
+                .decode("utf-8", "replace")
+            )
+            m = re.search(r'__HERMES_SESSION_TOKEN__="([^"]+)"', html)
+            self.token = m.group(1) if m else ""
 
     def url(self, path: str, params: Optional[Dict[str, Any]] = None) -> str:
         q = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
@@ -126,7 +136,7 @@ class Host:
 def load_prompts() -> Dict[str, Dict[str, Any]]:
     import yaml
 
-    doc = yaml.safe_load((SCENARIOS / "scenarios.yaml").read_text())
+    doc = yaml.safe_load((SCENARIOS / "scenarios.yaml").read_text(encoding="utf-8"))
     return {p["id"]: p for p in doc.get("scenarios", doc.get("prompts", []))}
 
 
@@ -153,7 +163,7 @@ def run_batch(profile: str, only: List[str], token: str) -> Path:
 
 
 def load_manifest(path: Path) -> List[Dict[str, Any]]:
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     runs = doc.get("runs", doc) if isinstance(doc, dict) else doc
     if isinstance(runs, dict):
         runs = list(runs.values())
@@ -205,7 +215,7 @@ def row_from_backend(t: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def span_facts(spans: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Live-store-shaped spans (the live API's, or a backend detail through
+    """Local-store-shaped spans (the live API's, or a backend detail through
     ``spans_from_otlp``) → the facts the T3 checks compare."""
     return [
         {
@@ -213,10 +223,128 @@ def span_facts(spans: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             "parent": s.get("parent_span_id") or "",
             "name": s.get("name"),
             "error": str(s.get("status") or "").upper() == "ERROR",
+            "status": str(s.get("status") or "UNSET").upper(),
             "attrs": s.get("attributes") or {},
         }
         for s in spans
     ]
+
+
+SESSION_SPAN = "invoke_agent hermes.session"
+TURN_SPAN = "hermes.turn"
+LOGICAL_SPAN = "hermes.logical_llm_call"
+# Every OTLP kind spelling a backend may hand back → the enum name.
+_KINDS = {
+    "1": "INTERNAL",
+    "2": "SERVER",
+    "3": "CLIENT",
+    "4": "PRODUCER",
+    "5": "CONSUMER",
+}
+
+
+def norm_kind(k: Any) -> str:
+    """``3`` / ``"SPAN_KIND_CLIENT"`` / ``"client"`` → ``"CLIENT"``; ``""`` when absent."""
+    if k in (None, "", 0, "0"):
+        return ""
+    s = str(k).upper().replace("SPAN_KIND_", "")
+    return _KINDS.get(s, s)
+
+
+def raw_kinds(det: Dict[str, Any]) -> Dict[str, str]:
+    """span id → normalised kind, from an adapter's OTLP-shaped detail."""
+    out: Dict[str, str] = {}
+    for batch in det.get("batches") or det.get("resourceSpans") or []:
+        for scope in batch.get("scopeSpans") or []:
+            for sp in scope.get("spans") or []:
+                kind = norm_kind(sp.get("kind"))
+                if kind:
+                    out[str(sp.get("spanId"))] = kind
+    return out
+
+
+def _tok(attrs: Dict[str, Any], key: str) -> float:
+    try:
+        return float(attrs.get(key) or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def tree_v2_problems(
+    spans: List[Dict[str, Any]], kinds: Dict[str, str], live: List[Dict[str, Any]]
+) -> Tuple[List[str], str]:
+    """Check the hermes-otel 2.0 span tree in one backend trace.
+
+    ``invoke_agent hermes.session`` → ``hermes.turn`` → ``hermes.logical_llm_call``
+    → ``chat <model>``, ``execute_tool <tool>`` under the turn; provider calls
+    CLIENT and nothing else CLIENT (when the backend returns kinds); and the
+    input/output tokens on the chat spans equal the live store's.
+    """
+    by_id = {s["span_id"]: s for s in spans}
+
+    def parent_name(s: Dict[str, Any]) -> str:
+        p = by_id.get(s["parent"])
+        return p["name"] if p else ""
+
+    probs: List[str] = []
+    roots = [s for s in spans if not s["parent"]]
+    if [r["name"] for r in roots] != [SESSION_SPAN]:
+        probs.append(f"root {[r['name'] for r in roots]} is not [{SESSION_SPAN!r}]")
+    turns = [s for s in spans if s["name"] == TURN_SPAN]
+    logical = [s for s in spans if s["name"] == LOGICAL_SPAN]
+    chats = [s for s in spans if str(s["name"]).startswith("chat ")]
+    tools = [s for s in spans if str(s["name"]).startswith("execute_tool ")]
+    if not turns or not logical or not chats:
+        probs.append(f"turn/logical/chat counts {len(turns)}/{len(logical)}/{len(chats)}")
+    for group, want in (
+        (turns, SESSION_SPAN),
+        (logical, TURN_SPAN),
+        (chats, LOGICAL_SPAN),
+        (tools, TURN_SPAN),
+    ):
+        bad = sorted(
+            {f"{s['name']} under {parent_name(s)!r}" for s in group if parent_name(s) != want}
+        )
+        if bad:
+            probs.append(f"misparented: {bad[:3]}")
+    kind_note = "kinds not returned"
+    if kinds and set(kinds.values()) == {"INTERNAL"}:
+        # Langfuse, Gigapipe: the answer carries no OTLP kind, every span reads
+        # INTERNAL; noted, not failed (the tree is what this check is about).
+        kind_note = "kinds not kept (every span INTERNAL)"
+    elif kinds:
+        wrong = sorted(
+            {
+                f"{s['name']}={kinds.get(s['span_id'], '?')}"
+                for s in spans
+                if (kinds.get(s["span_id"]) == "CLIENT") != str(s["name"]).startswith("chat ")
+                and s["span_id"] in kinds
+            }
+        )
+        if wrong:
+            probs.append(f"kinds: {wrong[:4]}")
+        kind_note = f"kinds ok ({len(kinds)}/{len(spans)} spans carry one)"
+    st_b = Counter(s.get("status", "") for s in spans)
+    st_l = Counter(s.get("status", "") for s in live)
+    if st_b != st_l:
+        probs.append(f"status {dict(st_b)} vs live {dict(st_l)}")
+    live_chats = [s for s in live if str(s["name"]).startswith("chat ")]
+    tb = [
+        sum(_tok(s["attrs"], k) for s in chats)
+        for k in ("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens")
+    ]
+    tl = [
+        sum(_tok(s["attrs"], k) for s in live_chats)
+        for k in ("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens")
+    ]
+    if tb != tl:
+        probs.append(f"chat tokens in/out {tb} vs live {tl}")
+    facts = (
+        f"session→turn({len(turns)})→logical({len(logical)})→chat({len(chats)}), "
+        f"{len(tools)} execute_tool under the turn; {kind_note}; status {dict(st_b)}; "
+        f"chat tokens in/out {int(tb[0])}/{int(tb[1])} = live"
+    )
+    return probs, facts
 
 
 def series_totals(resp: Dict[str, Any]) -> Dict[str, float]:
@@ -266,7 +394,7 @@ class Verifier:
     ):
         self.h = host
         self.src = source
-        self.live = source == "live"
+        self.live = source in ("local", "live")
         self.runs = runs
         self.prompts = prompts
         self.out = out
@@ -285,7 +413,7 @@ class Verifier:
         return self.h.get(path, params)
 
     def tpath(self, p: str) -> str:
-        return "/live" + p if self.live else p
+        return "/local" + p if self.live else p
 
     def window(self) -> Dict[str, int]:
         return {"start_s": self.start_s, "end_s": self.end_s}
@@ -300,8 +428,8 @@ class Verifier:
             self.r.add("S1", False, f"/status answered {code}: {str(st)[:200]}")
             return False
         if self.live:
-            code, ls = self.h.get("/live/status")
-            self.r.add("S1", code == 200 and bool(ls.get("live")), f"live store: {str(ls)[:160]}")
+            code, ls = self.h.get("/local/status")
+            self.r.add("S1", code == 200 and bool(ls.get("live")), f"local store: {str(ls)[:160]}")
             self.r.add("S2", None, "live source declares no filters")
         else:
             entry = next((b for b in st.get("available", []) if b.get("name") == self.src), None)
@@ -388,24 +516,24 @@ class Verifier:
         ok_all = True
         for run in self.runs:
             marker = run["marker"]
-            code, resp = self.h.get("/live/traces", {"text": marker, "limit": 5, **self.window()})
+            code, resp = self.h.get("/local/traces", {"text": marker, "limit": 5, **self.window()})
             rows = (resp or {}).get("traces") or []
             if code != 200 or len(rows) != 1:
                 self.r.add(
                     "O",
                     False,
-                    f"live store has {len(rows)} trace(s) for marker {marker} (code {code}); the oracle needs exactly one",
+                    f"local store has {len(rows)} trace(s) for marker {marker} (code {code}); the oracle needs exactly one",
                 )
                 ok_all = False
                 continue
             row = rows[0]
             tid = norm_tid(row["traceId"])
             row["traceId"] = tid
-            _, det = self.h.get(f"/live/traces/{tid}")
+            _, det = self.h.get(f"/local/traces/{tid}")
             spans = span_facts((det or {}).get("spans") or [])
             root = next((s for s in spans if not s["parent"]), None)
             _, logs = self.h.get(
-                "/live/logs/search", {"trace_id": tid, "limit": 2000, **self.window()}
+                "/local/logs/search", {"trace_id": tid, "limit": 2000, **self.window()}
             )
             self.oracle[marker] = {
                 "run": run,
@@ -420,7 +548,7 @@ class Verifier:
             self.r.add(
                 "O",
                 ok_all,
-                f"{len(self.oracle)}/{len(self.runs)} turns in the live store; e.g. {o['run']['id']}: {len(o['spans'])} spans, {len(o['logs'])} log lines, model {o['row'].get('model')}",
+                f"{len(self.oracle)}/{len(self.runs)} turns in the local store; e.g. {o['run']['id']}: {len(o['spans'])} spans, {len(o['logs'])} log lines, model {o['row'].get('model')}",
             )
         return bool(self.oracle)
 
@@ -444,7 +572,7 @@ class Verifier:
     def search(self, **params: Any) -> List[Dict[str, Any]]:
         p = {**self.window(), **params}
         if self.live:
-            code, resp = self.h.get("/live/traces", p)
+            code, resp = self.h.get("/local/traces", p)
             return (resp or {}).get("traces") or [] if code == 200 else []
         code, resp = self.api("/traces/search", **p)
         if code != 200:
@@ -453,7 +581,7 @@ class Verifier:
 
     def search_raw(self, **params: Any) -> Tuple[int, Dict[str, Any]]:
         p = {**self.window(), **params}
-        return self.h.get("/live/traces", p) if self.live else self.api("/traces/search", **p)
+        return self.h.get("/local/traces", p) if self.live else self.api("/traces/search", **p)
 
     def check_traces(self) -> None:
         listing = self.search(limit=200)
@@ -545,7 +673,24 @@ class Verifier:
             broots = [s for s in spans if not s["parent"]]
             if len(broots) == 1:
                 ra = broots[0]["attrs"]
-                rmodel = ra.get("gen_ai.request.model") or ra.get("llm.model_name") or ""
+                # 2.0: the session root carries no model; its turn does, and
+                # the card and header read it from there (describe_turn).
+                turn = next(
+                    (
+                        s
+                        for s in spans
+                        if s["name"] == TURN_SPAN and s["parent"] == broots[0]["span_id"]
+                    ),
+                    None,
+                )
+                ta = turn["attrs"] if turn else {}
+                rmodel = (
+                    ra.get("gen_ai.request.model")
+                    or ra.get("llm.model_name")
+                    or ta.get("gen_ai.request.model")
+                    or ta.get("llm.model_name")
+                    or ""
+                )
                 if rmodel != (lrow.get("model") or ""):
                     probs.append(f"root model {rmodel!r} vs live {lrow.get('model')!r}")
                 rtok_raw = ra.get("gen_ai.usage.total_tokens") or ra.get("llm.token_count.total")
@@ -567,6 +712,10 @@ class Verifier:
                 ),
             )
             o["backend_spans"] = spans
+            # T8: the 2.0 tree as the backend hands it back
+            if spans:
+                probs, facts = tree_v2_problems(spans, raw_kinds(det or {}), o["spans"])
+                self.r.add("T8", not probs, f"{rid}: " + ("; ".join(probs) if probs else facts))
             # T4: trace_url
             url = (det or {}).get("ui_url") if isinstance(det, dict) else None
             want_ui = self.expect.get(self.entry.get("type"), {}).get("ui", True)
@@ -626,12 +775,12 @@ class Verifier:
         tool_runs = {
             rid
             for rid, o in by_run.items()
-            if any(s["name"].startswith("tool.") for s in o["spans"])
+            if any(s["name"].startswith("execute_tool ") for s in o["spans"])
         }
         shell_runs = {
             rid
             for rid, o in by_run.items()
-            if any(s["name"] == "tool.terminal" for s in o["spans"])
+            if any(s["name"] == "execute_tool terminal" for s in o["spans"])
         }
         lvl = self.level("tool")
         if lvl == "none":
@@ -651,13 +800,14 @@ class Verifier:
             rows = (
                 self.search(kind="tool", limit=200)
                 if self.live
-                else self.search(name_prefix="tool.", roots_only="false", limit=200)
+                else self.search(name_prefix="execute_tool ", roots_only="false", limit=200)
             )
             got = {r["traceId"]: r for r in rows}
             hit = {rid for rid, o in by_run.items() if o["trace_id"] in got}
             matched_ok = all(
                 all(
-                    str(n).startswith("tool.") for n in got[o["trace_id"]].get("matched", ["tool."])
+                    str(n).startswith("execute_tool ")
+                    for n in got[o["trace_id"]].get("matched", ["execute_tool "])
                 )
                 for rid, o in by_run.items()
                 if o["trace_id"] in got
@@ -687,9 +837,17 @@ class Verifier:
         if lvl == "none" or not model:
             self.r.add("T6", None, f"model filter: level={lvl} model={model}")
         else:
+            # The batch may run a second model (second-model): only the turns
+            # on this model must come back, and none of the others.
+            want_ids = {
+                o["trace_id"] for o in self.oracle.values() if o["row"].get("model") == model
+            }
             got = {r["traceId"] for r in self.search(model=model, limit=200)}
             self.r.add(
-                "T6", ids <= got, f"model={model} ({lvl}) → {len(ids & got)}/{len(ids)} batch turns"
+                "T6",
+                want_ids <= got and not ((ids - want_ids) & got),
+                f"model={model} ({lvl}) → {len(want_ids & got)}/{len(want_ids)} turns on it, "
+                f"{len((ids - want_ids) & got)} on another model",
             )
         lvl = self.level("min_duration")
         if lvl == "none":
@@ -774,7 +932,7 @@ class Verifier:
             "tokens": resolve_instrument(names, "hermes.token.usage"),
             "calls": resolve_instrument(names, "hermes.model.usage"),
             "toolcalls": resolve_instrument(
-                names, "hermes.tool.duration", "" if self.live else "_count"
+                names, "gen_ai.execute_tool.duration", "" if self.live else "_count"
             ),
         }
         self.r.add(
@@ -784,25 +942,32 @@ class Verifier:
         if not all(res.values()):
             self.r.add("M2", False, "cannot compare: instrument missing")
             return
-        # Live oracle totals
+        # Live oracle totals. Buckets are epoch-aligned, so one window-wide
+        # bucket can start before the window and pull in an earlier batch the
+        # live store still holds (a fresh backend has none): read the live
+        # store in one-second buckets, which the window bounds exactly.
+        live_bucket = 1 if self.end_s - self.start_s < 4000 else bucket
         _, lt = self.h.get(
-            "/live/metrics/query",
+            "/local/metrics/query",
             {
                 "name": "hermes.token.usage",
                 "agg": "sum",
                 "group_by": "token_type",
-                "bucket_s": bucket,
+                "bucket_s": live_bucket,
                 **win,
             },
         )
         _, lc = self.h.get(
-            "/live/metrics/query",
-            {"name": "hermes.model.usage", "agg": "count", "bucket_s": bucket, **win},
+            "/local/metrics/query",
+            {"name": "hermes.model.usage", "agg": "count", "bucket_s": live_bucket, **win},
         )
         live_tokens = series_totals(lt or {})
         live_calls = sum(series_totals(lc or {}).values())
         live_tools = sum(
-            1 for o in self.oracle.values() for s in o["spans"] if s["name"].startswith("tool.")
+            1
+            for o in self.oracle.values()
+            for s in o["spans"]
+            if s["name"].startswith("execute_tool ")
         )
         if self.live:
             self.r.add(
@@ -1160,7 +1325,7 @@ class Verifier:
             )
             if self.level("name") != "none" and n_tool == 0:
                 probs.append("kind=tool shows no cards")
-            if n_tool and not self.live and "tool." not in first:
+            if n_tool and not self.live and "execute_tool " not in first:
                 probs.append(f"kind=tool first card is not a tool card: {first[:80]}")
             record("traces-filters")
             self.r.add(
@@ -1364,7 +1529,7 @@ def write_report(
     shots = sorted(p.name for p in out.glob("*.png"))
     if shots:
         lines += ["", "## Screenshots", ""] + [f"- `{s}`" for s in shots]
-    (out / "report.md").write_text("\n".join(lines) + "\n")
+    (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (out / "report.json").write_text(
         json.dumps(
             {
@@ -1376,7 +1541,8 @@ def write_report(
                 "notes": rep.notes,
             },
             indent=2,
-        )
+        ),
+        encoding="utf-8",
     )
 
 
@@ -1403,13 +1569,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument(
         "--profile",
         default="minimal",
-        help="Hermes profile that runs the turns and whose live store is the oracle",
+        help="Hermes profile that runs the turns and whose local store is the oracle",
     )
     ap.add_argument(
         "--source",
         action="append",
         default=[],
-        help="source name (a backend's name in hermes_otel.yaml, or 'live'); repeatable",
+        help="source name (a backend's name in hermes_otel.yaml, or 'local'); repeatable",
     )
     ap.add_argument(
         "--batch", default=None, help="re-score this batch token instead of running turns"
@@ -1436,7 +1602,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     import yaml
 
-    expect = (yaml.safe_load((HERE / "backends.yaml").read_text()) or {}).get("types") or {}
+    expect = (yaml.safe_load((HERE / "backends.yaml").read_text(encoding="utf-8")) or {}).get(
+        "types"
+    ) or {}
     prompts = load_prompts()
     token = args.batch or datetime.now().strftime("B%y%m%d-%H%M%S")
     if args.run_batch:

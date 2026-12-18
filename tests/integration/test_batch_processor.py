@@ -54,18 +54,18 @@ def real_init_plugin(tmp_path_factory):
     """One real init() per test module — verifies the _init_otlp wiring."""
     from _helpers import clear_backend_env
 
-    import hermes_otel.live_store as live_store_mod
-    import hermes_otel.live_store_registry as registry
+    import hermes_otel.local_store as local_store_mod
+    import hermes_otel.local_store_registry as registry
 
     # Module-scoped, so a MonkeyPatch context (not the function fixture) —
     # the developer's real OTEL_* vars come back when the module finishes.
-    # This runs BEFORE the per-test autouse reset, so the live-store path must
+    # This runs BEFORE the per-test autouse reset, so the local-store path must
     # be redirected here too or init() writes hermes_otel/live.db into the tree.
     mp = pytest.MonkeyPatch()
     clear_backend_env(mp)
     mp.setenv("OTEL_PHOENIX_ENDPOINT", "http://fake-collector/v1/traces")
-    live_dir = tmp_path_factory.mktemp("live-store-module")
-    mp.setattr(live_store_mod, "_default_db_path", lambda: str(live_dir / "live.db"))
+    live_dir = tmp_path_factory.mktemp("local-store-module")
+    mp.setattr(local_store_mod, "_default_db_path", lambda: str(live_dir / "live.db"))
 
     cfg = HermesOtelConfig(
         span_batch_schedule_delay_ms=50,
@@ -86,10 +86,10 @@ def real_init_plugin(tmp_path_factory):
         plugin.pipeline.span_processors[0].shutdown()
     except Exception:
         pass
-    store = registry._LIVE_STORE
+    store = registry._LOCAL_STORE
     if store is not None:
         store.close()
-        registry._LIVE_STORE = None
+        registry._LOCAL_STORE = None
     mp.undo()
 
 
@@ -220,7 +220,7 @@ class TestSessionEndFlushes:
 
         # Flush was synchronous — no sleep.
         assert any(
-            s.name == "agent" for s in exporter.exported
+            s.name == "hermes.turn" for s in exporter.exported
         ), f"agent span missing: {[s.name for s in exporter.exported]}"
 
     def test_session_end_flush_opt_out(self, batch_pipeline):
@@ -238,10 +238,10 @@ class TestSessionEndFlushes:
 
         deadline = time.time() + 2.0
         while time.time() < deadline:
-            if any(s.name == "agent" for s in exporter.exported):
+            if any(s.name == "hermes.turn" for s in exporter.exported):
                 break
             time.sleep(0.02)
-        assert any(s.name == "agent" for s in exporter.exported)
+        assert any(s.name == "hermes.turn" for s in exporter.exported)
 
 
 class TestConcurrentSessions:
@@ -322,8 +322,8 @@ class TestConcurrentSessions:
 
         plugin.pipeline.force_flush()
 
-        # Each session emitted: agent + api + tool = 3 spans.
-        assert len(exporter.exported) == 6, [s.name for s in exporter.exported]
+        # Each session emitted: session + turn + logical + chat + tool = 5 spans.
+        assert len(exporter.exported) == 10, [s.name for s in exporter.exported]
 
         # Group by trace_id; each thread's spans must share one trace.
         traces: dict = {}
@@ -331,9 +331,9 @@ class TestConcurrentSessions:
             traces.setdefault(s.context.trace_id, []).append(s)
         assert len(traces) == 2, f"expected 2 traces, got {len(traces)}"
 
-        # Each trace must be internally consistent: tool parent is api, api parent is agent.
+        # Each trace must be internally consistent: one tree per thread.
         for trace_spans in traces.values():
             names = {s.name for s in trace_spans}
-            assert "agent" in names
-            assert any(n.startswith("api.") for n in names)
-            assert any(n.startswith("tool.") for n in names)
+            assert "hermes.turn" in names
+            assert any(n.startswith("chat ") for n in names)
+            assert any(n.startswith("execute_tool ") for n in names)

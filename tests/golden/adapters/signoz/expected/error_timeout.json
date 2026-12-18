@@ -158,6 +158,11 @@
          "dataType": "float64",
          "key": "hermes.turn.number",
          "type": "tag"
+        },
+        {
+         "dataType": "string",
+         "key": "hermes.session.turn_count",
+         "type": "tag"
         }
        ],
        "stepInterval": 60

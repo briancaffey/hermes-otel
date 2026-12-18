@@ -1,4 +1,4 @@
-"""Auxiliary LLM calls: the ``api.<model>`` spans Hermes makes on the agent's behalf (#389).
+"""Auxiliary LLM calls: the model calls Hermes makes on the agent's behalf (#389, #733).
 
 ``pre_auxiliary_call`` / ``post_auxiliary_call`` fire once per physical provider
 attempt at the relay boundary of ``agent.auxiliary_client`` — the funnel every
@@ -9,20 +9,23 @@ decomposer and triage specifier, the ``/goal`` judge, ... They carry the
 the identity of the main turn they run under (empty for turn-less callers such
 as the kanban dispatcher or a gateway's idle work).
 
-Each attempt is an ``api.{model}`` span tagged ``hermes.query_source=auxiliary``
-and ``hermes.auxiliary.task=<aux_task>``, nested under whatever the owning turn
-has in flight (or its own root when there is no turn), with the same token,
-cost and duration attributes as a main-loop API call (``api_call.py`` builds
-them for both). Usage is accounted on the turn separately from the main-loop
-totals (see ``PerSession.add_auxiliary``).
+Each attempt is a ``hermes.logical_llm_call`` (``hermes.call_role =
+auxiliary:<task>``) wrapping one ``chat <model>`` span tagged
+``hermes.query_source=auxiliary`` and ``hermes.auxiliary.task=<aux_task>``,
+with the same token, cost and duration attributes as a main-loop request
+(``api_call.py`` builds them for both). While the owning turn is open the
+logical call is a child of that turn. Usage is accounted on the turn
+separately from the main-loop totals (see ``PerSession.add_auxiliary``).
 
-An attempt that starts after its session's turn root has ended (Hermes's
-title generation can fire after ``on_session_end``) is not parented under the
-ended root, which would show a child outliving its parent: it stays its own
-root, tagged ``hermes.span.after_turn=true``, with a span link
-(``hermes.link=turn_root``) to the root it followed, and its usage is not
-accounted on any turn: that turn's roll-up is already exported, and the next
-turn's must not absorb it (#588).
+An attempt with no open turn (a turn-less caller, preflight compression, the
+title generation that fires after ``on_session_end``) is never a one-span
+trace: an ``invoke_agent hermes.session`` span is opened for it (execution
+surface from the session or the hook's platform) and closed with it (#733).
+When the attempt follows a turn that has already ended, that session span
+links to the ended turn (``hermes.link=turn_root``), the attempt is tagged
+``hermes.span.after_turn=true``, and its usage is not accounted on any turn:
+that turn's roll-up is already exported, and the next turn's must not absorb
+it (#588).
 """
 
 from __future__ import annotations
@@ -30,10 +33,11 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 from .. import log_events as EV
+from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import truncate_string
 from ..instruments import COMPAT_SESSION_LABEL
-from ..semconv import QUERY_SOURCE_AUXILIARY
+from ..semconv import CALL_ROLE_AUXILIARY_PREFIX, QUERY_SOURCE_AUXILIARY
 from ._common import _emit_event, _fail_open, as_dict, get_tracer
 from .api_call import (
     HookPayload,
@@ -52,8 +56,12 @@ from .attributes import (
     _gen_ai_attributes,
     _metric_model_labels,
     _model_attributes,
+    _platform_attributes,
     _provider_attributes,
     _response_model_attributes,
+    _session_identity_attributes,
+    agent_name,
+    execution_surface,
 )
 from .usage import genai_metric_dims
 
@@ -96,8 +104,79 @@ def _owning_session(tracer, session_id: Any) -> Optional[str]:
     return tracer.sessions.current_id(text) if text else None
 
 
-def _span_name(model: Any) -> str:
-    return f"api.{model}" if model else "api.auxiliary"
+def _scope_keys(key: str) -> tuple:
+    """The keys of the attempt's logical call and of its own session span."""
+    return f"auxlogical:{key}", f"auxsession:{key}"
+
+
+def _open_scopes(
+    tracer,
+    key: str,
+    owner: Optional[str],
+    task: str,
+    model: Any,
+    provider: Any,
+    platform: Any,
+    links: Optional[list],
+) -> Any:
+    """Open the attempt's ``hermes.logical_llm_call`` (and, with no open turn,
+    the session span it nests under); return the logical call span."""
+    logical_key, session_key = _scope_keys(key)
+    existing = tracer.spans.get_span(logical_key)
+    if existing is not None:
+        return existing
+    root = tracer.spans.get_session_root(owner) if owner else None
+    parent = root
+    if root is None or links:
+        ps = tracer.sessions.peek(owner) if owner else None
+        plat = platform or (ps.platform if ps is not None else "")
+        surface = execution_surface(plat, is_subagent=bool(ps is not None and ps.is_subagent))
+        attrs: Dict[str, Any] = {
+            "gen_ai.operation.name": "invoke_agent",
+            "gen_ai.agent.name": agent_name(None, getattr(tracer, "profile_name", None)),
+            "hermes.execution_surface": surface,
+            "hermes.auxiliary.task": task,
+        }
+        attrs.update(_session_identity_attributes(owner, root=True))
+        attrs.update(_gen_ai_attributes(owner, "invoke_agent"))
+        attrs.update(_platform_attributes(plat))
+        # With no turn under it, the root is all a backend's trace row reads:
+        # give it the model, as a turn would (#754).
+        attrs.update(_model_attributes(model, provider))
+        if links:
+            attrs["hermes.span.after_turn"] = True
+        parent = tracer.start_span(
+            name=SN.SESSION,
+            key=session_key,
+            kind=SN.AGENT_KIND,
+            attributes=attrs,
+            session_id=owner,
+            links=links,
+            sweep_with_turn=False,
+        )
+    attrs = {
+        "hermes.call_role": f"{CALL_ROLE_AUXILIARY_PREFIX}{task}",
+        "hermes.query_source": QUERY_SOURCE_AUXILIARY,
+        "hermes.auxiliary.task": task,
+    }
+    attrs.update(_session_identity_attributes(owner))
+    attrs.update(_model_attributes(model, provider))
+    attrs.update(_gen_ai_attributes(owner, "chat"))
+    return tracer.start_span(
+        name=SN.LOGICAL_LLM_CALL,
+        key=logical_key,
+        kind="chain",
+        attributes=attrs,
+        session_id=owner,
+        parent=parent,
+        family="auxiliary",
+    )
+
+
+def _close_scopes(tracer, key: str, status: str, error_message: Optional[str]) -> None:
+    """End the attempt's logical call and its own session span, if it had one."""
+    for scope_key in _scope_keys(key):
+        tracer.end_span(scope_key, status=status, error_message=error_message)
 
 
 def after_turn_links(tracer, owner: Optional[str], turn_id: Any = "") -> Optional[list]:
@@ -138,7 +217,7 @@ def on_pre_auxiliary_call(
     streaming: Any = False,
     **kwargs,
 ):
-    """Open an ``api.{model}`` span for one auxiliary provider attempt."""
+    """Open the logical call and ``chat {model}`` span for one auxiliary provider attempt."""
     task = auxiliary_task_name(aux_task)
     debug_log(f"pre_auxiliary_call fired: task={task}, model={model}, session={session_id}")
     tracer = get_tracer()
@@ -168,22 +247,25 @@ def on_pre_auxiliary_call(
         attributes["llm.request.tool_count"] = tool_count
     if streaming:
         attributes["gen_ai.request.stream"] = True
+    attributes["hermes.call_role"] = f"{CALL_ROLE_AUXILIARY_PREFIX}{task}"
     links = after_turn_links(tracer, owner, kwargs.get("turn_id"))
     if links:
         attributes["hermes.span.after_turn"] = True
+    logical = _open_scopes(tracer, key, owner, task, model, provider, kwargs.get("platform"), links)
 
     # Not pushed as a parent: nothing runs *inside* an auxiliary attempt. The
-    # MoA aggregator's tool calls belong to the main loop's api span. Named
-    # ``api.*`` like the main loop's, so its ``disable_spans`` family is
-    # explicit (#479).
+    # MoA aggregator's tool calls belong to the main loop's turn. Named
+    # ``chat <model>`` like the main loop's, so its ``disable_spans`` family
+    # is explicit (#479).
     tracer.start_span(
-        name=_span_name(model),
+        name=SN.chat(model),
         key=key,
         kind="llm",
         attributes=attributes,
         session_id=owner,
-        links=links,
+        parent=logical,
         family="auxiliary",
+        client=True,
     )
     debug_log(f"  auxiliary span started: key={key}")
 
@@ -209,7 +291,7 @@ def on_post_auxiliary_call(
     assistant_tool_call_count: Any = 0,
     **kwargs,
 ):
-    """End the auxiliary ``api.{model}`` span with usage, cost and outcome."""
+    """End the auxiliary ``chat {model}`` span (and its logical call) with usage, cost and outcome."""
     task = auxiliary_task_name(aux_task)
     debug_log(f"post_auxiliary_call fired: task={task}, model={model}, error={error_type}")
     tracer = get_tracer()
@@ -225,6 +307,7 @@ def on_post_auxiliary_call(
     attributes: Dict[str, Any] = {
         "hermes.query_source": QUERY_SOURCE_AUXILIARY,
         "hermes.auxiliary.task": task,
+        "hermes.call_role": f"{CALL_ROLE_AUXILIARY_PREFIX}{task}",
     }
     attributes.update(_gen_ai_attributes(owner, "chat"))
     attributes.update(_provider_attributes(provider))
@@ -288,14 +371,20 @@ def on_post_auxiliary_call(
     # The in-flight span, or (post without pre: the pre fired before the plugin
     # loaded, or the attempt outlived the orphan sweep) a fresh one so the
     # spend is still visible with the identity the pre hook would have set.
+    logical = None
+    if tracer.spans.get_span(key) is None:
+        logical = _open_scopes(
+            tracer, key, owner, task, model, provider, kwargs.get("platform"), links
+        )
     span, created = ensure_span(
         tracer,
         key,
-        name=_span_name(model),
+        name=SN.chat(model),
         session_id=owner,
         model=model,
         provider=provider,
-        links=links,
+        parent=logical,
+        family="auxiliary",
     )
     if not created and failed:
         add_exception_event(span, err_type or "error", err_message, keep_empty_message=True)
@@ -312,10 +401,8 @@ def on_post_auxiliary_call(
         content=False,
     )
 
-    tracer.end_span(
-        key,
-        attributes=attributes,
-        status="error" if failed else "ok",
-        error_message=(err_message or err_type or "auxiliary call failed") if failed else None,
-    )
+    status = "error" if failed else "ok"
+    message = (err_message or err_type or "auxiliary call failed") if failed else None
+    tracer.end_span(key, attributes=attributes, status=status, error_message=message)
+    _close_scopes(tracer, key, status, message)
     debug_log(f"  auxiliary span ended: key={key}, status={'error' if failed else 'ok'}")

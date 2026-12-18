@@ -87,7 +87,7 @@ def certificates(tmp_path_factory):
             "-out",
             f"{name}.csr",
         )
-        (root / f"{name}.ext").write_text(extensions)
+        (root / f"{name}.ext").write_text(extensions, encoding="utf-8")
         openssl(
             "x509",
             "-req",
@@ -216,7 +216,7 @@ def test_all_three_signals_reach_real_grpc_receiver(receiver, certificates, mode
     plugin = HermesOTelPlugin(
         config=HermesOtelConfig(
             backends=(backend,),
-            dashboard_live=False,
+            local_store_enabled=False,
             content_capture="off",
             capture_logs=True,
             log_attach_logger="hermes-grpc-test",
@@ -312,7 +312,7 @@ def test_exporter_init_failure_does_not_block_another_backend(receiver, certific
                     logs=False,
                 ),
             ),
-            dashboard_live=False,
+            local_store_enabled=False,
             content_capture="off",
         )
     )

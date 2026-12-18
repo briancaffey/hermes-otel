@@ -106,12 +106,13 @@ class TestTtlMeasuresIdleness:
         )
 
         spans = exporter.get_finished_spans()
-        roots = [s for s in spans if s.parent is None]
-        assert [s.name for s in roots] == ["agent"]
+        assert [s.name for s in spans if s.parent is None] == ["invoke_agent hermes.session"]
+        roots = [s for s in spans if s.name == "hermes.turn"]
+        assert len(roots) == 1
         root = roots[0]
         assert root.attributes.get("hermes.turn.final_status") == "completed"
         assert {s.context.trace_id for s in spans} == {root.context.trace_id}
-        late_tool = [s for s in spans if s.name == "tool.terminal"][-1]
+        late_tool = [s for s in spans if s.name == "execute_tool terminal"][-1]
         assert late_tool.attributes.get("session.id") == "s1"
 
     def test_a_span_start_counts_as_activity(self, inmemory_otel_setup):
@@ -120,7 +121,7 @@ class TestTtlMeasuresIdleness:
 
         on_session_start(session_id="s1", model="gpt-4", platform="cli")
         _backdate(plugin, "s1")
-        plugin.start_span("tool.terminal", "terminal:c1", kind="tool", session_id="s1")
+        plugin.start_span("execute_tool terminal", "terminal:c1", kind="tool", session_id="s1")
 
         assert plugin.sweep_expired_turns() == []
 
@@ -135,7 +136,7 @@ class TestTtlMeasuresIdleness:
 
         assert plugin.sweep_expired_turns() == ["s1"]
         (root,) = _timed_out(exporter.get_finished_spans())
-        assert root.name == "agent"
+        assert root.name == "hermes.turn"
         assert root.status.status_code == StatusCode.OK
 
     def test_an_open_child_span_alone_does_not_keep_an_idle_turn(self, inmemory_otel_setup):
@@ -148,7 +149,7 @@ class TestTtlMeasuresIdleness:
         _backdate(plugin, "s1")
 
         assert plugin.sweep_expired_turns() == ["s1"]
-        tool = next(s for s in exporter.get_finished_spans() if s.name == "tool.terminal")
+        tool = next(s for s in exporter.get_finished_spans() if s.name == "execute_tool terminal")
         assert tool.attributes.get("hermes.span.sweep_reason") == "ttl"
 
     def test_a_delegated_child_keeps_its_waiting_parent_alive(self, inmemory_otel_setup):
@@ -199,7 +200,11 @@ class TestDelegationTtlMeasuresIdleness:
         plugin.spans.register_subagent("child", record, started_at=time.perf_counter() - _OLD)
 
         assert plugin.sweep_expired_delegations() == ["child"]
-        swept = next(s for s in exporter.get_finished_spans() if s.name == "subagent.r")
+        swept = next(
+            s
+            for s in exporter.get_finished_spans()
+            if s.attributes.get("hermes.span_kind") == "subagent"
+        )
         assert swept.attributes.get("hermes.subagent.swept") is True
 
 
@@ -222,15 +227,16 @@ class TestSpansAfterARealSweep:
         )
 
         spans = exporter.get_finished_spans()
-        roots = [s for s in spans if s.parent is None]
-        assert [s.name for s in roots] == ["agent", "agent"]
+        assert len([s for s in spans if s.parent is None]) == 2
+        roots = [s for s in spans if s.name == "hermes.turn"]
+        assert len(roots) == 2
         swept, reopened = roots
         assert swept.attributes.get("hermes.turn.final_status") == "timed_out"
         assert reopened.attributes.get("hermes.turn.resumed_after_sweep") is True
         assert reopened.attributes.get("hermes.session.synthesized") is True
         assert reopened.attributes.get("session.id") == "s1"
         assert reopened.attributes.get("llm.model_name") == swept.attributes.get("llm.model_name")
-        late = [s for s in spans if s.name in ("tool.terminal", "api.gpt-4")]
+        late = [s for s in spans if s.name in ("execute_tool terminal", "chat gpt-4")]
         assert len(late) == 2
         for span in late:
             assert span.parent is not None
@@ -268,4 +274,4 @@ class TestSpansAfterARealSweep:
         _pre_tool("stray", "c1")
         _post_tool("stray", "c1")
 
-        assert [s.name for s in exporter.get_finished_spans()] == ["tool.terminal"]
+        assert [s.name for s in exporter.get_finished_spans()] == ["execute_tool terminal"]

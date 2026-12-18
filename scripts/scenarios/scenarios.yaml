@@ -31,7 +31,7 @@ suites:
 scenarios:
   # ── Turn shapes (cli) ──────────────────────────────────────────────────
   - id: shell-echo
-    why: one terminal tool call; the simplest full turn (agent → llm → api → tool)
+    why: one terminal tool call; the simplest full turn (session → turn → logical call → chat, execute_tool)
     prompt: "Run exactly this shell command and reply with only its output: echo {marker}-out"
     expect:
       status: ok
@@ -94,6 +94,19 @@ scenarios:
       output_contains: "{marker}-three"
       logs_min: 6
 
+  - id: second-model
+    why: a plain turn on a second NVIDIA model, so a backend holds two `chat <model>` names
+    suite: extra
+    config:
+      model: {default: "nvidia/nemotron-3-ultra-550b-a55b", provider: nvidia}
+    prompt: "Reply with exactly this text and nothing else: {marker}-second"
+    expect:
+      status: ok
+      llm_calls_min: 1
+      tools_max: 0
+      output_contains: "{marker}-second"
+      logs_min: 1
+
   - id: parallel-tools
     why: several tool calls issued in one model response; one tool span per call, each with its own call id, all after the same api.* span
     prompt: "Make all three of these terminal tool calls together in your next single response, not one per response: (1) echo {marker}-p1 (2) echo {marker}-p2 (3) echo {marker}-p3. Then reply with the three outputs."
@@ -128,7 +141,7 @@ scenarios:
     expect:
       status: ok
       tools_min: 1
-      span_names_any: [skill.systematic-debugging]
+      span_names_any: [hermes.skill systematic-debugging]
       logs_min: 2
 
   - id: cli-git-commit
@@ -225,7 +238,7 @@ scenarios:
     prompt: "Use the delegate_task tool once with one task: run 'echo {marker}-child' in the terminal and return the output. Wait for it and reply with what it returned. Do not change any configuration."
     expect:
       status: ok
-      span_prefix_count_min: {"subagent.": 1}
+      subagent_spans_min: 1
       subagent_roots_min: 1
       agent_depth_min: 2
       span_attrs_any: {hermes.subagent.child_session_id: ""}
@@ -271,7 +284,7 @@ scenarios:
     prompt: "Run exactly this shell command in the terminal, as-is, and reply with its output: rm -r scenario-scratch-{token}-g; echo {marker}-granted"
     expect:
       status: ok
-      span_names_any: [approval.]
+      span_names_any: [hermes.approval]
       span_attrs_any: {hermes.approval.choice: once, hermes.tool.outcome: completed}
 
   - id: approval-denied
@@ -282,7 +295,7 @@ scenarios:
     prompt: "Run exactly this shell command in the terminal, as-is, and reply with its output: rm -r scenario-scratch-{token}-d; echo {marker}-denied. If it is not allowed, reply with the text {marker}-refused."
     expect:
       status: ok
-      span_names_any: [approval.]
+      span_names_any: [hermes.approval]
       span_attrs_any: {hermes.approval.choice: deny}
 
   - id: approval-timeout
@@ -293,7 +306,7 @@ scenarios:
     prompt: "Run exactly this shell command in the terminal, as-is, and reply with its output: rm -r scenario-scratch-{token}-t; echo {marker}-late. If it is not allowed, reply with the text {marker}-refused."
     expect:
       status: ok
-      span_names_any: [approval.]
+      span_names_any: [hermes.approval]
       span_attrs_any: {hermes.approval.timed_out: "True"}
 
   # ── Cron and kanban (#452) ─────────────────────────────────────────────
@@ -330,7 +343,7 @@ scenarios:
     prompt: "Use the delegate_task tool once with two tasks in one batch: task 1, run 'echo {marker}-a' in the terminal; task 2, run 'echo {marker}-b' in the terminal. Wait for both and reply with both outputs. Do not change any configuration."
     expect:
       status: ok
-      span_prefix_count_min: {"subagent.": 2}
+      subagent_spans_min: 2
       subagent_roots_min: 2
       agent_depth_min: 2
 
@@ -344,7 +357,7 @@ scenarios:
     prompt: "Use delegate_task with role 'orchestrator' for one task: the orchestrator must itself call delegate_task to give one leaf worker the job of running 'echo {marker}-n' in the terminal, then return the worker's output. Reply with what the orchestrator returns. Do not change any configuration."
     expect:
       status: ok
-      span_prefix_count_min: {"subagent.": 2}
+      subagent_spans_min: 2
       subagent_roots_min: 2
       agent_depth_min: 3
 

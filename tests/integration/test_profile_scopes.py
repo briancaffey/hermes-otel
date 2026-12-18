@@ -5,7 +5,7 @@ per manager, binding discovery and every request to that profile's home via a
 context-local override (``hermes_constants.get_hermes_home``). This test does
 the same: it imports the package twice under two module names, registers each
 copy inside a different home scope, runs a turn through each, and checks that
-each profile got its own config, live store and debug log, and that its spans
+each profile got its own config, local store and debug log, and that its spans
 and metrics carry its own name.
 """
 
@@ -22,7 +22,7 @@ import pytest
 
 import hermes_otel
 from hermes_otel.hermes_home import profile_name_for
-from hermes_otel.live_store import LiveStore
+from hermes_otel.local_store import LocalStore
 
 PKG = Path(hermes_otel.__file__).resolve().parent
 
@@ -129,7 +129,9 @@ def test_two_profiles_in_one_process(fake_hermes):
         for profile, module_name in zip(("alpha", "beta"), names):
             with scope(profile) as home:
                 # per-profile config, as a user would write it
-                (home / "hermes_otel.yaml").write_text(f"project_name: proj-{profile}\n")
+                (home / "hermes_otel.yaml").write_text(
+                    f"project_name: proj-{profile}\n", encoding="utf-8"
+                )
                 mod = _load_copy(module_name)
                 mod.register(FakeCtx())
                 copies[profile] = mod
@@ -152,24 +154,26 @@ def test_two_profiles_in_one_process(fake_hermes):
         for profile in ("alpha", "beta"):
             home = root / "profiles" / profile
             assert (home / "plugins" / "hermes_otel" / "debug.log").is_file(), profile
-            db = home / "hermes_otel_live.db"
+            db = home / "hermes_otel_local.db"
             assert db.is_file(), profile
-            store = LiveStore(db_path=str(db))
+            store = LocalStore(db_path=str(db))
             try:
                 spans = store.spans()
                 metrics = store.metrics()
             finally:
                 store.close()
-            root_span = next(s for s in spans if s["name"] == "agent")
+            root_span = next(s for s in spans if s["name"] == "hermes.turn")
             assert root_span["attributes"]["hermes.profile"] == profile
             assert root_span["attributes"]["hermes.session_id"] == f"s-{profile}"
             # nothing from the other profile leaked into this store
             assert {
-                s["attributes"].get("hermes.session_id") for s in spans if s["name"] == "agent"
+                s["attributes"].get("hermes.session_id")
+                for s in spans
+                if s["name"] == "hermes.turn"
             } == {f"s-{profile}"}
             assert metrics and all(m["attributes"].get("profile") == profile for m in metrics)
         # the default home got nothing: no store, no debug log
-        assert not (root / "hermes_otel_live.db").exists()
+        assert not (root / "hermes_otel_local.db").exists()
         assert not (root / "plugins" / "hermes_otel" / "debug.log").exists()
     finally:
         for mod in copies.values():
@@ -204,7 +208,7 @@ def _hook_turn(ctx: FakeCtx, session_id: str) -> None:
 
 
 def _profile_rows(root: Path, profile: str):
-    store = LiveStore(db_path=str(root / "profiles" / profile / "hermes_otel_live.db"))
+    store = LocalStore(db_path=str(root / "profiles" / profile / "hermes_otel_local.db"))
     try:
         return store.spans(), store.metrics()
     finally:
@@ -215,26 +219,26 @@ def test_one_import_registered_for_two_profiles(fake_hermes, monkeypatch):
     """A plugin installed through the ``hermes_agent.plugins`` entry point is
     imported once for the process; a multiplexed gateway then calls
     ``register()`` once per profile on that one module. Each profile must still
-    get its own tracer, config, live store and labels, and a hook must reach
+    get its own tracer, config, local store and labels, and a hook must reach
     its profile's tracer whatever thread or scope Hermes fires it from."""
     import threading
 
-    import hermes_otel.live_store as live_store_mod
+    import hermes_otel.local_store as local_store_mod
     import hermes_otel.plugin_config as plugin_config_mod
     from hermes_otel import tracer as tracer_mod
     from hermes_otel.testing import reset_state
 
     root, scope = fake_hermes
     reset_state()
-    # The suite pins this module's config and live store paths to temp files
+    # The suite pins this module's config and local store paths to temp files
     # (conftest); this test needs them derived from the home in force, as in
     # a real process.
     monkeypatch.setattr(plugin_config_mod, "DEFAULT_CONFIG_PATH", None)
     monkeypatch.setattr(plugin_config_mod, "DURABLE_CONFIG_PATH", None)
     monkeypatch.setattr(
-        live_store_mod,
+        local_store_mod,
         "_default_db_path",
-        lambda: live_store_mod.default_db_path_for(plugin_config_mod.hermes_home()),
+        lambda: local_store_mod.default_db_path_for(plugin_config_mod.hermes_home()),
     )
     # HERMES_OTEL_DEBUG is read at import; this module was imported long ago.
     import hermes_otel.debug_utils as debug_mod
@@ -247,7 +251,8 @@ def test_one_import_registered_for_two_profiles(fake_hermes, monkeypatch):
         for profile in ("alpha", "beta"):
             with scope(profile) as home:
                 (home / "hermes_otel.yaml").write_text(
-                    f"project_name: proj-{profile}\nservice_name_from_profile: true\n"
+                    f"project_name: proj-{profile}\nservice_name_from_profile: true\n",
+                    encoding="utf-8",
                 )
                 ctxs[profile] = FakeCtx()
                 hermes_otel.register(ctxs[profile])
@@ -258,7 +263,7 @@ def test_one_import_registered_for_two_profiles(fake_hermes, monkeypatch):
         assert alpha is not beta and len(tracers) == 2
         assert (alpha.profile_name, beta.profile_name) == ("alpha", "beta")
         assert (alpha.config.project_name, beta.config.project_name) == ("proj-alpha", "proj-beta")
-        assert alpha.pipeline.live_store is not beta.pipeline.live_store
+        assert alpha.pipeline.local_store is not beta.pipeline.local_store
         assert alpha.pipeline.resource.attributes["service.name"] != (
             beta.pipeline.resource.attributes["service.name"]
         )
@@ -282,12 +287,12 @@ def test_one_import_registered_for_two_profiles(fake_hermes, monkeypatch):
 
         for profile in ("alpha", "beta"):
             spans, metrics = _profile_rows(root, profile)
-            roots = [s for s in spans if s["name"] == "agent"]
+            roots = [s for s in spans if s["name"] == "hermes.turn"]
             assert [s["attributes"]["hermes.session_id"] for s in roots] == [f"s-{profile}"]
             assert roots[0]["attributes"]["hermes.profile"] == profile
             assert metrics and all(m["attributes"].get("profile") == profile for m in metrics)
             assert (root / "profiles" / profile / "plugins" / "hermes_otel" / "debug.log").is_file()
-        assert not (root / "hermes_otel_live.db").exists()
+        assert not (root / "hermes_otel_local.db").exists()
         assert not (root / "plugins" / "hermes_otel" / "debug.log").exists()
 
         # A reload of one profile gets the tracer it already has, not a third.

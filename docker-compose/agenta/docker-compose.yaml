@@ -61,7 +61,7 @@ x-agenta-env: &agenta-env
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17.12
     container_name: hermes-otel-agenta-postgres
     restart: unless-stopped
     environment:
@@ -77,7 +77,7 @@ services:
       retries: 5
 
   redis-volatile:
-    image: redis:8
+    image: redis:8.12.2
     container_name: hermes-otel-agenta-redis-volatile
     restart: unless-stopped
     command: redis-server --appendonly no --save "" --maxmemory 512mb --maxmemory-policy volatile-lru --port 6379
@@ -91,7 +91,7 @@ services:
       start_period: 5s
 
   redis-durable:
-    image: redis:8
+    image: redis:8.12.2
     container_name: hermes-otel-agenta-redis-durable
     restart: unless-stopped
     command: redis-server --appendonly yes --appendfsync no --aof-load-corrupt-tail-max-size 1048576 --save "" --maxmemory 512mb --maxmemory-policy noeviction --port 6381
@@ -105,7 +105,7 @@ services:
       start_period: 5s
 
   seaweedfs:
-    image: chrislusf/seaweedfs:4.47
+    image: chrislusf/seaweedfs:4.57
     container_name: hermes-otel-agenta-seaweedfs
     restart: unless-stopped
     environment:
@@ -139,7 +139,7 @@ services:
       start_period: 5s
 
   alembic:
-    image: ghcr.io/agenta-ai/agenta-api:${AGENTA_VERSION:-latest}
+    image: ghcr.io/agenta-ai/agenta-api:v0.133.3
     container_name: hermes-otel-agenta-alembic
     command: sh -c "python -m oss.databases.postgres.migrations.runner"
     environment:
@@ -149,7 +149,7 @@ services:
         condition: service_healthy
 
   supertokens:
-    image: supertokens/supertokens-postgresql:11
+    image: supertokens/supertokens-postgresql:11.4.9
     container_name: hermes-otel-agenta-supertokens
     restart: unless-stopped
     environment:
@@ -166,7 +166,7 @@ services:
       retries: 5
 
   api:
-    image: ghcr.io/agenta-ai/agenta-api:${AGENTA_VERSION:-latest}
+    image: ghcr.io/agenta-ai/agenta-api:v0.133.3
     container_name: hermes-otel-agenta-api
     restart: unless-stopped
     command: >
@@ -194,7 +194,7 @@ services:
         condition: service_healthy
 
   worker-streams:
-    image: ghcr.io/agenta-ai/agenta-api:${AGENTA_VERSION:-latest}
+    image: ghcr.io/agenta-ai/agenta-api:v0.133.3
     container_name: hermes-otel-agenta-worker-streams
     restart: unless-stopped
     command: ["python", "-m", "entrypoints.worker_streams"]
@@ -212,7 +212,7 @@ services:
         condition: service_healthy
 
   worker-queues:
-    image: ghcr.io/agenta-ai/agenta-api:${AGENTA_VERSION:-latest}
+    image: ghcr.io/agenta-ai/agenta-api:v0.133.3
     container_name: hermes-otel-agenta-worker-queues
     restart: unless-stopped
     command: ["python", "-m", "entrypoints.worker_queues"]
@@ -230,15 +230,15 @@ services:
         condition: service_healthy
 
   web:
-    image: ghcr.io/agenta-ai/agenta-web:${AGENTA_VERSION:-latest}
+    image: ghcr.io/agenta-ai/agenta-web-mobile:v0.133.3
     container_name: hermes-otel-agenta-web
     restart: unless-stopped
-    command: sh -c "node ./oss/server.js"
+    command: sh -c "node ./mobile/server.js"
     environment:
       <<: *agenta-env
 
   nginx:
-    image: nginx:1
+    image: nginx:1.30.9
     container_name: hermes-otel-agenta
     restart: unless-stopped
     volumes:

@@ -1,0 +1,95 @@
+{
+  "_about": "Intended or unavoidable differences between hermes-otel 2.0 and NeMo Relay 0.11 exports of the same Hermes turns, found by the parity runs of 2026-12-13 (#754). Numbers are from the final full run (the newest dated report in parity/reports without a variant suffix) unless an entry names another run. The report prints them as 'Documented differences'. Each entry: id, what differs, why, and which side has more ('hermes-otel', 'relay' or 'neither' when the two only disagree). A check that fails for a reason listed here still fails: the list explains, it does not excuse.",
+  "differences": [
+    {
+      "id": "truncated-provider-attempt",
+      "what": "A provider response Hermes cuts off at max_tokens (finish_reason length) and retries: Relay's chat span has its usage, output and time to first chunk; ours ends as hermes.span.ended_by superseded, status UNSET, with no usage, output or TTFC. Seen once, on big-prompt in the first full run of 2026-12-13 (Relay 20638 in / 16384 out on that attempt; the scenario's tokens 85323 ours vs 122345 Relay); the final run's big-prompt had no truncated attempt.",
+      "why": "Hermes's truncation recovery (agent/turn_truncation.py) runs before the response intake that fires post_api_request and fires no hook of its own, so no plugin hears how the attempt ended. Relay reads the provider response itself. When it happens, status.never_unset, attrs.ttfc_on_span, tokens.per_scenario_ge_relay and ui.relay_io_panes_filled fail on that scenario.",
+      "more": "relay"
+    },
+    {
+      "id": "oversized-request-payload",
+      "what": "On a long tool loop (todo-tool re-run, 2026-12-13: the last two of 24 calls, 48 messages) ours has no gen_ai.tool.definitions and no gen_ai.request.max_tokens on the chat span; Relay has both.",
+      "why": "Hermes hands pre_api_request a sanitised copy of the request and replaces an oversized one with a preview, so the tools and the body's max_tokens are not in it; the agent's own max_tokens kwarg is None when the provider default applies. Relay reads the request it sends. When it happens, attrs.tool_definitions and attrs.max_tokens fail on that scenario.",
+      "more": "relay"
+    },
+    {
+      "id": "subagent-model-calls",
+      "what": "A delegated sub-agent: ours has the child's session > turn > logical call > chat and its tools under the parent's turn; Relay has the child's session and turn and nothing under them. Ours counts the children's tokens: subagent-one 105237 vs 89377, subagent-two 55564 vs 27067 (24 vs 14 spans, depth 6 vs 4).",
+      "why": "Relay's runtime does not record the child agent's model calls; the plugin does (#734).",
+      "more": "hermes-otel"
+    },
+    {
+      "id": "rotated-session-traces",
+      "what": "A turn in which Hermes rotates the session (compaction with in_place false): Relay starts a new trace per child session, with chat and tool spans directly under a new session root and no turn (compaction: 4 traces, 41 spans); ours keeps every call in the one turn (1 trace, 44 spans), the compression calls as auxiliary:compression logical calls in it.",
+      "why": "Relay opens a scope per session id; the plugin keys the turn by the session it started under and follows rotated_from. tree.names_match takes Relay's edges only from traces that have a turn.",
+      "more": "hermes-otel"
+    },
+    {
+      "id": "one-trace-per-turn",
+      "what": "A gateway session with two turns: ours is two traces, each with its own session span (default trace_scope turn), 13 spans; Relay is one trace with one session span and two turns, 12 spans.",
+      "why": "The default keeps a long-lived gateway session from becoming one unbounded trace. With trace_scope: session (the session variant run) ours is one trace too and the span counts match (38 / 38 over its four scenarios).",
+      "more": "hermes-otel"
+    },
+    {
+      "id": "idle-session-span-at-gateway-stop",
+      "what": "trace_scope: session (the session variant): when the harness stops the gateway with SIGTERM while gateway-two-turns is idle, our session span is never exported; the two turns are one trace under a parent that is missing (depth 3 vs 4, 5.5 vs 6.0 spans per turn on 2026-12-14). Relay exports its session span.",
+      "why": "A graceful gateway stop runs on_session_finalize only for sessions with a turn in progress and then exits through os._exit, which skips the plugin's atexit shutdown; Relay's runtime is flushed by Hermes before that exit. tree.depth_match and tree.span_count_per_turn fail in the session variant for this reason. See the limitations page.",
+      "more": "relay"
+    },
+    {
+      "id": "plugin-only-spans",
+      "what": "hermes.approval <pattern> on approval-deny and approval-once (10 vs 9 spans each) and hermes.skill <name> on skill-use (12 vs 11) are ours only.",
+      "why": "Relay records the approval and the skill load as attributes or a mark, not spans.",
+      "more": "hermes-otel"
+    },
+    {
+      "id": "status-on-scope-spans",
+      "what": "Session, turn and logical-call spans are OK or ERROR on ours (0 of 384 spans UNSET) and UNSET on Relay.",
+      "why": "The plugin sets the outcome it knows on every span it ends (#729); Relay sets a status only on calls and tools.",
+      "more": "hermes-otel"
+    },
+    {
+      "id": "usage-rollups",
+      "what": "Ours carries gen_ai.usage.* on the turn and session spans (the turn's sums); Relay's scope spans carry none.",
+      "why": "Roll-ups let a backend show a turn's tokens without summing its children. On a backend with root_usage: false the exporter strips them from session and turn spans, so a backend that sums every span counts each call once.",
+      "more": "hermes-otel"
+    },
+    {
+      "id": "skipped-compaction-mark",
+      "what": "Relay sends a compaction.attempt mark for a compaction it skipped; ours has no counterpart. A committed compaction is a `compaction` record on both sides (3 each in the final run).",
+      "why": "Hermes fires post_compaction only for a committed compaction and no hook for a skipped one; logs.mark_names_match lists such marks under no_hermes_hook.",
+      "more": "relay"
+    },
+    {
+      "id": "stream-chunks",
+      "what": "llm.chunk: Relay sends one mark per provider chunk by default (5369 in the final run, 322 in the chunks variant); ours only with logs.events.stream_chunks: true, one per text delta Hermes's stream observer delivers (39 in the chunks variant).",
+      "why": "Hermes's on_stream_delta reports the text after scrubbing, not each provider chunk, and reasoning deltas only with plugins.stream_reasoning_deltas; per-chunk records are opt-in because a long reply is hundreds of them.",
+      "more": "relay"
+    },
+    {
+      "id": "logs-and-metrics",
+      "what": "Ours sends Hermes's own log lines by logger plus structured events (52 kinds, 1706 records) and 27 metric families; Relay sends its marks and llm.chunk (3 kinds, 5372 records) and 1 metric family.",
+      "why": "The plugin bridges Hermes's Python logging and records its own instruments; Relay exports what its runtime marks.",
+      "more": "hermes-otel"
+    },
+    {
+      "id": "secrets-in-export",
+      "what": "The secret-in-prompt probes: 0 found in our export, 12 in Relay's (the API key 6 times, the password 6 times).",
+      "why": "The plugin redacts span attributes and log bodies with Hermes's redactor before export; Relay exports the prompt as given.",
+      "more": "relay"
+    },
+    {
+      "id": "file-sink",
+      "what": "Relay can write its records to a local file itself (ATOF, its own event schema). hermes-otel has no built-in file sink; the NeMo Relay guide documents the OpenTelemetry Collector's file exporter (docker-compose/collector, COLLECTOR_TARGET=file), which writes the plugin's spans, metrics and logs as OTLP-JSON lines.",
+      "why": "A file sink in the plugin would duplicate what the Collector already does and would need rotation, retention and its own format; the plugin sends OTLP and leaves storage to whatever receives it (#740). The file is OTLP JSON, one export batch per line, not ATOF's schema, so tools that read ATOF do not read it.",
+      "more": "relay"
+    },
+    {
+      "id": "openobserve-cost-columns",
+      "what": "OpenObserve adds gen_ai_usage_cost / gen_ai_usage_cost_status to every chat span on both sides, and fills in gen_ai_usage_*_tokens on a chat span sent without usage.",
+      "why": "OpenObserve's own derivation at ingest, not either sender's. The parity model drops the filled-in token columns when Phoenix shows the span with no usage; the cost columns are kept on both sides.",
+      "more": "neither"
+    }
+  ]
+}

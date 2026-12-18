@@ -70,6 +70,13 @@ def query_target(entry: Dict[str, Any]) -> Any:
     """
     btype = str(entry.get("type") or "").strip().lower()
     name = _label(entry)
+    # 2.0 modes: an entry whose traces the readers may not read (write_only,
+    # or traces off) is not a query target.
+    from .dashboard.backends import entry_modes
+
+    traces_mode = entry_modes(entry).get("traces")
+    if traces_mode not in ("read_write", "read_only"):
+        return NotQueryable(name, btype, f"traces are {traces_mode} on this entry (mode)")
     # An alias (qryn, victoriatraces, ...) is another spelling of its canonical
     # type and gets that type's decision, as on the Settings card (#557, #594).
     spec = spec_for(btype)
@@ -189,7 +196,7 @@ def existing_server_names(hermes_home: Path) -> List[str]:
     try:
         from . import yaml_compat
 
-        data = yaml_compat.safe_load(path.read_text()) or {}
+        data = yaml_compat.safe_load(path.read_text(encoding="utf-8")) or {}
     except Exception:
         return []
     servers = data.get("mcp_servers") if isinstance(data, dict) else None

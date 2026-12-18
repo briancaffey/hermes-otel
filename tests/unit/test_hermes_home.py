@@ -125,10 +125,10 @@ class TestResolveWithHermes:
 
 
 class TestPluginPaths:
-    """The config file, live store and debug log follow the resolved home."""
+    """The config file, local store and debug log follow the resolved home."""
 
-    def test_config_live_store_and_debug_log(self, fake_hermes):
-        from hermes_otel import debug_utils, live_store, plugin_config
+    def test_config_local_store_and_debug_log(self, fake_hermes):
+        from hermes_otel import debug_utils, local_store, plugin_config
 
         root, override = fake_hermes
         alpha = root / "profiles" / "alpha"
@@ -136,8 +136,8 @@ class TestPluginPaths:
         try:
             assert plugin_config.hermes_home() == alpha
             # (conftest redirects _default_db_path itself; the pure helper shows the mapping)
-            assert live_store.default_db_path_for(plugin_config.hermes_home()) == str(
-                alpha / "hermes_otel_live.db"
+            assert local_store.default_db_path_for(plugin_config.hermes_home()) == str(
+                alpha / "hermes_otel_local.db"
             )
             assert debug_utils.debug_log_path() == str(
                 alpha / "plugins" / "hermes_otel" / "debug.log"
@@ -200,5 +200,5 @@ class TestProfileOnTelemetry:
         hooks.on_session_end(
             session_id="s-p", completed=True, interrupted=False, model="m", platform="cli"
         )
-        root = next(s for s in exporter.get_finished_spans() if s.name == "agent")
+        root = next(s for s in exporter.get_finished_spans() if s.name == "hermes.turn")
         assert root.attributes["hermes.profile"] == "beta"

@@ -36,7 +36,8 @@
 #     - type: uptrace
 #       endpoint: http://localhost:14318/v1/traces
 #       dsn: http://project1_secret@localhost:14318?grpc=14317
-#   capture_logs: true          # Uptrace ingests logs too
+#   logs:
+#     capture: true             # Uptrace ingests logs too
 #
 # The `dsn` is what the seed config in uptrace/uptrace.yml provisions
 # (project1 / project1_secret). Rotate both by editing that file and
@@ -45,7 +46,7 @@
 
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:26.3
+    image: clickhouse/clickhouse-server:26.3.77.6
     container_name: hermes-otel-uptrace-clickhouse
     restart: on-failure
     environment:
@@ -64,7 +65,7 @@ services:
       - "9000:9000"
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine
     container_name: hermes-otel-uptrace-postgres
     restart: on-failure
     environment:
@@ -83,7 +84,7 @@ services:
       - "5432:5432"
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     container_name: hermes-otel-uptrace-redis
     restart: on-failure
     healthcheck:
@@ -93,7 +94,7 @@ services:
       retries: 30
 
   uptrace:
-    image: uptrace/uptrace:2.1.0-beta.5
+    image: uptrace/uptrace:2.2.0
     container_name: hermes-otel-uptrace
     restart: on-failure
     volumes:

@@ -75,7 +75,7 @@ class TestTracerLogsTheHint:
             caplog.at_level(logging.INFO, logger="hermes_otel"),
         ):
             assert plugin.init() is True
-            assert mock_otlp.call_args[0][1] == []  # live-only, nothing exported
+            assert mock_otlp.call_args[0][1] == []  # local-store-only, nothing exported
         lines = [r.getMessage() for r in caplog.records if "not exporting" in r.getMessage()]
         assert len(lines) == 1
         assert "HONEYCOMB_API_KEY is set" in lines[0] and lines[0].startswith("[hermes-otel] ")
@@ -117,6 +117,7 @@ class TestSettingsReportCarriesTheNotices:
         monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf")
         monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf")
         (tmp_path / "hermes_otel.yaml").write_text(
-            "backends:\n  - type: phoenix\n    endpoint: http://localhost:6006/v1/traces\n"
+            "backends:\n  - type: phoenix\n    endpoint: http://localhost:6006/v1/traces\n",
+            encoding="utf-8",
         )
         assert sr.build_settings_report()["env_notices"] == []

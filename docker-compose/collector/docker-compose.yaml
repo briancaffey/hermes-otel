@@ -15,6 +15,9 @@
 #   COLLECTOR_TARGET=aws           AWS X-Ray (traces) + CloudWatch (metrics as
 #                                  EMF, logs) with SigV4 from the usual AWS env
 #   COLLECTOR_TARGET=googlecloud   Google Cloud Trace / Monitoring / Logging
+#   COLLECTOR_TARGET=file          OTLP-JSON lines in COLLECTOR_FILE_DIR (default
+#                                  ./out): traces.jsonl, metrics.jsonl, logs.jsonl
+#                                  (#740; docs: /guides/nemo-relay)
 #
 # Each target is one file under targets/ merged on top of otelcol-config.yaml
 # (the Collector accepts several --config flags; later files override the
@@ -40,13 +43,14 @@
 #       endpoint: http://localhost:4448/v1/traces
 #       metrics: true
 #       logs: true
-#   capture_logs: true
+#   logs:
+#     capture: true
 #
 # Details and caveats: README.md in this folder; directory manual: docker-compose/README.md.
 
 services:
   otelcol:
-    image: otel/opentelemetry-collector-contrib:${COLLECTOR_VERSION:-0.162.0}
+    image: otel/opentelemetry-collector-contrib:0.167.0
     container_name: hermes-otel-collector
     restart: unless-stopped
     command:
@@ -77,6 +81,9 @@ services:
       - ./targets:/etc/otelcol/targets:ro
       # googlecloud target: point GCP_CREDENTIALS_FILE at a service-account key.
       - ${GCP_CREDENTIALS_FILE:-/dev/null}:/etc/otelcol/gcp-credentials.json:ro
+      # file target: where traces.jsonl, metrics.jsonl and logs.jsonl are written.
+      # The image runs as uid 10001; on Linux the directory must be writable by it.
+      - ${COLLECTOR_FILE_DIR:-./out}:/var/lib/otelcol/out
     ports:
       - "${COLLECTOR_OTLP_PORT:-4448}:4318"
       - "${COLLECTOR_HEALTH_PORT:-13133}:13133"

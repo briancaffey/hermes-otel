@@ -292,11 +292,11 @@ class TestInstallHandler:
         from helpers.otel_logs import InMemoryLogExporter
         from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 
-        from hermes_otel.live_store import LiveStore
+        from hermes_otel.local_store import LocalStore
 
         first, second = InMemoryLogExporter(), InMemoryLogExporter()
         backend = _ResolvedBackend(type="otlp", endpoint="x", supports_logs=True)
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
         name = "hermes_otel_test_shutdown"
         # The enricher and the live sink run first; each backend's batcher holds the
         # line until the provider shuts down.
@@ -308,7 +308,7 @@ class TestInstallHandler:
             ],
             level=logging.INFO,
             attach_logger=name,
-            live_store=store,
+            local_store=store,
         )
         try:
             logging.getLogger(name).warning("queued line")
@@ -699,27 +699,29 @@ class TestTracerLogsPipelineWiring:
         assert pipeline.logger_provider is None
         assert any("no configured backend accepts OTLP logs" in r.message for r in caplog.records)
 
-    def test_live_store_alone_gets_a_provider(self, clean_root_logger, caplog, tmp_path):
+    def test_local_store_alone_gets_a_provider(self, clean_root_logger, caplog, tmp_path):
         from opentelemetry.sdk.resources import Resource
 
-        from hermes_otel import live_store_registry as reg
-        from hermes_otel.live_store import LiveStore
+        from hermes_otel import local_store_registry as reg
+        from hermes_otel.local_store import LocalStore
         from hermes_otel.plugin_config import HermesOtelConfig
         from hermes_otel.tracer import HermesOTelPlugin
 
-        plugin = HermesOTelPlugin(config=HermesOtelConfig(capture_logs=True, dashboard_live=True))
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
-        pipeline = attach_pipeline(plugin, resource=Resource.create({}), live_active=True)
+        plugin = HermesOTelPlugin(
+            config=HermesOtelConfig(capture_logs=True, local_store_enabled=True)
+        )
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
+        pipeline = attach_pipeline(plugin, resource=Resource.create({}), local_store_active=True)
         traces_only = _ResolvedBackend(type="tempo", endpoint="x", supports_logs=False)
         with (
-            patch.object(reg, "get_live_store", return_value=store),
+            patch.object(reg, "get_local_store", return_value=store),
             caplog.at_level("INFO", logger="hermes_otel"),
         ):
             attach_logs(plugin, [traces_only])
         try:
             assert pipeline.logger_provider is not None
             assert pipeline.log_processors == []
-            assert any("live store only" in r.message for r in caplog.records)
+            assert any("local store only" in r.message for r in caplog.records)
             # Only the plugin's own warnings count: an earlier test's shut-down
             # global MeterProvider makes the OTel SDK log one of its own here.
             assert not any(
@@ -743,7 +745,7 @@ def _fake(prefix: str, body: str) -> str:
     return prefix + body
 
 
-def _pipeline(resolve=None, tracker=None, live_store=None, redact=True):
+def _pipeline(resolve=None, tracker=None, local_store=None, redact=True):
     """A real provider: enricher, optional live sink, in-memory exporter; one scoped logger."""
     from helpers.otel_logs import InMemoryLogExporter, logging_handler
     from opentelemetry.sdk._logs import LoggerProvider
@@ -755,8 +757,8 @@ def _pipeline(resolve=None, tracker=None, live_store=None, redact=True):
     provider.add_log_record_processor(
         log_handler.HermesLogProcessor(resolve=resolve, tracker=tracker, redact=redact)
     )
-    if live_store is not None:
-        provider.add_log_record_processor(log_handler.LiveLogProcessor(live_store))
+    if local_store is not None:
+        provider.add_log_record_processor(log_handler.LocalStoreLogProcessor(local_store))
     provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
     handler = logging_handler(level=logging.INFO, logger_provider=provider)
     lg = logging.getLogger("test.enricher")
@@ -937,16 +939,19 @@ class _FakeTracker:
     def get_session_root(self, session_id):
         return (self._holder.get("tracker") or {}).get(session_id)
 
+    def correlation_span(self, session_id):
+        return (self._holder.get("tracker") or {}).get(session_id)
+
 
 class TestLiveSinkOnTheProvider:
     def test_live_rows_match_the_exported_record(self, tmp_path, monkeypatch):
         from hermes_otel import redaction
-        from hermes_otel.live_store import LiveStore
+        from hermes_otel.local_store import LocalStore
 
         monkeypatch.setattr(redaction, "_hermes_resolved", True)
         monkeypatch.setattr(redaction, "_hermes_redactor", None)
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
-        lg, exporter, handler = _pipeline(live_store=store)
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
+        lg, exporter, handler = _pipeline(local_store=store)
         try:
             lg.warning(
                 "secret " + _fake("sk-", "abcdefghijklmnopqrstuvwxyz0123"),
@@ -965,10 +970,10 @@ class TestLiveSinkOnTheProvider:
         assert row["level"] == "WARN" == rec.log_record.severity_text
 
     def test_live_sink_drops_noise_and_debug(self, tmp_path):
-        from hermes_otel.live_store import LiveStore
+        from hermes_otel.local_store import LocalStore
 
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
-        lg, exporter, handler = _pipeline(live_store=store)
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
+        lg, exporter, handler = _pipeline(local_store=store)
         try:
             logging.getLogger("gateway.config").propagate = False
             lg.info("Plugin platform 'raft' available but not configured")
@@ -986,9 +991,9 @@ class TestLiveSinkOnTheProvider:
         from opentelemetry.sdk.resources import Resource
 
         from hermes_otel.backends import _ResolvedBackend
-        from hermes_otel.live_store import LiveStore
+        from hermes_otel.local_store import LocalStore
 
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
         backend = _ResolvedBackend(type="otlp", endpoint="http://x/v1/traces", supports_logs=True)
         processors = log_handler.build_log_processors([backend])
         provider = log_handler.install_handler(
@@ -996,27 +1001,27 @@ class TestLiveSinkOnTheProvider:
             processors=processors,
             level=logging.INFO,
             context_resolver=lambda: None,
-            live_store=store,
+            local_store=store,
         )
         assert provider is not None
         chain = provider._multi_log_record_processor._log_record_processors
         assert isinstance(chain[0], log_handler.HermesLogProcessor)
-        assert isinstance(chain[1], log_handler.LiveLogProcessor)
+        assert isinstance(chain[1], log_handler.LocalStoreLogProcessor)
         assert len(chain) == 3
         store.close()
 
-    def test_install_handler_with_live_store_only(self, clean_root_logger, tmp_path):
+    def test_install_handler_with_local_store_only(self, clean_root_logger, tmp_path):
         from opentelemetry.sdk.resources import Resource
 
-        from hermes_otel.live_store import LiveStore
+        from hermes_otel.local_store import LocalStore
 
-        store = LiveStore(db_path=str(tmp_path / "live.db"))
+        store = LocalStore(db_path=str(tmp_path / "live.db"))
         provider = log_handler.install_handler(
-            resource=Resource.create({}), processors=[], level=logging.INFO, live_store=store
+            resource=Resource.create({}), processors=[], level=logging.INFO, local_store=store
         )
         assert provider is not None
         chain = provider._multi_log_record_processor._log_record_processors
-        assert [type(c).__name__ for c in chain] == ["HermesLogProcessor", "LiveLogProcessor"]
+        assert [type(c).__name__ for c in chain] == ["HermesLogProcessor", "LocalStoreLogProcessor"]
         store.close()
 
     def test_otel_severity_bands(self):

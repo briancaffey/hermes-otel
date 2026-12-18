@@ -71,7 +71,7 @@ class TestConfig:
     def test_yaml(self, tmp_path):
         pytest.importorskip("yaml")
         path = tmp_path / "config.yaml"
-        path.write_text("".join(f"{name}: false\n" for name in SWITCHES))
+        path.write_text("".join(f"{name}: false\n" for name in SWITCHES), encoding="utf-8")
         cfg = load_config(path=path)
         assert [getattr(cfg, name) for name in SWITCHES] == [False, False, False]
 
@@ -184,7 +184,7 @@ class TestRedactSpan:
             def flush(self):
                 pass
 
-        pipeline._LiveSpanProcessor(Store(), self.OMIT).on_end(span)
+        pipeline._LocalStoreSpanProcessor(Store(), self.OMIT).on_end(span)
         assert Store.rows == []
 
 

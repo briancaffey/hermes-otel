@@ -36,15 +36,15 @@ _NO_BACKEND_ENV = (
 
 @pytest.fixture
 def live_only_plugin(monkeypatch, tmp_path):
-    """A plugin that init()s in live-only mode: no network, real pipeline."""
+    """A plugin that init()s in local-store-only mode: no network, real pipeline."""
     for var in _NO_BACKEND_ENV:
         monkeypatch.delenv(var, raising=False)
-    import hermes_otel.live_store as ls
+    import hermes_otel.local_store as ls
 
     monkeypatch.setattr(ls, "_default_db_path", lambda: str(tmp_path / "live.db"))
     import hermes_otel.tracer as tracer_mod
 
-    plugin = HermesOTelPlugin(config=HermesOtelConfig(dashboard_live=True, capture_logs=True))
+    plugin = HermesOTelPlugin(config=HermesOtelConfig(local_store_enabled=True, capture_logs=True))
     tracer_mod._tracer = plugin
     yield plugin
     plugin.shutdown()
@@ -55,7 +55,7 @@ class TestShutdownAndReinit:
         exporter, plugin = inmemory_otel_setup
         hooks.on_session_start(session_id="s1", model="m", platform="cli")
         hooks.on_pre_tool_call(tool_name="bash", args={}, task_id="t1", session_id="s1")
-        assert plugin.spans.active_count() == 2
+        assert plugin.spans.active_count() == 3  # session, turn, tool
         assert plugin.sessions.has("s1")
 
         plugin.shutdown()
@@ -65,7 +65,11 @@ class TestShutdownAndReinit:
         assert plugin.sessions.active_count() == 0
         assert plugin.pipeline is None
         # Open spans were ended, not dropped.
-        assert sorted(s.name for s in exporter.get_finished_spans()) == ["agent", "tool.bash"]
+        assert sorted(s.name for s in exporter.get_finished_spans()) == [
+            "execute_tool bash",
+            "hermes.turn",
+            "invoke_agent hermes.session",
+        ]
         plugin.shutdown()  # second call is a no-op, never raises
         # After shutdown, hooks are inert.
         assert plugin.start_span("x", "k") is not None
@@ -84,7 +88,7 @@ class TestShutdownAndReinit:
 
         first_logger_provider = plugin.pipeline.logger_provider
         assert first_provider is not None and first_logger_provider is not None
-        assert len(ours()) == 1  # live-only: the log provider exists for the live sink
+        assert len(ours()) == 1  # local-store-only: the log provider exists for the live sink
 
         assert plugin.init() is True  # a reload with the same config: a no-op (#484)
         assert plugin.pipeline.tracer_provider is first_provider
@@ -137,7 +141,7 @@ class TestPerSessionLeak:
         hooks.on_post_tool_call(
             tool_name="bash", args={}, result="ok", task_id="t1", session_id="s1"
         )
-        tool = next(s for s in exporter.get_finished_spans() if s.name == "tool.bash")
+        tool = next(s for s in exporter.get_finished_spans() if s.name == "execute_tool bash")
         assert tool.attributes["correlation.id"] == "corr-1"
 
     def test_subagent_start_does_not_mint_a_parent_aggregator(self, inmemory_otel_setup):
@@ -262,7 +266,7 @@ class TestHeaderPrecedence:
         assert (
             rb(supports_metrics=False, supports_logs=True).describe_signals() == " (traces + logs)"
         )
-        # traces off: name what still exports; "query only" when nothing does (#608)
+        # traces off: name what still exports; "read only" when nothing does (#608, 2.0)
         assert rb(supports_traces=False).describe_signals() == " (metrics only)"
         assert (
             rb(supports_traces=False, supports_metrics=False, supports_logs=True).describe_signals()
@@ -272,7 +276,8 @@ class TestHeaderPrecedence:
             rb(supports_traces=False, supports_logs=True).describe_signals() == " (metrics + logs)"
         )
         assert (
-            rb(supports_traces=False, supports_metrics=False).describe_signals() == " (query only)"
+            rb(supports_traces=False, supports_metrics=False).describe_signals()
+            == " (read only: nothing exported)"
         )
 
 
@@ -334,7 +339,9 @@ class TestDebugLog:
         du.debug_log("one")
         du.debug_log("two")
         du.close_debug_log()
-        assert (tmp_path / "plugins" / "hermes_otel" / "debug.log").read_text().splitlines() == [
+        assert (tmp_path / "plugins" / "hermes_otel" / "debug.log").read_text(
+            encoding="utf-8"
+        ).splitlines() == [
             "one",
             "two",
         ]

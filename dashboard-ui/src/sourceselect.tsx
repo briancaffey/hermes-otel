@@ -1,11 +1,12 @@
-// One selector for every tab: Live plus each configured backend that can
-// serve what the tab shows (#177). The host's Select ignores `disabled` and
+// One selector for every tab: the local store plus each configured backend that
+// can serve what the tab shows (#177); 2.0: only readable destinations, with a
+// small mode badge on those that are not read_write. The host's Select ignores `disabled` and
 // `title` on an option and reads only a plain-string label (sdk.ts), so an
 // entry the tab cannot use is not an option; it is listed next to the
 // selector with the reason instead.
 import { React, Select, SelectOption, cn } from "./sdk";
-import { LIVE, SourceStatus, Need, backendUsable } from "./source";
-import { unusableReason } from "./core/sources";
+import { LOCAL, SourceStatus, Need } from "./source";
+import { unusableReason, readableSources, sourceLabel } from "./core/sources";
 export { unusableReason };
 import { IconZap, IconDatabase } from "./icons";
 
@@ -22,21 +23,19 @@ export function SourceSelect({
   need: Need;
   className?: string;
 }) {
-  const backends = status?.available || [];
-  const usable = backends.filter((b) => backendUsable(b, need));
-  const unusable = backends.filter((b) => !backendUsable(b, need));
-  const isLive = source === LIVE;
+  const { local, usable, unusable } = readableSources(status, need);
+  const isLocal = source === LOCAL;
   return (
     <div className={cn("inline-flex flex-wrap items-center gap-2", className)}>
       <label className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground" htmlFor="otel-source">
-        {isLive ? <IconZap size={12} className="otel-c-agent" /> : <IconDatabase size={12} />}
+        {isLocal ? <IconZap size={12} className="otel-c-agent" /> : <IconDatabase size={12} />}
         source
       </label>
       <Select id="otel-source" value={source} onValueChange={onChange} className="otel-w-56 h-8" aria-label="source">
-        <SelectOption value={LIVE}>Live (in-process)</SelectOption>
+        {local || isLocal ? <SelectOption value={LOCAL}>{local ? "Local store" : "Local store (not readable)"}</SelectOption> : null}
         {usable.map((b) => (
           <SelectOption key={b.name} value={b.name}>
-            {b.type !== b.name ? `${b.name} (${b.type})` : b.name}
+            {sourceLabel(b)}
           </SelectOption>
         ))}
       </Select>

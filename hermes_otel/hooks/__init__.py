@@ -21,7 +21,7 @@ Modules:
 
 * ``_common``      — tracer lookup, ``_fail_open``, previews, session resolution
 * ``attributes``   — the attribute builders every hook shares
-* ``api_call``     — the ``api.<model>`` attribute and metric builders shared by
+* ``api_call``     — the ``chat <model>`` attribute and metric builders shared by
                      the main-loop, auxiliary and error hooks
 * ``usage``        — token-usage normalization, attributes and metrics
 * ``session``      — ``on_session_start`` / ``on_session_end`` (the turn root),
@@ -73,6 +73,7 @@ from .observers import (
     on_pre_command,
     on_pre_transcription,
     on_skill_lifecycle,
+    on_stream_delta,
 )
 from .propagation import get_current_traceparent, on_mcp_request_headers
 from .session import (
@@ -142,6 +143,19 @@ HOOKS: Tuple[Tuple[str, Callable[..., Any]], ...] = (
     ("on_kanban_task_updated", on_kanban_task_updated),
 )
 
-__all__ = ["HOOKS", "get_current_traceparent", "get_tracer", "on_mcp_request_headers"] + [
-    callback.__name__ for _, callback in HOOKS
-]
+# Opt-in hooks: ``(Hermes hook name, callback, config field)``. Registered
+# only when the field is true, and so not in ``provides_hooks``: Hermes queues
+# a payload per streamed delta for every ``on_stream_delta`` subscriber, which
+# the default install should not pay for (#736).
+OPT_IN_HOOKS: Tuple[Tuple[str, Callable[..., Any], str], ...] = (
+    ("on_stream_delta", on_stream_delta, "log_events_stream_chunks"),
+)
+
+__all__ = [
+    "HOOKS",
+    "OPT_IN_HOOKS",
+    "get_current_traceparent",
+    "get_tracer",
+    "on_mcp_request_headers",
+    "on_stream_delta",
+] + [callback.__name__ for _, callback in HOOKS]
