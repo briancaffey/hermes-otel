@@ -540,6 +540,8 @@
 #                docs: website/docs/backends/parseable.md
 #   honeycomb    Honeycomb — traces + metrics + logs; env-var mode needs OTEL_HONEYCOMB_API_KEY or OTEL_HONEYCOMB_ENDPOINT; export only (no dashboard adapter)
 #                docs: website/docs/backends/honeycomb.md
+#   logfire      Pydantic Logfire — traces + metrics + logs; env-var mode needs OTEL_LOGFIRE_API_KEY or OTEL_LOGFIRE_ENDPOINT; export only (no dashboard adapter)
+#                docs: website/docs/backends/logfire.md
 #   elastic      Elastic — traces + metrics + logs; env-var mode needs OTEL_ELASTIC_ENDPOINT; export only (no dashboard adapter)
 #                docs: website/docs/backends/elastic.md
 #   openlit      OpenLIT — traces + metrics + logs; env-var mode needs OTEL_OPENLIT_ENDPOINT; export only (no dashboard adapter)
@@ -763,6 +765,22 @@
 #     # "Metrics" dataset (verified live). Only Honeycomb Classic keys need it
 #     # (required for every signal). See website/docs/backends/honeycomb.md.
 #     # dataset: hermes
+#     # endpoint:                             # optional; overrides the region default
+# capture_logs: true
+
+# ── Pydantic Logfire quickstart ───────────────────────────────────────────────
+#
+# Pydantic Logfire (SaaS, OTLP/HTTP) — traces + metrics + logs. Its LLMs view
+# reads the gen_ai.* conventions the plugin emits.
+# See website/docs/backends/logfire.md.
+# Trace export also works via a plain `type: otlp` entry; the dedicated
+# `logfire` type just fills in the region's ingest URL and the Authorization
+# header (the bare write token, no Bearer prefix) for you.
+#
+# backends:
+#   - type: logfire
+#     region: us                              # us (default) or eu
+#     api_key_env: LOGFIRE_TOKEN              # or inline api_key: (discouraged)
 #     # endpoint:                             # optional; overrides the region default
 # capture_logs: true
 

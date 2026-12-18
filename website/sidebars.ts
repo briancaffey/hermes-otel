@@ -66,6 +66,7 @@ const sidebars: SidebarsConfig = {
             'backends/collector',
             'backends/azure-monitor',
             'backends/honeycomb',
+            'backends/logfire',
             'backends/weave',
             'backends/elastic',
             'backends/openlit',
