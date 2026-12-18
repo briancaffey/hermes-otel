@@ -926,6 +926,13 @@ ROWS: Tuple[Row, ...] = (
     ),
     # ── chat <model> on failure ──
     Row(
+        ("error.message",),
+        "chat on failure",
+        "error",
+        "string",
+        "The provider error's text, at most 500 characters (optional): the same text as the `exception` event's `exception.message`, on the span so the local store and every backend show it; left out with `capture_error_message: false`",
+    ),
+    Row(
         ("exception.type", "exception.message", "exception.escaped"),
         "chat on failure",
         "error",
@@ -968,7 +975,7 @@ ROWS: Tuple[Row, ...] = (
         "execute_tool",
         "tool",
         "string",
-        "Hermes `tool_call_id` (falls back to `task_id` on older Hermes)",
+        "Hermes `tool_call_id`; without one, the `task_id`, unless that is only the session id (optional)",
     ),
     Row(("gen_ai.operation.name",), "execute_tool", "model", "string", "`execute_tool`"),
     Row(
@@ -1065,7 +1072,7 @@ ROWS: Tuple[Row, ...] = (
         "execute_tool",
         "error",
         "string",
-        "Result `error` text when the outcome is `error` (optional); left out with `capture_error_message: false`",
+        "Why the call failed when the outcome is `error`: the result's `error` text, else its `message`, else the exit code and the last line of output, as in `exit 124: [Command timed out after 180s]` (optional); left out with `capture_error_message: false`",
     ),
     Row(
         ("hermes.skill.name", "hermes.skill.source"),

@@ -378,6 +378,7 @@
   },
   {
    "attributes": {
+    "error.message": "429 Too Many Requests",
     "error.type": "RateLimitError",
     "gen_ai.conversation.id": "20261012_090000_golden",
     "gen_ai.operation.name": "chat",
@@ -504,6 +505,7 @@
   },
   {
    "attributes": {
+    "error.message": "invalid api key",
     "error.type": "AuthenticationError",
     "gen_ai.conversation.id": "20261012_090000_golden",
     "gen_ai.operation.name": "chat",

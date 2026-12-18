@@ -233,6 +233,7 @@ description: "插件设置的每个属性，按 span 类型列出。"
 
 | Attribute | Convention | Type | Meaning |
 |---|---|---|---|
+| `error.message` | OTel | string | The provider error's text, at most 500 characters (optional): the same text as the `exception` event's `exception.message`, on the span so the local store and every backend show it; left out with `capture_error_message: false` |
 | `exception.type`, `exception.message`, `exception.escaped` | OTel | string / string / bool | On the `exception` span event the failed request records: the error class, its text and `true` (`exception.type` / `exception.message` also on a forwarded log record with `exc_info`) |
 | `error.type` | OTel | string | Error class reported by Hermes (e.g. `RateLimitError`) |
 | `http.response.status_code`, `gen_ai.response.status_code` | OTel / gen_ai | int | HTTP status (omitted for network errors) |
@@ -253,7 +254,7 @@ description: "插件设置的每个属性，按 span 类型列出。"
 |---|---|---|---|
 | `tool.name`, `gen_ai.tool.name` | both | string | Tool name |
 | `gen_ai.tool.type` | gen_ai | string | `function` |
-| `gen_ai.tool.call.id` | gen_ai | string | Hermes `tool_call_id` (falls back to `task_id` on older Hermes) |
+| `gen_ai.tool.call.id` | gen_ai | string | Hermes `tool_call_id`; without one, the `task_id`, unless that is only the session id (optional) |
 | `gen_ai.operation.name` | gen_ai | string | `execute_tool` |
 | `input.value`, `gen_ai.tool.call.arguments` | both | string | Tool args (JSON preview; **full** for `mcp_*` tools in `content_capture: full`) |
 | `output.value`, `gen_ai.tool.call.result` | both | string | Tool result preview |
@@ -267,7 +268,7 @@ description: "插件设置的每个属性，按 span 类型列出。"
 | `hermes.tool.blocked_by` | hermes | string | Which governance floor blocked the call — `deny_rule` · `hardline` · `stdin_password_guard` (optional; only when positively classified, `outcome=blocked`) |
 | `hermes.tool.decided_by` | hermes | string | `hard_floor` on the tool span when a floor (not a human) blocked the call; see also `hermes.approval.decided_by` on `hermes.approval` spans (optional) |
 | `hermes.tool.git_commit` | hermes | bool | `true` when a terminal command was a `git commit` (matched as a word, so `git commit-tree` is not one) that exited 0: the call the commit counter ([metrics](/reference/metrics)) and the `commit` [event](/reference/log-events#commit) came from (optional) |
-| `error.message` | OTel | string | Result `error` text when the outcome is `error` (optional); left out with `capture_error_message: false` |
+| `error.message` | OTel | string | Why the call failed when the outcome is `error`: the result's `error` text, else its `message`, else the exit code and the last line of output, as in `exit 124: [Command timed out after 180s]` (optional); left out with `capture_error_message: false` |
 | `hermes.skill.name`, `hermes.skill.source` | hermes | string | Bare skill name and `skill_view` / `path_match` when the call loaded a skill (optional) |
 | `hermes.tool.cpu.utilization.avg`, `hermes.tool.cpu.utilization.peak` | hermes | float | Process-tree CPU (0..1) during the call — `host_metrics` only |
 | `hermes.tool.gpu.utilization.avg`, `hermes.tool.gpu.utilization.peak` | hermes | float | Host GPU busy ratio (0..1) during the call — `host_metrics` + GPU only |
