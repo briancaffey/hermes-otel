@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.0.0...hermes-otel-v2.0.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** take every open dependency update in one change ([#804](https://github.com/briancaffey/hermes-otel/issues/804)) ([ba960cb](https://github.com/briancaffey/hermes-otel/commit/ba960cb84b7e64716a4ac6c0695a83a2118ead9b))
+
 ## [2.0.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v1.35.0...hermes-otel-v2.0.0) (2026-12-18)
 
 
