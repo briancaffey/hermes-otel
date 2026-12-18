@@ -101,6 +101,6 @@ Hermes 在同一进程中运行委派的子智能体，因此子智能体的会�
 - 对于只向已认证请求公布价格的端点，插件使用匹配的 `providers:` 条目上 `key_env` 指定的密钥。该密钥只发往那个端点，且从不被记录。存放在其他任何地方的密钥都不会被使用。见[隐私](/configuration/privacy#provider-keys)。
 - 辅助调用在它们自己的 span 上计价，并在根 span 上汇总为 `hermes.turn.auxiliary.*`，与轮次总额并列。
 
-## Python 3.9 或更高版本 {#python-39-or-later}
+## Python 3.10 或更高版本 {#python-310-or-later}
 
-插件需要 Python 3.9 或更高版本。
+插件需要 Python 3.10 或更高版本。

@@ -2,12 +2,15 @@
 """Print the installed OpenTelemetry package versions.
 
     python scripts/otel_versions.py                     # the versions
-    python scripts/otel_versions.py --newer-than-lock   # exit 1 unless the SDK is newer than uv.lock's
+    python scripts/otel_versions.py --not-older-than-lock   # exit 1 if the SDK is older than uv.lock's
 
 The ``test-otel-newest`` job (``make ci-newest``) runs the suite in a venv
-that ignores ``uv.lock``. ``--newer-than-lock`` is its guard: if that venv
-ever resolves to the locked version or an older one, the job would repeat the
-main matrix and say nothing about new releases, so it fails instead.
+that ignores ``uv.lock``. ``--not-older-than-lock`` is its guard: if that venv
+ever resolves to something older than the lock, the job is not testing the
+newest release, so it fails. Equal is fine and is said out loud: the lock
+already holds the newest release (it does since Python 3.9 was dropped, which
+had held the lock's first entry back), and the job runs ahead of the lock
+again as soon as upstream releases.
 """
 
 from __future__ import annotations
@@ -44,24 +47,27 @@ def release(version: str) -> tuple:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--newer-than-lock", action="store_true")
+    ap.add_argument("--not-older-than-lock", action="store_true")
     args = ap.parse_args()
 
     for package in PACKAGES:
         print(f"{package}=={metadata.version(package)}")
-    if not args.newer_than_lock:
+    if not args.not_older_than_lock:
         return 0
 
     installed = metadata.version("opentelemetry-sdk")
     locked = locked_version("opentelemetry-sdk", Path(__file__).resolve().parent.parent / "uv.lock")
-    if release(installed) <= release(locked):
+    if release(installed) < release(locked):
         print(
-            f"opentelemetry-sdk {installed} is not newer than uv.lock's {locked}: "
-            "this run would repeat the locked matrix",
+            f"opentelemetry-sdk {installed} is older than uv.lock's {locked}: "
+            "this run is not testing the newest release",
             file=sys.stderr,
         )
         return 1
-    print(f"opentelemetry-sdk {installed} is newer than uv.lock's {locked}")
+    if release(installed) == release(locked):
+        print(f"opentelemetry-sdk {installed} is the version uv.lock holds: the lock is current")
+    else:
+        print(f"opentelemetry-sdk {installed} is newer than uv.lock's {locked}")
     return 0
 
 

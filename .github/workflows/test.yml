@@ -57,16 +57,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.9 is the declared floor (requires-python); 3.13 the newest. The
-        # full suite passes on 3.9, 3.10, 3.11 and 3.13 locally.
-        python-version: ["3.9", "3.11", "3.13"]
+        # 3.10 is the declared floor (requires-python); 3.13 the newest. The
+        # full suite passes on 3.10, 3.11 and 3.13 locally.
+        python-version: ["3.10", "3.11", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       # uv's managed CPython, not setup-python: ubuntu-latest moved to 26.04,
-      # which setup-python has no 3.9 build for.
+      # which setup-python had no 3.9 build for when 3.9 was the floor; kept
+      # so every matrix entry installs the same way.
       - name: Install Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
@@ -154,7 +155,8 @@ jobs:
 
   test-otel-newest:
     # The other end of the range: uv.lock holds the OpenTelemetry packages at
-    # the version Hermes ships, so the matrix above never sees a newer one.
+    # the version they had when it was last refreshed, so the matrix above
+    # never sees a newer one.
     # 1.45 moved the HTTP exporter's headers off its session and 1.46 removed
     # the SDK's LoggingHandler; both broke the plugin for anyone whose
     # install resolved past the lock, and nothing here ran on them (#703,
@@ -175,8 +177,8 @@ jobs:
         run: >
           uv venv --python 3.13 .venv-newest &&
           uv pip install --python .venv-newest/bin/python --upgrade --no-cache -e ".[dev]"
-      - name: Say which versions run, and that they are newer than the lock
-        run: .venv-newest/bin/python scripts/otel_versions.py --newer-than-lock
+      - name: Say which versions run, and that they are not older than the lock
+        run: .venv-newest/bin/python scripts/otel_versions.py --not-older-than-lock
       - name: Run unit and integration tests on the newest release
         run: .venv-newest/bin/python -m pytest --tb=short -q
 
