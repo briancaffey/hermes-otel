@@ -695,6 +695,35 @@ def _langsmith_traces_url(ep: str) -> str:
     return f"{base}/v1/traces"
 
 
+def _resolve_datadog(bc: BackendConfig, spec: BackendSpec) -> _Wire:
+    """Resolve Datadog (SaaS or FedRAMP site, OTLP/HTTP — traces + metrics + logs).
+
+    Auth: the API key travels in ``dd-api-key`` on every signal. Traces also
+    carry ``dd-otlp-source: llmobs`` so they land in Agent Observability; the
+    metric and log intakes do not read that header, so it goes on traces only.
+
+    Endpoint: the site host for ``region`` (``us`` / ``us1`` default, ``us3``,
+    ``us5``, ``eu``, ``ap1``, ``ap2``, ``uk1``, ``gov``) with ``/v1/traces``; the
+    pipeline derives ``/v1/metrics`` and ``/v1/logs`` from it. Metrics use
+    delta temporality (the spec's preset): Datadog's metric intake rejects
+    cumulative points.
+    """
+    key = _secret(bc, spec, "api_key")
+    if not key and not _has_helper(bc):
+        raise ValueError("datadog requires api_key (or set OTEL_DATADOG_API_KEY / DD_API_KEY)")
+    ep = _endpoint(bc, spec)
+    extra = dict(bc.headers or {})
+    common: Dict[str, str] = {"dd-api-key": key} if key else {}
+    trace_headers = {**common, "dd-otlp-source": "llmobs", **extra}
+    signal_headers = {**common, **extra}
+    return _Wire(
+        ep,
+        trace_headers or None,
+        metrics_headers=signal_headers or None,
+        logs_headers=signal_headers or None,
+    )
+
+
 def _resolve_langsmith(bc: BackendConfig, spec: BackendSpec) -> _Wire:
     """Resolve LangSmith (SaaS, OTLP/HTTP — traces only).
 
@@ -1000,6 +1029,7 @@ _RESOLVERS: Dict[str, Callable[[BackendConfig, BackendSpec], _Wire]] = {
     "openobserve": _resolve_openobserve,
     "parseable": _resolve_parseable,
     "honeycomb": _resolve_honeycomb,
+    "datadog": _resolve_datadog,
     "weave": _resolve_weave,
     "elastic": _resolve_elastic,
     "mlflow": _resolve_mlflow,

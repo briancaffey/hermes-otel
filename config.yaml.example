@@ -540,6 +540,8 @@
 #                docs: website/docs/backends/parseable.md
 #   honeycomb    Honeycomb — traces + metrics + logs; env-var mode needs OTEL_HONEYCOMB_API_KEY or OTEL_HONEYCOMB_ENDPOINT; export only (no dashboard adapter)
 #                docs: website/docs/backends/honeycomb.md
+#   datadog      Datadog — traces + metrics + logs; env-var mode needs OTEL_DATADOG_API_KEY or OTEL_DATADOG_ENDPOINT; export only (no dashboard adapter)
+#                docs: website/docs/backends/datadog.md
 #   elastic      Elastic — traces + metrics + logs; env-var mode needs OTEL_ELASTIC_ENDPOINT; export only (no dashboard adapter)
 #                docs: website/docs/backends/elastic.md
 #   openlit      OpenLIT — traces + metrics + logs; env-var mode needs OTEL_OPENLIT_ENDPOINT; export only (no dashboard adapter)
@@ -763,6 +765,21 @@
 #     # "Metrics" dataset (verified live). Only Honeycomb Classic keys need it
 #     # (required for every signal). See website/docs/backends/honeycomb.md.
 #     # dataset: hermes
+#     # endpoint:                             # optional; overrides the region default
+# capture_logs: true
+
+# ── Datadog quickstart ────────────────────────────────────────────────────────
+#
+# Datadog (SaaS, agentless OTLP/HTTP) — traces + metrics + logs. Traces carry
+# `dd-otlp-source: llmobs` and land in Agent Observability (LLM Observability).
+# Metrics are exported with DELTA temporality (the type preset): Datadog's
+# metric intake rejects cumulative points.
+# See website/docs/backends/datadog.md.
+#
+# backends:
+#   - type: datadog
+#     region: us1                             # us1 (default), us3, us5, eu, ap1, ap2, uk1, gov
+#     api_key_env: DD_API_KEY                 # or inline api_key: (discouraged)
 #     # endpoint:                             # optional; overrides the region default
 # capture_logs: true
 
