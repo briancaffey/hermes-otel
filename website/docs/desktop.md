@@ -69,9 +69,9 @@ A rich value has three readings, chosen with a switch and remembered: **Structur
 - A sub-agent started in the background can run after its turn has ended. The waterfall marks the end of the turn with a dashed line.
 - The full-screen button gives the trace the whole window. Escape brings the layout back. Panel sizes are remembered.
 
-The trace below is one turn that delegated two tasks: 53 spans. Each sub-agent is its own `invoke_agent hermes.session` with its own `hermes.turn`. See [the span tree](/architecture/span-hierarchy).
+The trace below is one turn that delegated two tasks: 35 spans, two of them failed tool calls. Each sub-agent is its own `invoke_agent hermes.session` with its own `hermes.turn`. See [the span tree](/architecture/span-hierarchy).
 
-![A 53-span trace open full screen, with a sub-agent session selected](/img/desktop/trace-fullscreen.png)
+![A 35-span trace open full screen, with a sub-agent session selected](/img/desktop/trace-fullscreen.png)
 
 The page follows the app's light theme too.
 

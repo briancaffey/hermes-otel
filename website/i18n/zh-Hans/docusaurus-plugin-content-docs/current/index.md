@@ -29,7 +29,7 @@ import Link from '@docusaurus/Link';
 
 插件在 Hermes Desktop 中添加一个 **OpenTelemetry** 页面：实时轮次、带 span 瀑布图的 trace 搜索、会话、指标、日志以及当前生效的设置。它读取本地存储，因此不需要后端。参见 [Hermes Desktop](/desktop)。
 
-![Hermes Desktop 中一个包含 53 个 span 的 trace：一个委派给两个子智能体的轮次](/img/desktop/trace-fullscreen.png)
+![Hermes Desktop 中一个包含 35 个 span 的 trace：一个委派给两个子智能体的轮次](/img/desktop/trace-fullscreen.png)
 
 ## 功能 {#what-it-does}
 

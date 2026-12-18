@@ -30,6 +30,10 @@ Basic Auth 请求头需要公钥和私钥。只有其中一个的 `backends:` �
 
 使用 `trace_scope: session` 时，会话 span 在轮次之间保持打开。如果网关在会话空闲时停止，这个 span 永远不会被导出。它的各个轮次仍会导出，位于同一个 trace 中，但其父级永远不会到达。网关的正常停止（SIGTERM、`hermes gateway stop`）只对有轮次正在进行的会话运行 `on_session_finalize`，随后通过 `os._exit` 退出，而这会跳过插件的 `atexit` 关闭流程。只有在会话结束、超过 `session_idle_timeout_ms`，或进程正常退出时，这个 span 才会结束并被导出。默认的 `trace_scope: turn` 不受影响。2026-12-14 的测量（Hermes 检出 0d1146454c1）：在对等测试的 `session` 变体中，gateway-two-turns 的两个轮次在同一个 trace 中，但没有会话 span，因此 `tree.depth_match` 和 `tree.span_count_per_turn` 失败（[NeMo Relay 指南](/guides/nemo-relay#results)）。
 
+## 插件重新加载会拆分正在运行的轮次 {#a-plugin-reload-splits-a-running-turn}
+
+当 Hermes 安装、启用或更新任何插件时，它会在该进程中卸载并重新导入所有插件。Hermes 默认每天自动更新一次插件。如果此时有轮次正在运行，hermes-otel 会以 `hermes.span.ended_by=sweep` 和 `hermes.span.sweep_reason=shutdown` 结束其未结束的 span，该轮次的其余部分会被记录为新的 trace。数据没有丢失，但这一个轮次不再是一棵完整的树。重新加载之后开始的轮次是完整的。2026-12-17 在 Hermes 1.0.6 上观察到：Hermes 在一个委派轮次进行中更新了另一个插件。1.x 的行为相同。
+
 ## 未结束的 span 保存在内存中 {#open-spans-live-in-memory}
 
 未结束的 span 保存在内存中。如果 Hermes 崩溃，处于打开状态或已排队但尚未导出的 span 会丢失。在下一个轮次，[孤立 span 清扫](/architecture/orphan-sweep)会以 `hermes.turn.final_status=timed_out` 关闭过期的根 span。

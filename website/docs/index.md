@@ -29,7 +29,7 @@ import Link from '@docusaurus/Link';
 
 The plugin adds an **OpenTelemetry** page to Hermes Desktop: live turns, trace search with a span waterfall, sessions, metrics, logs and the settings in force. It reads the local store, so no backend is needed. See [Hermes Desktop](/desktop).
 
-![A 53-span trace in Hermes Desktop: a turn that delegated to two sub-agents](/img/desktop/trace-fullscreen.png)
+![A 35-span trace in Hermes Desktop: a turn that delegated to two sub-agents](/img/desktop/trace-fullscreen.png)
 
 ## What it does
 

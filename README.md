@@ -63,7 +63,7 @@ hermes plugins install hermes_otel
 hermes plugins enable hermes_otel
 ```
 
-Needs Hermes Agent 0.21 or later; tested on 1.0. Hermes installs the Python dependencies into its own venv. Restart the gateway, then switch on **OpenTelemetry** under **Settings → Plugins** in Hermes Desktop. With no backend configured, the plugin writes to a local store and sends nothing.
+Needs Hermes Agent 0.21 or later; tested on 1.0.6. Hermes installs the Python dependencies into its own venv. Restart the gateway, then switch on **OpenTelemetry** under **Settings → Plugins** in Hermes Desktop. With no backend configured, the plugin writes to a local store and sends nothing.
 
 ## Smallest config
 

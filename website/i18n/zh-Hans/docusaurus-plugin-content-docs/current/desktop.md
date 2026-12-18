@@ -69,9 +69,9 @@ Desktop 部分随插件一起提供（`hermes_otel/desktop/plugin.js`），无�
 - 在后台启动的子智能体可能在其轮次结束后继续运行。瀑布图用虚线标出轮次的结束位置。
 - 全屏按钮让 trace 占满整个窗口。按 Escape 恢复布局。面板大小会被记住。
 
-下面的 trace 是一个委派了两个任务的轮次：共 53 个 span。每个子智能体都有自己的 `invoke_agent hermes.session` 和自己的 `hermes.turn`。参见 [span 树](/architecture/span-hierarchy)。
+下面的 trace 是一个委派了两个任务的轮次：共 35 个 span，其中两个是失败的工具调用。每个子智能体都有自己的 `invoke_agent hermes.session` 和自己的 `hermes.turn`。参见 [span 树](/architecture/span-hierarchy)。
 
-![全屏打开的 53 个 span 的 trace，选中了一个子智能体会话](/img/desktop/trace-fullscreen.png)
+![全屏打开的 35 个 span 的 trace，选中了一个子智能体会话](/img/desktop/trace-fullscreen.png)
 
 页面也会跟随应用的浅色主题。
 
