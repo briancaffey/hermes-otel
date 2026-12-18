@@ -82,7 +82,7 @@ services:
       retries: 15
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.5.7.64
+    image: clickhouse/clickhouse-server:26.11.20.21
     container_name: hermes-otel-laminar-clickhouse
     restart: unless-stopped
     environment:

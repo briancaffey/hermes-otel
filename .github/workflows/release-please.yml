@@ -15,7 +15,7 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     steps:
-      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           token: ${{ secrets.GH_PAT }}
@@ -27,12 +27,12 @@ jobs:
       # release PR; and it only rebases the release branch when the release
       # notes change, so ci:/test:/chore: commits on main left the PR's checks
       # stale. Keep the release branch current on every push to main (#124).
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ steps.release.outputs.pr }}
         with:
           token: ${{ secrets.GH_PAT }}
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: ${{ steps.release.outputs.pr }}
       - name: Keep the release PR current (merge main, refresh uv.lock)
         if: ${{ steps.release.outputs.pr }}
@@ -59,7 +59,7 @@ jobs:
       # updates `sha` and `version` together. Render that file from the
       # released commit, attach it to the GitHub release and print it in the
       # job summary so the upstream PR is a file copy (#133).
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ steps.release.outputs.release_created }}
         with:
           ref: ${{ steps.release.outputs.sha }}

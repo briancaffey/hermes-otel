@@ -46,7 +46,7 @@
 
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:26.3.77.6
+    image: clickhouse/clickhouse-server:26.11.20.21
     container_name: hermes-otel-uptrace-clickhouse
     restart: on-failure
     environment:

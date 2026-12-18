@@ -32,7 +32,7 @@
 
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:24.9.3.128-alpine
+    image: clickhouse/clickhouse-server:24.12.6.70-alpine
     container_name: hermes-otel-gigapipe-clickhouse
     restart: unless-stopped
     environment:

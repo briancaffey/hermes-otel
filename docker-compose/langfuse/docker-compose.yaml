@@ -129,7 +129,7 @@ services:
       - /data
 
   clickhouse:
-    image: docker.io/clickhouse/clickhouse-server:26.3.77.6
+    image: docker.io/clickhouse/clickhouse-server:26.11.20.21
     environment:
       CLICKHOUSE_USER: default
       CLICKHOUSE_PASSWORD: clickhouse-test-password
