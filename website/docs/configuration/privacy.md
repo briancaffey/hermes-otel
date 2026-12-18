@@ -119,3 +119,8 @@ See [Logs and events](/configuration/logs#what-never-leaves-the-machine).
 ## Verifying
 
 Run a turn that uses a tool and open the trace. Every `input.value`, `output.value`, `gen_ai.input.messages` and `gen_ai.output.messages` must be **absent**, not empty. Token counts and tool names must still be there. Check the startup log for the banner above.
+
+## See also
+
+- [Data handling and threat model](/reference/data-handling): the inventory of every content attribute from `semconv.py`, what rests on the host, who can read it, the threat model and the questionnaire FAQ.
+- [Conversation capture](/configuration/conversation-capture) · [Logs and events](/configuration/logs#what-never-leaves-the-machine) · [Local store](/configuration/local-store)

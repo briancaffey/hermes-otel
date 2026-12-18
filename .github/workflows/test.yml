@@ -31,6 +31,8 @@ jobs:
         run: uv run --extra dev black --check .
       - name: Telemetry vocabulary is current (semconv.generated.ts, span-attributes.md, #404)
         run: uv run python scripts/gen_semconv.py --check
+      - name: Data-handling inventory is current (data-handling.md, #661)
+        run: uv run python scripts/gen_data_handling.py --check
 
   plugin-scan:
     # Hermes scans a plugin's file tree before install; one `critical` finding
