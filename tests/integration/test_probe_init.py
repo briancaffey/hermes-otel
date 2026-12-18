@@ -48,7 +48,11 @@ class TestProbeAtInit:
             host = address[1][0]
             return (host == "jaeger", 1.5, "" if host == "jaeger" else "Connection refused")
 
-        monkeypatch.setattr(probe, "connect", fake)
+        def fake_http(address, host, port, scheme, path, timeout_s):
+            ok = host == "jaeger"
+            return (True, 1.5, 401, "") if ok else (False, 1.5, 0, "Connection refused")
+
+        monkeypatch.setattr(probe, "http_probe", fake_http)
         with caplog.at_level(logging.INFO, logger="hermes_otel"):
             plugin = _init(monkeypatch)
             assert plugin.pipeline.probe_thread is not None
@@ -58,7 +62,9 @@ class TestProbeAtInit:
             ("dead", False),
         ]
         msgs = [r.getMessage() for r in caplog.records]
-        assert any("✓ Jaeger reachable at jaeger:4318" in m for m in msgs)
+        assert any(
+            "✓ Jaeger reachable at jaeger:4318/v1/traces (HTTP 401, 2 ms)" in m for m in msgs
+        )
         warn = [r for r in caplog.records if r.levelno == logging.WARNING]
         assert any(
             "⚠ dead unreachable at dead:4318 (Connection refused)" in r.getMessage() for r in warn
@@ -70,11 +76,11 @@ class TestProbeAtInit:
         _fake_resolve(monkeypatch)
         gate = threading.Event()
 
-        def blocked(address, timeout_s):
+        def blocked(address, host, port, scheme, path, timeout_s):
             gate.wait(5.0)
-            return True, 1.0, ""
+            return True, 1.0, 401, ""
 
-        monkeypatch.setattr(probe, "connect", blocked)
+        monkeypatch.setattr(probe, "http_probe", blocked)
         plugin = _init(monkeypatch)  # returns while the probe is still blocked
         assert plugin.pipeline.probe_results == []
         gate.set()
@@ -95,7 +101,7 @@ class TestProbeAtInit:
         self, monkeypatch, caplog, real_backend_probe
     ):
         _fake_resolve(monkeypatch, unresolved=("dead",))
-        monkeypatch.setattr(probe, "connect", lambda *a, **k: (True, 1.0, ""))
+        monkeypatch.setattr(probe, "http_probe", lambda *a, **k: (True, 1.0, 401, ""))
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
             plugin = _init(monkeypatch)
             plugin.pipeline.probe_thread.join(5.0)
@@ -104,9 +110,21 @@ class TestProbeAtInit:
             ("dead", False, "name does not resolve"),
         ]
 
+    def test_wrong_path_is_warned_not_counted_reachable(
+        self, monkeypatch, caplog, real_backend_probe
+    ):
+        _fake_resolve(monkeypatch)
+        monkeypatch.setattr(probe, "http_probe", lambda *a, **k: (False, 1.0, 404, "HTTP 404"))
+        with caplog.at_level(logging.WARNING, logger="hermes_otel"):
+            plugin = _init(monkeypatch)
+            plugin.pipeline.probe_thread.join(5.0)
+        assert [(r.ok, r.status) for r in plugin.pipeline.probe_results] == [(False, 404)] * 2
+        warn = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+        assert any("answered HTTP 404" in m and "check the endpoint path" in m for m in warn)
+
     def test_reinit_resets_results(self, monkeypatch, real_backend_probe):
         _fake_resolve(monkeypatch)
-        monkeypatch.setattr(probe, "connect", lambda *a, **k: (True, 1.0, ""))
+        monkeypatch.setattr(probe, "http_probe", lambda *a, **k: (True, 1.0, 401, ""))
         plugin = _init(monkeypatch)
         plugin.pipeline.probe_thread.join(5.0)
         assert plugin.pipeline.probe_results

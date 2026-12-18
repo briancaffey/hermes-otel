@@ -1053,7 +1053,7 @@
    "changed": false,
    "default": true,
    "derived_from": null,
-   "description": "At init, open one TCP connection to each backend endpoint on a background thread and log reachable / unreachable per backend; once, never periodic, no bytes sent, exports never wait for it",
+   "description": "At init, probe each backend endpoint on a background thread and log reachable, unreachable or misconfigured per backend: an http(s) endpoint gets one empty unauthenticated POST to its OTLP path (404/405 = wrong path), a gRPC target one TCP connect; once, never periodic, exports never wait for it",
    "env_invalid": false,
    "env_raw": null,
    "env_var": "HERMES_OTEL_PROBE_BACKENDS",

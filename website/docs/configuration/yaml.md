@@ -193,7 +193,7 @@ See [Span hierarchy → `hermes.skill`](/architecture/span-hierarchy#skill).
 
 ```yaml
 remote_parent: true                 # parent every turn root under HERMES_OTEL_TRACEPARENT when it is set
-probe_backends: true                # at startup, one TCP connect per backend; logs reachable or unreachable; sends no data
+probe_backends: true                # at startup, one empty POST per http(s) endpoint path (TCP connect for gRPC); logs reachable, unreachable or a wrong path; sends no data
 discovery_prompt: false             # add a system-prompt section about telemetry and the observability skill
 ```
 

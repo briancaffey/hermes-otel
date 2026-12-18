@@ -59,7 +59,7 @@ An entry that cannot be resolved (a missing key, an unknown type) is logged and 
 
 - A slow backend backs up only its own queue; the others keep draining.
 - An unreachable backend: the plugin logs the failed POSTs and drops the oldest spans in that queue when it fills. The others continue.
-- At startup the plugin opens one TCP connection to each endpoint on a background thread and logs `✓ <name> reachable at host:port (3 ms)` or `⚠ <name> unreachable at host:port (Connection refused)`. It sends no bytes and never gates an export; a proxy that accepts the connection passes even when the service behind it is down. `hermes otel status` runs the same probe on demand. `probe_backends: false` turns the startup probe off.
+- At startup the plugin probes each endpoint on a background thread and logs `✓ <name> reachable at host:port/v1/traces (HTTP 401, 3 ms)`, `⚠ <name> host:port/v1/traces answered HTTP 404 (HTTP 404); check the endpoint path` when the server does not serve that path, or `⚠ <name> unreachable at host:port (Connection refused)`. An `http(s)` endpoint gets one empty, unauthenticated `POST` to its OTLP path; any answer but 404/405 counts as reachable (401/403 means the path is right and credentials are checked at export time). A gRPC target (`host:port`) is one TCP connect, shown without a status. The probe sends no telemetry and never gates an export. `hermes otel status` runs the same probe on demand and prints `misconfigured: HTTP 404 at /v1/traces` for a wrong path. `probe_backends: false` turns the startup probe off.
 - No backend's latency is on Hermes' hot path: `span.end()` is a queue push.
 
 ## Per-backend signals and modes

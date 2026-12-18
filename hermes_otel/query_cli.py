@@ -196,14 +196,21 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
 
 
 def _reachability(endpoint: Any) -> str:
-    """One TCP connect to the endpoint (#481): ``reachable (3 ms)`` or the error."""
-    from .probe import parse_host_port, probe_tcp
+    """Probe the endpoint (#481, #595): ``reachable (HTTP 401, 3 ms)``, a
+    misconfigured OTLP path (HTTP 404/405), ``reachable (3 ms)`` for a gRPC
+    target, or the error."""
+    from .probe import probe_endpoint
 
-    parsed = parse_host_port(endpoint)
-    if parsed is None:
+    if endpoint is None or not str(endpoint).strip():
         return "-"
-    ok, ms, error = probe_tcp(parsed[0], parsed[1], timeout_s=1.0)
-    return f"reachable ({ms:.0f} ms)" if ok else f"unreachable: {error}"
+    result = probe_endpoint(endpoint, timeout_s=1.0)
+    if result.ok and result.status:
+        return f"reachable (HTTP {result.status}, {result.ms:.0f} ms)"
+    if result.ok:
+        return f"reachable ({result.ms:.0f} ms)"
+    if result.misconfigured:
+        return f"misconfigured: HTTP {result.status} at {result.path}"
+    return f"unreachable: {result.error}"
 
 
 def cmd_traces(args: argparse.Namespace, out: TextIO) -> int:
