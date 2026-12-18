@@ -540,6 +540,8 @@
 #                docs: website/docs/backends/parseable.md
 #   honeycomb    Honeycomb — traces + metrics + logs; env-var mode needs OTEL_HONEYCOMB_API_KEY or OTEL_HONEYCOMB_ENDPOINT; export only (no dashboard adapter)
 #                docs: website/docs/backends/honeycomb.md
+#   newrelic     New Relic — traces + metrics + logs; env-var mode needs OTEL_NEWRELIC_LICENSE_KEY or OTEL_NEWRELIC_ENDPOINT; export only (no dashboard adapter)
+#                docs: website/docs/backends/newrelic.md
 #   elastic      Elastic — traces + metrics + logs; env-var mode needs OTEL_ELASTIC_ENDPOINT; export only (no dashboard adapter)
 #                docs: website/docs/backends/elastic.md
 #   openlit      OpenLIT — traces + metrics + logs; env-var mode needs OTEL_OPENLIT_ENDPOINT; export only (no dashboard adapter)
@@ -763,6 +765,22 @@
 #     # "Metrics" dataset (verified live). Only Honeycomb Classic keys need it
 #     # (required for every signal). See website/docs/backends/honeycomb.md.
 #     # dataset: hermes
+#     # endpoint:                             # optional; overrides the region default
+# capture_logs: true
+
+# ── New Relic quickstart ──────────────────────────────────────────────────────
+#
+# New Relic (SaaS, OTLP/HTTP) — traces + metrics + logs; AI Monitoring reads the
+# gen_ai.* attributes the plugin emits.
+# See website/docs/backends/newrelic.md.
+# New Relic rejects a payload over 1 MB: with content_capture: full a batch of
+# chat spans carrying whole prompts can cross it. Use content_capture: preview
+# or a smaller span_batch_max_export_batch_size for this backend.
+#
+# backends:
+#   - type: newrelic
+#     region: us                              # us (default), eu, jp or gov
+#     license_key_env: NEW_RELIC_LICENSE_KEY  # or inline license_key: (discouraged)
 #     # endpoint:                             # optional; overrides the region default
 # capture_logs: true
 

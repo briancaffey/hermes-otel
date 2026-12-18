@@ -32,6 +32,7 @@ The plugin exports OTLP over HTTP (gRPC with the generic `otlp` type), so any OT
 | [OpenObserve](/backends/openobserve) | `openobserve` | traces, metrics, logs | traces, metrics, logs | `openobserve/`: v1.2.0 | 2026-12-14 | local · self-hosted |
 | [Parseable](/backends/parseable) | `parseable` | traces, metrics, logs | no | `parseable/`: v3.2.9 behind Collector 0.167.0 | 2026-12-14 | self-hosted · cloud |
 | [Honeycomb](/backends/honeycomb) | `honeycomb` | traces, metrics, logs | no | none | not yet | cloud (US / EU) |
+| [New Relic](/backends/newrelic) | `newrelic` | traces, metrics, logs | no | none | not yet | cloud (US / EU / JP / FedRAMP) |
 | [W&B Weave](/backends/weave) | `weave` | traces | no | none | not yet | W&B cloud · self-managed |
 | [Elastic](/backends/elastic) | `elastic` | traces, metrics, logs | no | `elastic/`: 9.6.0 | not yet | Elastic Cloud · self-hosted |
 | [OpenLIT](/backends/openlit) | `openlit` | traces, metrics, logs | no | `openlit/`: 2.2.0 | 2026-12-14 | local · Helm |
@@ -63,7 +64,8 @@ Compose stacks are folders under [`docker-compose/`](https://github.com/briancaf
 | Claude Code, Cursor or Hermes searching traces over MCP | [Jaeger](/backends/jaeger) v1 or [Tempo](/backends/tempo), with [the MCP query server](/configuration/mcp-query-server) |
 | A cloud backend with a free tier and all three signals | [Honeycomb](/backends/honeycomb) |
 | Traces next to experiments | [MLflow](/backends/mlflow), [W&B Weave](/backends/weave) |
-| Your company's Collector, New Relic or Datadog | [Generic OTLP](/backends/otlp) |
+| Your company's Collector or Datadog | [Generic OTLP](/backends/otlp) |
+| New Relic's AI Monitoring | [New Relic](/backends/newrelic) |
 | Azure Application Insights | [Azure Monitor](/backends/azure-monitor) through the [Collector](/backends/collector) |
 | Several at once | [Multi-backend fan-out](/backends/multi-backend) |
 
