@@ -773,6 +773,7 @@
 # Pydantic Logfire (SaaS, OTLP/HTTP) — traces + metrics + logs. Its LLMs view
 # reads the gen_ai.* conventions the plugin emits.
 # See website/docs/backends/logfire.md.
+# Not tested against a live account by the plugin's author.
 # Trace export also works via a plain `type: otlp` entry; the dedicated
 # `logfire` type just fills in the region's ingest URL and the Authorization
 # header (the bare write token, no Bearer prefix) for you.

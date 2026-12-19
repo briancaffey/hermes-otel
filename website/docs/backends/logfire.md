@@ -6,6 +6,12 @@ description: "Send Hermes traces, metrics and logs to Pydantic Logfire's OTLP/HT
 
 # Pydantic Logfire
 
+:::caution Not tested by the plugin's author
+
+The `logfire` type has not been run against a live Logfire account. Its endpoints and headers come from Logfire's documentation ([details](#not-verified-live)). If you try it, please report what you see in an [issue](https://github.com/briancaffey/hermes-otel/issues).
+
+:::
+
 [Pydantic Logfire](https://pydantic.dev/docs/logfire/) is a commercial observability SaaS (MIT SDK) with a documented OTLP/HTTP intake for all three signals. Its LLMs & Providers view reads the OTel GenAI conventions the plugin emits, so the [`logfire` type](#quick-start) is all this plugin needs; the generic `otlp` type with a header works too.
 
 | `type:` | `logfire` |
