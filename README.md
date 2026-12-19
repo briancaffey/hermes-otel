@@ -32,7 +32,7 @@
 - **Logs.** Hermes's own log lines with their trace ids, and optional structured events.
 - **A local store and Hermes Desktop.** Search traces, sessions, metrics and logs with no backend.
 - **Any backend.** 26 backend types plus generic OTLP over HTTP or gRPC, several at once.
-- **Privacy controls.** Secrets are redacted before export. `content_capture` is `full`, `preview` or `off`.
+- **Privacy controls.** Secrets are redacted before export. `content_capture` is `full`, `preview` or `off`. [Data handling and threat model](https://briancaffey.github.io/hermes-otel/reference/data-handling) answers the security-review questions in one page.
 
 ## Works with NVIDIA NeMo Relay
 
@@ -95,6 +95,7 @@ By default the complete prompt and response are recorded. Set `content_capture: 
 - [Backends](https://briancaffey.github.io/hermes-otel/backends/overview): 26 backend types plus generic OTLP, with Compose stacks in [`docker-compose/`](docker-compose/)
 - [NeMo Relay](https://briancaffey.github.io/hermes-otel/guides/nemo-relay) and [Migrating to 2.0](https://briancaffey.github.io/hermes-otel/guides/migrating-to-2)
 - [Configuration](https://briancaffey.github.io/hermes-otel/configuration/overview) and [reference](https://briancaffey.github.io/hermes-otel/reference/config-schema)
+- [Data handling and threat model](https://briancaffey.github.io/hermes-otel/reference/data-handling): the security-review page
 - [简体中文文档](https://briancaffey.github.io/hermes-otel/zh-Hans/)
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
 
