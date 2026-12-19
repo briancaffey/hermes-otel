@@ -497,6 +497,69 @@ class TestStatus:
         assert "default --source: phoenix" in out
 
 
+class TestStatusReachability:
+    def _result(self, **kw):
+        from hermes_otel.probe import ProbeResult
+
+        base = dict(backend="phoenix", host="p", port=6006, ok=False, ms=3.0)
+        base.update(kw)
+        return ProbeResult(**base)
+
+    def test_an_http_answer_shows_its_status(self, monkeypatch):
+        from hermes_otel import probe
+
+        monkeypatch.setattr(
+            probe,
+            "probe_endpoint",
+            lambda ep, timeout_s=2.0, backend="", tls=None: self._result(
+                ok=True, status=401, scheme="http", path="/v1/traces"
+            ),
+        )
+        assert query_cli._reachability("http://p:6006/v1/traces") == "reachable (HTTP 401, 3 ms)"
+
+    def test_a_grpc_target_shows_the_connect_time(self, monkeypatch):
+        from hermes_otel import probe
+
+        monkeypatch.setattr(
+            probe,
+            "probe_endpoint",
+            lambda ep, timeout_s=2.0, backend="", tls=None: self._result(ok=True),
+        )
+        assert query_cli._reachability("p:4317") == "reachable (3 ms)"
+
+    def test_a_404_path_is_misconfigured(self, monkeypatch):
+        from hermes_otel import probe
+
+        monkeypatch.setattr(
+            probe,
+            "probe_endpoint",
+            lambda ep, timeout_s=2.0, backend="", tls=None: self._result(
+                ok=False, status=404, error="HTTP 404", scheme="http", path="/v1/traces"
+            ),
+        )
+        assert (
+            query_cli._reachability("http://p:6006/v1/traces")
+            == "misconfigured: HTTP 404 at /v1/traces"
+        )
+
+    def test_an_unreachable_host_shows_the_error(self, monkeypatch):
+        from hermes_otel import probe
+
+        monkeypatch.setattr(
+            probe,
+            "probe_endpoint",
+            lambda ep, timeout_s=2.0, backend="", tls=None: self._result(
+                error="Connection refused"
+            ),
+        )
+        assert (
+            query_cli._reachability("http://p:6006/v1/traces") == "unreachable: Connection refused"
+        )
+
+    def test_no_endpoint_is_a_dash(self):
+        assert query_cli._reachability(None) == "-"
+
+
 class TestTraces:
     def test_lists_newest_first(self, db):
         code, out, _ = run("traces", db=db)
@@ -1127,3 +1190,19 @@ def test_http_exception_fallback_without_fastapi(monkeypatch):
         monkeypatch.undo()
         importlib.reload(base)
     assert base.HTTPException is original or base.HTTPException.__module__ == original.__module__
+
+
+def test_status_reachability_passes_the_entrys_tls_files(monkeypatch):
+    """`hermes otel status` probes with the entry's CA file, like the startup probe."""
+    from hermes_otel import probe, query_cli
+
+    seen = {}
+
+    def fake(endpoint, timeout_s=2.0, backend="", tls=None):
+        seen["tls"] = tls
+        return probe.ProbeResult("x", "h", 443, True, 2.0, scheme="https", path="/p", status=401)
+
+    monkeypatch.setattr(probe, "probe_endpoint", fake)
+    text = query_cli._reachability("https://h/p", ("/ca.pem", None, None))
+    assert seen["tls"] == ("/ca.pem", None, None)
+    assert text == "reachable (HTTP 401, 2 ms)"
