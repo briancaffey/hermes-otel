@@ -115,15 +115,22 @@ BASELINE = {
 
 #: Checks the fixture cannot decide, so they probe the working tree: their status
 #: follows the code, not the committed 1.35 baseline report.
-FROM_THE_TREE = {
-    "resource.service_name_configurable",
-    "logs.events_bool_accepted",
-    "sink.documented_or_built",
-} | {
-    cid
-    for cid in BASELINE
-    if cid.split(".", 1)[0] in ("ui", "cli", "live", "tools") or cid.startswith("docs.")
-}
+FROM_THE_TREE = (
+    {
+        "resource.service_name_configurable",
+        "logs.events_bool_accepted",
+        "sink.documented_or_built",
+    }
+    | {cid for cid in BASELINE if cid.split(".", 1)[0] in ("ui", "cli", "live", "tools")}
+    | {
+        # The docs checks read the tree too. Their baseline rows were scored on the
+        # hermes-otel-v1.35.0 tree (see the report's first line), so they differ
+        # from today's tree by design.
+        cid
+        for cid in checks.REGISTRY
+        if cid.startswith("docs.")
+    }
+)
 
 #: Every check id named in the "Parity checks for this issue" lists of #727 to #749.
 ISSUE_CHECK_IDS = {

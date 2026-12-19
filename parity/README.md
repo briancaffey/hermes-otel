@@ -228,6 +228,10 @@ Then add its expected baseline row to `BASELINE` in
 `tests/unit/test_parity_checks.py`, make the synthetic 2.0 tree in that file pass
 it, add a row to the table above, and re-record the baseline report:
 `uv run --extra dev python -m parity.report --fixture parity/fixtures/2026-12-13 --name 2026-12-13-baseline-1.35.0`.
+That command scores a check that reads the working tree (`source="repo"`) on today's tree,
+which is not what 1.35 scored. For such a check, keep the report as recorded and append
+only the new row, scored on the `hermes-otel-v1.35.0` tree (`git archive` it and point
+`checks.REPO` there), and say so on the report's first line, as the `docs.*` rows do.
 
 ## Known gaps
 
