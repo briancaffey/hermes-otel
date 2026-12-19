@@ -69,6 +69,9 @@ description: "插件读取的每个环境变量，按用途分组。"
 | `OTEL_HONEYCOMB_ENDPOINT` | Honeycomb | Single-backend mode: Honeycomb OTLP URL |
 | `OTEL_HONEYCOMB_API_KEY` | Honeycomb | Honeycomb API key (preferred name) |
 | `HONEYCOMB_API_KEY` | Honeycomb | Honeycomb API key fallback |
+| `OTEL_DATADOG_ENDPOINT` | Datadog | Single-backend mode: Datadog OTLP URL |
+| `OTEL_DATADOG_API_KEY` | Datadog | Datadog API key (preferred name; enables Datadog in env-var mode) |
+| `DD_API_KEY` | Datadog | Datadog API key fallback |
 | `OTEL_ELASTIC_ENDPOINT` | Elastic | Single-backend mode: Elastic OTLP URL (mOTLP or EDOT Collector) |
 | `OTEL_ELASTIC_API_KEY` | Elastic | Elastic API key (preferred name; needs the endpoint too) |
 | `ELASTIC_API_KEY` | Elastic | Elastic API key fallback |
