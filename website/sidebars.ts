@@ -122,6 +122,7 @@ const sidebars: SidebarsConfig = {
         'reference/hooks',
         'reference/limitations',
         'reference/query-api',
+        'reference/data-handling',
       ],
     },
     {

@@ -69,6 +69,9 @@ description: "插件读取的每个环境变量，按用途分组。"
 | `OTEL_HONEYCOMB_ENDPOINT` | Honeycomb | Single-backend mode: Honeycomb OTLP URL |
 | `OTEL_HONEYCOMB_API_KEY` | Honeycomb | Honeycomb API key (preferred name) |
 | `HONEYCOMB_API_KEY` | Honeycomb | Honeycomb API key fallback |
+| `OTEL_LOGFIRE_ENDPOINT` | Pydantic Logfire | Single-backend mode: Logfire OTLP URL |
+| `OTEL_LOGFIRE_API_KEY` | Pydantic Logfire | Logfire write token (preferred name; enables Logfire in env-var mode) |
+| `LOGFIRE_TOKEN` | Pydantic Logfire | Logfire write token fallback |
 | `OTEL_NEWRELIC_ENDPOINT` | New Relic | Single-backend mode: New Relic OTLP URL |
 | `OTEL_NEWRELIC_LICENSE_KEY` | New Relic | New Relic license key (preferred name; enables New Relic in env-var mode) |
 | `NEW_RELIC_LICENSE_KEY` | New Relic | New Relic license key fallback |

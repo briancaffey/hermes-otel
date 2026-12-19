@@ -604,6 +604,34 @@ _SPECS = [
         ),
     ),
     BackendSpec(
+        type="logfire",
+        display_name="Pydantic Logfire",
+        metrics=True,
+        logs=True,
+        env_opt_in=("OTEL_LOGFIRE_API_KEY", "OTEL_LOGFIRE_ENDPOINT"),
+        vendor_credentials=(("LOGFIRE_TOKEN",),),
+        credentials=(CredentialField("api_key", ("OTEL_LOGFIRE_API_KEY", "LOGFIRE_TOKEN")),),
+        endpoint_env="OTEL_LOGFIRE_ENDPOINT",
+        region_endpoints={
+            "us": "https://logfire-us.pydantic.dev/v1/traces",
+            "eu": "https://logfire-eu.pydantic.dev/v1/traces",
+        },
+        auth=AuthHeader(name="Authorization", scheme=None, field="api_key", required=True),
+        ui_rule="fixed",
+        ui_by_region={
+            "us": "https://logfire-us.pydantic.dev",
+            "eu": "https://logfire-eu.pydantic.dev",
+        },
+        env_vars=(
+            ("OTEL_LOGFIRE_ENDPOINT", "Single-backend mode: Logfire OTLP URL"),
+            (
+                "OTEL_LOGFIRE_API_KEY",
+                "Logfire write token (preferred name; enables Logfire in env-var mode)",
+            ),
+            ("LOGFIRE_TOKEN", "Logfire write token fallback"),
+        ),
+    ),
+    BackendSpec(
         type="newrelic",
         display_name="New Relic",
         metrics=True,
@@ -940,6 +968,7 @@ ENV_PRIORITY: Tuple[str, ...] = (
     "parseable",
     "weave",
     "honeycomb",
+    "logfire",
     "newrelic",
     "elastic",
     "openlit",

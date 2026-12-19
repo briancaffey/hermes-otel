@@ -6,7 +6,7 @@ description: "Turn on HERMES_OTEL_DEBUG=true for hook firings, span start/end, t
 
 # Debug logging
 
-Without debug mode the plugin logs a few startup lines through Hermes's logger: one per backend, whether each backend answered a TCP connect, the content-capture mode and the hook count. Debug mode adds a detailed log file.
+Without debug mode the plugin logs a few startup lines through Hermes's logger: one per backend, whether each backend answered the startup probe, the content-capture mode and the hook count. Debug mode adds a detailed log file.
 
 ## Enabling
 
@@ -63,7 +63,7 @@ export SigNoz logs: 4 record(s) -> SUCCESS
 
 Metric batches have no `export …` line. A failing metrics endpoint shows here as `Failed to export metrics batch …`.
 
-**Startup and credential lines.** The reachability probe per backend (`[hermes-otel] ✓ Phoenix reachable at localhost:6006 (2 ms)` or `⚠ … unreachable at …`). For an entry with a `headers_helper`, one line per run that names the headers it printed. Values that look like credentials are masked.
+**Startup and credential lines.** The reachability probe per backend (`[hermes-otel] ✓ Phoenix reachable at localhost:6006/v1/traces (HTTP 401, 2 ms)`, `⚠ … /v1/traces answered HTTP 404 … check the endpoint path`, or `⚠ … unreachable at …`). For an entry with a `headers_helper`, one line per run that names the headers it printed. Values that look like credentials are masked.
 
 **Fail-open reports.** A hook that raised is caught and logged as `<hook> failed open: <exception>`. The same failure is also logged once at WARNING on the `hermes_otel` logger.
 
