@@ -225,6 +225,7 @@ def _mark_truncated(
 _TRUNCATION_KEYS = {
     "input": ("hermes.preview.input.truncated", "hermes.preview.input.original_chars"),
     "output": ("hermes.preview.output.truncated", "hermes.preview.output.original_chars"),
+    "result": ("hermes.preview.result.truncated", "hermes.preview.result.original_chars"),
 }
 
 

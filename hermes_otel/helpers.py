@@ -118,6 +118,41 @@ def serialize_full(value: Any) -> Optional[str]:
             return None
 
 
+def result_to_json(value: Any) -> Optional[str]:
+    """The canonical single-level JSON form of a tool result, or None to omit.
+
+    ``gen_ai.tool.call.result`` must survive exactly one ``json.loads`` —
+    the annotation engine parses it for its result-field signals. The old
+    path stringified non-str results with ``str()`` (a dict's repr uses
+    single quotes: not JSON) and emitted plain-text strings raw, so a large
+    share of values failed to parse. Now: a str that already parses as JSON
+    is emitted as-is (re-encoding it would be the double serialisation this
+    exists to remove); any other str is encoded as a JSON string; dicts,
+    lists and other structured values are serialised once with the same
+    ``default`` the full-capture path uses.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        if not value:
+            return None
+        try:
+            json.loads(value)
+            return value
+        except (json.JSONDecodeError, TypeError, ValueError):
+            try:
+                return json.dumps(value, ensure_ascii=False)
+            except Exception:
+                return None
+    try:
+        return json.dumps(value, ensure_ascii=False, default=_json_default)
+    except Exception:
+        try:
+            return json.dumps(str(value), ensure_ascii=False)
+        except Exception:
+            return None
+
+
 @functools.lru_cache(maxsize=1)
 def package_version() -> Optional[str]:
     """The plugin's version string, or None if it cannot be determined.

@@ -12,6 +12,7 @@ from hermes_otel.helpers import (
     format_traceparent,
     package_version,
     parse_traceparent,
+    result_to_json,
     serialize_full,
     truncate_string,
 )
@@ -160,6 +161,76 @@ class TestSerializeFull:
                 raise RuntimeError("nope")
 
         assert serialize_full(Bad()) is None
+
+
+class TestResultToJson:
+    """gen_ai.tool.call.result must survive exactly one json.loads."""
+
+    def test_none_and_empty_are_none(self):
+        assert result_to_json(None) is None
+        assert result_to_json("") is None
+
+    def test_dict_serialises_to_valid_json(self):
+        out = result_to_json({"output": "ok", "returncode": 0})
+        assert json.loads(out) == {"output": "ok", "returncode": 0}
+
+    def test_list_serialises_to_valid_json(self):
+        out = result_to_json([1, "two", {"three": 3}])
+        assert json.loads(out) == [1, "two", {"three": 3}]
+
+    def test_json_string_is_not_double_encoded(self):
+        raw = '{"success": true}'
+        # The old path re-wrapped JSON strings; one json.loads must reach the
+        # object, not a string of JSON.
+        assert result_to_json(raw) == raw
+        assert json.loads(result_to_json(raw)) == {"success": True}
+
+    def test_plain_string_becomes_a_json_string(self):
+        out = result_to_json("contents")
+        assert json.loads(out) == "contents"
+
+    def test_plain_string_stays_single_level(self):
+        out = result_to_json("ok")
+        # Exactly one level: parsing once yields the original text, and
+        # parsing twice fails (it is not a JSON document of JSON).
+        once = json.loads(out)
+        assert once == "ok"
+        with pytest.raises(json.JSONDecodeError):
+            json.loads(once)
+
+    def test_non_ascii_round_trips(self):
+        out = result_to_json({"path": "/tmp/üñïçødé.txt"})
+        assert json.loads(out)["path"] == "/tmp/üñïçødé.txt"
+        assert "üñïçødé" in out  # ensure_ascii=False
+
+    def test_namespaces_flatten_like_serialize_full(self):
+        from types import SimpleNamespace
+
+        out = result_to_json(SimpleNamespace(a=1, b=SimpleNamespace(c=2)))
+        assert json.loads(out) == {"a": 1, "b": {"c": 2}}
+
+    def test_empty_containers_are_valid_json(self):
+        assert json.loads(result_to_json({})) == {}
+        assert json.loads(result_to_json([])) == []
+
+    def test_unserialisable_object_uses_the_str_default(self):
+        class Odd:
+            __slots__ = ()
+
+            def __str__(self):
+                return "odd value"
+
+        out = result_to_json(Odd())
+        assert json.loads(out) == "odd value"
+
+    def test_unstringable_object_is_none(self):
+        class Bad:
+            __slots__ = ()
+
+            def __str__(self):
+                raise RuntimeError("nope")
+
+        assert result_to_json(Bad()) is None
 
 
 class TestPackageVersion:

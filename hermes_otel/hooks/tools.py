@@ -12,7 +12,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 from .. import log_events as EV
 from .. import span_names as SN
 from ..debug_utils import debug_log
-from ..helpers import serialize_full, truncate_string
+from ..helpers import result_to_json, serialize_full, truncate_string
 from ..redaction import redact_text
 from ._common import (
     _emit_event,
@@ -654,7 +654,11 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
     # Size of the result the model will see (#33). For the terminal tool the
     # transform_terminal_output observer recorded the raw output size; whether
     # Hermes' output limit then cut it is read from Hermes' own markers.
-    result_chars = char_count(result)
+    # Strings count as the model sees them; structured results count their
+    # JSON form (str(dict) would measure a Python repr instead).
+    result_chars = char_count(
+        result if isinstance(result, str) else serialize_full(result) or result
+    )
     if result_chars is not None:
         attributes["hermes.tool.result.chars"] = result_chars
     raw_chars = tracer.spans.pop_tool_output_chars(key)
@@ -696,12 +700,25 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
         if error_msg:
             attributes["error.message"] = error_msg
 
-    # OpenInference output value — Phoenix shows this in Info
+    # OpenInference output value — Phoenix shows this in Info.
+    # gen_ai.tool.call.result is the canonical single-level JSON form of the
+    # result (one json.loads must succeed — the annotation engine parses it
+    # for its result-field signals); output.value stays a display preview of
+    # the raw result. Both are preview-capped the same way; a clipped
+    # result-JSON preview carries hermes.preview.result.{truncated,original_chars}
+    # so consumers can gate on it.
     preview, original = _preview_marked(tracer, "tool_output", result)
     if preview is not None:
         attributes["output.value"] = preview
-        attributes["gen_ai.tool.call.result"] = preview
         _mark_truncated(attributes, "output", original)
+        result_json_text = result_to_json(result)
+        if result_json_text is not None:
+            result_preview, result_original = _preview_marked(
+                tracer, "tool_output", result_json_text
+            )
+            if result_preview is not None:
+                attributes["gen_ai.tool.call.result"] = result_preview
+                _mark_truncated(attributes, "result", result_original)
     if tool_name.startswith("mcp_") and tracer.config.captures_full_responses():
         serialized_result = serialize_full(result_json if result_json else result)
         if serialized_result is not None:

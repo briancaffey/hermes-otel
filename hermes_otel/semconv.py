@@ -986,11 +986,18 @@ ROWS: Tuple[Row, ...] = (
         "Tool args (JSON preview; **full** for `mcp_*` tools in `content_capture: full`)",
     ),
     Row(
-        ("output.value", "gen_ai.tool.call.result"),
+        ("output.value",),
         "execute_tool",
         "tool",
         "string",
         "Tool result preview",
+    ),
+    Row(
+        ("gen_ai.tool.call.result",),
+        "execute_tool",
+        "tool",
+        "string",
+        "Tool result as single-level JSON — one `json.loads` must succeed (truncated previews are capped and marked; `mcp_*` tools in `content_capture: full` carry the full result)",
     ),
     Row(
         (
@@ -998,11 +1005,13 @@ ROWS: Tuple[Row, ...] = (
             "hermes.preview.input.original_chars",
             "hermes.preview.output.truncated",
             "hermes.preview.output.original_chars",
+            "hermes.preview.result.truncated",
+            "hermes.preview.result.original_chars",
         ),
         "execute_tool",
         "content",
         "bool, int",
-        "Set only when the args or result preview was clipped: `true` and the original length (optional)",
+        "Set only when the args, result, or result-JSON preview was clipped: `true` and the original length (optional)",
     ),
     Row(
         ("hermes.tool.result.chars",),
