@@ -11,6 +11,7 @@ import time
 from _helpers import span_by_name as _span_by_name
 
 from hermes_otel.hooks import (
+    on_api_request_error,
     on_pre_api_request,
     on_session_start,
 )
@@ -43,6 +44,58 @@ class TestOrphanSweep:
         from opentelemetry.trace import StatusCode
 
         assert timed_out_spans[0].status.status_code == StatusCode.OK
+        # A root Hermes never closed has no turn_exit_reason to report — the
+        # sweep names the reason itself, so timed-out turns are analyzable.
+        assert timed_out_spans[0].attributes.get("hermes.turn.exit_reason") == "turn_timeout"
+
+    def test_swept_turn_whose_api_failed_closes_failed_without_timeout_reason(
+        self, inmemory_otel_setup
+    ):
+        """A turn whose last API attempt failed is failed, not timed_out — and
+        keeps the existing attribute set (no turn_timeout on a failed root)."""
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(root_span_ttl_ms=1)
+
+        on_session_start(session_id="s_fail", model="gpt-4", platform="cli")
+        on_pre_api_request(
+            task_id="t1",
+            session_id="s_fail",
+            platform="cli",
+            model="gpt-4",
+            provider="openai",
+            base_url="",
+            api_mode="chat",
+            api_call_count=1,
+            message_count=5,
+            tool_count=0,
+            approx_input_tokens=500,
+            request_char_count=2000,
+            max_tokens=0,
+        )
+        on_api_request_error(
+            task_id="t1",
+            session_id="s_fail",
+            platform="cli",
+            model="gpt-4",
+            provider="openai",
+            api_duration=0.5,
+            status_code=500,
+            retry_count=5,
+            max_retries=5,
+            retryable=False,
+            reason="server error",
+            error={"type": "APIError", "message": "boom"},
+        )
+        time.sleep(0.005)
+        # An unrelated hook triggers the sweep.
+        on_session_start(session_id="s_live", model="gpt-4", platform="cli")
+
+        spans = exporter.get_finished_spans()
+        failed = [s for s in spans if s.attributes.get("hermes.turn.final_status") == "failed"]
+        assert len(failed) == 1
+        # The failed root keeps its existing attribute set: the sweep adds
+        # the timeout reason only to roots that closed as timed_out.
+        assert "hermes.turn.exit_reason" not in failed[0].attributes
 
     def test_sweep_finalizes_sub_spans_for_same_session(self, inmemory_otel_setup):
         """A session with active llm/api/tool sub-spans all get finalized."""

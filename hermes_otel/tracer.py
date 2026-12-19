@@ -907,6 +907,13 @@ class HermesOTelPlugin:
                 if ps.stop_reason
                 else ps.api_failure_close("timed_out")
             )
+            # A root Hermes never closed has no turn_exit_reason to report —
+            # but "never closed" is the analyzable fact itself: name it, so a
+            # timed-out turn is distinguishable from an unfinished one.
+            # Additive: interrupted and failed roots (and every normally
+            # closed turn) keep their existing attributes.
+            if attributes.get("hermes.turn.final_status") == "timed_out":
+                attributes["hermes.turn.exit_reason"] = "turn_timeout"
             self.end_turn(
                 session_id, attributes=attributes, status=status, error_message=error_message
             )
