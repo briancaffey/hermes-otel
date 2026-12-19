@@ -1,0 +1,135 @@
+{
+ "adapter": null,
+ "display_name": "Pydantic Logfire",
+ "entry": {
+  "api_key": "<secret>",
+  "metrics_temporality": "delta",
+  "name": "logfire-entry",
+  "root_usage": false,
+  "type": "logfire"
+ },
+ "log_targets": {
+  "count": 1,
+  "exporters": [
+   {
+    "endpoint": "https://logfire-us.pydantic.dev/v1/logs",
+    "headers": {
+     "Authorization": "<secret>",
+     "x-global": "g"
+    }
+   }
+  ]
+ },
+ "mcp": {
+  "backend_type": "logfire",
+  "name": "logfire-entry",
+  "reason": "traces are not served over a Jaeger or Tempo query API"
+ },
+ "path": "metric_overrides",
+ "preset_temporality": null,
+ "resolved": {
+  "certificate_file": null,
+  "client_certificate_file": null,
+  "client_key_file": null,
+  "display_name": "logfire-entry",
+  "endpoint": "https://logfire-us.pydantic.dev/v1/traces",
+  "headers": {
+   "Authorization": "<secret>"
+  },
+  "insecure": null,
+  "log_overrides": null,
+  "logs_endpoint": null,
+  "logs_headers": null,
+  "metrics_endpoint": null,
+  "metrics_headers": null,
+  "metrics_temporality": "delta",
+  "modes": {
+   "logs": "read_write",
+   "metrics": "read_write",
+   "traces": "read_write"
+  },
+  "protocol": "http/protobuf",
+  "resource_attributes": null,
+  "root_usage": false,
+  "supports_logs": true,
+  "supports_metrics": true,
+  "supports_traces": true,
+  "type": "logfire"
+ },
+ "settings_card": {
+  "credentials": [
+   {
+    "field": "api_key",
+    "set": true,
+    "source": "file (inline)",
+    "value": "••••••"
+   }
+  ],
+  "display_type": "Pydantic Logfire",
+  "docs_path": "/backends/logfire",
+  "fields": {},
+  "headers": null,
+  "known_type": true,
+  "log_overrides": null,
+  "metrics_temporality": {
+   "source": "entry",
+   "value": "delta"
+  },
+  "mode": "read_write",
+  "mode_source": "top-level mode",
+  "name": "logfire-entry",
+  "query_fields": {},
+  "signals": {
+   "logs": {
+    "configured": "auto",
+    "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
+    "supported": true
+   },
+   "metrics": {
+    "configured": "auto",
+    "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
+    "supported": true
+   },
+   "traces": {
+    "configured": "auto",
+    "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
+    "supported": true
+   }
+  },
+  "type": "logfire",
+  "ui": {
+   "note": "the Pydantic Logfire UI for region us",
+   "source": "derived",
+   "url": "https://logfire-us.pydantic.dev"
+  }
+ },
+ "signal_support": {
+  "logs": true,
+  "metrics": true,
+  "traces": true
+ },
+ "status": {
+  "backends": [
+   {
+    "endpoint": null,
+    "logs": false,
+    "metrics": false,
+    "name": "logfire-entry",
+    "queryable": false,
+    "type": "logfire"
+   }
+  ],
+  "error": null,
+  "rc": 0
+ },
+ "type": "logfire"
+}
