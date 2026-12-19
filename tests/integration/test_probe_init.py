@@ -48,7 +48,7 @@ class TestProbeAtInit:
             host = address[1][0]
             return (host == "jaeger", 1.5, "" if host == "jaeger" else "Connection refused")
 
-        def fake_http(address, host, port, scheme, path, timeout_s):
+        def fake_http(address, host, port, scheme, path, timeout_s, tls=None):
             ok = host == "jaeger"
             return (True, 1.5, 401, "") if ok else (False, 1.5, 0, "Connection refused")
 
@@ -76,7 +76,7 @@ class TestProbeAtInit:
         _fake_resolve(monkeypatch)
         gate = threading.Event()
 
-        def blocked(address, host, port, scheme, path, timeout_s):
+        def blocked(address, host, port, scheme, path, timeout_s, tls=None):
             gate.wait(5.0)
             return True, 1.0, 401, ""
 

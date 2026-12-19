@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 
@@ -11,6 +13,7 @@ import pytest
 from hermes_otel import probe
 from hermes_otel.backends import _ResolvedBackend
 from hermes_otel.probe import (
+    NO_TLS,
     ProbeResult,
     backend_endpoints,
     backend_targets,
@@ -20,6 +23,7 @@ from hermes_otel.probe import (
     probe_endpoint,
     probe_request,
     probe_tcp,
+    tls_options,
 )
 
 
@@ -166,7 +170,7 @@ class TestTargets:
     def test_two_backends_on_one_host_port_connect_once_and_each_get_a_line(self, monkeypatch):
         calls = []
 
-        def fake(address, host, port, scheme, path, timeout_s):
+        def fake(address, host, port, scheme, path, timeout_s, tls=None):
             calls.append((address[1], path))
             return True, 1.0, 401, ""
 
@@ -257,6 +261,8 @@ def http_status_server():
             if length:
                 self.rfile.read(length)
             self.send_response(state["status"])
+            if state.get("location"):
+                self.send_header("Location", state["location"])
             self.send_header("Content-Length", "0")
             self.end_headers()
 
@@ -358,7 +364,7 @@ class TestEndpointDedupe:
     def test_each_endpoint_is_probed_once_and_both_backends_get_a_line(self, monkeypatch):
         probed = []
 
-        def fake(address, host, port, scheme, path, timeout_s):
+        def fake(address, host, port, scheme, path, timeout_s, tls=None):
             probed.append(path)
             return True, 1.0, 401, ""
 
@@ -388,8 +394,8 @@ class TestEndpointDedupe:
             supports_logs=True,
         )
         assert backend_endpoints([b]) == [
-            ("t", "http://t:1/v1/traces"),
-            ("t", "http://t:3/v1/logs"),
+            ("t", "http://t:1/v1/traces", NO_TLS),
+            ("t", "http://t:3/v1/logs", NO_TLS),
         ]
 
 
@@ -418,3 +424,172 @@ class TestResultLinesForPaths:
             "[hermes-otel] ⚠ jaeger localhost:16686/v1/traces answered HTTP 404 (HTTP 404); "
             "check the endpoint path, every export to it will be rejected"
         )
+
+
+class TestRedirect:
+    """An export is a POST and does not survive a redirect, so a 3xx answer is
+    a wrong endpoint, not a reachable one."""
+
+    @pytest.mark.parametrize("status", [301, 302, 307, 308])
+    def test_a_redirect_is_misconfigured_and_names_the_location(self, http_status_server, status):
+        http_status_server["status"] = status
+        http_status_server["location"] = "https://otlp.example.test/v1/traces"
+        result = probe_endpoint(f"http://127.0.0.1:{http_status_server['port']}/v1/traces", 2.0)
+        assert not result.ok and result.status == status
+        assert result.redirected and result.misconfigured
+        assert result.location == "https://otlp.example.test/v1/traces"
+        line = ProbeResult(
+            "Collector",
+            result.host,
+            result.port,
+            False,
+            1.0,
+            result.error,
+            scheme="http",
+            path="/v1/traces",
+            status=status,
+            location=result.location,
+        ).line()
+        assert f"HTTP {status}" in line
+        assert "a redirect to https://otlp.example.test/v1/traces" in line
+        assert "does not follow a redirect" in line
+
+    def test_a_redirect_without_a_location(self, http_status_server):
+        http_status_server["status"] = 302
+        result = probe_endpoint(f"http://127.0.0.1:{http_status_server['port']}/v1/traces", 2.0)
+        assert result.redirected and result.location == ""
+        assert (
+            "(a redirect);"
+            in ProbeResult(
+                "x", "h", 1, False, 1.0, result.error, scheme="http", path="/p", status=302
+            ).line()
+        )
+
+
+class TestTlsOptions:
+    def test_entry_files_win_over_the_sdk_variables(self, monkeypatch):
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", "/env/global.pem")
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE", "/env/metrics.pem")
+        b = _b("x", "https://h/v1/traces", certificate_file="/entry/ca.pem")
+        assert tls_options(b, "traces") == ("/entry/ca.pem", None, None)
+        assert tls_options(b, "metrics") == ("/entry/ca.pem", None, None)
+
+    def test_signal_variable_then_global_variable(self, monkeypatch):
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", "/env/global.pem")
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE", "/env/metrics.pem")
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE", "/env/client.pem")
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_CLIENT_KEY", "/env/client.key")
+        b = _b("x", "https://h/v1/traces")
+        assert tls_options(b, "traces") == ("/env/global.pem", "/env/client.pem", "/env/client.key")
+        assert tls_options(b, "metrics")[0] == "/env/metrics.pem"
+
+    def test_nothing_set_is_the_default_trust(self, monkeypatch):
+        for name in ("CERTIFICATE", "CLIENT_CERTIFICATE", "CLIENT_KEY"):
+            monkeypatch.delenv(f"OTEL_EXPORTER_OTLP_{name}", raising=False)
+            monkeypatch.delenv(f"OTEL_EXPORTER_OTLP_TRACES_{name}", raising=False)
+        assert tls_options(_b("x", "https://h/v1/traces")) == NO_TLS
+
+    def test_an_https_entry_carries_its_files_and_an_http_entry_none(self, monkeypatch):
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", "/env/global.pem")
+        secure = _b("s", "https://h/v1/traces", certificate_file="/entry/ca.pem")
+        plain = _b("p", "http://h:4318/v1/traces")
+        assert backend_endpoints([secure, plain]) == [
+            ("s", "https://h/v1/traces", ("/entry/ca.pem", None, None)),
+            ("p", "http://h:4318/v1/traces", NO_TLS),
+        ]
+
+    def test_an_unreadable_ca_file_is_an_error_not_a_crash(self, closed_port, tmp_path, listener):
+        result = probe_endpoint(
+            f"https://127.0.0.1:{listener}/v1/traces",
+            2.0,
+            tls=(str(tmp_path / "nope.pem"), None, None),
+        )
+        assert not result.ok and result.status == 0 and result.error
+
+
+OPENSSL = shutil.which("openssl")
+
+
+@pytest.fixture(scope="module")
+def private_ca_server(tmp_path_factory):
+    """An HTTPS server on localhost whose certificate only a private CA file vouches for."""
+    import ssl
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    root = tmp_path_factory.mktemp("probe-tls")
+    cert, key = root / "server.pem", root / "server.key"
+    subprocess.run(
+        [
+            OPENSSL,
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=DNS:localhost,IP:127.0.0.1",
+            "-addext",
+            "basicConstraints=critical,CA:TRUE",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802 - http.server's spelling
+            self.send_response(401)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), Handler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(str(cert), str(key))
+    srv.socket = context.wrap_socket(srv.socket, server_side=True)
+    thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    yield {"port": srv.server_address[1], "ca": str(cert)}
+    srv.shutdown()
+    thread.join(5.0)
+    srv.server_close()
+
+
+@pytest.mark.skipif(OPENSSL is None, reason="needs the openssl program")
+class TestPrivateCa:
+    """A backend behind a private CA exports fine with ``certificate_file``;
+    the probe must say reachable for it, not "TLS handshake failed"."""
+
+    def test_the_entrys_ca_file_is_trusted(self, private_ca_server):
+        url = f"https://127.0.0.1:{private_ca_server['port']}/v1/traces"
+        result = probe_endpoint(url, 5.0, tls=(private_ca_server["ca"], None, None))
+        assert result.ok and result.status == 401, result.error
+
+    def test_without_it_the_certificate_is_not_trusted(self, private_ca_server, monkeypatch):
+        monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
+        monkeypatch.delenv("CURL_CA_BUNDLE", raising=False)
+        url = f"https://127.0.0.1:{private_ca_server['port']}/v1/traces"
+        result = probe_endpoint(url, 5.0)
+        assert not result.ok and result.status == 0
+        assert result.error.startswith("TLS certificate not trusted")
+
+    def test_requests_ca_bundle_is_honoured_like_the_exporter(self, private_ca_server, monkeypatch):
+        monkeypatch.setenv("REQUESTS_CA_BUNDLE", private_ca_server["ca"])
+        url = f"https://127.0.0.1:{private_ca_server['port']}/v1/traces"
+        assert probe_endpoint(url, 5.0).ok
+
+    def test_a_backend_entry_with_certificate_file_is_reachable(self, private_ca_server):
+        url = f"https://127.0.0.1:{private_ca_server['port']}/v1/traces"
+        b = _b("Private", url, certificate_file=private_ca_server["ca"])
+        (result,) = probe_backends([b], 5.0)
+        assert result.ok and result.status == 401, result.error
+        assert "✓ Private reachable" in result.line()

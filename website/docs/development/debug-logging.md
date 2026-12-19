@@ -6,7 +6,7 @@ description: "Turn on HERMES_OTEL_DEBUG=true for hook firings, span start/end, t
 
 # Debug logging
 
-Without debug mode the plugin logs a few startup lines through Hermes's logger: one per backend, whether each backend answered a TCP connect, the content-capture mode and the hook count. Debug mode adds a detailed log file.
+Without debug mode the plugin logs a few startup lines through Hermes's logger: one per backend, whether each backend answered the startup probe, the content-capture mode and the hook count. Debug mode adds a detailed log file.
 
 ## Enabling
 

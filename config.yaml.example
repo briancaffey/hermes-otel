@@ -385,11 +385,13 @@
 
 # ── Reachability probe (#481) ─────────────────────────────────────────────────
 #
-# At init the plugin opens one TCP connection to each backend endpoint on a
-# background thread and logs "reachable" or "unreachable" per backend, so a
-# backend that is down is said so at startup instead of 30 s later inside the
-# export worker. Once, never periodic; no bytes are sent; exports never wait
-# for it. Also settable via HERMES_OTEL_PROBE_BACKENDS.
+# At init the plugin probes each backend endpoint on a background thread and
+# logs "reachable", "unreachable" or a wrong path per backend, so a backend
+# that is down is said so at startup instead of 30 s later inside the export
+# worker. An http(s) endpoint gets one empty POST to its OTLP path, with no
+# credentials and no telemetry; a gRPC target gets one TCP connect. Once,
+# never periodic; exports never wait for it. Also settable via
+# HERMES_OTEL_PROBE_BACKENDS.
 # probe_backends: true
 
 # ── Telemetry discovery prompt (opt-in) ───────────────────────────────────────

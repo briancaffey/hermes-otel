@@ -511,7 +511,7 @@ class TestStatusReachability:
         monkeypatch.setattr(
             probe,
             "probe_endpoint",
-            lambda ep, timeout_s=2.0, backend="": self._result(
+            lambda ep, timeout_s=2.0, backend="", tls=None: self._result(
                 ok=True, status=401, scheme="http", path="/v1/traces"
             ),
         )
@@ -521,7 +521,9 @@ class TestStatusReachability:
         from hermes_otel import probe
 
         monkeypatch.setattr(
-            probe, "probe_endpoint", lambda ep, timeout_s=2.0, backend="": self._result(ok=True)
+            probe,
+            "probe_endpoint",
+            lambda ep, timeout_s=2.0, backend="", tls=None: self._result(ok=True),
         )
         assert query_cli._reachability("p:4317") == "reachable (3 ms)"
 
@@ -531,7 +533,7 @@ class TestStatusReachability:
         monkeypatch.setattr(
             probe,
             "probe_endpoint",
-            lambda ep, timeout_s=2.0, backend="": self._result(
+            lambda ep, timeout_s=2.0, backend="", tls=None: self._result(
                 ok=False, status=404, error="HTTP 404", scheme="http", path="/v1/traces"
             ),
         )
@@ -546,7 +548,9 @@ class TestStatusReachability:
         monkeypatch.setattr(
             probe,
             "probe_endpoint",
-            lambda ep, timeout_s=2.0, backend="": self._result(error="Connection refused"),
+            lambda ep, timeout_s=2.0, backend="", tls=None: self._result(
+                error="Connection refused"
+            ),
         )
         assert (
             query_cli._reachability("http://p:6006/v1/traces") == "unreachable: Connection refused"
@@ -1186,3 +1190,19 @@ def test_http_exception_fallback_without_fastapi(monkeypatch):
         monkeypatch.undo()
         importlib.reload(base)
     assert base.HTTPException is original or base.HTTPException.__module__ == original.__module__
+
+
+def test_status_reachability_passes_the_entrys_tls_files(monkeypatch):
+    """`hermes otel status` probes with the entry's CA file, like the startup probe."""
+    from hermes_otel import probe, query_cli
+
+    seen = {}
+
+    def fake(endpoint, timeout_s=2.0, backend="", tls=None):
+        seen["tls"] = tls
+        return probe.ProbeResult("x", "h", 443, True, 2.0, scheme="https", path="/p", status=401)
+
+    monkeypatch.setattr(probe, "probe_endpoint", fake)
+    text = query_cli._reachability("https://h/p", ("/ca.pem", None, None))
+    assert seen["tls"] == ("/ca.pem", None, None)
+    assert text == "reachable (HTTP 401, 2 ms)"
