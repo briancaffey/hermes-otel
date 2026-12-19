@@ -96,6 +96,10 @@ class BackendConfig:
     api_key_env: Optional[str] = None
     dataset: Optional[str] = None
     region: Optional[str] = None
+    # New Relic: the account license key (sent as the ``api-key`` header on
+    # every signal); ``region`` (``us``|``eu``|``jp``|``gov``) picks the host.
+    license_key: Optional[str] = None
+    license_key_env: Optional[str] = None
     # Elastic data-stream routing: copied to ``data_stream.dataset`` /
     # ``data_stream.namespace`` Resource attributes.
     namespace: Optional[str] = None
