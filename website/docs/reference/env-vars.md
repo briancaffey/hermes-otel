@@ -75,6 +75,9 @@ These select one backend, and only when the file has no `backends:` list. The `O
 | `OTEL_NEWRELIC_ENDPOINT` | New Relic | Single-backend mode: New Relic OTLP URL |
 | `OTEL_NEWRELIC_LICENSE_KEY` | New Relic | New Relic license key (preferred name; enables New Relic in env-var mode) |
 | `NEW_RELIC_LICENSE_KEY` | New Relic | New Relic license key fallback |
+| `OTEL_DATADOG_ENDPOINT` | Datadog | Single-backend mode: Datadog OTLP URL |
+| `OTEL_DATADOG_API_KEY` | Datadog | Datadog API key (preferred name; enables Datadog in env-var mode) |
+| `DD_API_KEY` | Datadog | Datadog API key fallback |
 | `OTEL_ELASTIC_ENDPOINT` | Elastic | Single-backend mode: Elastic OTLP URL (mOTLP or EDOT Collector) |
 | `OTEL_ELASTIC_API_KEY` | Elastic | Elastic API key (preferred name; needs the endpoint too) |
 | `ELASTIC_API_KEY` | Elastic | Elastic API key fallback |
