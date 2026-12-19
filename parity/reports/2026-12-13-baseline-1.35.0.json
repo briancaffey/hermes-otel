@@ -62,8 +62,8 @@
  },
  "summary": {
   "pass": 13,
-  "fail": 34,
-  "skipped": 10
+  "fail": 37,
+  "skipped": 11
  },
  "checks": [
   {
@@ -1250,6 +1250,66 @@
     ]
    },
    "source": "export"
+  },
+  {
+   "id": "docs.no_v1_names_outside_migration",
+   "issue": 752,
+   "status": "fail",
+   "reason": "264 1.x span name(s) in 48 doc(s) outside a 1.x passage",
+   "observed": {
+    "scanned": 113,
+    "hits": 264,
+    "files": 48,
+    "examples": [
+     "README.md:55 `skill.{name}`",
+     "README.md:56 `llm.{model}`",
+     "README.md:57 `api.{model}`",
+     "README.md:58 `tool.{name}`",
+     "README.md:59 `approval.{pattern}`",
+     "README.md:60 `subagent.{role}`",
+     "config.yaml.example:428 `subagent.*`",
+     "docker-compose/QUIRKS.md:257 `api.*`",
+     "docker-compose/QUIRKS.md:271 `api.*`",
+     "docker-compose/QUIRKS.md:284 `api.*`"
+    ],
+    "tree": "hermes-otel-v1.35.0"
+   },
+   "source": "repo"
+  },
+  {
+   "id": "docs.migration_names_complete",
+   "issue": 751,
+   "status": "fail",
+   "reason": "website/docs/guides/migrating-to-2.md is missing",
+   "observed": {
+    "pairs": 10,
+    "tree": "hermes-otel-v1.35.0"
+   },
+   "source": "repo"
+  },
+  {
+   "id": "docs.parity_page_matches_report",
+   "issue": 750,
+   "status": "fail",
+   "reason": "the 1.35.0 tree has no full-run report to generate the guide from",
+   "observed": {
+    "report": null,
+    "drifted": [
+     "(no <date>-<sha>.json report in parity/reports)"
+    ],
+    "tree": "hermes-otel-v1.35.0"
+   },
+   "source": "repo"
+  },
+  {
+   "id": "docs.site_builds",
+   "issue": 752,
+   "status": "skipped",
+   "reason": "not built for the 1.35.0 tree when these rows were added",
+   "observed": {
+    "tree": "hermes-otel-v1.35.0"
+   },
+   "source": "repo"
   }
  ]
 }

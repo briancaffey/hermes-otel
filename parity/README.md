@@ -157,6 +157,10 @@ tree the report runs from.
 | `ui.relay_io_panes_filled` | #743 | Every Relay model-call and tool span, as the adapter returns it, has the keys the inspector's input and output panes read |
 | `live.tokens_match_chat_spans` | #744 | The local store's trace total equals the sum of its main-loop model calls (2.0 exports only) |
 | `live.turn_cards_match_backend` | #744 | The OpenObserve adapter's trace rows match the local store's summary of the same trace (2.0 exports only) |
+| `docs.parity_page_matches_report` | #750 | Every generated block of `guides/nemo-relay.md` matches the newest committed report (repo) |
+| `docs.migration_names_complete` | #751 | `guides/migrating-to-2.md` maps every 1.x span name to its 2.0 counterpart on one line (repo) |
+| `docs.no_v1_names_outside_migration` | #752 | No page, README, manifest or skill names a 1.x span family as current; the migration guide and passages that say they describe 1.x may (repo) |
+| `docs.site_builds` | #752 | `cd website && npm run build` exits 0; skipped when `website/node_modules` is not installed (repo) |
 | `ui.relay_sessions_listed` | #745 | Relay rows group into sessions, each trace its own session marked as such when no span carries a session id |
 | `ui.metrics_scoped_to_service` | #746 | An OpenObserve source charts only its configured service's metric samples (repo, fake backend) |
 | `ui.relay_log_rows_have_text` | #747 | Every Relay log row has a message or an event name to show |
@@ -224,6 +228,10 @@ Then add its expected baseline row to `BASELINE` in
 `tests/unit/test_parity_checks.py`, make the synthetic 2.0 tree in that file pass
 it, add a row to the table above, and re-record the baseline report:
 `uv run --extra dev python -m parity.report --fixture parity/fixtures/2026-12-13 --name 2026-12-13-baseline-1.35.0`.
+That command scores a check that reads the working tree (`source="repo"`) on today's tree,
+which is not what 1.35 scored. For such a check, keep the report as recorded and append
+only the new row, scored on the `hermes-otel-v1.35.0` tree (`git archive` it and point
+`checks.REPO` there), and say so on the report's first line, as the `docs.*` rows do.
 
 ## Known gaps
 
@@ -237,3 +245,8 @@ it, add a row to the table above, and re-record the baseline report:
   `sink.documented_or_built` and the two `harness.*` checks read the working tree
   through the plugin's config loader and `build_resource`; if those move, the probes
   move with them.
+- The four `docs.*` checks read the working tree too: `docs.no_v1_names_outside_migration`
+  scans with `V1_SPAN_TOKEN` (the wildcard and placeholder spellings of the 1.x span
+  families; attribute namespaces such as `llm.model_name` and the OpenInference `llm.*`
+  prefix are not span names) and allows a hit when the 12 lines above it say 1.x
+  (`1.x`, `hermes-otel 1.`, `before 2.0`, ...). Screenshots are not scanned.
