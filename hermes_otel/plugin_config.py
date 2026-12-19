@@ -763,7 +763,7 @@ class HermesOtelConfig:
     )
     probe_backends: bool = _field(
         True,
-        "At init, open one TCP connection to each backend endpoint on a background thread and log reachable / unreachable per backend; once, never periodic, no bytes sent, exports never wait for it",
+        "At init, probe each backend endpoint on a background thread and log reachable, unreachable or misconfigured per backend: an http(s) endpoint gets one empty unauthenticated POST to its OTLP path (404/405 = wrong path), a gRPC target one TCP connect; once, never periodic, exports never wait for it",
         "Spans and metrics",
     )
     discovery_prompt: bool = _field(
