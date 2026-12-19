@@ -6,6 +6,12 @@ description: "Send Hermes traces, metrics and logs to New Relic's OTLP/HTTP inta
 
 # New Relic
 
+:::caution Not tested by the plugin's author
+
+The `newrelic` type has not been run against a live New Relic account. Its endpoints and headers come from New Relic's documentation ([details](#not-verified-live)). If you try it, please report what you see in an [issue](https://github.com/briancaffey/hermes-otel/issues).
+
+:::
+
 [New Relic](https://newrelic.com/) is a commercial observability platform whose OTLP endpoint takes traces, metrics and logs over OTLP/HTTP with one header. Its **AI Monitoring → AI Traces** view reads the `gen_ai.*` attributes the plugin emits ("No New Relic agent is required"), so the [`newrelic` type](#quick-start) is all this plugin needs; a generic `otlp` entry with an `api-key` header works too.
 
 | `type:` | `newrelic` |

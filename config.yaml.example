@@ -773,6 +773,7 @@
 # New Relic (SaaS, OTLP/HTTP) — traces + metrics + logs; AI Monitoring reads the
 # gen_ai.* attributes the plugin emits.
 # See website/docs/backends/newrelic.md.
+# Not tested against a live account by the plugin's author.
 # New Relic rejects a payload over 1 MB: with content_capture: full a batch of
 # chat spans carrying whole prompts can cross it. Use content_capture: preview
 # or a smaller span_batch_max_export_batch_size for this backend.
