@@ -101,6 +101,6 @@ The plugin has no price table. Cost comes from Hermes's `estimate_usage_cost`, s
 - For an endpoint that publishes prices only to an authenticated request, the plugin uses the key named by `key_env` on the matching `providers:` entry. The key goes only to that endpoint and is never recorded. A key stored anywhere else is not used. See [Privacy](/configuration/privacy#provider-keys).
 - Auxiliary calls are priced on their own spans and summed as `hermes.turn.auxiliary.*` on the root, beside the turn total.
 
-## Python 3.9 or later
+## Python 3.10 or later
 
-The plugin needs Python 3.9 or later.
+The plugin needs Python 3.10 or later.

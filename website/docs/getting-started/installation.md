@@ -105,7 +105,7 @@ Then add `hermes_otel` to `plugins.enabled` in the Hermes `config.yaml`, or run 
 
 ## Requirements
 
-- **Python 3.9 or later** for the plugin (CI tests 3.9, 3.11 and 3.13). Hermes's own venv is 3.11 or later.
+- **Python 3.10 or later** for the plugin (CI tests 3.10, 3.11 and 3.13). Hermes's own venv is 3.11 or later.
 - **Hermes Agent 0.21 or later** (`requires_hermes` in the manifest). Older builds may load the plugin but are not tested and need the manual dependency install.
 - **A backend is optional.** Without one the plugin writes to the local store only. See [Backends](/backends/overview).
 

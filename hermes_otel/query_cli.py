@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -157,6 +158,14 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
                     "logs": bool(getattr(probe, "supports_logs", False)) if cls else False,
                 }
             )
+            # The entry's TLS files, so the reachability probe trusts what the
+            # exporter trusts; present only when the entry names one.
+            tls = tuple(
+                b.get(k) or None
+                for k in ("certificate_file", "client_certificate_file", "client_key_file")
+            )
+            if any(tls):
+                info["backends"][-1]["tls"] = tls
     except Exception as exc:  # adapters need pyyaml; report, don't die
         info["backends_error"] = f"{exc.__class__.__name__}: {exc}"
     if args.json:
@@ -188,22 +197,32 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
             q = f"queryable here: {caps}" if b["queryable"] else "no query adapter (use its own UI)"
             out.write(
                 f"  {b['name']:<14} {b['type']:<12} {b['endpoint'] or '-':<48} "
-                f"{_reachability(b['endpoint']):<22} {q}\n"
+                f"{_reachability(b['endpoint'], b.get('tls')):<22} {q}\n"
             )
         if info.get("query_backend_pin"):
             out.write(f"  default --source: {info['query_backend_pin']} (query_backend)\n")
     return 0
 
 
-def _reachability(endpoint: Any) -> str:
-    """One TCP connect to the endpoint (#481): ``reachable (3 ms)`` or the error."""
-    from .probe import parse_host_port, probe_tcp
+def _reachability(endpoint: Any, tls: Any = None) -> str:
+    """Probe the endpoint (#481, #595): ``reachable (HTTP 401, 3 ms)``, a
+    misconfigured OTLP path (HTTP 404/405), ``reachable (3 ms)`` for a gRPC
+    target, or the error."""
+    from .probe import probe_endpoint
 
-    parsed = parse_host_port(endpoint)
-    if parsed is None:
+    if endpoint is None or not str(endpoint).strip():
         return "-"
-    ok, ms, error = probe_tcp(parsed[0], parsed[1], timeout_s=1.0)
-    return f"reachable ({ms:.0f} ms)" if ok else f"unreachable: {error}"
+    files = tuple(os.path.expanduser(str(f)) if f else None for f in (tls or (None, None, None)))
+    result = probe_endpoint(endpoint, timeout_s=1.0, tls=files)
+    if result.ok and result.status:
+        return f"reachable (HTTP {result.status}, {result.ms:.0f} ms)"
+    if result.ok:
+        return f"reachable ({result.ms:.0f} ms)"
+    if result.redirected:
+        return f"misconfigured: HTTP {result.status} redirect at {result.path}"
+    if result.misconfigured:
+        return f"misconfigured: HTTP {result.status} at {result.path}"
+    return f"unreachable: {result.error}"
 
 
 def cmd_traces(args: argparse.Namespace, out: TextIO) -> int:
@@ -758,7 +777,7 @@ def cmd_sql(args: argparse.Namespace, out: TextIO) -> int:
             cols = [d[0] for d in cur.description or []]
             rows = cur.fetchmany(args.limit) if args.limit else cur.fetchall()
         except (sqlite3.Error, sqlite3.Warning) as exc:
-            # Python 3.9 raises sqlite3.Warning (not an Error) for a second
+            # Python before 3.12 raises sqlite3.Warning (not an Error) for a second
             # statement in the string; newer versions raise ProgrammingError.
             raise CliError(f"sqlite: {exc}")
     finally:

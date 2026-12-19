@@ -124,7 +124,7 @@ ci-e2e:
 # tsc/eslint/prettier + vitest, docs site build, wheel build. `make ci-fast`
 # skips the two npm builds when you did not touch dashboard-ui/ or website/.
 #
-# Not run by `make ci` (slow or environment-bound): the Python 3.9 / 3.11
+# Not run by `make ci` (slow or environment-bound): the Python 3.10 / 3.11
 # matrix (this runs the current venv's interpreter only), the suite on
 # Windows (test.yml, test-windows), `make ci-floor`
 # (the suite against the OpenTelemetry 1.35 floor, a fresh venv), `make
@@ -175,7 +175,7 @@ ci-floor:
 ci-newest:
 	uv venv --quiet --python 3.13 .venv-newest
 	uv pip install --quiet --python .venv-newest/bin/python --upgrade -e ".[dev]"
-	.venv-newest/bin/python scripts/otel_versions.py --newer-than-lock
+	.venv-newest/bin/python scripts/otel_versions.py --not-older-than-lock
 	.venv-newest/bin/python -m pytest --tb=short -q
 
 # CI compares the committed bundle with a fresh build. Locally the bundle
