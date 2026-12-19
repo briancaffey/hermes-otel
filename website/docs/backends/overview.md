@@ -32,7 +32,6 @@ The plugin exports OTLP over HTTP (gRPC with the generic `otlp` type), so any OT
 | [OpenObserve](/backends/openobserve) | `openobserve` | traces, metrics, logs | traces, metrics, logs | `openobserve/`: v1.2.0 | 2026-12-14 | local · self-hosted |
 | [Parseable](/backends/parseable) | `parseable` | traces, metrics, logs | no | `parseable/`: v3.2.9 behind Collector 0.167.0 | 2026-12-14 | self-hosted · cloud |
 | [Honeycomb](/backends/honeycomb) | `honeycomb` | traces, metrics, logs | no | none | not yet | cloud (US / EU) |
-| [Datadog](/backends/datadog) | `datadog` | traces, metrics (delta only), logs | no | none | not yet | cloud (all sites) |
 | [W&B Weave](/backends/weave) | `weave` | traces | no | none | not yet | W&B cloud · self-managed |
 | [Elastic](/backends/elastic) | `elastic` | traces, metrics, logs | no | `elastic/`: 9.6.0 | not yet | Elastic Cloud · self-hosted |
 | [OpenLIT](/backends/openlit) | `openlit` | traces, metrics, logs | no | `openlit/`: 2.2.0 | 2026-12-14 | local · Helm |
@@ -64,10 +63,15 @@ Compose stacks are folders under [`docker-compose/`](https://github.com/briancaf
 | Claude Code, Cursor or Hermes searching traces over MCP | [Jaeger](/backends/jaeger) v1 or [Tempo](/backends/tempo), with [the MCP query server](/configuration/mcp-query-server) |
 | A cloud backend with a free tier and all three signals | [Honeycomb](/backends/honeycomb) |
 | Traces next to experiments | [MLflow](/backends/mlflow), [W&B Weave](/backends/weave) |
-| Your company's Collector or another OTLP endpoint | [Generic OTLP](/backends/otlp) |
-| Datadog Agent Observability | [Datadog](/backends/datadog) |
+| Your company's Collector, New Relic or Datadog | [Generic OTLP](/backends/otlp) |
 | Azure Application Insights | [Azure Monitor](/backends/azure-monitor) through the [Collector](/backends/collector) |
 | Several at once | [Multi-backend fan-out](/backends/multi-backend) |
+
+## Other hosted platforms {#other-hosted-platforms}
+
+Commercial hosted observability platforms that accept OTLP can be used as well: point a [Generic OTLP](/backends/otlp) entry at the platform's OTLP endpoint, or use a dedicated `type` where the [config reference](/reference/config-schema) lists one for it.
+
+The plugin's author has not tested these platforms against a live account. Their settings come from each vendor's documentation, and the tables on this page do not cover them. If you use one, a report of what worked and what did not is welcome, and so is a contribution that verifies a platform: open an [issue](https://github.com/briancaffey/hermes-otel/issues).
 
 ## Metrics and your backend
 

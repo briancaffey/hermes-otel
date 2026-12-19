@@ -6,6 +6,12 @@ description: "Send Hermes traces, metrics and logs to Datadog's agentless OTLP/H
 
 # Datadog
 
+:::caution Not tested by the plugin's author
+
+The `datadog` type has not been run against a live Datadog account. Its endpoints and headers come from Datadog's documentation ([details](#not-verified-live)). If you try it, please report what you see in an [issue](https://github.com/briancaffey/hermes-otel/issues).
+
+:::
+
 [Datadog](https://www.datadoghq.com/) exposes a direct OTLP/HTTP intake ("agentless": no Agent or Collector needed). Its **Agent Observability** (LLM Observability) product ingests OpenTelemetry LLM traces that follow the GenAI or OpenInference conventions, both of which the plugin emits, so the [`datadog` type](#quick-start) is all this plugin needs.
 
 | `type:` | `datadog` |

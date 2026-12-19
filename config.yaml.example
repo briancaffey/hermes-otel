@@ -775,6 +775,7 @@
 # Metrics are exported with DELTA temporality (the type preset): Datadog's
 # metric intake rejects cumulative points.
 # See website/docs/backends/datadog.md.
+# Not tested against a live account by the plugin's author.
 #
 # backends:
 #   - type: datadog
