@@ -72,6 +72,9 @@ These select one backend, and only when the file has no `backends:` list. The `O
 | `OTEL_LOGFIRE_ENDPOINT` | Pydantic Logfire | Single-backend mode: Logfire OTLP URL |
 | `OTEL_LOGFIRE_API_KEY` | Pydantic Logfire | Logfire write token (preferred name; enables Logfire in env-var mode) |
 | `LOGFIRE_TOKEN` | Pydantic Logfire | Logfire write token fallback |
+| `OTEL_NEWRELIC_ENDPOINT` | New Relic | Single-backend mode: New Relic OTLP URL |
+| `OTEL_NEWRELIC_LICENSE_KEY` | New Relic | New Relic license key (preferred name; enables New Relic in env-var mode) |
+| `NEW_RELIC_LICENSE_KEY` | New Relic | New Relic license key fallback |
 | `OTEL_ELASTIC_ENDPOINT` | Elastic | Single-backend mode: Elastic OTLP URL (mOTLP or EDOT Collector) |
 | `OTEL_ELASTIC_API_KEY` | Elastic | Elastic API key (preferred name; needs the endpoint too) |
 | `ELASTIC_API_KEY` | Elastic | Elastic API key fallback |

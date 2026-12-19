@@ -632,6 +632,40 @@ _SPECS = [
         ),
     ),
     BackendSpec(
+        type="newrelic",
+        display_name="New Relic",
+        metrics=True,
+        logs=True,
+        env_opt_in=("OTEL_NEWRELIC_LICENSE_KEY", "OTEL_NEWRELIC_ENDPOINT"),
+        vendor_credentials=(("NEW_RELIC_LICENSE_KEY",),),
+        credentials=(
+            CredentialField("license_key", ("OTEL_NEWRELIC_LICENSE_KEY", "NEW_RELIC_LICENSE_KEY")),
+        ),
+        endpoint_env="OTEL_NEWRELIC_ENDPOINT",
+        region_endpoints={
+            "us": "https://otlp.nr-data.net/v1/traces",
+            "eu": "https://otlp.eu01.nr-data.net/v1/traces",
+            "jp": "https://otlp.jp.nr-data.net/v1/traces",
+            "gov": "https://gov-otlp.nr-data.net/v1/traces",
+        },
+        auth=AuthHeader(name="api-key", scheme=None, field="license_key", required=True),
+        ui_rule="fixed",
+        ui_by_region={
+            "us": "https://one.newrelic.com",
+            "eu": "https://one.eu.newrelic.com",
+            "jp": "https://one.jp.newrelic.com",
+            "gov": "https://one.newrelic.com",
+        },
+        env_vars=(
+            ("OTEL_NEWRELIC_ENDPOINT", "Single-backend mode: New Relic OTLP URL"),
+            (
+                "OTEL_NEWRELIC_LICENSE_KEY",
+                "New Relic license key (preferred name; enables New Relic in env-var mode)",
+            ),
+            ("NEW_RELIC_LICENSE_KEY", "New Relic license key fallback"),
+        ),
+    ),
+    BackendSpec(
         type="elastic",
         display_name="Elastic",
         metrics=True,
@@ -935,6 +969,7 @@ ENV_PRIORITY: Tuple[str, ...] = (
     "weave",
     "honeycomb",
     "logfire",
+    "newrelic",
     "elastic",
     "openlit",
     "mlflow",

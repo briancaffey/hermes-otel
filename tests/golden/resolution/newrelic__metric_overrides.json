@@ -1,0 +1,135 @@
+{
+ "adapter": null,
+ "display_name": "New Relic",
+ "entry": {
+  "license_key": "<secret>",
+  "metrics_temporality": "delta",
+  "name": "newrelic-entry",
+  "root_usage": false,
+  "type": "newrelic"
+ },
+ "log_targets": {
+  "count": 1,
+  "exporters": [
+   {
+    "endpoint": "https://otlp.nr-data.net/v1/logs",
+    "headers": {
+     "api-key": "<secret>",
+     "x-global": "g"
+    }
+   }
+  ]
+ },
+ "mcp": {
+  "backend_type": "newrelic",
+  "name": "newrelic-entry",
+  "reason": "traces are not served over a Jaeger or Tempo query API"
+ },
+ "path": "metric_overrides",
+ "preset_temporality": null,
+ "resolved": {
+  "certificate_file": null,
+  "client_certificate_file": null,
+  "client_key_file": null,
+  "display_name": "newrelic-entry",
+  "endpoint": "https://otlp.nr-data.net/v1/traces",
+  "headers": {
+   "api-key": "<secret>"
+  },
+  "insecure": null,
+  "log_overrides": null,
+  "logs_endpoint": null,
+  "logs_headers": null,
+  "metrics_endpoint": null,
+  "metrics_headers": null,
+  "metrics_temporality": "delta",
+  "modes": {
+   "logs": "read_write",
+   "metrics": "read_write",
+   "traces": "read_write"
+  },
+  "protocol": "http/protobuf",
+  "resource_attributes": null,
+  "root_usage": false,
+  "supports_logs": true,
+  "supports_metrics": true,
+  "supports_traces": true,
+  "type": "newrelic"
+ },
+ "settings_card": {
+  "credentials": [
+   {
+    "field": "license_key",
+    "set": true,
+    "source": "file (inline)",
+    "value": "••••••"
+   }
+  ],
+  "display_type": "New Relic",
+  "docs_path": "/backends/newrelic",
+  "fields": {},
+  "headers": null,
+  "known_type": true,
+  "log_overrides": null,
+  "metrics_temporality": {
+   "source": "entry",
+   "value": "delta"
+  },
+  "mode": "read_write",
+  "mode_source": "top-level mode",
+  "name": "newrelic-entry",
+  "query_fields": {},
+  "signals": {
+   "logs": {
+    "configured": "auto",
+    "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
+    "supported": true
+   },
+   "metrics": {
+    "configured": "auto",
+    "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
+    "supported": true
+   },
+   "traces": {
+    "configured": "auto",
+    "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
+    "supported": true
+   }
+  },
+  "type": "newrelic",
+  "ui": {
+   "note": "the New Relic UI for region us",
+   "source": "derived",
+   "url": "https://one.newrelic.com"
+  }
+ },
+ "signal_support": {
+  "logs": true,
+  "metrics": true,
+  "traces": true
+ },
+ "status": {
+  "backends": [
+   {
+    "endpoint": null,
+    "logs": false,
+    "metrics": false,
+    "name": "newrelic-entry",
+    "queryable": false,
+    "type": "newrelic"
+   }
+  ],
+  "error": null,
+  "rc": 0
+ },
+ "type": "newrelic"
+}
