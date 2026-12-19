@@ -48,6 +48,7 @@ LOCAL_ENDPOINT = "http://localhost:4318/v1/traces"
 _CLOUD_DEFAULT = {
     "langfuse",
     "honeycomb",
+    "logfire",
     "opik",
     "laminar",
     "langwatch",
@@ -65,6 +66,7 @@ _CREDS: Dict[str, Dict[str, str]] = {
     "openobserve": {"user": "u-test", "password": "p-test"},
     "parseable": {"api_key": "k-test"},
     "honeycomb": {"api_key": "k-test"},
+    "logfire": {"api_key": "k-test"},
     "elastic": {"api_key": "k-test"},
     "openlit": {"api_key": "k-test"},
     "opik": {"api_key": "k-test", "workspace": "ws-test", "project": "proj-test"},
@@ -107,6 +109,7 @@ _HELPER_MINTS: Dict[str, str] = {
     "agenta": "Authorization=ApiKey helper-test",
     "clickstack": "authorization=helper-test",
     "honeycomb": "x-honeycomb-team=helper-test",
+    "logfire": "Authorization=helper-test",
     "laminar": "Authorization=Bearer helper-test",
     "langfuse": "Authorization=Basic helper-test",
     "langsmith": "x-api-key=helper-test",

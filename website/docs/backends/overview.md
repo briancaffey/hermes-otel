@@ -67,6 +67,12 @@ Compose stacks are folders under [`docker-compose/`](https://github.com/briancaf
 | Azure Application Insights | [Azure Monitor](/backends/azure-monitor) through the [Collector](/backends/collector) |
 | Several at once | [Multi-backend fan-out](/backends/multi-backend) |
 
+## Other hosted platforms {#other-hosted-platforms}
+
+Commercial hosted observability platforms that accept OTLP can be used as well: point a [Generic OTLP](/backends/otlp) entry at the platform's OTLP endpoint, or use a dedicated `type` where the [config reference](/reference/config-schema) lists one for it.
+
+The plugin's author has not tested these platforms against a live account. Their settings come from each vendor's documentation, and the tables on this page do not cover them. If you use one, a report of what worked and what did not is welcome, and so is a contribution that verifies a platform: open an [issue](https://github.com/briancaffey/hermes-otel/issues).
+
 ## Metrics and your backend
 
 Two metric settings depend on the backend. Details are on the [metrics reference](/reference/metrics).
