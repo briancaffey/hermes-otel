@@ -145,7 +145,7 @@ Reading the table:
 |---|---|---|---|---|
 | Local store | `$HERMES_HOME/hermes_otel_local.db` plus its `-wal` and `-shm` sidecar files (one store per Hermes home / profile; `HERMES_OTEL_LOCAL_STORE_PATH` moves it) | `0600`, created by the first Hermes process that loads the plugin | 1 000 rows per signal (`local_store.max_rows`), 168 h (`local_store.retention_hours`), 200 host samples. Trimmed rows are deleted, not overwritten: SQLite may keep their bytes in free pages until reused | `local_store: false` |
 | Debug log | `$HERMES_HOME/plugins/hermes_otel/debug.log` | `0600` | **no rotation**, deleted by hand | `HERMES_OTEL_DEBUG` unset, or anything but `1` / `true` / `yes` / `on` (the file is not created) |
-| A 1.x store left behind | `$HERMES_HOME/hermes_otel_live.db`, if this home ran hermes-otel 1.x | as 1.x left it | 2.0 neither reads nor trims it; it can still hold prompts. Delete it by hand | — |
+| A 1.x store left behind | `$HERMES_HOME/hermes_otel_live.db`, if this home ran hermes-otel 1.x | as 1.x left it | 2.0 neither reads nor trims it; it can still hold prompts. Find and delete it with `otel.py old-store` ([the old database](/guides/migrating-to-2#the-old-database)) | — |
 | `hermes_otel.yaml` | where you put it (normally `$HERMES_HOME/hermes_otel.yaml`) | your file permissions | until you edit it | — (holds endpoints and any inline credentials) |
 | Hermes's own `config.yaml` / `.env` | Hermes's own paths | Hermes's | Hermes's | — (holds the `*_env` values, provider keys) |
 
@@ -210,7 +210,7 @@ The local store is a plain SQLite file (`0600`); it is not encrypted by the plug
 In `hermes_otel.yaml` (inline `api_key:` etc.) or the environment: the variable named by a `*_env:` field, the backend type's standard variables, or a `${VAR}` reference in the file. A provider key used for pricing is fetched from Hermes's own store at the moment of the call. The plugin adds no key store of its own. Credential values never become span attributes, metric labels, log records or local store rows. The plugin API can return them in clear to whoever reaches it (`settings?reveal=true`).
 
 **What is retained, and for how long?**
-Locally: 1 000 rows per signal and 168 hours in the local store (both configurable), and `debug.log` until you delete it. A store left by hermes-otel 1.x (`hermes_otel_live.db`) is not trimmed by 2.0. A backend keeps what its plan keeps.
+Locally: 1 000 rows per signal and 168 hours in the local store (both configurable), and `debug.log` until you delete it. A store left by hermes-otel 1.x (`hermes_otel_live.db`) is not trimmed by 2.0; `otel.py old-store --delete` removes it. A 1.x opt-out or limit (`dashboard_live: false`, `dashboard_live_retention_hours`) still applies in 2.0. A backend keeps what its plan keeps.
 
 **Which data can carry personal data?**
 Anything under [Personal data](#personal-data): message content, tool arguments/results, tool commands and paths, error text, approval and human-input text, kanban and sub-agent text, forwarded log bodies, and the sender id when `capture_sender_id: true`.

@@ -50,13 +50,26 @@ def test_no_old_store_says_nothing(tmp_path, caplog):
     assert _warnings(caplog) == []
 
 
-def test_old_env_path_is_checked(tmp_path, monkeypatch, caplog):
+def test_old_env_path_is_in_use_when_it_is_the_only_one_set(tmp_path, monkeypatch, caplog):
+    # 2.0 keeps writing where HERMES_OTEL_LIVE_DB points, so the file is not left over.
     old = tmp_path / "elsewhere.db"
     old.write_bytes(b"")
     monkeypatch.setenv("HERMES_OTEL_LIVE_DB", str(old))
     with caplog.at_level(logging.INFO):
         local_store.warn_old_store_files(tmp_path / "home")
-    assert [str(old) in w for w in _warnings(caplog)] == [True]
+    assert _warnings(caplog) == []
+
+
+def test_old_env_path_is_left_over_once_the_new_variable_is_set(tmp_path, monkeypatch, caplog):
+    old = tmp_path / "elsewhere.db"
+    old.write_bytes(b"")
+    monkeypatch.setenv("HERMES_OTEL_LIVE_DB", str(old))
+    monkeypatch.setenv("HERMES_OTEL_LOCAL_STORE_PATH", str(tmp_path / "new.db"))
+    with caplog.at_level(logging.INFO):
+        local_store.warn_old_store_files(tmp_path / "home")
+    found = _warnings(caplog)
+    assert [str(old) in w for w in found] == [True]
+    assert "old-store --delete" in found[0]
 
 
 @pytest.mark.parametrize("source", ["config", "env"])

@@ -796,6 +796,55 @@ def cmd_sql(args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def cmd_old_store(args: argparse.Namespace, out: TextIO) -> int:
+    """``old-store``: find, and with ``--delete`` remove, a 1.x store file.
+
+    2.0 writes ``hermes_otel_local.db`` and never opens the 1.x
+    ``hermes_otel_live.db``, so nothing trims that file any more and the
+    prompts in it stay until it is deleted."""
+    from .hermes_home import resolve_hermes_home
+    from .local_store import delete_old_store, old_store_files, store_path_in_use
+    from .plugin_config import load_config_with_sources
+
+    home = resolve_hermes_home()
+    try:
+        store_path = load_config_with_sources(warn=False)[0].local_store_path
+    except Exception:  # pragma: no cover: the search still covers the default file
+        store_path = ""
+    extra = list(getattr(args, "path", None) or [])
+    in_use = store_path_in_use(store_path) or _default_db_path()
+    for given in extra:
+        if os.path.abspath(os.path.expanduser(given)) == os.path.abspath(in_use):
+            raise CliError(f"{given} is the store this configuration writes; it is not a 1.x file")
+    files = old_store_files(home, store_path, extra)
+    deleted: List[str] = []
+    if args.delete:
+        for entry in files:
+            try:
+                deleted.extend(delete_old_store(entry["path"]))
+            except OSError as exc:
+                raise CliError(f"cannot delete {entry['path']}: {exc}")
+    if args.json:
+        _emit_json({"hermes_home": str(home), "files": files, "deleted": deleted}, out)
+        return 0
+    if not files:
+        out.write(f"no 1.x store file found (looked in {home}")
+        out.write("".join(f", {p}" for p in extra) + ")\n")
+        return 0
+    for entry in files:
+        when = datetime.fromtimestamp(entry["modified"], tz=timezone.utc).strftime(
+            "%Y-%m-%d %H:%M UTC"
+        )
+        state = "deleted" if args.delete else "found"
+        out.write(f"{state}  {entry['path']}  {entry['bytes']} bytes, last written {when}\n")
+    if not args.delete:
+        out.write(
+            "2.0 does not read or trim these files; they can hold prompts and responses.\n"
+            "Stop Hermes, then run this command with --delete to remove them.\n"
+        )
+    return 0
+
+
 def cmd_mcp_config(args: argparse.Namespace, out: TextIO) -> int:
     """``mcp-config``: the opentelemetry-mcp server config for the configured backends (#304)."""
     from . import mcp_config as mc
@@ -1038,6 +1087,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--force", action="store_true", help="with --apply: replace an existing server of that name"
     )
+    s = sub.add_parser(
+        "old-store", help="find (and with --delete remove) a store file left by hermes-otel 1.x"
+    )
+    s.add_argument("--json", action="store_true")
+    s.add_argument(
+        "--path",
+        action="append",
+        help="also check this file: a custom location 1.x wrote to (HERMES_OTEL_LIVE_DB); repeatable",
+    )
+    s.add_argument(
+        "--delete", action="store_true", help="delete the files found, with their -wal and -shm"
+    )
     s = sub.add_parser("sql", help="read-only SQL against the local store (table `events`)")
     s.add_argument("query")
     s.add_argument("--json", action="store_true")
@@ -1056,6 +1117,7 @@ _COMMANDS = {
     "metrics": cmd_metrics,
     "logs": cmd_logs,
     "sql": cmd_sql,
+    "old-store": cmd_old_store,
     "mcp-config": cmd_mcp_config,
 }
 

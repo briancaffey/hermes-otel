@@ -1266,7 +1266,10 @@ FLAT_TO_BLOCK: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     **{f: (LOCAL_STORE_BLOCK_KEY, path) for f, path in LOCAL_STORE_FLAT_TO_BLOCK.items()},
 }
 
-# ── Keys 2.0 renamed (no backward compatibility; each warns once) ─────────
+# ── Keys 2.0 renamed ──────────────────────────────────────────────────────
+# The 1.x spelling keeps its effect: someone who switched local recording off,
+# or capped what it keeps, must not have that undone by an upgrade. The 2.0
+# spelling wins when both are written, and each old spelling warns once.
 #: An old yaml key -> the key that replaced it.
 RENAMED_KEYS: Dict[str, str] = {
     "dashboard_live": "local_store.enabled",
@@ -1283,7 +1286,51 @@ RENAMED_ENV: Dict[str, str] = {
     "HERMES_OTEL_LOG_LIVE_MIN_LEVEL": "HERMES_OTEL_LOCAL_STORE_LOG_MIN_LEVEL",
     "HERMES_OTEL_LIVE_DB": "HERMES_OTEL_LOCAL_STORE_PATH",
 }
+#: The 2.0 variable -> the 1.x variable read when the 2.0 one is unset.
+OLD_ENV_FOR: Dict[str, str] = {new: old for old, new in RENAMED_ENV.items()}
 _RENAMED_WARNED: set = set()
+
+
+def env_with_old_name(name: str) -> Tuple[str, str]:
+    """``(value, variable)`` for an environment variable 2.0 renamed: the 2.0
+    variable when it is set, else its 1.x name. ``("", name)`` when neither is."""
+    value = os.environ.get(name, "").strip()
+    if value:
+        return value, name
+    old = OLD_ENV_FOR.get(name)
+    if old:
+        old_value = os.environ.get(old, "").strip()
+        if old_value:
+            return old_value, old
+    return "", name
+
+
+def _old_key_values(yaml_data: Any) -> Dict[str, Any]:
+    """The 1.x keys ``yaml_data`` writes, as ``{2.0 flat field: value}``. Pure."""
+    found: Dict[str, Any] = {}
+    if not isinstance(yaml_data, dict):
+        return found
+
+    def _take(old: str, value: Any) -> None:
+        new = RENAMED_KEYS.get(old)
+        if new is None or value is None:
+            return
+        block_key, _, leaf = new.partition(".")
+        target = _BLOCKS[block_key][0].get(leaf)
+        if isinstance(target, str):
+            found.setdefault(target, value)
+
+    for key, value in yaml_data.items():
+        if key in RENAMED_KEYS:
+            _take(str(key), value)
+    dash = yaml_data.get("dashboard")
+    if isinstance(dash, dict):
+        for k, value in dash.items():
+            _take(f"dashboard_{k}", value)
+    logs = yaml_data.get(LOGS_BLOCK_KEY)
+    if isinstance(logs, dict):
+        _take("logs.live_min_level", logs.get("live_min_level"))
+    return found
 
 
 def renamed_keys_in(yaml_data: Any) -> Dict[str, str]:
@@ -1315,14 +1362,15 @@ def renamed_env_set() -> Dict[str, str]:
 
 def warn_renamed(yaml_data: Any) -> None:
     """One warning per renamed key or variable in use, naming its replacement.
-    The old spelling is ignored (2.0 keeps no aliases)."""
+    The old spelling still takes effect unless the new one is also set."""
     for old, new in {**renamed_keys_in(yaml_data), **renamed_env_set()}.items():
         if old in _RENAMED_WARNED:
             continue
         _RENAMED_WARNED.add(old)
         what = "environment variable" if old.startswith("HERMES_OTEL_") else "config key"
         logger.warning(
-            f"[hermes-otel] {what} {old} was renamed in 2.0 and is ignored; use {new} "
+            f"[hermes-otel] {what} {old} was renamed in 2.0. It still takes effect, unless "
+            f"{new} is set as well; switch to {new} "
             "(see /guides/migrating-to-2#the-local-store)"
         )
 
@@ -1373,8 +1421,9 @@ def _flatten_logs_block(block: Any, flat: Dict[str, Any]) -> Dict[str, Any]:
 
 def normalize_yaml_data(yaml_data: Dict[str, Any], *, notice: bool = True) -> Dict[str, Any]:
     """Flatten the ``logs:`` and ``local_store:`` blocks onto the flat fields
-    (block wins; flat ``log_*`` spellings noticed once) and drop the keys 2.0
-    renamed (``notice`` also warns about those, naming the replacement).
+    (block wins; flat ``log_*`` spellings noticed once) and carry the keys 2.0
+    renamed over to their new fields, unless the new spelling is written too
+    (``notice`` also warns about those, naming the replacement).
 
     Shared by :func:`load_config` and the settings report so both see the
     same flat view of the file.
@@ -1382,6 +1431,7 @@ def normalize_yaml_data(yaml_data: Dict[str, Any], *, notice: bool = True) -> Di
     data = dict(yaml_data or {})
     if notice:
         warn_renamed(data)
+    old_values = _old_key_values(data)
     for old in RENAMED_KEYS:
         data.pop(old, None)
     dash = data.get("dashboard")
@@ -1391,6 +1441,8 @@ def normalize_yaml_data(yaml_data: Dict[str, Any], *, notice: bool = True) -> Di
     for block_key in _BLOCKS:
         if block_key in data:
             data.update(_flatten_block(block_key, data.pop(block_key), data))
+    for target, value in old_values.items():
+        data.setdefault(target, value)
     if flat_log_keys and notice:
         logger.info(
             "[hermes-otel] %s %s the flat spelling; the logs: block is preferred "
@@ -1483,7 +1535,8 @@ def resolve_fields(
                 src["file_value"] = coerced
                 src["source"] = "file"
         if src["env_var"]:
-            raw_env = os.getenv(src["env_var"], "").strip()
+            # A variable 2.0 renamed is still read under its 1.x name.
+            raw_env, src["env_var"] = env_with_old_name(src["env_var"])
             if raw_env:
                 src["env_raw"] = raw_env
                 parsed = _parse_scalar(kind, raw_env, **FIELD_RULES[key])
