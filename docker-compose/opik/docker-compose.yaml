@@ -70,7 +70,7 @@ services:
       retries: 20
 
   zookeeper:
-    image: zookeeper:3.9.7
+    image: zookeeper:3.10.0
     container_name: hermes-otel-opik-zookeeper
     restart: unless-stopped
     environment:
@@ -145,7 +145,7 @@ services:
       "
 
   backend:
-    image: ghcr.io/comet-ml/opik/opik-backend:2.5.6
+    image: ghcr.io/comet-ml/opik/opik-backend:2.5.7
     container_name: hermes-otel-opik-backend
     hostname: backend
     restart: unless-stopped
@@ -196,7 +196,7 @@ services:
       retries: 200
 
   frontend:
-    image: ghcr.io/comet-ml/opik/opik-frontend:2.5.6
+    image: ghcr.io/comet-ml/opik/opik-frontend:2.5.7
     container_name: hermes-otel-opik-frontend
     hostname: frontend
     restart: unless-stopped
