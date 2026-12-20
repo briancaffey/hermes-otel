@@ -174,6 +174,20 @@ ISSUE_CHECK_IDS = {
 }  # fmt: skip
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _no_site_build():
+    """``docs.site_builds`` runs ``npm run build`` when ``website/node_modules``
+    is installed. Here it always reports what a checkout without it reports,
+    so these tests take the same time and give the same counts either way.
+    ``tests/unit/test_docs_checks.py`` covers the check itself."""
+    patch = pytest.MonkeyPatch()
+    patch.setattr(
+        checks, "website_build", lambda repo: checks.skipped("not built in the unit tests")
+    )
+    yield
+    patch.undo()
+
+
 @pytest.fixture(scope="module")
 def fixture_exports():
     return load_fixture(FIXTURE)

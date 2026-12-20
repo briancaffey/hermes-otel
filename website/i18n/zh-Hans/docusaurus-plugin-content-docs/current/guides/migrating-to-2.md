@@ -77,7 +77,15 @@ span 名称定义在 [`hermes_otel/span_names.py`](https://github.com/briancaffe
 
 ### 本地存储 {#the-local-store}
 
-1.x 的“live store”在 2.0 中改为**本地存储**。仍然设置的旧配置键或变量会被忽略，并给出一条警告，指明替代项。
+1.x 的“live store”在 2.0 中改为**本地存储**。旧的配置键和变量仍然生效，因此升级不会重新开启记录，也不会保留超出你允许范围的数据：
+
+- `dashboard_live: false`（或 `HERMES_OTEL_DASHBOARD_LIVE=false`）会让本地记录保持关闭。
+- 1.x 的行数上限、保留时长和日志级别下限仍然适用。
+- `HERMES_OTEL_LIVE_DB` 仍然是存储文件的写入位置。
+- 如果同时设置了 2.0 的名称，以 2.0 的名称为准。2.0 的变量优先于 1.x 的变量；与以前一样，任何变量都优先于配置文件。
+- 每个仍在使用的旧名称会记录一条指明替代项的警告，并列在设置视图中。方便时请改名。
+
+在 2.1.0 之前，旧名称会被忽略，这会让在 1.x 中关闭的记录重新开启。如果你依赖这样的设置，请从 2.0.0–2.0.2 升级。
 
 | 1.x | 2.0 |
 |---|---|
@@ -95,7 +103,38 @@ span 名称定义在 [`hermes_otel/span_names.py`](https://github.com/briancaffe
 | `otel.py --source live` | `otel.py --source local`（`--source live` 会被拒绝，并提示改用 `local`） |
 | 插件 API 路由 `/live/*` | `/local/*` |
 
-旧文件**不会迁移**。2.0 会新建一个空的 `hermes_otel_local.db`，并且从不读取 `hermes_otel_live.db`。旧文件可能包含提示词和回复，因此在你删除它之前，2.0 每次启动都会记录一条带有其路径的警告。*Live* 视图保留原名：它是自动刷新的活动流，不是存储。参见[本地存储](/configuration/local-store)。
+### 旧数据库 {#the-old-database}
+
+旧文件**不会迁移**。2.0 会新建一个空的 `hermes_otel_local.db`，并且从不读取 `hermes_otel_live.db`。旧文件不再被清理：1.x 对它执行的行数上限和保留时长在升级后就停止了，无论 2.0 是否开启记录。它可能包含提示词和回复，在你删除之前会一直留在磁盘上。
+
+它的位置：
+
+| 1.x 的设置 | 旧文件 |
+|---|---|
+| 默认 | `$HERMES_HOME/hermes_otel_live.db`，每个 Hermes home 一个。配置档的 home 是 `~/.hermes/profiles/<name>` |
+| 设置了 `HERMES_OTEL_LIVE_DB=<path>`，没有设置 `HERMES_OTEL_LOCAL_STORE_PATH` | 没有遗留文件：2.0 继续写入 `<path>`，并按你的上限清理它。其中的 1.x 数据会随其余数据一起过期 |
+| 同时设置了 `HERMES_OTEL_LIVE_DB=<path>` 和 `HERMES_OTEL_LOCAL_STORE_PATH` | `<path>` |
+| 已经从环境中移除的自定义路径 | 它原来指向的位置；用 `--path` 传入 |
+
+每个文件还有两个伴随文件 `<file>-wal` 和 `<file>-shm`，保存最近的数据。
+
+查找并删除它：对每个 Hermes home 运行一次命令（设置 `HERMES_HOME`，或使用 `hermes -p <profile>`）：
+
+```bash
+python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py old-store
+```
+
+```bash
+python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py old-store --delete
+```
+
+```bash
+python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py old-store --path /somewhere/else/otel.db --delete
+```
+
+第一种形式只列出文件（路径、大小、最后写入时间）。`--delete` 会删除找到的每个文件及其 `-wal` 和 `-shm`。该命令绝不会列出 2.0 正在写入的文件。如果 1.x 进程可能仍在运行，请先停止 Hermes。手动删除这三个文件也可以。
+
+在旧文件被删除之前，2.0 每次启动都会记录一条包含其路径的警告。*Live* 视图保留原名：它是自动刷新的活动流，不是存储。见[本地存储](/configuration/local-store)。
 
 ### 模式和 `false` {#modes-and-false}
 
@@ -268,6 +307,6 @@ after:  FROM traces-* | WHERE name == "hermes.turn"
 4. 从子智能体的 `invoke_agent hermes.session` 读取 `hermes.subagent.*`。
 5. 如果你之前按 `openinference.span.kind = AGENT` 统计轮次，请改为统计 `hermes.turn`。
 6. 如果 Hermes 的环境为其他工具设置了 `OTEL_SERVICE_NAME`，请检查 `service.name` 是否仍是后端过滤所用的值。
-7. 重命名本地存储的配置键和变量（[表格](#the-local-store)）。停止网关，删除旧的 `hermes_otel_live.db` 及其 `-wal` 和 `-shm` 文件。
+7. 删除旧的 `hermes_otel_live.db`（[方法](#the-old-database)）。方便时重命名本地存储的配置键和变量（[表格](#the-local-store)）；旧名称仍然有效。
 8. 在只查询的后端条目上，把 `traces: false`（以及 `metrics: false`、`logs: false`）替换为 `mode: read_only`。
 9. 把面板、告警和 `disable_metrics` 条目从 `hermes.tool.duration`、`hermes.subagent.duration` 和 `hermes.approval.duration` 迁走（[表格](#removed-metrics)）。

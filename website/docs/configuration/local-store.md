@@ -27,7 +27,7 @@ local_store:
 - `local_store: false` is short for `enabled: false`.
 - Each key has an env var: `HERMES_OTEL_LOCAL_STORE_ENABLED`, `_PATH`, `_MAX_ROWS`, `_RETENTION_HOURS`, `_MODE`, `_LOG_MIN_LEVEL`.
 - `mode` follows [read and write modes](/configuration/read-write-modes). `read_only` lets the readers open the file while nothing is written.
-- The 1.x `dashboard_live*` keys and `HERMES_OTEL_DASHBOARD_LIVE*` variables are ignored with a warning. See [migrating to 2.0](/guides/migrating-to-2#the-local-store).
+- The 1.x `dashboard_live*` keys and `HERMES_OTEL_DASHBOARD_LIVE*` variables still take effect, with a warning that names the replacement; the 2.0 name wins when both are set. A 1.x database left on disk is not trimmed: see [the old database](/guides/migrating-to-2#the-old-database).
 
 ## Where the file is
 

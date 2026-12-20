@@ -27,7 +27,7 @@ local_store:
 - `local_store: false` 是 `enabled: false` 的简写。
 - 每个键都有对应的环境变量：`HERMES_OTEL_LOCAL_STORE_ENABLED`、`_PATH`、`_MAX_ROWS`、`_RETENTION_HOURS`、`_MODE`、`_LOG_MIN_LEVEL`。
 - `mode` 遵循[读写模式](/configuration/read-write-modes)。`read_only` 让读取方可以打开文件，同时不写入任何内容。
-- 1.x 的 `dashboard_live*` 键和 `HERMES_OTEL_DASHBOARD_LIVE*` 变量会被忽略并记录警告。见[迁移到 2.0](/guides/migrating-to-2#the-local-store)。
+- 1.x 的 `dashboard_live*` 键和 `HERMES_OTEL_DASHBOARD_LIVE*` 变量仍然生效，并记录一条指明替代项的警告；两者同时设置时以 2.0 的名称为准。留在磁盘上的 1.x 数据库不会被清理：见[旧数据库](/guides/migrating-to-2#the-old-database)。
 
 ## 文件位置 {#where-the-file-is}
 

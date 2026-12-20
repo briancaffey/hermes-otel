@@ -41,6 +41,7 @@ You can run the script yourself. On a default install it is at `~/.hermes/plugin
 | `logs` | log records and structured events (`⚡` marks an event). Filters: level, logger, text, trace, session, `--event <name>`, `--events-only`. `--follow` prints new records from the local store |
 | `sql "<select …>"` | read-only SQL against the local store |
 | `mcp-config` | the [opentelemetry-mcp](/configuration/mcp-query-server) config for a Jaeger or Tempo entry: the `mcp_servers:` block, the `hermes mcp add` command, Claude Code and Cursor snippets. `--apply` runs `hermes mcp add` (`--force` to overwrite) |
+| `old-store` | find a store file left by hermes-otel 1.x (`hermes_otel_live.db`), which 2.0 no longer reads or trims; `--delete` removes it, `--path <file>` checks a custom location |
 
 Common options:
 

@@ -231,7 +231,7 @@ These select one backend, and only when the file has no `backends:` list. The `O
 
 ## Renamed in 2.0
 
-Each is ignored, with one warning at startup that names its replacement. See [Migrating to 2.0](/guides/migrating-to-2).
+Each is still read when its replacement is unset, with one warning at startup that names the replacement. The replacement wins when both are set. See [Migrating to 2.0](/guides/migrating-to-2#the-local-store).
 
 | Old variable | Use instead |
 |---|---|

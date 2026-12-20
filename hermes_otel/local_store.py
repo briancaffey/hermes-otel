@@ -98,6 +98,55 @@ def default_db_path_for(home: Path) -> str:
 
 
 _OLD_STORE_WARNED: Set[str] = set()
+_SIDECARS = ("", "-wal", "-shm")
+
+
+def store_path_in_use(store_path: Optional[str] = None) -> Optional[str]:
+    """The absolute path of the store file this configuration writes, or None
+    for the default file. The 1.x ``HERMES_OTEL_LIVE_DB`` counts when the 2.0
+    variable is unset: 2.0 keeps writing where the user put the file."""
+    from .plugin_config import env_with_old_name
+
+    chosen = env_with_old_name("HERMES_OTEL_LOCAL_STORE_PATH")[0] or store_path or ""
+    return os.path.abspath(os.path.expanduser(chosen)) if chosen else None
+
+
+def old_store_files(
+    home: Any, store_path: Optional[str] = None, extra: Any = ()
+) -> List[Dict[str, Any]]:
+    """The 1.x store files still on disk that 2.0 does not use: the default
+    ``hermes_otel_live.db`` of ``home``, the file ``HERMES_OTEL_LIVE_DB`` names,
+    and any path in ``extra`` (a custom location the user passes). Each is
+    ``{"path", "bytes", "modified"}``, the size counting the ``-wal`` and
+    ``-shm`` files. The file in use is never listed."""
+    in_use = store_path_in_use(store_path)
+    candidates = [os.path.expanduser(str(p)) for p in extra if p]
+    old_env = os.environ.get("HERMES_OTEL_LIVE_DB", "").strip()
+    if old_env:
+        candidates.append(os.path.expanduser(old_env))
+    if home:
+        candidates.append(str(Path(home) / OLD_STORE_FILENAME))
+    found: List[Dict[str, Any]] = []
+    seen: Set[str] = set()
+    for candidate in candidates:
+        path = os.path.abspath(candidate)
+        if path == in_use or path in seen or not os.path.isfile(path):
+            continue
+        seen.add(path)
+        size = sum(os.path.getsize(path + sfx) for sfx in _SIDECARS if os.path.isfile(path + sfx))
+        found.append({"path": path, "bytes": size, "modified": os.path.getmtime(path)})
+    return found
+
+
+def delete_old_store(path: str) -> List[str]:
+    """Delete one 1.x store file and its ``-wal`` / ``-shm`` files; the paths removed."""
+    removed: List[str] = []
+    for sfx in _SIDECARS:
+        target = os.path.abspath(os.path.expanduser(path)) + sfx
+        if os.path.isfile(target):
+            os.remove(target)
+            removed.append(target)
+    return removed
 
 
 def warn_old_store_files(home: Any, store_path: Optional[str] = None) -> None:
@@ -106,21 +155,15 @@ def warn_old_store_files(home: Any, store_path: Optional[str] = None) -> None:
     prompts in it stay until the user deletes it. The plugin does not delete
     it: a 1.x process may still be writing to it. Never raises."""
     try:
-        chosen = os.environ.get("HERMES_OTEL_LOCAL_STORE_PATH", "").strip() or store_path or ""
-        in_use = os.path.abspath(os.path.expanduser(chosen)) if chosen else None
-        old_env = os.environ.get("HERMES_OTEL_LIVE_DB", "").strip()
-        candidates = [os.path.expanduser(old_env)] if old_env else []
-        if home:
-            candidates.append(str(Path(home) / OLD_STORE_FILENAME))
-        for candidate in candidates:
-            path = os.path.abspath(candidate)
-            if path == in_use or path in _OLD_STORE_WARNED or not os.path.isfile(path):
+        for entry in old_store_files(home, store_path):
+            path = entry["path"]
+            if path in _OLD_STORE_WARNED:
                 continue
             _OLD_STORE_WARNED.add(path)
             logger.warning(
                 f"[hermes-otel] ⚠ {path} is left over from 1.x. 2.0 does not read or clean it, and "
-                "it can hold prompts and responses. Stop Hermes, then delete it and its -wal and "
-                "-shm files (see /guides/migrating-to-2#the-local-store)"
+                "it can hold prompts and responses. Stop Hermes, then delete it with "
+                "`otel.py old-store --delete` (see /guides/migrating-to-2#the-old-database)"
             )
     except Exception:  # a notice must never stop the plugin from loading
         pass

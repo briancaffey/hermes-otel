@@ -273,25 +273,24 @@ class TestRenamedKeys:
             ),
         ],
     )
-    def test_old_key_warns_once_and_is_ignored(self, tmp_path, caplog, yaml_text, old, new):
+    def test_old_key_warns_once_and_names_its_replacement(
+        self, tmp_path, caplog, yaml_text, old, new
+    ):
         f = tmp_path / "hermes_otel.yaml"
         f.write_text(yaml_text, encoding="utf-8")
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
-            cfg = pc.load_config(path=f)
+            pc.load_config(path=f)
             pc.load_config(path=f)
         hits = [r.getMessage() for r in caplog.records if old in r.getMessage()]
         assert len(hits) == 1 and new in hits[0]
-        defaults = HermesOtelConfig()
-        assert cfg.local_store_enabled == defaults.local_store_enabled
-        assert cfg.local_store_max_rows == defaults.local_store_max_rows
-        assert cfg.local_store_log_min_level == defaults.local_store_log_min_level
+        assert "still takes effect" in hits[0]
+        # what the old key does is covered in tests/unit/test_upgrade_from_1x.py
 
-    def test_old_env_var_warns_and_is_ignored(self, tmp_path, caplog, monkeypatch):
+    def test_old_env_var_warns_and_names_its_replacement(self, tmp_path, caplog, monkeypatch):
         monkeypatch.setenv("HERMES_OTEL_LIVE_DB", str(tmp_path / "old.db"))
         monkeypatch.setenv("HERMES_OTEL_DASHBOARD_LIVE", "false")
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
-            cfg = pc.load_config(path=tmp_path / "absent.yaml")
-        assert cfg.local_store_enabled is True and cfg.local_store_path == ""
+            pc.load_config(path=tmp_path / "absent.yaml")
         text = caplog.text
         assert "HERMES_OTEL_LIVE_DB" in text and "HERMES_OTEL_LOCAL_STORE_PATH" in text
         assert "HERMES_OTEL_DASHBOARD_LIVE" in text and "HERMES_OTEL_LOCAL_STORE_ENABLED" in text

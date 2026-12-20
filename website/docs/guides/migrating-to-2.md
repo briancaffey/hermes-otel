@@ -77,7 +77,15 @@ New attributes are listed in the [span attributes reference](/reference/span-att
 
 ### The local store
 
-The 1.x "live store" is the **local store** in 2.0. Each old key or variable still set is ignored, with one warning that names its replacement.
+The 1.x "live store" is the **local store** in 2.0. Each old key and variable still takes effect, so an upgrade does not switch recording back on or keep more than you allowed:
+
+- `dashboard_live: false` (or `HERMES_OTEL_DASHBOARD_LIVE=false`) keeps local recording off.
+- A 1.x row cap, retention window or log floor still applies.
+- `HERMES_OTEL_LIVE_DB` is still where the store is written.
+- When the 2.0 name is set as well, the 2.0 name wins. A 2.0 variable wins over a 1.x variable, and any variable wins over the file, as before.
+- Each old name in use logs one warning that names its replacement, and the Settings view lists it. Rename them when convenient.
+
+Before 2.1.0 the old names were ignored, which turned recording back on for a 1.x opt-out. Upgrade from 2.0.0–2.0.2 if you rely on one.
 
 | 1.x | 2.0 |
 |---|---|
@@ -95,7 +103,38 @@ The 1.x "live store" is the **local store** in 2.0. Each old key or variable sti
 | `otel.py --source live` | `otel.py --source local` (`--source live` is refused with a message naming `local`) |
 | plugin API routes `/live/*` | `/local/*` |
 
-The old file is **not migrated**. 2.0 starts a new, empty `hermes_otel_local.db` and never reads `hermes_otel_live.db`. The old file can hold prompts and responses, so 2.0 logs a warning with its path at each start until you delete it. The *Live* view keeps its name: it is the auto-refreshing activity feed, not the store. See [the local store](/configuration/local-store).
+### The old database {#the-old-database}
+
+The old file is **not migrated**. 2.0 starts a new, empty `hermes_otel_local.db` and never reads `hermes_otel_live.db`. Nothing trims the old file any more: the row cap and retention that 1.x applied to it stopped when you upgraded, whether or not recording is on in 2.0. It can hold prompts and responses, so it stays on disk until you delete it.
+
+Where it is:
+
+| 1.x setup | The old file |
+|---|---|
+| default | `$HERMES_HOME/hermes_otel_live.db`, one per Hermes home. A profile's home is `~/.hermes/profiles/<name>` |
+| `HERMES_OTEL_LIVE_DB=<path>` and no `HERMES_OTEL_LOCAL_STORE_PATH` | none left behind: 2.0 keeps writing `<path>`, and trims it with your limits. 1.x rows in it age out with the rest |
+| `HERMES_OTEL_LIVE_DB=<path>` and `HERMES_OTEL_LOCAL_STORE_PATH` set too | `<path>` |
+| a custom path you have since removed from the environment | wherever it pointed; pass it with `--path` |
+
+Each file has two companions, `<file>-wal` and `<file>-shm`, that hold recent rows.
+
+To find and delete it, run the command once per Hermes home (set `HERMES_HOME`, or use `hermes -p <profile>`):
+
+```bash
+python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py old-store
+```
+
+```bash
+python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py old-store --delete
+```
+
+```bash
+python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py old-store --path /somewhere/else/otel.db --delete
+```
+
+The first form only lists (path, size, last write). `--delete` removes each file found with its `-wal` and `-shm`. The command never offers the file 2.0 is writing. Stop Hermes first if a 1.x process could still be running. Deleting by hand works as well: remove the three files.
+
+2.0 also logs a warning with the old file's path at each start until it is gone. The *Live* view keeps its name: it is the auto-refreshing activity feed, not the store. See [the local store](/configuration/local-store).
 
 ### Modes and `false`
 
@@ -268,6 +307,6 @@ after:  FROM traces-* | WHERE name == "hermes.turn"
 4. Read `hermes.subagent.*` from the child's `invoke_agent hermes.session`.
 5. If you counted turns by `openinference.span.kind = AGENT`, count `hermes.turn` instead.
 6. If Hermes's environment sets `OTEL_SERVICE_NAME` for another tool, check that `service.name` is still what your backend filters on.
-7. Rename the local store keys and variables ([table](#the-local-store)). Stop the gateway and delete the old `hermes_otel_live.db` and its `-wal` and `-shm` files.
+7. Delete the old `hermes_otel_live.db` ([how](#the-old-database)). Rename the local store keys and variables when convenient ([table](#the-local-store)); the old names keep working.
 8. On a query-only backend entry, replace `traces: false` (and `metrics: false`, `logs: false`) with `mode: read_only`.
 9. Move panels, alerts and `disable_metrics` entries off `hermes.tool.duration`, `hermes.subagent.duration` and `hermes.approval.duration` ([table](#removed-metrics)).
