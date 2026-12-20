@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.1.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.0.2...hermes-otel-v2.1.0) (2026-12-20)
+
+
+### Features
+
+* **backends:** explicit Datadog backend (type: datadog) ([#815](https://github.com/briancaffey/hermes-otel/issues/815)) ([4154ef6](https://github.com/briancaffey/hermes-otel/commit/4154ef65f371099e68ff4a8a82eb6db387bdef1f))
+* **backends:** explicit New Relic backend (type: newrelic) ([#814](https://github.com/briancaffey/hermes-otel/issues/814)) ([97860c3](https://github.com/briancaffey/hermes-otel/commit/97860c345bb56cb71726e0b0ae133e9f39ddae32))
+* **backends:** explicit Pydantic Logfire backend (type: logfire) ([#813](https://github.com/briancaffey/hermes-otel/issues/813)) ([1e763a9](https://github.com/briancaffey/hermes-otel/commit/1e763a90954624156d895d39c74bd8c4bee39317))
+* **upgrade:** opt-in 1.x metric names and a 1.x leftovers notice in status ([#824](https://github.com/briancaffey/hermes-otel/issues/824)) ([f620275](https://github.com/briancaffey/hermes-otel/commit/f6202755b1d9b54a6d8d3eaaddf44a5079d6d109))
+
+
+### Bug Fixes
+
+* **local-store:** keep 1.x opt-outs, limits and path after upgrading to 2.x ([#823](https://github.com/briancaffey/hermes-otel/issues/823)) ([d7a3adc](https://github.com/briancaffey/hermes-otel/commit/d7a3adc8be4e8d039ebbde486d6c5f991d5e6ac9))
+* **probe:** probe the OTLP path over HTTP, not just the TCP port ([#811](https://github.com/briancaffey/hermes-otel/issues/811)) ([4103fd3](https://github.com/briancaffey/hermes-otel/commit/4103fd357da4c42381cc0aa2e7ed0944fb97817f))
+
+
+### Documentation
+
+* one data-handling and threat-model page for security reviews ([#816](https://github.com/briancaffey/hermes-otel/issues/816)) ([2a8b710](https://github.com/briancaffey/hermes-otel/commit/2a8b71006784f562c35883ae2c15bfd7c3446923))
+
 ## [2.0.2](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.0.1...hermes-otel-v2.0.2) (2026-12-18)
 
 
