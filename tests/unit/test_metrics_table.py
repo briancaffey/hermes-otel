@@ -63,9 +63,16 @@ COMPAT_KEYS = {
 }
 
 
+# The three histograms 2.0 replaced, kept under their 1.x names for
+# ``legacy_metric_names: true``.
+LEGACY_KEYS = {"tool_duration", "approval_duration", "subagent_duration"}
+OPT_IN_KEYS = COMPAT_KEYS | LEGACY_KEYS
+
+
 class TestTable:
     def test_every_key_the_hooks_record_is_in_the_table(self):
-        assert set(_INSTRUMENTS) == EXPECTED_KEYS | COMPAT_KEYS
+        assert set(_INSTRUMENTS) == EXPECTED_KEYS | COMPAT_KEYS | LEGACY_KEYS
+        assert {k for k, s in _INSTRUMENTS.items() if s.legacy} == LEGACY_KEYS
 
     def test_every_spec_is_complete(self):
         for key, spec in _INSTRUMENTS.items():
@@ -100,13 +107,31 @@ class TestSpecPolicies:
         cfg = HermesOtelConfig(metric_name_compat=mode)
         compat_on = mode in ("claude_code", "both")
         for key, spec in _INSTRUMENTS.items():
+            if key in LEGACY_KEYS:
+                assert spec.enabled(cfg) is False, key
+                continue
             assert spec.enabled(cfg) is ((key not in COMPAT_KEYS) or compat_on), key
         # the GenAI gate is not part of ``enabled``: creation ignores it
         assert all(
             spec.enabled(HermesOtelConfig(metric_name_compat=mode, emit_genai_metrics=False))
             for key, spec in _INSTRUMENTS.items()
-            if key not in COMPAT_KEYS
+            if key not in OPT_IN_KEYS
         )
+
+    def test_legacy_instruments_exist_only_when_asked_for(self):
+        off, on = HermesOtelConfig(), HermesOtelConfig(legacy_metric_names=True)
+        for key in LEGACY_KEYS:
+            spec = _INSTRUMENTS[key]
+            assert not spec.enabled(off) and not spec.recorded(off), key
+            assert spec.enabled(on) and spec.recorded(on), key
+            assert spec.unit == "ms" and spec.kind == "histogram", key
+        # a 1.x disable_metrics entry still keeps its instrument off
+        kept_off = HermesOtelConfig(
+            legacy_metric_names=True, disable_metrics=["hermes.tool.duration"]
+        )
+        assert not _INSTRUMENTS["tool_duration"].enabled(kept_off)
+        assert _INSTRUMENTS["subagent_duration"].enabled(kept_off)
+        assert _INSTRUMENTS["tool_duration_s"].enabled(kept_off)
 
     @pytest.mark.parametrize("mode", ["off", "claude_code", "both"])
     def test_create_instruments_creates_exactly_the_enabled_specs(self, mode):
@@ -128,7 +153,7 @@ class TestSpecPolicies:
         for key, spec in _INSTRUMENTS.items():
             if spec.genai:
                 assert spec.recorded(on) and not spec.recorded(off), key
-            elif not spec.compat:
+            elif not spec.compat and not spec.legacy:
                 assert spec.recorded(on) and spec.recorded(off), key
 
     @pytest.mark.parametrize(
@@ -139,7 +164,7 @@ class TestSpecPolicies:
         for key, spec in _INSTRUMENTS.items():
             if spec.compat:
                 assert spec.recorded(cfg) is compat_recorded, key
-            elif not spec.genai:
+            elif not spec.genai and not spec.legacy:
                 assert spec.recorded(cfg), key
 
     @pytest.mark.parametrize("mode", ["off", "both"])

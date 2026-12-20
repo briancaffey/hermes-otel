@@ -330,3 +330,41 @@ class TestOldStoreCommand:
     def test_nothing_to_find(self, home, monkeypatch):
         code, out, _ = _cli(monkeypatch, home)
         assert code == 0 and "no 1.x store file found" in out
+
+
+# ── `otel.py status` says what is left from 1.x ─────────────────────────────
+
+
+class TestStatusUpgradeNotice:
+    @pytest.fixture
+    def home(self, tmp_path, monkeypatch):
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HERMES_HOME", str(home))
+        # the suite redirects the default config locations; name the file
+        monkeypatch.setenv("HERMES_OTEL_CONFIG", str(home / "hermes_otel.yaml"))
+        return home
+
+    def _status(self, *argv):
+        out = io.StringIO()
+        assert query_cli.main(["status", *argv], out=out, err=io.StringIO()) == 0
+        return out.getvalue()
+
+    def test_a_clean_2x_home_has_no_notice(self, home):
+        (home / "hermes_otel.yaml").write_text("local_store:\n  max_rows: 50\n", encoding="utf-8")
+        assert "upgrade" not in json.loads(self._status("--json"))
+        assert "left from 1.x" not in self._status()
+
+    def test_renamed_settings_and_an_old_store_are_listed(self, home, monkeypatch):
+        (home / "hermes_otel.yaml").write_text("dashboard_live: false\n", encoding="utf-8")
+        (home / "hermes_otel_live.db").write_bytes(b"x" * 10)
+        monkeypatch.setenv("HERMES_OTEL_DASHBOARD_LIVE_RETENTION_HOURS", "1")
+        notes = json.loads(self._status("--json"))["upgrade"]
+        assert notes["renamed_settings"] == {
+            "dashboard_live": "local_store.enabled",
+            "HERMES_OTEL_DASHBOARD_LIVE_RETENTION_HOURS": "HERMES_OTEL_LOCAL_STORE_RETENTION_HOURS",
+        }
+        assert [e["path"] for e in notes["old_stores"]] == [str(home / "hermes_otel_live.db")]
+        text = self._status()
+        assert "left from 1.x" in text and "dashboard_live still takes effect" in text
+        assert "old-store --delete" in text

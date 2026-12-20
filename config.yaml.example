@@ -287,6 +287,15 @@
 # dashboards count sessions by `session.id`; opt in to that label below.
 # metric_name_compat: off
 # metric_name_compat_session_id: false
+#
+# 1.x metric names. 2.0 replaced three millisecond histograms with seconds
+# ones (hermes.tool.duration -> gen_ai.execute_tool.duration,
+# hermes.subagent.duration -> hermes.subagent.run.duration,
+# hermes.approval.duration -> hermes.approval.wait.duration). `true` exports
+# the 1.x names again, with their 1.x unit (ms) and labels, beside the new
+# ones, so dashboards and alerts built on 1.x keep their data while you move
+# them. Off by default; the local store only ever records the new names.
+# legacy_metric_names: false
 
 # ── Disabling metrics and span families (#479) ────────────────────────────────
 #
@@ -344,6 +353,9 @@
 #   gen_ai.execute_tool.duration         tool.duration.s / tool_duration_s
 #   hermes.approval.wait.duration        approval.wait.duration / approval.wait.s / approval_wait_s
 #   hermes.subagent.run.duration         subagent.run.duration / subagent.run.s / subagent_run_s
+#   hermes.tool.duration                 tool.duration / tool_duration
+#   hermes.approval.duration             approval.duration / approval_duration
+#   hermes.subagent.duration             subagent.duration / subagent_duration
 #   gen_ai.client.token.usage
 #   gen_ai.client.operation.duration
 #   gen_ai.client.operation.time_to_first_chunk

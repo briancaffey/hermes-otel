@@ -168,6 +168,9 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
                 info["backends"][-1]["tls"] = tls
     except Exception as exc:  # adapters need pyyaml; report, don't die
         info["backends_error"] = f"{exc.__class__.__name__}: {exc}"
+    upgrade = _upgrade_notes(info["hermes_home"])
+    if upgrade:  # present only when something is left over from 1.x
+        info["upgrade"] = upgrade
     if args.json:
         _emit_json(info, out)
         return 0
@@ -201,7 +204,45 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
             )
         if info.get("query_backend_pin"):
             out.write(f"  default --source: {info['query_backend_pin']} (query_backend)\n")
+    if upgrade:
+        out.write("left from 1.x\n")
+        for old, new in upgrade.get("renamed_settings", {}).items():
+            out.write(f"  {old} still takes effect; its 2.0 name is {new}\n")
+        for entry in upgrade.get("old_stores", []):
+            out.write(
+                f"  {entry['path']} ({fmt_num(entry['bytes'])} bytes) is a 1.x store that 2.0 "
+                "no longer trims: `old-store --delete` removes it\n"
+            )
+        out.write("  see /guides/migrating-to-2#the-local-store\n")
     return 0
+
+
+def _upgrade_notes(home: str) -> Dict[str, Any]:
+    """What this home still carries from 1.x: renamed settings in use (config
+    keys and environment variables, each with its 2.0 name) and 1.x store
+    files 2.0 no longer trims. Empty when there is nothing. Never raises."""
+    notes: Dict[str, Any] = {}
+    try:
+        from . import plugin_config as pc
+        from .local_store import old_store_files
+
+        renamed = dict(pc.renamed_env_set())
+        store_path = ""
+        try:
+            cfg_file = pc.resolve_config_path()
+            raw = pc.load_yaml(cfg_file) if cfg_file is not None else {}
+            renamed = {**pc.renamed_keys_in(raw), **renamed}
+            store_path = pc.load_config_with_sources(warn=False)[0].local_store_path
+        except Exception:  # no YAML library in this interpreter: the environment still counts
+            pass
+        if renamed:
+            notes["renamed_settings"] = renamed
+        old = old_store_files(home, store_path)
+        if old:
+            notes["old_stores"] = old
+    except Exception:  # pragma: no cover: a notice never breaks status
+        return {}
+    return notes
 
 
 def _reachability(endpoint: Any, tls: Any = None) -> str:

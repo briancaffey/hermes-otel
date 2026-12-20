@@ -287,12 +287,15 @@ def validate_disable_metrics(values: Any) -> Tuple[str, ...]:
     kept: Dict[str, None] = {}
     for raw in _names(values):
         name = instrument_name(raw)
-        removed = removed_instrument(raw) if name is None else None
+        removed = removed_instrument(raw)
         if removed is not None:
+            # Kept, so legacy_metric_names never brings back one the user had off.
             logger.warning(
-                f"[hermes-otel] disable_metrics: {raw!r} names {removed}, removed in 2.0; "
-                f"ignored. Its replacement is {REMOVED_INSTRUMENTS[removed]}"
+                f"[hermes-otel] disable_metrics: {raw!r} names {removed}, which 2.0 replaced "
+                f"with {REMOVED_INSTRUMENTS[removed]}. {removed} stays off; list "
+                f"{REMOVED_INSTRUMENTS[removed]} to turn the replacement off as well"
             )
+            kept[removed] = None
             continue
         if name is None:
             valid = ", ".join(sorted(s.name for s in _INSTRUMENTS.values()))
@@ -735,6 +738,11 @@ class HermesOtelConfig:
         choices=VALID_METRIC_NAME_COMPAT,
         normalize=_lower,
         aliases={"false": "off", "none": "off", "no": "off", "": "off"},
+    )
+    legacy_metric_names: bool = _field(
+        False,
+        "Also export the three duration histograms 2.0 replaced, under their 1.x names, units (`ms`) and labels: `hermes.tool.duration`, `hermes.subagent.duration`, `hermes.approval.duration`. For dashboards and alerts built on 1.x while they are moved to the new names; see [Migrating to 2.0](/guides/migrating-to-2#removed-metrics)",
+        "Spans and metrics",
     )
     metric_name_compat_session_id: bool = _field(
         False,

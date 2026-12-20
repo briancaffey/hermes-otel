@@ -147,6 +147,9 @@ disable_spans:                      # Env: HERMES_OTEL_DISABLE_SPANS=approval,sk
 | `gen_ai.execute_tool.duration` | `tool.duration.s`, `tool_duration_s` |
 | `hermes.approval.wait.duration` | `approval.wait.duration`, `approval.wait.s`, `approval_wait_s` |
 | `hermes.subagent.run.duration` | `subagent.run.duration`, `subagent.run.s`, `subagent_run_s` |
+| `hermes.tool.duration` | `tool.duration`, `tool_duration` |
+| `hermes.approval.duration` | `approval.duration`, `approval_duration` |
+| `hermes.subagent.duration` | `subagent.duration`, `subagent_duration` |
 | `gen_ai.client.token.usage` | — |
 | `gen_ai.client.operation.duration` | — |
 | `gen_ai.client.operation.time_to_first_chunk` | — |

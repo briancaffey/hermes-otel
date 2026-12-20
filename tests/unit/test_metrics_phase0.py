@@ -43,7 +43,7 @@ from hermes_otel.plugin_config import normalize_temporality
 def _points(reader, name):
     data = reader.get_metrics_data()
     out = []
-    for rm in data.resource_metrics:
+    for rm in data.resource_metrics if data else ():
         for sm in rm.scope_metrics:
             for m in sm.metrics:
                 if m.name == name:
@@ -91,20 +91,21 @@ class TestBuckets:
         assert point.bucket_counts[_bucket_index(_B_TOKENS, 12_000)] == 1
         assert point.bucket_counts[-1] == 0  # nothing in +Inf
 
-    def test_ms_histograms_are_removed_and_tool_seconds_ignore_the_genai_gate(
+    def test_ms_histograms_are_off_and_tool_seconds_ignore_the_genai_gate(
         self, inmemory_otel_with_metrics
     ):
-        """2.0 removed the three ``ms`` histograms; the seconds tool histogram
-        is the only tool timing, so ``emit_genai_metrics: false`` keeps it."""
+        """2.0 replaced the three ``ms`` histograms: they are not exported
+        unless ``legacy_metric_names`` is on. The seconds tool histogram is the
+        tool timing, so ``emit_genai_metrics: false`` keeps it."""
         _, reader, plugin = inmemory_otel_with_metrics
-        for key in ("tool_duration", "subagent_duration", "approval_duration"):
-            assert key not in _INSTRUMENTS
-        names = {spec.name for spec in _INSTRUMENTS.values()}
-        assert not names & {
-            "hermes.tool.duration",
-            "hermes.subagent.duration",
-            "hermes.approval.duration",
-        }
+        for key, name in (
+            ("tool_duration", "hermes.tool.duration"),
+            ("subagent_duration", "hermes.subagent.duration"),
+            ("approval_duration", "hermes.approval.duration"),
+        ):
+            assert _INSTRUMENTS[key].legacy and not _INSTRUMENTS[key].enabled(plugin.config)
+            plugin.record_metric(key, 350.0, {})
+            assert _points(reader, name) == []
         plugin.config = dataclasses.replace(plugin.config, emit_genai_metrics=False)
         plugin.record_metric("tool_duration_s", 0.35, {"gen_ai.tool.name": "bash"})
         (s,) = _points(reader, "gen_ai.execute_tool.duration")

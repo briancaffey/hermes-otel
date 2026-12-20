@@ -174,7 +174,7 @@ python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py old-s
 
 ### 已移除的指标 {#removed-metrics}
 
-三个毫秒直方图已移除。每个都有一个 1.x 已在旁边导出的秒级直方图。
+三个毫秒直方图默认不再导出。每个都有一个 1.x 已在旁边导出的秒级直方图。
 
 | 已移除（1.x，`ms`） | 改用（`s`） | 标签 |
 |---|---|---|
@@ -182,7 +182,14 @@ python3 ~/.hermes/plugins/hermes_otel/skills/observability/scripts/otel.py old-s
 | `hermes.subagent.duration` | `hermes.subagent.run.duration` | `role` |
 | `hermes.approval.duration` | `hermes.approval.wait.duration` | `choice` |
 
-旧阈值除以 1000。`gen_ai.execute_tool.duration` 现在即使 `emit_genai_metrics: false` 也会记录。`disable_metrics` 中指向已移除直方图的条目会被忽略，并记录一条指明其替代项的警告。见[指标](/reference/metrics)。
+旧阈值除以 1000。`gen_ai.execute_tool.duration` 现在即使 `emit_genai_metrics: false` 也会记录。见[指标](/reference/metrics)。
+
+基于旧名称的面板或告警在指标停止后不会报错，只会没有数据。要在迁移期间继续为它提供数据，请设置 `legacy_metric_names: true`（或 `HERMES_OTEL_LEGACY_METRIC_NAMES=true`）：
+
+- 三个 1.x 直方图会以 1.x 的名称、单位（`ms`）、分桶和标签重新导出，与秒级直方图并存。
+- 默认关闭；它会给每个指标后端增加三组序列，面板迁移完成后请关闭。
+- 本地存储、Hermes Desktop 和 `otel.py` 只使用新名称。
+- `disable_metrics` 中指向旧直方图的条目会让该直方图保持关闭，并记录其替代项的名称。
 
 ## 后端中已有的数据 {#data-already-in-your-backends}
 
