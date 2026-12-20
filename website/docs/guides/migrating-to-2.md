@@ -174,7 +174,7 @@ New log events (with `logs.events` on): `skill.load`, `compaction` and, opt-in, 
 
 ### Removed metrics
 
-The three millisecond histograms are removed. Each has a seconds histogram that 1.x already exported next to it.
+The three millisecond histograms are no longer exported by default. Each has a seconds histogram that 1.x already exported next to it.
 
 | Removed (1.x, `ms`) | Use (`s`) | Labels |
 |---|---|---|
@@ -182,7 +182,14 @@ The three millisecond histograms are removed. Each has a seconds histogram that 
 | `hermes.subagent.duration` | `hermes.subagent.run.duration` | `role` |
 | `hermes.approval.duration` | `hermes.approval.wait.duration` | `choice` |
 
-Divide old thresholds by 1000. `gen_ai.execute_tool.duration` is now recorded even with `emit_genai_metrics: false`. A `disable_metrics` entry that names a removed histogram is ignored with a warning that names its replacement. See [metrics](/reference/metrics).
+Divide old thresholds by 1000. `gen_ai.execute_tool.duration` is now recorded even with `emit_genai_metrics: false`. See [metrics](/reference/metrics).
+
+A panel or alert built on an old name does not fail when its metric stops: it goes quiet. To keep it fed while you move it, set `legacy_metric_names: true` (or `HERMES_OTEL_LEGACY_METRIC_NAMES=true`):
+
+- The three 1.x histograms are exported again with their 1.x names, unit (`ms`), buckets and labels, beside the seconds histograms.
+- It is off by default and adds three series families to every metrics backend, so turn it off once the panels are moved.
+- The local store, Hermes Desktop and `otel.py` only use the new names.
+- A `disable_metrics` entry that names an old histogram keeps that one off, and logs the name of its replacement.
 
 ## Data already in your backends
 

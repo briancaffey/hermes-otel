@@ -194,6 +194,7 @@ description: "插件读取的每个环境变量，按用途分组。"
 | `HERMES_OTEL_METRICS_HISTOGRAM` | `metrics_histogram` | string | `"explicit"` |
 | `HERMES_OTEL_METRICS_LABEL_LIMIT` | `metrics_label_limit` | int | `100` |
 | `HERMES_OTEL_METRIC_NAME_COMPAT` | `metric_name_compat` | string | `"off"` |
+| `HERMES_OTEL_LEGACY_METRIC_NAMES` | `legacy_metric_names` | bool | `false` |
 | `HERMES_OTEL_METRIC_NAME_COMPAT_SESSION_ID` | `metric_name_compat_session_id` | bool | `false` |
 | `HERMES_OTEL_DISABLE_METRICS` | `disable_metrics` | comma-separated strings | `[]` |
 | `HERMES_OTEL_DISABLE_SPANS` | `disable_spans` | comma-separated strings | `[]` |

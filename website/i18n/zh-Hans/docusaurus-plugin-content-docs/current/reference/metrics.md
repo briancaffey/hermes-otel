@@ -182,6 +182,21 @@ sum(rate(hermes_prompt_cache_tokens_total[5m]))
 - `metric_name_compat_session_id: true` 像 Claude Code 一样，为这四个对应指标添加 `session.id`。这会让每个会话一个序列。任何 `hermes.*` 指标都从不携带它。
 - 对应指标保留 `profile`，去掉 `provider`。
 
+## 1.x 指标名称 {#legacy-metric-names}
+
+2.0 用以秒为单位的直方图替换了三个以毫秒为单位的直方图。`legacy_metric_names: true` 会在新指标之外重新导出这三个旧指标，供基于 1.x 构建的仪表盘和告警使用。默认关闭。
+
+| 1.x 指标（`ms`） | 2.0 中的替代指标（`s`） | 1.x 指标上的标签 |
+|---|---|---|
+| `hermes.tool.duration` | `gen_ai.execute_tool.duration` | `tool_name`、`gen_ai.tool.name` |
+| `hermes.subagent.duration` | `hermes.subagent.run.duration` | `role` |
+| `hermes.approval.duration` | `hermes.approval.wait.duration` | `choice` |
+
+- 数值、分桶和标签与 1.x 导出的一致，因此旧的查询或阈值无需修改即可使用。
+- 它们只用于导出。本地存储、Hermes Desktop 和 `otel.py` 使用新名称。
+- `disable_metrics` 接受旧名称，并让对应的直方图保持关闭。
+- 见[迁移到 2.0](/guides/migrating-to-2#removed-metrics)。
+
 ## 主机和 GPU 指标 {#host-and-gpu-metrics}
 
 仅在 `host_metrics: true` 时。见[主机与 GPU 指标](/configuration/host-metrics)。

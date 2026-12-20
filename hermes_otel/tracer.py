@@ -587,7 +587,7 @@ class HermesOTelPlugin:
         if spec.compat and session_label and self.config.metric_name_compat_session_id:
             attributes[COMPAT_SESSION_LABEL] = str(session_label)
         attributes = self._bound_labels(attributes)
-        if pipeline.local_store_active and not spec.compat:
+        if pipeline.local_store_active and not spec.compat and not spec.legacy:
             with contextlib.suppress(Exception):  # never break the hot path
                 # This tracer's own store: a process can hold one per home (#720).
                 store = pipeline.local_store
