@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.1.0...hermes-otel-v2.1.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **desktop:** keep the span bar visible under its duration label ([#828](https://github.com/briancaffey/hermes-otel/issues/828)) ([1da844f](https://github.com/briancaffey/hermes-otel/commit/1da844f56c981737bb957eca8832a46f7625d9ce))
+
 ## [2.1.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.0.2...hermes-otel-v2.1.0) (2026-12-20)
 
 
