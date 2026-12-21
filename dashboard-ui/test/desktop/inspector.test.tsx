@@ -214,7 +214,9 @@ describe("TraceInspector background work", () => {
     const sub = span("sub", "root", "invoke_agent hermes.session", 3000, 9000, { "hermes.span_kind": "subagent", "hermes.subagent.role": "leaf" });
     const child = span("subroot", "sub", "hermes.turn", 3200, 8800, {});
     await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: [...SPANS, sub, child] } });
-    expect(view!.el.querySelector(".ho-wf-after")?.textContent).toBe("The turn ended at 4.00s. A sub-agent it started in the background ran on for 5.00s more.");
+    expect(view!.el.querySelector(".ho-wf-after")?.textContent).toBe(
+      "The turn ended at 4.00s. A sub-agent it started in the background ran on for 5.00s more."
+    );
     const marks = [...view!.el.querySelectorAll<HTMLElement>(".ho-wf-mark")];
     expect(marks.length).toBe(view!.el.querySelectorAll("[role=treeitem]").length);
     expect(parseFloat(marks[0].style.left)).toBeCloseTo((4000 / 9000) * 100, 1);
