@@ -13,6 +13,7 @@ banner:
 	@test -n "$(CHROME)" || { echo "no Chrome/Chromium found; set CHROME=/path/to/chrome"; exit 1; }
 	"$(CHROME)" --headless=new --disable-gpu --hide-scrollbars \
 	  --force-device-scale-factor=$(SCALE) --window-size=1200,600 \
+	  --virtual-time-budget=5000 \
 	  --screenshot="$(abspath docs/catalog-banner.png)" "file://$(abspath docs/catalog-banner.html)" >/dev/null 2>&1
 	@python3 -c 'import struct,sys; d=open("docs/catalog-banner.png","rb").read(24); w,h=struct.unpack(">II", d[16:24]); print("docs/catalog-banner.png:", w, "x", h, "px,", len(open("docs/catalog-banner.png","rb").read())//1024, "KB"); sys.exit(0 if w==2*h else 1)'
 

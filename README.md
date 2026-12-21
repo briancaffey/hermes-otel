@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://briancaffey.github.io/hermes-otel/">
-    <img src="docs/catalog-banner.png" alt="hermes-otel — OpenTelemetry for Hermes Agent: every turn becomes one trace" width="100%">
+    <img src="docs/catalog-banner.png" alt="hermes-otel, OpenTelemetry for Hermes Agent: a turn's span tree as the plugin shows it in Hermes Desktop" width="100%">
   </a>
 </p>
 

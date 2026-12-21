@@ -291,7 +291,7 @@
   border-left: 1px dashed var(--ho-warn);
 }
 
-.ho-wf-note {
+.ho-wf-after {
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -352,16 +352,16 @@
   white-space: nowrap;
 }
 
-/* A bar that reaches the right edge has no room after it: the label sits over its end. */
+/* A bar that reaches the right edge has no room after it: the label sits over its end,
+   raised so the bottom 2px of the bar still runs under it to the bar's end. */
 .ho-wf-dur-over {
-  top: 50%;
+  top: calc(50% - 10px);
   margin-right: 3px;
   padding: 0 4px;
   border-radius: var(--ho-radius);
   background: var(--dt-background);
   color: var(--ho-text-2);
-  line-height: 14px;
-  transform: translateY(-50%);
+  line-height: 12px;
 }
 
 .ho-insp-session {

@@ -3923,7 +3923,7 @@ function Waterfall({
         sizing: "content"
       }
     ), /* @__PURE__ */ React17.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React17.createElement(IconButton, { codicon: "expand-all", label: "Expand all", onClick: () => setFolded(/* @__PURE__ */ new Set()) }), /* @__PURE__ */ React17.createElement(IconButton, { codicon: "collapse-all", label: "Collapse all", onClick: () => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId))) })),
-    after ? /* @__PURE__ */ React17.createElement("p", { className: "ho-wf-note" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-mark-key", "aria-hidden": "true" }), "The turn ended at ", fmtDurationMs(after.turnMs), ".", " ", after.subagent ? "A sub-agent it started in the background" : `${after.spans} span${after.spans === 1 ? "" : "s"}`, " ran on for", " ", fmtDurationMs(after.afterMs), " more.") : null,
+    after ? /* @__PURE__ */ React17.createElement("p", { className: "ho-wf-after" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-mark-key", "aria-hidden": "true" }), "The turn ended at ", fmtDurationMs(after.turnMs), ".", " ", after.subagent ? "A sub-agent it started in the background" : `${after.spans} span${after.spans === 1 ? "" : "s"}`, " ran on for", " ", fmtDurationMs(after.afterMs), " more.") : null,
     /* @__PURE__ */ React17.createElement(Axis, { scale }),
     /* @__PURE__ */ React17.createElement("div", { className: "ho-wf-rows", role: "tree", "aria-label": "Span tree", ref: listRef, onKeyDown }, rows.length === 0 ? /* @__PURE__ */ React17.createElement("p", { className: "ho-wf-empty ho-muted" }, errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter.") : rows.map((r) => /* @__PURE__ */ React17.createElement(
       Row,
@@ -6805,7 +6805,7 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   border-left: 1px dashed var(--ho-warn);
 }
 
-.ho-wf-note {
+.ho-wf-after {
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -6866,16 +6866,16 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   white-space: nowrap;
 }
 
-/* A bar that reaches the right edge has no room after it: the label sits over its end. */
+/* A bar that reaches the right edge has no room after it: the label sits over its end,
+   raised so the bottom 2px of the bar still runs under it to the bar's end. */
 .ho-wf-dur-over {
-  top: 50%;
+  top: calc(50% - 10px);
   margin-right: 3px;
   padding: 0 4px;
   border-radius: var(--ho-radius);
   background: var(--dt-background);
   color: var(--ho-text-2);
-  line-height: 14px;
-  transform: translateY(-50%);
+  line-height: 12px;
 }
 
 .ho-insp-session {

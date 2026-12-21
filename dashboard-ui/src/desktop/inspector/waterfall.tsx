@@ -191,7 +191,7 @@ export function Waterfall({
         <IconButton codicon="collapse-all" label="Collapse all" onClick={() => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId)))} />
       </div>
       {after ? (
-        <p className="ho-wf-note">
+        <p className="ho-wf-after">
           <span className="ho-wf-mark-key" aria-hidden="true" />
           The turn ended at {fmtDurationMs(after.turnMs)}.{" "}
           {after.subagent ? "A sub-agent it started in the background" : `${after.spans} span${after.spans === 1 ? "" : "s"}`} ran on for{" "}
