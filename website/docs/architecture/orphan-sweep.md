@@ -15,7 +15,7 @@ The sweep runs at the start of these hooks: `on_session_start`, `pre_llm_call`, 
 A swept turn:
 
 1. has its open children ended first ([below](#children-the-turn-left-open));
-2. gets `hermes.turn.final_status = "timed_out"` and status `OK`;
+2. gets `hermes.turn.final_status = "timed_out"`, `hermes.turn.exit_reason = "swept_idle"` and status `OK`;
 3. ends and is exported.
 
 Exceptions:

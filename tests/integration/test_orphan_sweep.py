@@ -46,13 +46,13 @@ class TestOrphanSweep:
         assert timed_out_spans[0].status.status_code == StatusCode.OK
         # A root Hermes never closed has no turn_exit_reason to report — the
         # sweep names the reason itself, so timed-out turns are analyzable.
-        assert timed_out_spans[0].attributes.get("hermes.turn.exit_reason") == "turn_timeout"
+        assert timed_out_spans[0].attributes.get("hermes.turn.exit_reason") == "swept_idle"
 
     def test_swept_turn_whose_api_failed_closes_failed_without_timeout_reason(
         self, inmemory_otel_setup
     ):
         """A turn whose last API attempt failed is failed, not timed_out — and
-        keeps the existing attribute set (no turn_timeout on a failed root)."""
+        keeps the existing attribute set (no swept_idle on a failed root)."""
         exporter, plugin = inmemory_otel_setup
         plugin.config = HermesOtelConfig(root_span_ttl_ms=1)
 

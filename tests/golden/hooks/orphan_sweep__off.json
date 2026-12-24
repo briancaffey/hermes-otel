@@ -264,7 +264,7 @@
     "hermes.profile": "<hermes.profile>",
     "hermes.session.kind": "session",
     "hermes.session_id": "s_dead",
-    "hermes.turn.exit_reason": "turn_timeout",
+    "hermes.turn.exit_reason": "swept_idle",
     "hermes.turn.final_status": "timed_out",
     "hermes.turn.trigger": "user",
     "llm.model_name": "gpt-4",

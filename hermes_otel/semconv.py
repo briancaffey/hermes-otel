@@ -523,7 +523,7 @@ ROWS: Tuple[Row, ...] = (
         "hermes.turn: end",
         "turn",
         "string",
-        "Hermes' `turn_exit_reason` (`interrupted_by_user`, `guardrail_halt`, `context_compression_timeout`, `max_iterations_reached(n/m)` …), when reported. `turn_timeout` on a root the orphan sweep closed because Hermes never ended it. On a `hermes.turn.fork` root, where Hermes reports none, the plugin's own `fork_final_reply` · `fork_no_reply` · `fork_superseded` (how the root was closed, not why the fork's loop stopped)",
+        "Hermes' `turn_exit_reason` (`interrupted_by_user`, `guardrail_halt`, `context_compression_timeout`, `max_iterations_reached(n/m)` …), when reported. The plugin's own `swept_idle` on a root the [orphan sweep](/architecture/orphan-sweep) closed as `timed_out`: the turn was idle for the TTL, and may still resume in a new root. On a `hermes.turn.fork` root, where Hermes reports none, the plugin's own `fork_final_reply` · `fork_no_reply` · `fork_superseded` (how the root was closed, not why the fork's loop stopped)",
     ),
     Row(
         ("hermes.turn.tool_count", "hermes.turn.tools"),
