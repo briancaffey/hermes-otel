@@ -259,7 +259,9 @@ class TestToolResultIsStructured:
         # gen_ai.tool.call.result.
         assert span.attributes["output.value"] == str({"output": "file.txt", "returncode": 0})
         # hermes.tool.result.chars counts the JSON form, not the repr.
-        assert span.attributes["hermes.tool.result.chars"] == len(json.dumps({"output": "file.txt", "returncode": 0}))
+        assert span.attributes["hermes.tool.result.chars"] == len(
+            json.dumps({"output": "file.txt", "returncode": 0})
+        )
 
     def test_plain_text_result_is_a_json_string(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
@@ -286,16 +288,13 @@ class TestToolResultIsStructured:
         plugin.config = HermesOtelConfig(tool_output_preview_max_chars=50)
         big = {"output": "y" * 2000}
         on_pre_tool_call(tool_name="terminal", args={"command": "gen"}, task_id="t1")
-        on_post_tool_call(
-            tool_name="terminal", args={"command": "gen"}, result=big, task_id="t1"
-        )
+        on_post_tool_call(tool_name="terminal", args={"command": "gen"}, result=big, task_id="t1")
         span = self._tool_span(exporter, "execute_tool terminal")
         result = span.attributes["gen_ai.tool.call.result"]
         assert len(result) == 50 and result.endswith("...")
         assert span.attributes["hermes.preview.result.truncated"] is True
-        assert (
-            span.attributes["hermes.preview.result.original_chars"]
-            == len(json.dumps(big, ensure_ascii=False))
+        assert span.attributes["hermes.preview.result.original_chars"] == len(
+            json.dumps(big, ensure_ascii=False)
         )
         # output.value is clipped the same way, under its own marker.
         assert span.attributes["hermes.preview.output.truncated"] is True
