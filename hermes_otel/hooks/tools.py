@@ -12,12 +12,13 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 from .. import log_events as EV
 from .. import span_names as SN
 from ..debug_utils import debug_log
-from ..helpers import result_to_json, serialize_full, truncate_string
+from ..helpers import clip_preview, is_json, result_to_json, serialize_full, truncate_string
 from ..redaction import redact_text
 from ._common import (
     _emit_event,
     _fail_open,
     _mark_truncated,
+    _preview_limit,
     _preview_marked,
     _resolve_session_id,
     get_tracer,
@@ -604,6 +605,29 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
     debug_log(f"  span created: key={key}")
 
 
+def _result_json_preview(
+    tracer, result: Any, preview: str, original: Optional[int]
+) -> Tuple[Optional[str], Optional[int]]:
+    """``gen_ai.tool.call.result``: ``(json_text, original_chars when clipped)``.
+
+    Plain text is clipped first and encoded after. The value then parses even
+    when it was clipped, and redaction sees the text without JSON escapes: in
+    ``\\nsk-...`` the escape's ``n`` would hide where the credential starts.
+    A JSON document is clipped as it is, so a clipped one does not parse.
+    """
+    if isinstance(result, str) and not is_json(result):
+        # The quotes and escapes count towards the limit too.
+        limit = _preview_limit(tracer, "tool_output")
+        text: Optional[str] = preview
+        encoded = json.dumps(text, ensure_ascii=False)
+        while text and len(encoded) > limit:
+            text = clip_preview(text, len(text) * limit // len(encoded))
+            encoded = json.dumps(text, ensure_ascii=False)
+            original = len(result)
+        return (encoded if text else None), original
+    return _preview_marked(tracer, "tool_output", result_to_json(result))
+
+
 @_fail_open
 def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **kwargs):
     """End the tool span and record the result."""
@@ -700,29 +724,22 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
         if error_msg:
             attributes["error.message"] = error_msg
 
-    # OpenInference output value — Phoenix shows this in Info.
-    # gen_ai.tool.call.result is the canonical single-level JSON form of the
-    # result (one json.loads must succeed — the annotation engine parses it
-    # for its result-field signals); output.value stays a display preview of
-    # the raw result. Both are preview-capped the same way; a clipped
-    # result-JSON preview carries hermes.preview.result.{truncated,original_chars}
-    # so consumers can gate on it.
+    # output.value is a display preview of the raw result;
+    # gen_ai.tool.call.result is the result as JSON.
     preview, original = _preview_marked(tracer, "tool_output", result)
     if preview is not None:
         attributes["output.value"] = preview
         _mark_truncated(attributes, "output", original)
-        result_json_text = result_to_json(result)
-        if result_json_text is not None:
-            result_preview, result_original = _preview_marked(
-                tracer, "tool_output", result_json_text
-            )
-            if result_preview is not None:
-                attributes["gen_ai.tool.call.result"] = result_preview
-                _mark_truncated(attributes, "result", result_original)
+    serialized_result = None
     if tool_name.startswith("mcp_") and tracer.config.captures_full_responses():
         serialized_result = serialize_full(result_json if result_json else result)
-        if serialized_result is not None:
-            attributes["gen_ai.tool.call.result"] = serialized_result
+    if serialized_result is not None:
+        attributes["gen_ai.tool.call.result"] = serialized_result
+    elif preview is not None:
+        result_preview, result_original = _result_json_preview(tracer, result, preview, original)
+        if result_preview is not None:
+            attributes["gen_ai.tool.call.result"] = result_preview
+            _mark_truncated(attributes, "result", result_original)
 
     # Summary roll-up
     session_id = _resolve_session_id(kwargs)

@@ -118,34 +118,34 @@ def serialize_full(value: Any) -> Optional[str]:
             return None
 
 
-def result_to_json(value: Any) -> Optional[str]:
-    """The canonical single-level JSON form of a tool result, or None to omit.
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not JSON")
 
-    ``gen_ai.tool.call.result`` must survive exactly one ``json.loads`` —
-    the annotation engine parses it for its result-field signals. The old
-    path stringified non-str results with ``str()`` (a dict's repr uses
-    single quotes: not JSON) and emitted plain-text strings raw, so a large
-    share of values failed to parse. Now: a str that already parses as JSON
-    is emitted as-is (re-encoding it would be the double serialisation this
-    exists to remove); any other str is encoded as a JSON string; dicts,
-    lists and other structured values are serialised once with the same
-    ``default`` the full-capture path uses.
-    """
-    if value is None:
-        return None
-    if isinstance(value, str):
-        if not value:
-            return None
-        try:
-            json.loads(value)
-            return value
-        except (json.JSONDecodeError, TypeError, ValueError):
-            try:
-                return json.dumps(value, ensure_ascii=False)
-            except Exception:
-                return None
+
+def is_json(text: str) -> bool:
+    """Whether *text* is a JSON document. ``NaN`` and ``Infinity``, which
+    Python's parser accepts, are not JSON and other parsers refuse them."""
     try:
-        return json.dumps(value, ensure_ascii=False, default=_json_default)
+        json.loads(text, parse_constant=_reject_constant)
+        return True
+    except (ValueError, RecursionError):
+        return False
+
+
+def result_to_json(value: Any) -> Optional[str]:
+    """A tool result as one JSON document, or None to omit it.
+
+    The GenAI conventions let ``gen_ai.tool.call.result`` be recorded on a
+    span as a JSON string, so a reader needs exactly one ``json.loads``. A str
+    that is already JSON is returned as-is, any other str becomes a JSON
+    string, and a structured value is serialised once.
+    """
+    if value is None or value == "":
+        return None
+    try:
+        if isinstance(value, str):
+            return value if is_json(value) else json.dumps(value, ensure_ascii=False)
+        return json.dumps(value, ensure_ascii=False, default=_json_default, allow_nan=False)
     except Exception:
         try:
             return json.dumps(str(value), ensure_ascii=False)

@@ -997,7 +997,7 @@ ROWS: Tuple[Row, ...] = (
         "execute_tool",
         "tool",
         "string",
-        "Tool result as single-level JSON — one `json.loads` must succeed (truncated previews are capped and marked; `mcp_*` tools in `content_capture: full` carry the full result)",
+        "Tool result as JSON: a plain-text result is a JSON string (preview; **full** for `mcp_*` tools in `content_capture: full`). Clipped plain text still parses; a clipped JSON result does not, so check `hermes.preview.result.truncated`",
     ),
     Row(
         (

@@ -223,6 +223,13 @@ class TestResultToJson:
         out = result_to_json(Odd())
         assert json.loads(out) == "odd value"
 
+    @pytest.mark.parametrize("value", ["NaN", '{"a": Infinity}', {"a": float("nan")}])
+    def test_nan_and_infinity_become_a_json_string(self, value):
+        def refuse(name):
+            raise AssertionError(name)
+
+        assert isinstance(json.loads(result_to_json(value), parse_constant=refuse), str)
+
     def test_unstringable_object_is_none(self):
         class Bad:
             __slots__ = ()

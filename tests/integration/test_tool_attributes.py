@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from _helpers import span_by_name as _span_by_name
 
 from hermes_otel.hooks import (
@@ -9,6 +10,7 @@ from hermes_otel.hooks import (
     on_pre_tool_call,
 )
 from hermes_otel.plugin_config import HermesOtelConfig
+from hermes_otel.redaction import redact_attributes
 
 
 class TestToolTargetAttributes:
@@ -298,3 +300,57 @@ class TestToolResultIsStructured:
         )
         # output.value is clipped the same way, under its own marker.
         assert span.attributes["hermes.preview.output.truncated"] is True
+
+    def _result_attrs(self, exporter, tool, result):
+        on_pre_tool_call(tool_name=tool, args={}, task_id="t1", tool_call_id="c1")
+        on_post_tool_call(tool_name=tool, args={}, result=result, task_id="t1", tool_call_id="c1")
+        return self._tool_span(exporter, f"execute_tool {tool}").attributes
+
+    def test_clipped_plain_text_still_parses(self, inmemory_otel_setup):
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(tool_output_preview_max_chars=50)
+        text = 'say "hi"\n' * 100
+        attrs = self._result_attrs(exporter, "note", text)
+        value = attrs["gen_ai.tool.call.result"]
+        assert len(value) <= 50  # quotes and escapes count towards the limit
+        assert json.loads(value).startswith('say "hi" say') and json.loads(value).endswith("...")
+        assert attrs["hermes.preview.result.truncated"] is True
+        assert attrs["hermes.preview.result.original_chars"] == len(text)
+
+    @pytest.mark.parametrize("limit", [1, 3, 5, 50])
+    def test_text_that_only_its_escapes_push_over_the_limit(self, inmemory_otel_setup, limit):
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(tool_output_preview_max_chars=limit)
+        attrs = self._result_attrs(exporter, "note", '"' * limit)
+        value = attrs.get("gen_ai.tool.call.result")
+        if limit < 3:
+            assert value is None  # no room for even a quoted character
+        else:
+            assert len(value) <= limit and isinstance(json.loads(value), str)
+            assert attrs["hermes.preview.result.truncated"] is True
+            assert attrs["hermes.preview.result.original_chars"] == limit
+
+    def test_ansi_escapes_are_stripped_from_plain_text(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        attrs = self._result_attrs(exporter, "note", "\x1b[31mred\x1b[0m\nok")
+        assert json.loads(attrs["gen_ai.tool.call.result"]) == "red ok"
+
+    def test_a_full_mcp_result_is_not_marked_truncated(self, inmemory_otel_setup):
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(tool_output_preview_max_chars=50, content_capture="full")
+        big = {"output": "y" * 2000}
+        attrs = self._result_attrs(exporter, "mcp_x", big)
+        assert json.loads(attrs["gen_ai.tool.call.result"]) == big
+        assert "hermes.preview.result.truncated" not in attrs
+        assert attrs["hermes.preview.output.truncated"] is True
+
+    @pytest.mark.parametrize("tail", ["\nend", "\n" + "ordinary output\n" * 200])
+    @pytest.mark.parametrize("tool", ["note", "mcp_note"])
+    def test_a_secret_on_its_own_line_is_redacted(self, inmemory_otel_setup, tool, tail):
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(content_capture="full")
+        secret = "sk-" + "ant-" + "abcdefghij" * 4
+        attrs = dict(self._result_attrs(exporter, tool, "config:\n" + secret + tail))
+        redact_attributes(attrs)
+        assert secret not in attrs["gen_ai.tool.call.result"]
+        assert json.loads(attrs["gen_ai.tool.call.result"]).startswith("config:")

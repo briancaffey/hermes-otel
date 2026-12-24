@@ -258,7 +258,7 @@ description: "插件设置的每个属性，按 span 类型列出。"
 | `gen_ai.operation.name` | gen_ai | string | `execute_tool` |
 | `input.value`, `gen_ai.tool.call.arguments` | both | string | Tool args (JSON preview; **full** for `mcp_*` tools in `content_capture: full`) |
 | `output.value` | OpenInference | string | Tool result preview |
-| `gen_ai.tool.call.result` | gen_ai | string | Tool result as single-level JSON — one `json.loads` must succeed (truncated previews are capped and marked; `mcp_*` tools in `content_capture: full` carry the full result) |
+| `gen_ai.tool.call.result` | gen_ai | string | Tool result as JSON: a plain-text result is a JSON string (preview; **full** for `mcp_*` tools in `content_capture: full`). Clipped plain text still parses; a clipped JSON result does not, so check `hermes.preview.result.truncated` |
 | `hermes.preview.input.truncated`, `hermes.preview.input.original_chars`, `hermes.preview.output.truncated`, `hermes.preview.output.original_chars`, `hermes.preview.result.truncated`, `hermes.preview.result.original_chars` | hermes | bool, int | Set only when the args, result, or result-JSON preview was clipped: `true` and the original length (optional) |
 | `hermes.tool.result.chars` | hermes | int | Size of the result string the model receives, every tool |
 | `hermes.terminal.output.chars`, `hermes.terminal.returncode`, `hermes.terminal.env_type` | hermes | int, int, string | Terminal tool only: the output size as the terminal tool handed it to Hermes' transform stage (after the capture window, before the head+tail limit, whitespace strip and redaction), the exit code and the environment type, observed on `transform_terminal_output` ([hooks](/reference/hooks#transform_terminal_output)) |
