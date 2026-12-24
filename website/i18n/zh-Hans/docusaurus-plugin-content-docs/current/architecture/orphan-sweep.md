@@ -15,7 +15,7 @@ description: "当 on_session_end 从未触发时（例如宿主在轮次中途�
 被清理的轮次：
 
 1. 先结束其打开的子 span（[见下文](#children-the-turn-left-open)）；
-2. 获得 `hermes.turn.final_status = "timed_out"` 和状态 `OK`；
+2. 获得 `hermes.turn.final_status = "timed_out"`、`hermes.turn.exit_reason = "swept_idle"` 和状态 `OK`；
 3. 结束并被导出。
 
 例外：

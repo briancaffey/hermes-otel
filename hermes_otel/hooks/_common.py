@@ -178,6 +178,13 @@ def _emit_event(
         debug_log(f"event {name} skipped: {type(exc).__name__}: {exc}")
 
 
+def _preview_limit(tracer, kind: Optional[str]) -> int:
+    """The character limit configured for ``kind``, else the global one."""
+    cfg = tracer.config
+    limit = getattr(cfg, _PREVIEW_LIMITS[kind], None) if kind is not None else None
+    return limit or cfg.preview_max_chars
+
+
 def _preview_for(tracer, kind: Optional[str], value: Any) -> Optional[str]:
     """Clip ``value`` with the limit configured for ``kind`` (see ``_PREVIEW_LIMITS``),
     its secrets masked before the cut.
@@ -185,13 +192,9 @@ def _preview_for(tracer, kind: Optional[str], value: Any) -> Optional[str]:
     ``kind=None`` uses the global ``preview_max_chars``. Honors
     ``content_capture`` (None when off) so callers omit the attribute.
     """
-    cfg = tracer.config
-    if not cfg.captures_content():
+    if not tracer.config.captures_content():
         return None
-    limit = None
-    if kind is not None:
-        limit = getattr(cfg, _PREVIEW_LIMITS[kind], None)
-    return clip_redacted(value, limit or cfg.preview_max_chars)
+    return clip_redacted(value, _preview_limit(tracer, kind))
 
 
 def _preview_marked(
@@ -226,6 +229,7 @@ def _mark_truncated(
 _TRUNCATION_KEYS = {
     "input": ("hermes.preview.input.truncated", "hermes.preview.input.original_chars"),
     "output": ("hermes.preview.output.truncated", "hermes.preview.output.original_chars"),
+    "result": ("hermes.preview.result.truncated", "hermes.preview.result.original_chars"),
 }
 
 

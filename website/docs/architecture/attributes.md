@@ -53,7 +53,8 @@ Request parameters are set only when Hermes passes them to the hook.
 | `tool.name` / `gen_ai.tool.name` | Tool name |
 | `gen_ai.tool.call.id` | The model's tool-call id (also on the `hermes.approval` span that gated it) |
 | `input.value` / `gen_ai.tool.call.arguments` | Arguments (JSON string) |
-| `output.value` / `gen_ai.tool.call.result` | Result |
+| `output.value` | Result, as text |
+| `gen_ai.tool.call.result` | Result, as JSON (plain text becomes a JSON string) |
 | `hermes.tool.target`, `hermes.tool.command`, `hermes.tool.outcome`, `hermes.skill.name` | See [Tool identity](/architecture/tool-identity) |
 
 ## Session and turn

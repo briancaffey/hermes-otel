@@ -907,6 +907,11 @@ class HermesOTelPlugin:
                 if ps.stop_reason
                 else ps.api_failure_close("timed_out")
             )
+            # Hermes reported no turn_exit_reason, so the plugin says how the
+            # root was closed. The turn may only be quiet and resume later, so
+            # the value does not claim that it ended.
+            if attributes.get("hermes.turn.final_status") == "timed_out":
+                attributes["hermes.turn.exit_reason"] = "swept_idle"
             self.end_turn(
                 session_id, attributes=attributes, status=status, error_message=error_message
             )

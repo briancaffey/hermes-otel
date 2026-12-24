@@ -468,6 +468,8 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   "gen_ai.tool.call.id",
   "gen_ai.tool.call.arguments",
   "gen_ai.tool.call.result",
+  "hermes.preview.result.truncated",
+  "hermes.preview.result.original_chars",
   "hermes.tool.result.chars",
   "hermes.terminal.output.chars",
   "hermes.terminal.returncode",
