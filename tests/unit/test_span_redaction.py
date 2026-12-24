@@ -262,3 +262,83 @@ def test_sensitive_attributes_are_registry_names_and_cover_the_content_rows():
             assert (
                 name in semconv.SENSITIVE_ATTRIBUTES
             ), f"{name} carries content but is not redacted"
+
+
+PAD = "ordinary line\n" * 1000
+PEM = (
+    "-----BEGIN RSA "
+    + "PRIVATE KEY-----\n"
+    + "MIIEabcd1234\n" * 260
+    + "-----END RSA PRIVATE KEY-----"
+)
+
+
+class TestClipRedacted:
+    """``redaction.clip_redacted``: a cut never hides a secret from the redactor."""
+
+    @pytest.mark.parametrize("name", ["openai", "github", "aws"])
+    @pytest.mark.parametrize("before", ["\n", "\t", "\r\n", '"', "\\"])
+    def test_a_secret_behind_a_json_escape(self, name, before):
+        doc = json.dumps({"output": "x" + before + SECRETS[name] + "\n" + PAD, "exit_code": 0})
+        out = r.redact_content(r.clip_redacted(doc, 1200))
+        assert _leaked(out) == []
+        assert len(out) == 1200 and out.endswith("...") and "ordinary line" in out
+
+    def test_no_part_of_a_secret_shows_wherever_the_cut_falls(self):
+        secret = SECRETS["github"]
+        for lead in range(100):
+            for text in ("z" * lead + " " + secret + " " + PAD, None):
+                value = text or json.dumps({"o": "z" * lead + "\n" + secret + "\n" + PAD})
+                assert secret[:12] not in r.clip_redacted(value, 80), (lead, value[:20])
+
+    def test_a_secret_cut_by_the_window_is_not_shown(self, monkeypatch):
+        monkeypatch.setattr(r, "_CLIP_MARGIN", 40)
+        github = SECRETS["github"]
+        for lead in range(60, 140):  # masking pulls the end of the window into view
+            text = (github + " ") * 3 + "z" * lead + " " + github + " " + PAD
+            assert "ZZZZZZZZ" not in r.clip_redacted(text, 120), lead
+
+    def test_a_private_key_across_the_cut_is_masked_and_the_preview_stays_full(self, monkeypatch):
+        pem = re.compile(
+            r"-----BEGIN[A-Z ]*PRIVATE KEY-----[\s\S]*?-----END[A-Z ]*PRIVATE KEY-----"
+        )
+        monkeypatch.setattr(r, "_hermes_redactor", lambda t: pem.sub("[KEY]", t))
+        for doc in (PEM + "\n" + PAD, json.dumps({"output": PEM + "\n" + PAD})):
+            out = r.clip_redacted(doc, 1200)
+            assert "MIIE" not in out and "[KEY]" in out
+            assert len(out) == 1200
+
+    def test_a_value_is_masked_under_its_key_in_a_cut_document(self):
+        doc = json.dumps({"password": "hunter2hunter2", "note": {"a": 1}, "text": PAD})
+        out = r.clip_redacted(doc, 200)
+        assert "hunter2hunter2" not in out and '"note": {"a": 1}' in out
+
+    def test_text_with_nothing_to_mask_is_clipped_as_before(self):
+        from hermes_otel.helpers import clip_preview
+
+        doc = json.dumps({"output": 'say "hi" \\ caf\u00e9\n' + PAD, "n": [1, None]})
+        for text in (doc, json.dumps(json.loads(doc), indent=2), PAD, "[INFO] " + PAD, "short", ""):
+            for limit in (0, 2, 3, 4, 50, 1200, 10**6):
+                assert r.clip_redacted(text, limit) == clip_preview(text, limit)
+        assert r.clip_redacted(None, 10) is None
+
+    @pytest.mark.parametrize("cut", range(1, 40))
+    def test_a_document_cut_inside_an_escape_does_not_raise(self, cut):
+        doc = json.dumps({"o": "\u2028\n\\" + SECRETS["openai"]}, ensure_ascii=True)
+        r.redact_content(doc[:cut])
+
+    def test_switched_off_leaves_the_text(self, monkeypatch):
+        monkeypatch.setenv("HERMES_REDACT_SECRETS", "false")
+        doc = json.dumps({"output": "x\n" + SECRETS["openai"] + "\n" + PAD})
+        assert SECRETS["openai"] in r.clip_redacted(doc, 1200)
+
+    def test_json_lines_and_json_strings(self):
+        line = json.dumps({"o": "x\n" + SECRETS["openai"]})
+        assert _leaked(r.redact_content(line + "\n" + line)) == []
+        assert _leaked(r.redact_content(json.dumps("x\n" + SECRETS["openai"]))) == []
+
+    def test_only_the_shown_part_and_a_margin_are_redacted(self, monkeypatch):
+        seen = []
+        monkeypatch.setattr(r, "redact_content", lambda t: seen.append(len(t)) or t)
+        r.clip_redacted("a" * 5_000_000, 1200)
+        assert sum(seen) <= 1200 + r._CLIP_MARGIN

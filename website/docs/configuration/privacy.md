@@ -86,6 +86,7 @@ Whatever `content_capture` lets through is redacted before it leaves the process
 | Switch | `security.redact_secrets: false` or `HERMES_REDACT_SECRETS=false` turns both off. This is the same switch Hermes uses for its own logs. |
 | Attributes | The free-text attributes in `SENSITIVE_ATTRIBUTES` (`hermes_otel/semconv.py`): `input.value`, `output.value`, `gen_ai.*.messages`, `gen_ai.system_instructions`, `gen_ai.tool.call.arguments` / `.result`, `hermes.tool.command` / `.target`, the turn roll-ups, approval, human-input, sub-agent and kanban text, `error.message`, `exception.*` and the status description. Ids, model names, counts and enums are never changed. |
 | JSON | A JSON value is parsed and redacted string by string, so it stays valid JSON. A value under a credential-like key (`{"api_key": "…"}`) is always checked. |
+| Previews | Text longer than its preview limit is redacted before it is cut, so a cut cannot hide a secret. |
 
 How the key/value pass decides:
 
@@ -95,7 +96,7 @@ How the key/value pass decides:
 
 **Limits.** Redaction matches patterns. Personal data, internal hostnames and secrets with no known shape still pass. Only `content_capture: off` guarantees that prompt and tool text stays on the machine. Only the [three settings above](#tool-commands-targets-and-error-text) guarantee it for commands, targets and error text.
 
-**Cost.** The pass runs once per finished span, shared by the local store and all backends. With Hermes's redactor on a `chat` span with both attribute conventions, it measured about 6 ms at 30 KB of content, 23 ms at 120 KB and 180 ms at 0.9 MB. A span with no content attributes costs nothing.
+**Cost.** The pass runs once per finished span, shared by the local store and all backends. With Hermes's redactor on a `chat` span with both attribute conventions, it measured about 6 ms at 30 KB of content, 23 ms at 120 KB and 180 ms at 0.9 MB. A span with no content attributes costs nothing. A value longer than its preview limit is also redacted before the cut, only as far as the preview reaches plus 4,096 characters: 2 to 8 ms per value at the default 1,200 characters, whatever its size.
 
 ## Provider keys {#provider-keys}
 

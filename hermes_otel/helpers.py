@@ -44,11 +44,10 @@ def truncate_string(value: Any, max_len: int = 1000) -> str:
     return text
 
 
-def clip_preview(text: Any, max_chars: int) -> Optional[str]:
-    """Strip ANSI, collapse whitespace, and truncate a preview string.
+def flatten_text(text: Any) -> Optional[str]:
+    """*text* without ANSI escapes and with whitespace collapsed.
 
-    Returns None for None / empty / whitespace-only / ANSI-only input so the
-    caller can omit the attribute entirely rather than emitting "".
+    Returns None for None / empty / whitespace-only / ANSI-only input.
     """
     if text is None:
         return None
@@ -60,10 +59,18 @@ def clip_preview(text: Any, max_chars: int) -> Optional[str]:
         return None
     s = _ANSI_RE.sub("", s)
     s = s.replace("\n", " ").replace("\r", " ").replace("\t", " ")
-    s = _WHITESPACE_RE.sub(" ", s).strip()
-    if not s:
-        return None
-    if max_chars <= 0:
+    return _WHITESPACE_RE.sub(" ", s).strip() or None
+
+
+def clip_preview(text: Any, max_chars: int) -> Optional[str]:
+    """Strip ANSI, collapse whitespace, and truncate a preview string.
+
+    Returns None for None / empty / whitespace-only / ANSI-only input so the
+    caller can omit the attribute entirely rather than emitting "". Content
+    that is exported goes through ``redaction.clip_redacted`` instead.
+    """
+    s = flatten_text(text)
+    if s is None or max_chars <= 0:
         return None
     if len(s) <= max_chars:
         return s

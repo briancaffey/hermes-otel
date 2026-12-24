@@ -1,11 +1,14 @@
 """Integration tests for hermes.tool.* and hermes.skill.* attributes on tool spans."""
 
+import json
+
 from _helpers import span_by_name as _span_by_name
 
 from hermes_otel.hooks import (
     on_post_tool_call,
     on_pre_tool_call,
 )
+from hermes_otel.log_events import apply_content_mode
 
 
 class TestToolTargetAttributes:
@@ -228,3 +231,37 @@ class TestRefusedBeforeThePreHook:
         on_pre_tool_call(tool_name="read", args={}, task_id="t1", tool_call_id="c1")
         on_post_tool_call(tool_name="read", args={}, result="ok", task_id="t1", tool_call_id="c1")
         assert [s.name for s in exporter.get_finished_spans()].count("execute_tool read") == 1
+
+
+class TestClippedContentKeepsSecretsMasked:
+    """Arguments, results and log events are cut to a preview; the cut comes after masking."""
+
+    SECRET = "ghp_" + "Z" * 36
+    LONG = "x\n" + SECRET + "\n" + "ordinary line\n" * 1000
+
+    def test_arguments_and_results(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        on_pre_tool_call(
+            tool_name="write_file", args={"content": self.LONG}, task_id="t", tool_call_id="c"
+        )
+        on_post_tool_call(
+            tool_name="write_file",
+            args={},
+            result=json.dumps({"output": self.LONG}),
+            task_id="t",
+            tool_call_id="c",
+        )
+        attrs = _span_by_name(exporter.get_finished_spans(), "execute_tool write_file").attributes
+        for side, names in {
+            "input": ("input.value", "gen_ai.tool.call.arguments"),
+            "output": ("output.value", "gen_ai.tool.call.result"),
+        }.items():
+            for name in names:
+                assert self.SECRET not in attrs[name] and "ordinary line" in attrs[name]
+            assert attrs[f"hermes.preview.{side}.truncated"] is True
+            assert attrs[f"hermes.preview.{side}.original_chars"] > 14_000
+
+    def test_log_event_previews(self):
+        value = json.dumps({"content": self.LONG})
+        out = apply_content_mode({"gen_ai.tool.call.arguments": value}, "preview", 1200)
+        assert self.SECRET not in out["gen_ai.tool.call.arguments"]
