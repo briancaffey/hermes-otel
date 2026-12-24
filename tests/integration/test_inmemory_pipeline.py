@@ -32,7 +32,9 @@ class TestToolSpanExport:
         assert attrs["gen_ai.tool.name"] == "bash"
         assert attrs["gen_ai.tool.call.id"] == "t1"
         assert attrs["gen_ai.tool.call.arguments"] == '{"cmd": "ls"}'
-        assert attrs["gen_ai.tool.call.result"] == "file.txt"
+        # Single-level JSON: one json.loads reaches the original text
+        # (a plain-text result is a JSON string, not raw text).
+        assert json.loads(attrs["gen_ai.tool.call.result"]) == "file.txt"
         assert attrs["openinference.span.kind"] == "TOOL"
         assert "file.txt" in attrs["output.value"]
 

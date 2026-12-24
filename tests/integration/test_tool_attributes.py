@@ -1,11 +1,16 @@
 """Integration tests for hermes.tool.* and hermes.skill.* attributes on tool spans."""
 
+import json
+
+import pytest
 from _helpers import span_by_name as _span_by_name
 
 from hermes_otel.hooks import (
     on_post_tool_call,
     on_pre_tool_call,
 )
+from hermes_otel.plugin_config import HermesOtelConfig
+from hermes_otel.redaction import redact_attributes
 
 
 class TestToolTargetAttributes:
@@ -228,3 +233,124 @@ class TestRefusedBeforeThePreHook:
         on_pre_tool_call(tool_name="read", args={}, task_id="t1", tool_call_id="c1")
         on_post_tool_call(tool_name="read", args={}, result="ok", task_id="t1", tool_call_id="c1")
         assert [s.name for s in exporter.get_finished_spans()].count("execute_tool read") == 1
+
+
+class TestToolResultIsStructured:
+    """gen_ai.tool.call.result is single-level JSON: one json.loads succeeds."""
+
+    def _tool_span(self, exporter, name):
+        return _span_by_name(exporter.get_finished_spans(), name)
+
+    def test_dict_result_is_json_not_repr(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        on_pre_tool_call(
+            tool_name="terminal", args={"command": "ls"}, task_id="t1", session_id="s1"
+        )
+        on_post_tool_call(
+            tool_name="terminal",
+            args={"command": "ls"},
+            result={"output": "file.txt", "returncode": 0},
+            task_id="t1",
+            session_id="s1",
+        )
+        span = self._tool_span(exporter, "execute_tool terminal")
+        result = span.attributes["gen_ai.tool.call.result"]
+        assert json.loads(result) == {"output": "file.txt", "returncode": 0}
+        # output.value stays a display preview of the raw result (its repr,
+        # not the JSON form) — consumers of the parsed result use
+        # gen_ai.tool.call.result.
+        assert span.attributes["output.value"] == str({"output": "file.txt", "returncode": 0})
+        # hermes.tool.result.chars counts the JSON form, not the repr.
+        assert span.attributes["hermes.tool.result.chars"] == len(
+            json.dumps({"output": "file.txt", "returncode": 0})
+        )
+
+    def test_plain_text_result_is_a_json_string(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        on_pre_tool_call(tool_name="read_file", args={"path": "a.txt"}, task_id="t1")
+        on_post_tool_call(
+            tool_name="read_file", args={"path": "a.txt"}, result="contents", task_id="t1"
+        )
+        span = self._tool_span(exporter, "execute_tool read_file")
+        assert json.loads(span.attributes["gen_ai.tool.call.result"]) == "contents"
+
+    def test_json_string_result_is_not_double_encoded(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        on_pre_tool_call(tool_name="skill_view", args={"name": "x"}, task_id="t1")
+        raw = '{"success": true}'
+        on_post_tool_call(tool_name="skill_view", args={"name": "x"}, result=raw, task_id="t1")
+        span = self._tool_span(exporter, "execute_tool skill_view")
+        assert span.attributes["gen_ai.tool.call.result"] == raw
+        assert json.loads(span.attributes["gen_ai.tool.call.result"])["success"] is True
+
+    def test_clipped_result_json_carries_the_result_marker(self, inmemory_otel_setup):
+        """At the preview cap the JSON is cut deterministically and the cut
+        is declared: hermes.preview.result.{truncated,original_chars}."""
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(tool_output_preview_max_chars=50)
+        big = {"output": "y" * 2000}
+        on_pre_tool_call(tool_name="terminal", args={"command": "gen"}, task_id="t1")
+        on_post_tool_call(tool_name="terminal", args={"command": "gen"}, result=big, task_id="t1")
+        span = self._tool_span(exporter, "execute_tool terminal")
+        result = span.attributes["gen_ai.tool.call.result"]
+        assert len(result) == 50 and result.endswith("...")
+        assert span.attributes["hermes.preview.result.truncated"] is True
+        assert span.attributes["hermes.preview.result.original_chars"] == len(
+            json.dumps(big, ensure_ascii=False)
+        )
+        # output.value is clipped the same way, under its own marker.
+        assert span.attributes["hermes.preview.output.truncated"] is True
+
+    def _result_attrs(self, exporter, tool, result):
+        on_pre_tool_call(tool_name=tool, args={}, task_id="t1", tool_call_id="c1")
+        on_post_tool_call(tool_name=tool, args={}, result=result, task_id="t1", tool_call_id="c1")
+        return self._tool_span(exporter, f"execute_tool {tool}").attributes
+
+    def test_clipped_plain_text_still_parses(self, inmemory_otel_setup):
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(tool_output_preview_max_chars=50)
+        text = 'say "hi"\n' * 100
+        attrs = self._result_attrs(exporter, "note", text)
+        value = attrs["gen_ai.tool.call.result"]
+        assert len(value) <= 50  # quotes and escapes count towards the limit
+        assert json.loads(value).startswith('say "hi" say') and json.loads(value).endswith("...")
+        assert attrs["hermes.preview.result.truncated"] is True
+        assert attrs["hermes.preview.result.original_chars"] == len(text)
+
+    @pytest.mark.parametrize("limit", [1, 3, 5, 50])
+    def test_text_that_only_its_escapes_push_over_the_limit(self, inmemory_otel_setup, limit):
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(tool_output_preview_max_chars=limit)
+        attrs = self._result_attrs(exporter, "note", '"' * limit)
+        value = attrs.get("gen_ai.tool.call.result")
+        if limit < 3:
+            assert value is None  # no room for even a quoted character
+        else:
+            assert len(value) <= limit and isinstance(json.loads(value), str)
+            assert attrs["hermes.preview.result.truncated"] is True
+            assert attrs["hermes.preview.result.original_chars"] == limit
+
+    def test_ansi_escapes_are_stripped_from_plain_text(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        attrs = self._result_attrs(exporter, "note", "\x1b[31mred\x1b[0m\nok")
+        assert json.loads(attrs["gen_ai.tool.call.result"]) == "red ok"
+
+    def test_a_full_mcp_result_is_not_marked_truncated(self, inmemory_otel_setup):
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(tool_output_preview_max_chars=50, content_capture="full")
+        big = {"output": "y" * 2000}
+        attrs = self._result_attrs(exporter, "mcp_x", big)
+        assert json.loads(attrs["gen_ai.tool.call.result"]) == big
+        assert "hermes.preview.result.truncated" not in attrs
+        assert attrs["hermes.preview.output.truncated"] is True
+
+    @pytest.mark.parametrize("tail", ["\nend", "\n" + "ordinary output\n" * 200])
+    @pytest.mark.parametrize("tool", ["note", "mcp_note"])
+    def test_a_secret_on_its_own_line_is_redacted(self, inmemory_otel_setup, tool, tail):
+        exporter, plugin = inmemory_otel_setup
+        plugin.config = HermesOtelConfig(content_capture="full")
+        secret = "sk-" + "ant-" + "abcdefghij" * 4
+        attrs = dict(self._result_attrs(exporter, tool, "config:\n" + secret + tail))
+        redact_attributes(attrs)
+        assert secret not in attrs["gen_ai.tool.call.result"]
+        assert json.loads(attrs["gen_ai.tool.call.result"]).startswith("config:")

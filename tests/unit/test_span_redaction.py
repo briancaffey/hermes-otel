@@ -219,6 +219,13 @@ class TestRedactContent:
         assert out["output"].endswith("\nok")  # the lines after a secret survive
         assert _leaked(out["output"]) == []
 
+    def test_a_json_string_is_redacted_without_its_escapes(self):
+        """``\\n`` before a credential must not hide where the credential starts."""
+        out = r.redact_content(json.dumps("config:\n" + SECRETS["openai"] + "\nend"))
+        assert _leaked(out) == []
+        assert json.loads(out).endswith("\nend")
+        assert r.redact_content('"quoted" prose') == '"quoted" prose'
+
     def test_plain_text_and_non_json_brackets(self):
         assert _leaked(r.redact_content(TOOL_RESULT)) == []
         assert _leaked(r.redact_content("[not json " + TOOL_RESULT)) == []

@@ -450,7 +450,7 @@
     "gen_ai.operation.name": "execute_tool",
     "gen_ai.tool.call.arguments": "{\"goal\": \"research X\"}",
     "gen_ai.tool.call.id": "d1",
-    "gen_ai.tool.call.result": "found the answer",
+    "gen_ai.tool.call.result": "\"found the answer\"",
     "gen_ai.tool.name": "delegate_task",
     "gen_ai.tool.type": "function",
     "hermes.tool.outcome": "completed",

@@ -263,15 +263,15 @@ def redact_content(text: Any) -> Any:
     Content attributes are often JSON (``input.value`` with
     ``application/json``, ``gen_ai.*.messages``, a tool result). Redacting the
     serialised text can break it: Hermes's ``KEY=\\S+`` rule runs through an
-    escaped newline and the closing quote. A JSON object or array is therefore
-    parsed and redacted string by string, then serialised again, and only when
-    a string changed, so a document with nothing to mask comes back as the
-    same text. Values under credential-shaped keys keep their key in view.
+    escaped newline and the closing quote. A JSON object, array or string is
+    therefore parsed and redacted string by string, then serialised again, and
+    only when a string changed, so a document with nothing to mask comes back
+    as the same text. Values under credential-shaped keys keep their key in view.
     Anything else is redacted as text. Never raises.
     """
     if not isinstance(text, str) or not text:
         return text
-    if text.lstrip()[:1] in ("{", "["):
+    if text.lstrip()[:1] in ("{", "[", '"'):
         try:
             parsed = json.loads(text)
         except ValueError:

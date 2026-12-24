@@ -523,7 +523,7 @@ ROWS: Tuple[Row, ...] = (
         "hermes.turn: end",
         "turn",
         "string",
-        "Hermes' `turn_exit_reason` (`interrupted_by_user`, `guardrail_halt`, `context_compression_timeout`, `max_iterations_reached(n/m)` …), when reported. On a `hermes.turn.fork` root, where Hermes reports none, the plugin's own `fork_final_reply` · `fork_no_reply` · `fork_superseded` (how the root was closed, not why the fork's loop stopped)",
+        "Hermes' `turn_exit_reason` (`interrupted_by_user`, `guardrail_halt`, `context_compression_timeout`, `max_iterations_reached(n/m)` …), when reported. The plugin's own `swept_idle` on a root the [orphan sweep](/architecture/orphan-sweep) closed as `timed_out`: the turn was idle for the TTL, and may still resume in a new root. On a `hermes.turn.fork` root, where Hermes reports none, the plugin's own `fork_final_reply` · `fork_no_reply` · `fork_superseded` (how the root was closed, not why the fork's loop stopped)",
     ),
     Row(
         ("hermes.turn.tool_count", "hermes.turn.tools"),
@@ -986,11 +986,18 @@ ROWS: Tuple[Row, ...] = (
         "Tool args (JSON preview; **full** for `mcp_*` tools in `content_capture: full`)",
     ),
     Row(
-        ("output.value", "gen_ai.tool.call.result"),
+        ("output.value",),
         "execute_tool",
         "tool",
         "string",
         "Tool result preview",
+    ),
+    Row(
+        ("gen_ai.tool.call.result",),
+        "execute_tool",
+        "tool",
+        "string",
+        "Tool result as JSON: a plain-text result is a JSON string (preview; **full** for `mcp_*` tools in `content_capture: full`). Clipped plain text still parses; a clipped JSON result does not, so check `hermes.preview.result.truncated`",
     ),
     Row(
         (
@@ -998,11 +1005,13 @@ ROWS: Tuple[Row, ...] = (
             "hermes.preview.input.original_chars",
             "hermes.preview.output.truncated",
             "hermes.preview.output.original_chars",
+            "hermes.preview.result.truncated",
+            "hermes.preview.result.original_chars",
         ),
         "execute_tool",
         "content",
         "bool, int",
-        "Set only when the args or result preview was clipped: `true` and the original length (optional)",
+        "Set only when the args, result, or result-JSON preview was clipped: `true` and the original length (optional)",
     ),
     Row(
         ("hermes.tool.result.chars",),

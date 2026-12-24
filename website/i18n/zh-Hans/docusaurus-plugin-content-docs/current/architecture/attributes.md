@@ -53,7 +53,8 @@ description: "每个 span 上同时输出两套约定：gen_ai.*（Langfuse、Si
 | `tool.name` / `gen_ai.tool.name` | 工具名 |
 | `gen_ai.tool.call.id` | 模型给出的工具调用 id（也出现在拦截它的 `hermes.approval` span 上） |
 | `input.value` / `gen_ai.tool.call.arguments` | 参数（JSON 字符串） |
-| `output.value` / `gen_ai.tool.call.result` | 结果 |
+| `output.value` | 结果（文本） |
+| `gen_ai.tool.call.result` | 结果（JSON；纯文本会成为 JSON 字符串） |
 | `hermes.tool.target`、`hermes.tool.command`、`hermes.tool.outcome`、`hermes.skill.name` | 见[工具标识](/architecture/tool-identity) |
 
 ## 会话与轮次 {#session-and-turn}
