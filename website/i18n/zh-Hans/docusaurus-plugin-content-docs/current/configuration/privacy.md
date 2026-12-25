@@ -83,7 +83,8 @@ capture_error_message: false   # HERMES_OTEL_CAPTURE_ERROR_MESSAGE
 |---|---|
 | 脱敏器 | 在 Hermes 内运行时使用 Hermes 自己的 `agent.redact`。否则使用内置规则集：密钥前缀（`sk-…`、`ghp_…`、`AKIA…`）、`Bearer` / `Basic` 凭据、`Authorization`、`x-api-key`、`password=` 赋值，以及 `scheme://user:password@host` 中的密码。 |
 | 键值处理 | 在脱敏器之后运行。捕获自由文本中的键值对：`password=…`、`Password: …`、`api_key: …`、`client_secret = "…"`、`?token=…`、`x-api-key: …`。 |
-| 开关 | `security.redact_secrets: false` 或 `HERMES_REDACT_SECRETS=false` 同时关闭两者。这与 Hermes 用于自身日志的开关相同。 |
+| Bearer / Basic 处理 | 在脱敏器之后运行。捕获文本中任何位置的 `Bearer <token>` 和 `Basic <base64>`，而不仅限于 `Authorization` 头。Bearer 的值达到 8 个字符且字母与数字混合，或含有 20 个字符的连续片段时，视为令牌。Basic 的值能解码为 `user:password` 时视为凭据。此处理会保留“Bearer authentication”之类的短语；在 Hermes 之外使用的内置规则集则会一并遮盖。 |
+| 开关 | `security.redact_secrets: false` 或 `HERMES_REDACT_SECRETS=false` 会将它们全部关闭。这与 Hermes 用于自身日志的开关相同。 |
 | 属性 | `SENSITIVE_ATTRIBUTES`（`hermes_otel/semconv.py`）中的自由文本属性：`input.value`、`output.value`、`gen_ai.*.messages`、`gen_ai.system_instructions`、`gen_ai.tool.call.arguments` / `.result`、`hermes.tool.command` / `.target`、轮次汇总值、审批、人工输入、子智能体和看板文本、`error.message`、`exception.*` 和状态描述。id、模型名称、计数和枚举值从不改动。 |
 | JSON | JSON 值会被解析并逐个字符串脱敏，因此仍是有效的 JSON。凭据类键下的值（`{"api_key": "…"}`）总会被检查。 |
 | 预览 | 超过预览上限的文本先脱敏再截断，因此截断不会让密钥漏过。在 500 个字符处截断的命令、路径、URL 和错误文本也是如此。 |
