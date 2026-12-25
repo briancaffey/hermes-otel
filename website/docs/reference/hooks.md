@@ -238,6 +238,17 @@ Time to first chunk comes from `post_api_request`, which carries Hermes's own `s
 
 `transform_api_error_classification` fires before Hermes classifies the error, so there is no outcome to record. `transform_tool_result` carries the same result `post_tool_call` already records. `scripts/hook_audit/hook_audit.py` lists every skipped hook with its reason.
 
+Hermes 1.1.0 offers these six as well. The plugin does not register them, so Hermes sends it nothing for them.
+
+| Hook | When it fires | What it sends | Why it is skipped |
+|---|---|---|---|
+| `on_tool_start` | After a tool call is approved, right before the tool runs. | `tool_name`, `args` (final, after any plugin changed them), `task_id`, `session_id`, `conversation_id`, `tool_call_id`, `turn_id`, `api_request_id`, `middleware_trace` | `pre_tool_call` already opens the span and `post_tool_call` closes it. |
+| `llm_http_response` | When the headers of a model response arrive. Once per HTTP response, including errors the provider SDK retries itself. | `status_code`, `get_header(name)` | It has no session or call id, so it cannot be matched to a span by id. It runs inline on the request, and headers can hold credentials. |
+| `on_steer_drained` | When a running turn picks up text sent with `/steer`. | `session_id`, `turn_id`, `platform`, `text`, `stage` (`before_request` or `after_tools`) | The text is already in the messages of the next `pre_api_request`. |
+| `on_session_prompt` | In the gateway, when a session opens a prompt for a person: an approval, a `clarify` question, a password, a secret or a password-manager prompt. | `session_id`, `kind`, `prompt_id`, `execution_generation`, `params` (the prompt, redacted by Hermes) | The approval and `on_human_input_*` hooks already record approvals, `clarify` questions and terminal password prompts. Secret and password-manager prompts are not recorded. |
+| `on_session_prompt_settled` | When that prompt closes. | `session_id`, `kind`, `prompt_id`, `execution_generation`, `reason`. Never the answer. | It only closes `on_session_prompt`. |
+| `pre_background_review` | Before an automatic memory or skill review sends its first request. | `model`, `provider`, `routed`, `parent_model`, `parent_provider`, `review_memory`, `session_id`, `platform` | It lets a plugin skip part of the review. There is no outcome to record yet. |
+
 ## Hook → span mapping
 
 ```text

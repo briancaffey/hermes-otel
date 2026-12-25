@@ -59,6 +59,10 @@ A failed provider call ends its `chat` span with `ERROR` through the `api_reques
 
 Only API failures are `ERROR`. Tool `timeout` and `blocked` outcomes stay `OK`, so they do not inflate error rates.
 
+## Retries inside the provider SDK are not visible
+
+The provider's SDK can retry a failed request by itself, for example after a 502. Hermes reports the whole exchange as one call, so the trace shows one `chat` span with no error, and its duration includes the failed attempt. Retries that Hermes makes itself each get their own span.
+
 ## Sampling is head-based
 
 `ParentBased(TraceIdRatioBased(rate))` decides at the root. There is no tail sampling. To keep error or slow traces, run an [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/) with a `tail_sampling` processor. See [Sampling](/configuration/sampling).

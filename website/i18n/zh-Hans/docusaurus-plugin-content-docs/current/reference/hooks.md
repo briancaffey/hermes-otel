@@ -238,6 +238,17 @@ span 名称及其组成的树见 [span 层级](/architecture/span-hierarchy)。�
 
 `transform_api_error_classification` 在 Hermes 对错误分类之前触发，因此没有可记录的结果。`transform_tool_result` 携带的结果与 `post_tool_call` 已记录的相同。`scripts/hook_audit/hook_audit.py` 列出了每个被跳过的钩子及其原因。
 
+Hermes 1.1.0 还提供以下六个钩子。插件不注册它们，因此 Hermes 不会为它们向插件发送任何内容。
+
+| 钩子 | 触发时机 | 发送的内容 | 跳过的原因 |
+|---|---|---|---|
+| `on_tool_start` | 工具调用获批之后、工具运行之前。 | `tool_name`、`args`（最终参数，即插件修改之后的参数）、`task_id`、`session_id`、`conversation_id`、`tool_call_id`、`turn_id`、`api_request_id`、`middleware_trace` | `pre_tool_call` 已经打开 span，`post_tool_call` 将其关闭。 |
+| `llm_http_response` | 模型响应的响应头到达时。每个 HTTP 响应触发一次，包括提供商 SDK 自行重试的错误。 | `status_code`、`get_header(name)` | 它没有会话或调用 id，因此无法按 id 对应到 span。它在请求中内联运行，而且响应头可能包含凭据。 |
+| `on_steer_drained` | 运行中的轮次取用通过 `/steer` 发送的文本时。 | `session_id`、`turn_id`、`platform`、`text`、`stage`（`before_request` 或 `after_tools`） | 该文本已包含在下一个 `pre_api_request` 的消息中。 |
+| `on_session_prompt` | 在 gateway 中，会话向人打开提示时：审批、`clarify` 问题、密码、密钥或密码管理器提示。 | `session_id`、`kind`、`prompt_id`、`execution_generation`、`params`（提示内容，由 Hermes 脱敏） | 审批钩子和 `on_human_input_*` 已经记录审批、`clarify` 问题和终端密码提示。密钥和密码管理器提示不会被记录。 |
+| `on_session_prompt_settled` | 该提示关闭时。 | `session_id`、`kind`、`prompt_id`、`execution_generation`、`reason`。从不包含答案。 | 它只用于关闭 `on_session_prompt`。 |
+| `pre_background_review` | 自动的记忆或技能回顾发送第一个请求之前。 | `model`、`provider`、`routed`、`parent_model`、`parent_provider`、`review_memory`、`session_id`、`platform` | 它让插件可以跳过部分回顾。此时还没有可记录的结果。 |
+
 ## 钩子 → span 映射 {#hook--span-mapping}
 
 ```text
