@@ -59,6 +59,10 @@ Hermes 在同一进程中运行委派的子智能体，因此子智能体的会�
 
 只有 API 失败是 `ERROR`。工具的 `timeout` 和 `blocked` 结果保持 `OK`，因此不会抬高错误率。
 
+## 提供商 SDK 内部的重试不可见 {#retries-inside-the-provider-sdk-are-not-visible}
+
+提供商的 SDK 可能自行重试失败的请求，例如在收到 502 之后。Hermes 把整个过程报告为一次调用，因此 trace 只显示一个没有错误的 `chat` span，其时长包含失败的那次尝试。Hermes 自己发起的重试各有自己的 span。
+
 ## 采样是头部采样 {#sampling-is-head-based}
 
 `ParentBased(TraceIdRatioBased(rate))` 在根 span 处决定。没有尾部采样。要保留出错或慢的 trace，请运行带 `tail_sampling` 处理器的 [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/)。见[采样](/configuration/sampling)。
