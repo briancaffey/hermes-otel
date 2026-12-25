@@ -13,7 +13,7 @@ from .. import log_events as EV
 from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import is_json, result_to_json, serialize_full, truncate_string
-from ..redaction import clip_redacted, redact_text
+from ..redaction import clip_redacted, redact_text, truncate_redacted
 from ._common import (
     _emit_event,
     _fail_open,
@@ -571,9 +571,9 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
     # Richer identity — hermes.tool.* (opt-in namespace)
     target, command = resolve_tool_identity(args)
     if target:
-        attributes["hermes.tool.target"] = truncate_string(target, 500)
+        attributes["hermes.tool.target"] = truncate_redacted(target, 500)
     if command:
-        attributes["hermes.tool.command"] = truncate_string(command, 500)
+        attributes["hermes.tool.command"] = truncate_redacted(command, 500)
     skill, skill_source = detect_skill(tool_name, args)
     if skill:
         attributes["hermes.skill.name"] = skill
@@ -724,7 +724,7 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
     has_error = outcome == "error"
     error_msg = ""
     if has_error:
-        error_msg = truncate_string(_error_text(result_json), 500) or ""
+        error_msg = truncate_redacted(_error_text(result_json), 500) or ""
         if error_msg:
             attributes["error.message"] = error_msg
 

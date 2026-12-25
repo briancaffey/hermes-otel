@@ -19,6 +19,7 @@ from ..helpers import (
     package_version,
     truncate_string,
 )
+from ..redaction import join_redacted
 from ..session_state import TurnSummary
 
 _DEFAULT_AGENT_NAME = DEFAULT_SERVICE_NAME
@@ -471,9 +472,9 @@ def _summary_attributes(summary: TurnSummary) -> Dict[str, Any]:
         attrs["hermes.turn.tool_count"] = len(summary.tool_names)
         attrs["hermes.turn.tools"] = clip_joined(sorted(summary.tool_names), ",")
     if summary.tool_targets:
-        attrs["hermes.turn.tool_targets"] = clip_joined(summary.tool_targets, "|")
+        attrs["hermes.turn.tool_targets"] = join_redacted(summary.tool_targets, "|")
     if summary.tool_commands:
-        attrs["hermes.turn.tool_commands"] = clip_joined(summary.tool_commands, "|")
+        attrs["hermes.turn.tool_commands"] = join_redacted(summary.tool_commands, "|")
     if summary.tool_outcomes:
         attrs["hermes.turn.tool_outcomes"] = clip_joined(sorted(summary.tool_outcomes), ",")
     if summary.skill_names:

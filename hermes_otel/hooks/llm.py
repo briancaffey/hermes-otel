@@ -20,6 +20,7 @@ from ..debug_utils import debug_log
 from ..genai_messages import output_message_json
 from ..helpers import truncate_string
 from ..instruments import COMPAT_SESSION_LABEL
+from ..redaction import truncate_redacted
 from ..semconv import CALL_ROLE_PRIMARY, TURN_IO_PREFIXES
 from ..span_tracker import logical_key, turn_key
 from ._common import (
@@ -589,7 +590,7 @@ def on_api_request_error(
         error = {"type": type(error).__name__, "message": str(error)}
     error = as_dict(error)
     error_type = truncate_string(error.get("type"), _ID_MAX) if error.get("type") else ""
-    error_message = truncate_string(error.get("message") or reason, 500)
+    error_message = truncate_redacted(error.get("message") or reason, 500)
     status_class = http_status_class(status_code)
     is_retryable = coerce_bool(retryable)
 

@@ -49,7 +49,7 @@ At startup the plugin logs:
 
 ## Tool commands, targets and error text {#tool-commands-targets-and-error-text}
 
-`content_capture: off` does **not** remove three kinds of text, because they make a trace debuggable: the shell command (`hermes.tool.command`), the file path or URL (`hermes.tool.target`) and error text. They are clipped to 500 characters and pass through secret redaction. They can still name a customer or quote their data. Three settings remove them, in any `content_capture` mode:
+`content_capture: off` does **not** remove three kinds of text, because they make a trace debuggable: the shell command (`hermes.tool.command`), the file path or URL (`hermes.tool.target`) and error text. They pass through secret redaction and are clipped to 500 characters. They can still name a customer or quote their data. Three settings remove them, in any `content_capture` mode:
 
 ```yaml
 capture_tool_command: false    # HERMES_OTEL_CAPTURE_TOOL_COMMAND
@@ -86,7 +86,7 @@ Whatever `content_capture` lets through is redacted before it leaves the process
 | Switch | `security.redact_secrets: false` or `HERMES_REDACT_SECRETS=false` turns both off. This is the same switch Hermes uses for its own logs. |
 | Attributes | The free-text attributes in `SENSITIVE_ATTRIBUTES` (`hermes_otel/semconv.py`): `input.value`, `output.value`, `gen_ai.*.messages`, `gen_ai.system_instructions`, `gen_ai.tool.call.arguments` / `.result`, `hermes.tool.command` / `.target`, the turn roll-ups, approval, human-input, sub-agent and kanban text, `error.message`, `exception.*` and the status description. Ids, model names, counts and enums are never changed. |
 | JSON | A JSON value is parsed and redacted string by string, so it stays valid JSON. A value under a credential-like key (`{"api_key": "…"}`) is always checked. |
-| Previews | Text longer than its preview limit is redacted before it is cut, so a cut cannot hide a secret. |
+| Previews | Text longer than its preview limit is redacted before it is cut, so a cut cannot hide a secret. Commands, paths, URLs and error text, cut at 500 characters, work the same way. |
 
 How the key/value pass decides:
 
