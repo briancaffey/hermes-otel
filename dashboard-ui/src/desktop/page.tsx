@@ -7,12 +7,13 @@ import { Codicon, cn, pluginSettingsHref, useValue } from "@hermes/plugin-sdk";
 import { host } from "@hermes/plugin-sdk";
 
 import { fmtInt } from "../core/lib";
+import { LOOKBACKS } from "../core/params";
 
 import { AgentPicker } from "./agent-picker";
 import { refreshAll, useLiveStatus, useScope } from "./data";
 import { PLUGIN_ID } from "./host";
-import { $fullScreen, $heldAgent, $openTrace, $pageOpen, $paused, $prefs, showView, $view, VIEWS, type ViewId } from "./state";
-import { IconButton, SourcePicker, StateDot } from "./ui";
+import { $fullScreen, $heldAgent, $openTrace, $pageOpen, $paused, $prefs, $range, setRange, showView, $view, VIEWS, type ViewId } from "./state";
+import { IconButton, Pick, SourcePicker, StateDot } from "./ui";
 import { AboutView } from "./views/about";
 import { LiveView } from "./views/live";
 import { LogsView } from "./views/logs";
@@ -20,6 +21,9 @@ import { MetricsView } from "./views/metrics";
 import { SessionsView } from "./views/sessions";
 import { SetupView } from "./views/setup";
 import { TracesView } from "./views/traces";
+
+/** The views that read a time range; the others (Setup, About) show no range control. */
+const RANGED: ViewId[] = ["live", "traces", "sessions", "metrics", "logs"];
 
 const VIEW: Record<ViewId, () => React.ReactNode> = {
   live: () => <LiveView />,
@@ -79,6 +83,7 @@ export function Page() {
   });
   const view: ViewId = started && stored in VIEW ? stored : "live";
   const need = NEEDS[view];
+  const range = useValue($range);
   // A trace open full screen takes the page: the header and the tabs come back when it closes.
   const fullScreen = useValue($fullScreen);
   const openTrace = useValue($openTrace);
@@ -118,6 +123,18 @@ export function Page() {
             {v.label}
           </button>
         ))}
+        <span className="ho-spacer" />
+        {RANGED.includes(view) ? (
+          <span className="ho-range">
+            <Pick
+              value={String(range)}
+              onChange={(v) => setRange(Number(v))}
+              options={LOOKBACKS.map((l) => ({ value: String(l.hours), label: `Last ${l.label}` }))}
+              label="Time range"
+              width={96}
+            />
+          </span>
+        ) : null}
       </nav>
       <div key={scope} className="ho-body" role="tabpanel" aria-label={VIEWS.find((v) => v.id === view)?.label}>
         {VIEW[view]()}

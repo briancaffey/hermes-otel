@@ -3,7 +3,21 @@ import React, { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Page } from "../../src/desktop/page";
-import { $agent, $fullScreen, $openTrace, $paused, $prefs, $view, DEFAULT_PREFS, openTrace } from "../../src/desktop/state";
+import {
+  $agent,
+  $explorer,
+  $fullScreen,
+  $logFilters,
+  $openTrace,
+  $paused,
+  $prefs,
+  $range,
+  $traceFilters,
+  $view,
+  DEFAULT_PREFS,
+  openTrace,
+  setRange,
+} from "../../src/desktop/state";
 import { serve } from "../desktop-harness";
 import { LIVE_STATUS, STATUS, liveSpan, liveTrace } from "./fixtures";
 import { click, mount, type Mounted } from "./mount";
@@ -107,5 +121,30 @@ describe("Live view", () => {
     serve({ ...ROUTES, "/local/traces": new Error('503: {"detail":"store busy","kind":"backend"}') });
     page = await mount(<Page />);
     expect(page.el.querySelector("[role=alert]")?.textContent).toContain("store busy");
+  });
+});
+
+describe("the page's time range", () => {
+  afterEach(() => setRange(1));
+
+  it("is one choice that every view reads, whichever side changes it", () => {
+    setRange(6);
+    expect($traceFilters.get().lookback).toBe(6);
+    expect($logFilters.get().lookback).toBe(6);
+    expect($explorer.get().range).toMatchObject({ hours: 6, bucket: 300 });
+    // A link that opens a trace's log lines widens the logs' range: the page's range follows.
+    $logFilters.set({ ...$logFilters.get(), lookback: 24 });
+    expect($range.get()).toBe(24);
+    expect($traceFilters.get().lookback).toBe(24);
+  });
+
+  it("sits at the end of the view tabs on the views that have a range, and nowhere else", async () => {
+    serve({ "/status": STATUS, "/local/status": LIVE_STATUS, "/local/traces": { traces: [] } });
+    page = await mount(<Page />);
+    const picker = () => page!.el.querySelector(".ho-tabs .ho-range");
+    expect(picker()).not.toBeNull();
+    expect(page.el.querySelectorAll('[aria-label="Lookback"]').length).toBe(0);
+    await click(page, "About");
+    expect(picker()).toBeNull();
   });
 });

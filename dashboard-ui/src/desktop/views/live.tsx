@@ -7,18 +7,19 @@ import { Switch, useValue } from "@hermes/plugin-sdk";
 
 import { fmtCost, fmtInt, isMcpTraffic, type Kind } from "../../core/lib";
 import { BUCKETS, BUCKET_S, activityBuckets, deriveStats } from "../../core/live-stats";
-import { LOCAL } from "../../core/params";
+import { LOCAL, lookbackLabel } from "../../core/params";
 
-import { RECENT_HOURS, RECENT_TURNS, fault, useLiveStatus, useRecentTurns } from "../data";
+import { RECENT_TURNS, fault, useLiveStatus, useRecentTurns } from "../data";
 import { TraceInspector } from "../inspector";
 import { TurnRow } from "../rows";
-import { $openTrace, $prefs, closeTrace, openTrace, setPref } from "../state";
+import { $openTrace, $prefs, $range, closeTrace, openTrace, setPref } from "../state";
 import { Bars, Blank, Busy, Fault, KindDot, Split, Stat } from "../ui";
 
 export function LiveView() {
   const status = useLiveStatus();
   const storeOff = status.data?.live === false;
-  const turns = useRecentTurns(!storeOff);
+  const hours = useValue($range);
+  const turns = useRecentTurns(!storeOff, hours);
   const open = useValue($openTrace);
   const { showPings } = useValue($prefs);
 
@@ -68,7 +69,7 @@ export function LiveView() {
       ) : null}
       <div className="ho-list-caption">
         <span>
-          Last {RECENT_HOURS} h, newest {RECENT_TURNS} turns
+          Last {lookbackLabel(hours)}, newest {RECENT_TURNS} turns
         </span>
         <span className="ho-spacer" />
         <label className="ho-inline-toggle">

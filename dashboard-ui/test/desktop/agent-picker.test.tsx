@@ -10,6 +10,7 @@ import { groupAgents, sameAgent, sidebarKey } from "../../src/desktop/agents";
 import { api } from "../../src/desktop/host";
 import { $agent, $pageOpen, $prefs, DEFAULT_PREFS, revealTrace } from "../../src/desktop/state";
 import { serve } from "../desktop-harness";
+import { liveTrace } from "./fixtures";
 import { mount, type Mounted } from "./mount";
 
 const ROSTER = {
@@ -68,6 +69,26 @@ describe("agent picker", () => {
     $pageOpen.set(true);
     await api("/status").catch(() => undefined);
     expect(bridge).not.toHaveBeenCalled();
+  });
+
+  it("shows each agent's turns and failures over the page's range, and a dash where the plugin does not answer", async () => {
+    const bridge = vi.fn(async ({ path, profile }: any) => {
+      expect(path).toContain("/api/plugins/hermes_otel/local/traces?lookback_hours=1");
+      if (profile === "director")
+        return {
+          traces: [liveTrace({ traceId: "a" }), liveTrace({ traceId: "b", error: true }), liveTrace({ traceId: "c", rootName: "MCP send server/discover" })],
+        };
+      if (profile === "default") return { traces: [] };
+      throw new Error("404: Not Found");
+    });
+    (globalThis as any).hermesDesktop = { api: bridge };
+    await open();
+    await click(view!.el.querySelector<HTMLButtonElement>(".ho-agent-chip")!);
+    expect(row("director").querySelector(".ho-agent-count")?.textContent).toBe("2 turns · 1 failed");
+    expect(row("Hermes").querySelector(".ho-agent-count")?.textContent).toBe("no turns");
+    expect(row("minimal").querySelector(".ho-agent-count")?.textContent?.trim()).toBe("–");
+    expect(view!.text()).toContain("Turns in the last 1h");
+    delete (globalThis as any).hermesDesktop;
   });
 
   it("draws each agent with its own avatar", async () => {

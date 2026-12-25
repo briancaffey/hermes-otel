@@ -237,8 +237,21 @@ export const SelectItem = ({ value, children, disabled }: any) => (
   </option>
 );
 
-export const Popover = ({ children }: any) => <>{children}</>;
-export const PopoverTrigger = ({ children }: any) => <>{children}</>;
+// The content is always rendered, so a test reads a menu without opening it; a
+// controlled popover still hears its trigger, for code that loads on open.
+const PopoverControl = React.createContext<{ open?: boolean; onOpenChange?: (open: boolean) => void }>({});
+export const Popover = ({ children, open, onOpenChange }: any) => <PopoverControl.Provider value={{ open, onOpenChange }}>{children}</PopoverControl.Provider>;
+export const PopoverTrigger = ({ children }: any) => {
+  const control = React.useContext(PopoverControl);
+  if (!control.onOpenChange || !React.isValidElement(children)) return <>{children}</>;
+  const child = children as React.ReactElement<any>;
+  return React.cloneElement(child, {
+    onClick: (e: unknown) => {
+      child.props.onClick?.(e);
+      control.onOpenChange?.(!control.open);
+    },
+  });
+};
 export const PopoverContent = plain("div");
 export const DropdownMenu = ({ children }: any) => <>{children}</>;
 export const DropdownMenuTrigger = ({ children }: any) => <>{children}</>;

@@ -7,19 +7,17 @@ import * as React from "react";
 import { Button, useValue } from "@hermes/plugin-sdk";
 
 import { fmtInt, groupBySession, isMcpTraffic, type SessionRow } from "../../core/lib";
-import { DEFAULT_FILTERS, LOOKBACKS, lookbackLabel } from "../../core/params";
+import { DEFAULT_FILTERS, lookbackLabel } from "../../core/params";
 
 import { fault, useLiveStatus, useSourceInfo } from "../data";
-import { $openSession, $prefs, closeTrace } from "../state";
+import { $openSession, $prefs, $range, closeTrace } from "../state";
 import { SearchFooter } from "../traces/footer";
 import { sourceNotice } from "../traces/notice";
 import { PAGE, useTraceSearch, type TraceSearch } from "../traces/search";
 import { SessionDetail } from "../traces/session-detail";
 import { SessionListRow } from "../traces/session-row";
 import { useLiveSessions } from "../traces/sessions-data";
-import { Blank, Busy, Fault, Pick, Split, Toolbar } from "../ui";
-
-const DEFAULT_LOOKBACK = 24;
+import { Blank, Busy, Fault, Split, Toolbar } from "../ui";
 
 function openSession(session: string): void {
   closeTrace();
@@ -133,7 +131,7 @@ export function SessionsView() {
   const live = useLiveStatus();
   const openId = useValue($openSession);
   const { showPings } = useValue($prefs);
-  const [lookback, setLookback] = React.useState(DEFAULT_LOOKBACK);
+  const lookback = useValue($range);
   const notice = sourceNotice(info, live.data);
 
   const liveList = useLiveList(lookback, !notice && info.isLocal);
@@ -146,13 +144,6 @@ export function SessionsView() {
   const list = (
     <>
       <Toolbar>
-        <Pick
-          value={String(lookback)}
-          onChange={(v) => setLookback(Number(v))}
-          options={LOOKBACKS.map((l) => ({ value: String(l.hours), label: `Last ${l.label}` }))}
-          label="Lookback"
-          width={96}
-        />
         <span className="ho-muted">{info.isLocal ? "Whole sessions from the local store" : "Grouped from trace search results"}</span>
       </Toolbar>
       {notice ||

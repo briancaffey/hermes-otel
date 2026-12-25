@@ -20,8 +20,11 @@ import {
   type AgentTarget,
   type RosterAgent,
 } from "./agents";
-import { useAgents, useFocusedAgent } from "./data";
-import { $agent, $prefs } from "./state";
+import { lookbackLabel } from "../core/params";
+import { fmtInt } from "../core/lib";
+
+import { useAgentCount, useAgents, useFocusedAgent } from "./data";
+import { $agent, $prefs, $range } from "./state";
 
 /** The agent's avatar as the chat list draws it. A Desktop without the component gets a plain dot. */
 function Avatar({ agent, size }: { agent: AgentTarget; size: number }) {
@@ -37,13 +40,48 @@ function Avatar({ agent, size }: { agent: AgentTarget; size: number }) {
   );
 }
 
-function AgentRow({ agent, current, note, onPick }: { agent: RosterAgent; current: boolean; note?: string; onPick: () => void }) {
+/** An agent's turns over the range: "12 turns", "12 turns · 2 failed", or a dash when its plugin did not answer. */
+function Count({ agent, hours, enabled }: { agent: RosterAgent; hours: number; enabled: boolean }) {
+  const q = useAgentCount(agent, hours, enabled);
+  const count = q.data;
+  if (q.isError) {
+    return (
+      <span className="ho-agent-count" title="hermes-otel did not answer on this agent">
+        –
+      </span>
+    );
+  }
+  if (!count) return <span className="ho-agent-count" />;
+  const turns = `${fmtInt(count.turns)}${count.capped ? "+" : ""}`;
+  return (
+    <span className="ho-agent-count">
+      {count.running ? <span className="ho-state-dot ho-state-running" aria-label="a turn is running" /> : null}
+      {count.turns ? `${turns} turn${count.turns === 1 ? "" : "s"}` : "no turns"}
+      {count.failed ? <span className="ho-agent-count-failed"> · {fmtInt(count.failed)} failed</span> : null}
+    </span>
+  );
+}
+
+function AgentRow({
+  agent,
+  current,
+  note,
+  counts,
+  onPick,
+}: {
+  agent: RosterAgent;
+  current: boolean;
+  note?: string;
+  counts: { hours: number; enabled: boolean };
+  onPick: () => void;
+}) {
   const off = agent.reachable === false;
   return (
     <button type="button" role="option" aria-selected={current} disabled={off} className="ho-agent-row" onClick={onPick}>
       <Avatar agent={agent} size={18} />
       <span className="ho-agent-name">{agentName(agent)}</span>
       <span className="ho-agent-sub">{off ? "not served" : note || agent.profileMetadata?.title || ""}</span>
+      {off ? null : <Count agent={agent} {...counts} />}
       {current ? <Codicon name="check" /> : null}
     </button>
   );
@@ -61,6 +99,8 @@ export function AgentPicker() {
   // Read when the menu opens: the chat list may have hidden or shown an agent since.
   const hiddenKeys = React.useMemo(() => readHiddenKeys(), [open]);
   const { groups, hidden } = groupAgents(roster, hiddenKeys);
+  const hours = useValue($range);
+  const counts = { hours, enabled: enabled && open };
   const showing = held ?? focused;
   const shown = findAgent(roster, showing) ?? showing;
   const heldHidden = !!held && hiddenKeys.includes(sidebarKey(held));
@@ -107,6 +147,7 @@ export function AgentPicker() {
         </PopoverTrigger>
         <PopoverContent align="start" variant="menu" className="ho-agent-menu">
           <div role="listbox" aria-label="Agent whose telemetry this page shows">
+            <div className="ho-agent-menu-note">Turns in the last {lookbackLabel(hours)}</div>
             <button type="button" role="option" aria-selected={!held} className="ho-agent-row" onClick={() => pick(null)}>
               <Codicon name="comment-discussion" className="ho-agent-follow-icon" />
               <span className="ho-agent-name">Follow the chat in focus</span>
@@ -123,7 +164,7 @@ export function AgentPicker() {
                   </span>
                 </div>
                 {agents.map((a) => (
-                  <AgentRow key={sidebarKey(a) + a.profile} agent={a} current={sameAgent(held, a)} onPick={() => pick(a)} />
+                  <AgentRow key={sidebarKey(a) + a.profile} agent={a} current={sameAgent(held, a)} counts={counts} onPick={() => pick(a)} />
                 ))}
               </div>
             ))}
@@ -147,6 +188,7 @@ export function AgentPicker() {
                         agent={a}
                         current={sameAgent(held, a)}
                         note={machineName(a.connectionId, a.connectionLabel)}
+                        counts={counts}
                         onPick={() => pick(a)}
                       />
                     ))

@@ -12,10 +12,10 @@ import { LOCAL, normalizeSource } from "../core/params";
 import { LOCAL_FILTERS, backendUsable, localReadable, type BackendInfo, type Need, type SourceStatus } from "../core/sources";
 import { detailFromBackend, detailFromLive, rowForTraceId, type TraceDetail } from "../core/trace-detail";
 import type { LiveTrace, TraceRow } from "../core/lib";
-import { findRoot } from "../core/lib";
+import { findRoot, isMcpTraffic, rowFromLive } from "../core/lib";
 
-import type { AgentTarget, Roster } from "./agents";
-import { PLUGIN_ID, client, listAgents } from "./host";
+import { sidebarKey, type AgentTarget, type Roster, type RosterAgent } from "./agents";
+import { PLUGIN_ID, apiOf, client, listAgents } from "./host";
 import { $heldAgent, $paused, $prefs, $source } from "./state";
 
 // Stands in for a host atom an older Desktop does not publish.
@@ -47,6 +47,46 @@ export function refreshAll(): void {
   void queryClient.invalidateQueries({ queryKey: [PLUGIN_ID] });
 }
 
+/** What one agent did over the page's range, for its row in the agent menu. */
+export type AgentCount = { turns: number; failed: number; running: boolean; capped: boolean };
+const COUNT_LIMIT = 200;
+
+/** `sidebarKey` plus the profile: one key per row of the menu. */
+export function agentKey(a: AgentTarget): string {
+  return `${sidebarKey(a)}:${a.profile}`;
+}
+
+/**
+ * Turns and failures of one agent over the last `hours`, read from its own
+ * local store while the menu is open. Each row asks for itself, so an agent
+ * that is slow or away holds up no other row; one that does not answer in
+ * `COUNT_WAIT_MS` (no hermes-otel there, store off, machine away) is an error.
+ */
+const COUNT_WAIT_MS = 8000;
+export function useAgentCount(agent: RosterAgent, hours: number, enabled: boolean) {
+  return useQuery<AgentCount>({
+    queryKey: [PLUGIN_ID, "agent-count", agentKey(agent), hours],
+    queryFn: async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("no answer")), COUNT_WAIT_MS);
+      });
+      try {
+        const r = await Promise.race([apiOf(agent, "/local/traces", { lookback_hours: hours, limit: COUNT_LIMIT }), late]);
+        const all: TraceRow[] = (r?.traces || []).map(rowFromLive);
+        const rows = all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+        return { turns: rows.length, failed: rows.filter((t) => t.error).length, running: rows.some((t) => t.partial), capped: all.length >= COUNT_LIMIT };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    enabled,
+    // An agent without the plugin answers with an error that the app writes to its log: ask again at most once a minute.
+    staleTime: 60_000,
+    retry: 0,
+  });
+}
+
 /** The refresh interval of a live view: off while paused. */
 export function usePollMs(): number | false {
   const paused = useValue($paused);
@@ -54,16 +94,16 @@ export function usePollMs(): number | false {
   return paused ? false : Math.max(1, prefs.pollSeconds) * 1000;
 }
 
-/** The Live view's window: the newest `RECENT_TURNS` turns of the last `RECENT_HOURS` hours. */
+/** The status bar's window: the newest `RECENT_TURNS` turns of the last `RECENT_HOURS` hours. The Live view reads the page's range instead. */
 export const RECENT_HOURS = 1;
 export const RECENT_TURNS = 50;
 
-/** The newest turns of the last hour from the local store, refreshed while not paused. One cache entry for every surface that shows them. */
-export function useRecentTurns(enabled: boolean) {
+/** The newest turns of the last `hours` from the local store, refreshed while not paused. One cache entry per range for every surface that shows them. */
+export function useRecentTurns(enabled: boolean, hours: number = RECENT_HOURS) {
   const scope = useScope();
   return useQuery<TraceRow[]>({
-    queryKey: [...scope, "live-recent", RECENT_HOURS, RECENT_TURNS],
-    queryFn: () => client.liveRecent(RECENT_HOURS, RECENT_TURNS),
+    queryKey: [...scope, "live-recent", hours, RECENT_TURNS],
+    queryFn: () => client.liveRecent(hours, RECENT_TURNS),
     enabled,
     refetchInterval: usePollMs(),
     staleTime: 0,

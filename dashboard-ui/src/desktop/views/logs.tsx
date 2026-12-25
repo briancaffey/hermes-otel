@@ -16,7 +16,6 @@ import { logPageNote, logsSpan, type LogRec } from "../../core/logs-lib";
 import {
   DEFAULT_LOG_PAGE,
   LOG_PAGE_SIZES,
-  LOOKBACKS,
   logFiltersAround,
   logFiltersForEvent,
   logFiltersForSession,
@@ -193,13 +192,6 @@ export function LogsView() {
       <Toolbar>
         <SearchField placeholder="Search messages" value={text} onChange={setText} onClear={() => setText("")} aria-label="Search log messages" />
         <LevelControl value={filters.minLevel} onChange={(minLevel) => apply({ ...filters, minLevel })} />
-        <Pick
-          value={String(filters.lookback)}
-          onChange={(v) => apply({ ...filters, lookback: Number(v) })}
-          options={LOOKBACKS.map((l) => ({ value: String(l.hours), label: l.label }))}
-          label="Lookback"
-          width={72}
-        />
         <FiltersPopover filters={filters} loggers={loggers.data || []} onApply={apply} times={times} onTimes={setTimes} />
         <Spacer />
         <IconButton codicon="word-wrap" label={wrap ? "Do not wrap long lines" : "Wrap long lines"} active={wrap} onClick={() => setWrap(!wrap)} />

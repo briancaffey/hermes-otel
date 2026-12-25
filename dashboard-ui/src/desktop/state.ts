@@ -94,6 +94,28 @@ export const $traceFilters = atom<TraceFilters>(DEFAULT_FILTERS);
 export const $logFilters = atom<LogFilters>(DEFAULT_LOG_FILTERS);
 export const $explorer = atom<ExplorerState>({ range: RANGES[1], instrument: "", groupBy: "", agg: "sum" });
 
+/**
+ * The time range every view reads: the last N hours, one of `LOOKBACKS`. It is
+ * chosen in one place (the right end of the view tabs) and kept across
+ * restarts. The trace filters, the log filters and the metrics explorer each
+ * carry their own copy of it, because their queries are built from those
+ * objects; the listeners below keep the copies and this atom equal, whichever
+ * side changes (a link that opens the logs of a trace widens the range too).
+ */
+export const $range = persisted<number>("range", DEFAULT_FILTERS.lookback);
+export function setRange(hours: number): void {
+  if ($range.get() !== hours) $range.set(hours);
+}
+$range.subscribe((hours: number) => {
+  if ($traceFilters.get().lookback !== hours) $traceFilters.set({ ...$traceFilters.get(), lookback: hours });
+  if ($logFilters.get().lookback !== hours) $logFilters.set({ ...$logFilters.get(), lookback: hours });
+  const range = RANGES.find((r) => r.hours === hours);
+  if (range && $explorer.get().range.hours !== hours) $explorer.set({ ...$explorer.get(), range });
+});
+$traceFilters.listen((f: TraceFilters) => setRange(f.lookback));
+$logFilters.listen((f: LogFilters) => setRange(f.lookback));
+$explorer.listen((e: ExplorerState) => setRange(e.range.hours));
+
 // ── actions ────────────────────────────────────────────────────────────────
 
 export function showView(view: ViewId): void {

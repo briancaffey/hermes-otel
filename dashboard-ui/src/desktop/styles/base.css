@@ -170,7 +170,7 @@
 /* The menu takes the app's own menu surface (the popover's "menu" variant);
    only its size and rows are the plugin's. */
 .ho-agent-menu {
-  width: 272px;
+  width: 320px;
   max-height: 60vh;
   overflow-y: auto;
   font-size: 12px;
@@ -265,6 +265,38 @@
   margin: 0;
   padding: 8px;
   font-size: 11px;
+}
+
+/* An agent's turns over the page's range, at the right of its menu row. */
+.ho-agent-menu-note {
+  padding: 2px 8px 0;
+  color: var(--ho-text-3);
+  font-size: 10px;
+  text-align: right;
+}
+
+.ho-agent-count {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  min-width: 12px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ho-agent-count-failed {
+  color: var(--ho-bad);
+}
+
+/* The one time range of the page, at the right end of the view tabs. */
+.ho-range {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  align-self: center;
+  padding-bottom: 4px;
 }
 
 /* The label with the button that lets go of a held agent beside it. */

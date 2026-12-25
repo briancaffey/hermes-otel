@@ -73,20 +73,25 @@ function unwrap(e: unknown): Error {
   return err;
 }
 
+/**
+ * GET one of the plugin's routes on a named agent. `ctx.rest` always goes to
+ * the agent of the chat in focus, so any other agent is reached through the
+ * app's own request bridge, which takes a route.
+ */
+export function apiOf(agent: AgentTarget, path: string, params?: ApiParams): Promise<any> {
+  const bridge = (globalThis as any).hermesDesktop?.api;
+  if (!bridge) return Promise.reject(new Error("This Hermes Desktop cannot read another agent's plugin. Follow the chat in focus instead."));
+  return Promise.resolve(
+    bridge({ path: `/api/plugins/${PLUGIN_ID}${path}${queryString(params)}`, profile: agent.profile, connectionId: agent.connectionId })
+  ).catch((e: unknown) => {
+    throw unwrap(e);
+  });
+}
+
 /** GET one of the plugin's routes (`/api/plugins/hermes_otel/<path>` on the active profile's backend). */
 export function api(path: string, params?: ApiParams): Promise<any> {
   if (!ctx) return Promise.reject(new Error("The OpenTelemetry plugin is not loaded"));
-  if (held) {
-    // `ctx.rest` always goes to the agent of the chat in focus, so a held agent
-    // is reached through the app's own request bridge, which takes a route.
-    const bridge = (globalThis as any).hermesDesktop?.api;
-    if (!bridge) return Promise.reject(new Error("This Hermes Desktop cannot read another agent's plugin. Follow the chat in focus instead."));
-    return Promise.resolve(
-      bridge({ path: `/api/plugins/${PLUGIN_ID}${path}${queryString(params)}`, profile: held.profile, connectionId: held.connectionId })
-    ).catch((e: unknown) => {
-      throw unwrap(e);
-    });
-  }
+  if (held) return apiOf(held, path, params);
   return ctx.rest(`${path}${queryString(params)}`).catch((e: unknown) => {
     throw unwrap(e);
   });

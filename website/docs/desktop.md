@@ -27,6 +27,8 @@ The header holds the source picker, a pause button that stops all refreshing, a 
 
 **Agent label.** Next to the title the header names the agent whose telemetry the page shows, with its avatar: `This device · Hermes`, or `hermes.lan · director` for an agent on a connected machine. Like every Desktop plugin, the page reads from the agent of the chat in focus, so the label changes when you open a chat of another agent. See [Choosing the agent](#choosing-the-agent) to keep the page on one agent.
 
+**Time range.** One choice at the right end of the view tabs (`Last 15m` to `Last 30d`, `Last 1h` at first) sets the range for Live, Traces, Sessions, Metrics and Logs. It stays the same as you move between views and across restarts. Metrics also shows the bucket size that goes with the range. A link that needs a wider range, such as the log lines of an older session, widens it for the whole page.
+
 **Source picker.** It lists `Local store` and every configured backend that has a [query adapter](/reference/query-api#which-backends-can-the-views-query) and whose [mode](/configuration/read-write-modes) allows reading. A destination that is not `read_write` carries a mode badge. Here `relay-phoenix` is a `read_only` entry that reads NeMo Relay's Phoenix project.
 
 ![The source picker with the local store, a read-write Phoenix and a read-only Phoenix entry](/img/desktop/source-picker.png)
@@ -112,7 +114,7 @@ A turn's root span counts only the parent agent's own calls. Each sub-agent's se
 
 ### Choosing the agent
 
-With **Choose the agent on the page** on, the agent label opens a menu laid out like the chat list: each machine with its agents, then the agents you have hidden from the chat list in a folded **Hidden agents** section. Pick one and the page stays on that agent (the label reads `held`) while you chat with any other. When the held agent is not the one of the chat in focus, the label reads `held · not the chat's agent`. **Follow the chat in focus** in the menu, or the **×** beside the label, lets go.
+With **Choose the agent on the page** on, the agent label opens a menu laid out like the chat list: each machine with its agents, then the agents you have hidden from the chat list in a folded **Hidden agents** section. Each row shows that agent's turns and failures over the page's time range, read from its own local store; a dash means hermes-otel did not answer there. Pick one and the page stays on that agent (the label reads `held`) while you chat with any other. When the held agent is not the one of the chat in focus, the label reads `held · not the chat's agent`. **Follow the chat in focus** in the menu, or the **×** beside the label, lets go.
 
 - The hold applies while the page is open. The Telemetry pane beside a chat always shows that chat's agent. The status-bar item counts the turns of the agent the page shows while the page is open.
 - Opening a trace, a session or its log lines from a chat lets go of the hold, because they belong to that chat's agent.

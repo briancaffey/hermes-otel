@@ -27,6 +27,8 @@ Desktop 部分随插件一起提供（`hermes_otel/desktop/plugin.js`），无�
 
 **智能体标签。** 标题旁边显示页面正在读取哪个智能体的遥测数据，并带有它的头像：`This device · Hermes`，或已连接机器上的智能体，如 `hermes.lan · director`。和所有 Desktop 插件一样，页面读取当前聚焦聊天所属的智能体，所以打开另一个智能体的聊天时标签会随之变化。要让页面停留在某个智能体上，见[选择智能体](#choosing-the-agent)。
 
+**时间范围。** 视图标签右端的一个选择（`Last 15m` 到 `Last 30d`，初始为 `Last 1h`）为 Live、Traces、Sessions、Metrics 和 Logs 设置范围。在视图之间切换以及重启后它保持不变。Metrics 还会显示与该范围对应的桶大小。需要更宽范围的链接（例如较早会话的日志行）会为整个页面加宽范围。
+
 **数据源选择器。** 它列出 `Local store`，以及每个具有[查询适配器](/reference/query-api#which-backends-can-the-views-query)且[模式](/configuration/read-write-modes)允许读取的已配置后端。模式不是 `read_write` 的目的地会带有模式标记。图中的 `relay-phoenix` 是一个 `read_only` 条目，读取 NeMo Relay 的 Phoenix 项目。
 
 ![数据源选择器，包含本地存储、一个读写 Phoenix 条目和一个只读 Phoenix 条目](/img/desktop/source-picker.png)
@@ -111,7 +113,7 @@ Desktop 部分随插件一起提供（`hermes_otel/desktop/plugin.js`），无�
 
 ### 选择智能体 {#choosing-the-agent}
 
-打开 **Choose the agent on the page** 后，智能体标签会打开一个菜单，布局与聊天列表相同：每台机器及其智能体，然后是折叠的 **Hidden agents** 部分，列出你在聊天列表中隐藏的智能体。选择一个后，页面会停留在该智能体上（标签显示 `held`），你可以同时与其他任何智能体聊天。当停留的智能体不是当前聚焦聊天的智能体时，标签显示 `held · not the chat's agent`。菜单中的 **Follow the chat in focus** 或标签旁的 **×** 会取消停留。
+打开 **Choose the agent on the page** 后，智能体标签会打开一个菜单，布局与聊天列表相同：每台机器及其智能体，然后是折叠的 **Hidden agents** 部分，列出你在聊天列表中隐藏的智能体。每一行显示该智能体在页面时间范围内的轮次和失败数，读取自它自己的本地存储；短横线表示 hermes-otel 在那里没有响应。选择一个后，页面会停留在该智能体上（标签显示 `held`），你可以同时与其他任何智能体聊天。当停留的智能体不是当前聚焦聊天的智能体时，标签显示 `held · not the chat's agent`。菜单中的 **Follow the chat in focus** 或标签旁的 **×** 会取消停留。
 
 - 停留只在页面打开时生效。聊天旁的 Telemetry 面板始终显示该聊天的智能体。页面打开时，状态栏项统计页面所显示智能体的轮次。
 - 从聊天中打开 trace、会话或其日志行会取消停留，因为它们属于该聊天的智能体。
