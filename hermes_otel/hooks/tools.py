@@ -12,8 +12,8 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 from .. import log_events as EV
 from .. import span_names as SN
 from ..debug_utils import debug_log
-from ..helpers import clip_preview, is_json, result_to_json, serialize_full, truncate_string
-from ..redaction import redact_text
+from ..helpers import is_json, result_to_json, serialize_full, truncate_string
+from ..redaction import clip_redacted, redact_text
 from ._common import (
     _emit_event,
     _fail_open,
@@ -621,7 +621,7 @@ def _result_json_preview(
         text: Optional[str] = preview
         encoded = json.dumps(text, ensure_ascii=False)
         while text and len(encoded) > limit:
-            text = clip_preview(text, len(text) * limit // len(encoded))
+            text = clip_redacted(text, len(text) * limit // len(encoded))
             encoded = json.dumps(text, ensure_ascii=False)
             original = len(result)
         return (encoded if text else None), original

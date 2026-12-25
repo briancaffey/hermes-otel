@@ -86,6 +86,7 @@ capture_error_message: false   # HERMES_OTEL_CAPTURE_ERROR_MESSAGE
 | 开关 | `security.redact_secrets: false` 或 `HERMES_REDACT_SECRETS=false` 同时关闭两者。这与 Hermes 用于自身日志的开关相同。 |
 | 属性 | `SENSITIVE_ATTRIBUTES`（`hermes_otel/semconv.py`）中的自由文本属性：`input.value`、`output.value`、`gen_ai.*.messages`、`gen_ai.system_instructions`、`gen_ai.tool.call.arguments` / `.result`、`hermes.tool.command` / `.target`、轮次汇总值、审批、人工输入、子智能体和看板文本、`error.message`、`exception.*` 和状态描述。id、模型名称、计数和枚举值从不改动。 |
 | JSON | JSON 值会被解析并逐个字符串脱敏，因此仍是有效的 JSON。凭据类键下的值（`{"api_key": "…"}`）总会被检查。 |
+| 预览 | 超过预览上限的文本先脱敏再截断，因此截断不会让密钥漏过。 |
 
 键值处理如何判断：
 
@@ -95,7 +96,7 @@ capture_error_message: false   # HERMES_OTEL_CAPTURE_ERROR_MESSAGE
 
 **限制。** 脱敏基于模式匹配。个人数据、内部主机名以及没有已知形态的密钥仍会通过。只有 `content_capture: off` 能保证提示词和工具文本留在本机。只有[上面三个设置](#tool-commands-targets-and-error-text)能对命令、目标和错误文本做同样的保证。
 
-**开销。** 该处理对每个已结束的 span 运行一次，由本地存储和所有后端共享。对同时带两种属性约定的 `chat` span 使用 Hermes 脱敏器时，测得内容为 30 KB 时约 6 ms，120 KB 时 23 ms，0.9 MB 时 180 ms。没有内容属性的 span 没有开销。
+**开销。** 该处理对每个已结束的 span 运行一次，由本地存储和所有后端共享。对同时带两种属性约定的 `chat` span 使用 Hermes 脱敏器时，测得内容为 30 KB 时约 6 ms，120 KB 时 23 ms，0.9 MB 时 180 ms。没有内容属性的 span 没有开销。超过预览上限的值还会在截断前脱敏，范围只到预览末尾再加 4,096 个字符：默认 1,200 字符时，每个值 2 到 8 ms，与其大小无关。
 
 ## 提供方密钥 {#provider-keys}
 

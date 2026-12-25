@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from .. import tracer as _tracer_mod
 from ..debug_utils import debug_log, logger
-from ..helpers import clip_preview
+from ..redaction import clip_redacted
 
 
 def session_id_from_turn_id(turn_id: Any) -> str:
@@ -186,14 +186,15 @@ def _preview_limit(tracer, kind: Optional[str]) -> int:
 
 
 def _preview_for(tracer, kind: Optional[str], value: Any) -> Optional[str]:
-    """Clip ``value`` with the limit configured for ``kind`` (see ``_PREVIEW_LIMITS``).
+    """Clip ``value`` with the limit configured for ``kind`` (see ``_PREVIEW_LIMITS``),
+    its secrets masked before the cut.
 
     ``kind=None`` uses the global ``preview_max_chars``. Honors
     ``content_capture`` (None when off) so callers omit the attribute.
     """
     if not tracer.config.captures_content():
         return None
-    return clip_preview(value, _preview_limit(tracer, kind))
+    return clip_redacted(value, _preview_limit(tracer, kind))
 
 
 def _preview_marked(

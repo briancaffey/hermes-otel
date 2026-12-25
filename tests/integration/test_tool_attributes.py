@@ -9,6 +9,7 @@ from hermes_otel.hooks import (
     on_post_tool_call,
     on_pre_tool_call,
 )
+from hermes_otel.log_events import apply_content_mode
 from hermes_otel.plugin_config import HermesOtelConfig
 from hermes_otel.redaction import redact_attributes
 
@@ -235,6 +236,40 @@ class TestRefusedBeforeThePreHook:
         assert [s.name for s in exporter.get_finished_spans()].count("execute_tool read") == 1
 
 
+class TestClippedContentKeepsSecretsMasked:
+    """Arguments, results and log events are cut to a preview; the cut comes after masking."""
+
+    SECRET = "ghp_" + "Z" * 36
+    LONG = "x\n" + SECRET + "\n" + "ordinary line\n" * 1000
+
+    def test_arguments_and_results(self, inmemory_otel_setup):
+        exporter, _ = inmemory_otel_setup
+        on_pre_tool_call(
+            tool_name="write_file", args={"content": self.LONG}, task_id="t", tool_call_id="c"
+        )
+        on_post_tool_call(
+            tool_name="write_file",
+            args={},
+            result=json.dumps({"output": self.LONG}),
+            task_id="t",
+            tool_call_id="c",
+        )
+        attrs = _span_by_name(exporter.get_finished_spans(), "execute_tool write_file").attributes
+        for side, names in {
+            "input": ("input.value", "gen_ai.tool.call.arguments"),
+            "output": ("output.value", "gen_ai.tool.call.result"),
+        }.items():
+            for name in names:
+                assert self.SECRET not in attrs[name] and "ordinary line" in attrs[name]
+            assert attrs[f"hermes.preview.{side}.truncated"] is True
+            assert attrs[f"hermes.preview.{side}.original_chars"] > 14_000
+
+    def test_log_event_previews(self):
+        value = json.dumps({"content": self.LONG})
+        out = apply_content_mode({"gen_ai.tool.call.arguments": value}, "preview", 1200)
+        assert self.SECRET not in out["gen_ai.tool.call.arguments"]
+
+
 class TestToolResultIsStructured:
     """gen_ai.tool.call.result is single-level JSON: one json.loads succeeds."""
 
@@ -329,6 +364,17 @@ class TestToolResultIsStructured:
             assert len(value) <= limit and isinstance(json.loads(value), str)
             assert attrs["hermes.preview.result.truncated"] is True
             assert attrs["hermes.preview.result.original_chars"] == limit
+
+    def test_that_second_cut_masks_first_too(self, inmemory_otel_setup):
+        """The text fits the limit; its escapes do not, and the cut lands in the secret."""
+        exporter, plugin = inmemory_otel_setup
+        secret = "ghp_" + "Z" * 36
+        for lead in range(20, 60):
+            exporter.clear()
+            text = '"' * lead + " " + secret + " end"
+            plugin.config = HermesOtelConfig(tool_output_preview_max_chars=len(text))
+            attrs = self._result_attrs(exporter, "note", text)
+            assert "ZZZZZZ" not in attrs["gen_ai.tool.call.result"], lead
 
     def test_ansi_escapes_are_stripped_from_plain_text(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup

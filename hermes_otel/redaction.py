@@ -31,6 +31,8 @@ import re
 import threading
 from typing import Any, Callable, Mapping, MutableMapping, Optional
 
+from .helpers import clip_preview, flatten_text
+
 _MASK = "***"
 # What the settings report shows in place of a secret value (whole, never partial).
 REPORT_MASK = "••••••"
@@ -257,6 +259,41 @@ def _redact_json_tree(node: Any, key: Optional[str], changed: list) -> Any:
     return node
 
 
+# A JSON string, the last one possibly cut off, and the colon that makes it a key.
+_JSON_STRING = re.compile(r'"((?:[^"\\]|\\.)*)(?:"(\s*:)?|\\?\Z)', re.S)
+_CUT_ESCAPE = re.compile(r"\\u[0-9a-fA-F]{0,3}\Z")
+
+
+def _redact_json_strings(text: str) -> str:
+    """Redact the strings of a JSON text that may be cut off anywhere.
+
+    A cut document does not parse, and as raw text its escapes hide secrets:
+    in ``\\nsk-...`` the ``n`` reads as part of the credential's word. So each
+    string is decoded, redacted under its key and encoded again. The rest of
+    the text, and every string with nothing to mask, stays as it was.
+    """
+    key: Optional[str] = None
+    end = 0
+
+    def replace(m: "re.Match[str]") -> str:
+        nonlocal key, end
+        if "}" in text[end : m.start()]:
+            key = None
+        end = m.end()
+        body = _CUT_ESCAPE.sub("", m.group(1)) if m.end() == len(text) else m.group(1)
+        try:
+            value = json.loads(f'"{body}"', strict=False)
+        except ValueError:
+            return m.group(0)
+        if m.group(2):
+            key = value
+            return m.group(0)
+        out = _redact_json_leaf(key, value)
+        return m.group(0) if out == value else json.dumps(out, ensure_ascii=False)
+
+    return _JSON_STRING.sub(replace, text)
+
+
 def redact_content(text: Any) -> Any:
     """:func:`redact_text` that keeps a JSON document valid JSON.
 
@@ -266,8 +303,10 @@ def redact_content(text: Any) -> Any:
     escaped newline and the closing quote. A JSON object, array or string is
     therefore parsed and redacted string by string, then serialised again, and
     only when a string changed, so a document with nothing to mask comes back
-    as the same text. Values under credential-shaped keys keep their key in view.
-    Anything else is redacted as text. Never raises.
+    as the same text. Values under credential-shaped keys keep their key in
+    view. Text that only starts like JSON (a clipped document, JSON lines) has
+    its strings redacted, then the whole. Anything else is redacted as text.
+    Never raises.
     """
     if not isinstance(text, str) or not text:
         return text
@@ -280,7 +319,39 @@ def redact_content(text: Any) -> Any:
             changed = [False]
             out = _redact_json_tree(parsed, None, changed)
             return json.dumps(out, ensure_ascii=False) if changed[0] else text
+        text = _redact_json_strings(text)
     return redact_text(text)
+
+
+# ── Clipping (a cut must not hide a secret from the redactor) ─────────────
+# How far past the cut the text is redacted, so a secret that starts before the
+# cut is seen whole. Longer than an RSA-4096 private key in PEM form.
+_CLIP_MARGIN = 4096
+# Masking can shorten the text; how often the window may grow to make up for it.
+_CLIP_ROUNDS = 3
+
+
+def clip_redacted(value: Any, max_chars: int) -> Optional[str]:
+    """:func:`helpers.clip_preview` for content: secrets are masked before the cut.
+
+    Text that fits is returned as :func:`clip_preview` returns it; the export
+    pass redacts it. Longer text is redacted up to a margin past the cut and
+    then clipped, so the cost follows *max_chars*, not the size of the value.
+    The margin itself is never shown: a secret may be cut off at its end.
+    """
+    text = flatten_text(value)
+    if text is None or max_chars <= 3 or len(text) <= max_chars:
+        return clip_preview(text, max_chars)
+    keep = max_chars - 3
+    size = keep
+    for _ in range(_CLIP_ROUNDS):
+        window = text[: size + _CLIP_MARGIN]
+        masked = redact_content(window)
+        safe = len(masked) - (_CLIP_MARGIN if len(window) < len(text) else 0)
+        if safe >= keep or len(window) == len(text):
+            break
+        size += keep - safe  # masking shortened the text: take in as much more
+    return f"{masked[: max(0, min(keep, safe))]}..."
 
 
 # How deep a nested attribute value is followed. An OTel value is a small tree;
