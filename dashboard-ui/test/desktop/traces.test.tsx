@@ -116,11 +116,14 @@ describe("Traces view, local store", () => {
     expect(view.text()).toContain("session sess-9");
   });
 
-  it("hides keep-alive pings unless asked, and says when they are all that matched", async () => {
-    serve({ ...ROUTES, "/local/traces": { traces: [liveTrace({ rootName: "MCP send ping", rootKind: "other" })], total: 1 } });
+  it("hides MCP pings and handshakes unless asked, and says when they are all that matched", async () => {
+    const traffic = ["MCP send ping", "MCP send server/discover", "MCP send initialize"].map((rootName, i) =>
+      liveTrace({ traceId: `t${i}`, rootName, rootKind: "other" })
+    );
+    serve({ ...ROUTES, "/local/traces": { traces: traffic, total: 3 } });
     view = await mount(<TracesView />);
-    expect(view.text()).toContain("Only keep-alive pings matched");
-    expect(view.text()).toContain("(1 hidden)");
+    expect(view.text()).toContain("Only MCP connection traffic matched");
+    expect(view.text()).toContain("(3 hidden)");
   });
 
   it("says when there is nothing yet, and reads a failed search as an error", async () => {

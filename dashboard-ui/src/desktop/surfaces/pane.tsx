@@ -10,7 +10,7 @@
 import * as React from "react";
 import { atom, host, useQuery, useValue } from "@hermes/plugin-sdk";
 
-import { isMcpKeepalivePing, rowFromLive, type SessionRow, type TraceRow } from "../../core/lib";
+import { isMcpTraffic, rowFromLive, type SessionRow, type TraceRow } from "../../core/lib";
 import { DEFAULT_FILTERS, LOCAL } from "../../core/params";
 
 import { fault, useLiveStatus, usePollMs, useScope } from "../data";
@@ -100,7 +100,7 @@ export function SessionPane() {
 
     const error = fault(turns.error);
     const all = turns.data || [];
-    const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+    const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
     const open = (row: TraceRow) => revealTrace(row.traceId, LOCAL);
     return (
       <>

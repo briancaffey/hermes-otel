@@ -6,7 +6,7 @@
 import * as React from "react";
 import { Button, useValue } from "@hermes/plugin-sdk";
 
-import { fmtInt, groupBySession, isMcpKeepalivePing, type SessionRow } from "../../core/lib";
+import { fmtInt, groupBySession, isMcpTraffic, type SessionRow } from "../../core/lib";
 import { DEFAULT_FILTERS, LOOKBACKS, lookbackLabel } from "../../core/params";
 
 import { fault, useLiveStatus, useSourceInfo } from "../data";
@@ -82,7 +82,7 @@ function LiveList({ list, lookback, openId }: { list: ReturnType<typeof useLiveL
 /** A backend's page of results grouped by the session id each carries; keep-alive pings stay out unless asked for. */
 function groupPage(search: TraceSearch, showPings: boolean) {
   const all = search.page?.rows || [];
-  const shown = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const shown = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const rows = groupBySession(shown.map((r) => r.raw));
   return { all, shown, rows, fromTrace: rows.filter((r) => r.fromTrace).length };
 }

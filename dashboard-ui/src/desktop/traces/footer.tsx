@@ -66,8 +66,8 @@ export function SearchFooter({
       ) : null}
       <span className="ho-spacer" />
       <label className="ho-inline-toggle">
-        <Switch size="xs" checked={showPings} onCheckedChange={(on: boolean) => setPref("showPings", on)} aria-label="Show MCP keep-alive pings" />
-        Pings{hiddenPings ? ` (${hiddenPings} hidden)` : ""}
+        <Switch size="xs" checked={showPings} onCheckedChange={(on: boolean) => setPref("showPings", on)} aria-label="Show MCP connection traffic" />
+        MCP traffic{hiddenPings ? ` (${hiddenPings} hidden)` : ""}
       </label>
       <span className="ho-pager-buttons">
         {search.before ? (

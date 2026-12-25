@@ -106,13 +106,13 @@ A turn's root span counts only the parent agent's own calls. Each sub-agent's se
 |---|---|---|
 | Refresh every | 3 s | How often the views read new data. Metrics refresh every 30 seconds. |
 | Open on | the last view | The view the page opens on. |
-| MCP keep-alive pings | hidden | Whether MCP keep-alive pings are listed as turns. |
+| MCP connection traffic | hidden | Whether the requests Hermes sends its MCP servers between turns (pings, the handshake on every reconnect, tool listings) are listed as turns. A failed one is always listed. |
 | Status-bar item | on | Show the status-bar item. |
 | Choose the agent on the page | off | Turn the header's agent label into a menu. See below. |
 
 ### Choosing the agent
 
-With **Choose the agent on the page** on, the agent label opens a menu laid out like the chat list: each machine with its agents, then the agents you have hidden from the chat list in a folded **Hidden agents** section. Pick one and the page stays on that agent (the label reads `held`) while you chat with any other. A line under the header says so whenever the held agent is not the one of the chat in focus. **Follow the chat in focus** in the menu, or **Follow the chat** on that line, lets go.
+With **Choose the agent on the page** on, the agent label opens a menu laid out like the chat list: each machine with its agents, then the agents you have hidden from the chat list in a folded **Hidden agents** section. Pick one and the page stays on that agent (the label reads `held`) while you chat with any other. When the held agent is not the one of the chat in focus, the label reads `held · not the chat's agent`. **Follow the chat in focus** in the menu, or the **×** beside the label, lets go.
 
 - The hold applies while the page is open. The Telemetry pane beside a chat always shows that chat's agent. The status-bar item counts the turns of the agent the page shows while the page is open.
 - Opening a trace, a session or its log lines from a chat lets go of the hold, because they belong to that chat's agent.

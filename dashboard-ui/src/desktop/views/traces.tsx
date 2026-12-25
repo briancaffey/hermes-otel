@@ -5,7 +5,7 @@
 import * as React from "react";
 import { Button, useValue } from "@hermes/plugin-sdk";
 
-import { isMcpKeepalivePing } from "../../core/lib";
+import { isMcpTraffic } from "../../core/lib";
 import { activeTraceFilters, clearedFilters } from "../../core/params";
 
 import { useLiveStatus, useSourceInfo } from "../data";
@@ -28,7 +28,7 @@ function Empty({ search, isLocal, hiddenPings, narrowed }: { search: TraceSearch
   if (search.before) return <Blank title="No older traces" action={back} />;
   if (hiddenPings) {
     return (
-      <Blank title="Only keep-alive pings matched">{`${hiddenPings} MCP keep-alive ping${hiddenPings === 1 ? "" : "s"} hidden: show them with the Pings switch below.`}</Blank>
+      <Blank title="Only MCP connection traffic matched">{`${hiddenPings} MCP ping${hiddenPings === 1 ? "" : "s"} and handshake${hiddenPings === 1 ? "" : "s"} hidden: show them with the MCP traffic switch below.`}</Blank>
     );
   }
   if (isLocal && !narrowed) {
@@ -58,7 +58,7 @@ export function TracesView() {
   const search = useTraceSearch({ filters, source: info.source, isLocal: info.isLocal, enabled: !notice });
 
   const rows = search.page?.rows || [];
-  const shown = showPings ? rows : rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const shown = showPings ? rows : rows.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const hiddenPings = rows.length - shown.length;
 
   let body: React.ReactNode;

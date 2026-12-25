@@ -62,8 +62,8 @@ function Preferences() {
           }
         />
         <ToggleRow
-          label="Show MCP keep-alive pings"
-          description="Hermes pings its MCP servers between turns. They are hidden from the turn lists unless this is on."
+          label="Show MCP connection traffic"
+          description="Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on. A failed one always shows."
           checked={prefs.showPings}
           onChange={(on: boolean) => setPref("showPings", on)}
         />

@@ -26,7 +26,7 @@ export type ViewId = (typeof VIEWS)[number]["id"];
 export type Prefs = {
   /** Seconds between refreshes of the live views. */
   pollSeconds: number;
-  /** Show the MCP keep-alive pings Hermes sends between turns. */
+  /** Show the MCP connection traffic (pings, handshakes, tool listings) Hermes sends between turns. */
   showPings: boolean;
   /** The view the page opens on; "last" reopens the one that was showing. */
   startView: ViewId | "last";

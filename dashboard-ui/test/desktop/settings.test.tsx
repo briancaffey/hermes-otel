@@ -58,7 +58,7 @@ describe("Preferences page", () => {
       const input = [...page!.el.querySelectorAll("label")].find((l) => l.textContent?.includes(label))!.querySelector("input")!;
       await act(async () => input.click());
     };
-    await toggle("Show MCP keep-alive pings");
+    await toggle("Show MCP connection traffic");
     expect($prefs.get().showPings).toBe(true);
     await toggle("Status-bar item");
     expect($prefs.get().statusItem).toBe(false);

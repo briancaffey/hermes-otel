@@ -566,9 +566,9 @@ function sumApiSpans(spans, ...keys) {
 function rollup(v) {
   return v ? v : null;
 }
-var MCP_PING_NAME = "MCP send ping";
-function isMcpKeepalivePing(rootName, error) {
-  return rootName === MCP_PING_NAME && !error;
+var MCP_TRAFFIC_NAMES = ["MCP send ping", "MCP send initialize", "MCP send server/discover", "MCP send tools/list"];
+function isMcpTraffic(rootName, error) {
+  return !error && !!rootName && MCP_TRAFFIC_NAMES.includes(rootName);
 }
 function liveTreeFromSpans(spans) {
   const all = spans.map((s) => ({
@@ -2459,6 +2459,10 @@ function AgentPicker() {
   const showing = held2 ?? focused;
   const shown = findAgent(roster, showing) ?? showing;
   const heldHidden = !!held2 && hiddenKeys.includes(sidebarKey(held2));
+  const elsewhere = !!held2 && !sameAgent(held2, focused);
+  const gone = !!held2 && roster != null && !findAgent(roster, held2);
+  const mode = !held2 ? "following chat" : gone ? "held \xB7 no longer listed" : heldHidden ? "held \xB7 hidden" : elsewhere ? "held \xB7 not the chat's agent" : "held";
+  const hint = !held2 ? "This page shows the agent of the chat in focus" : `This page stays on ${describeAgent(roster, held2)}${elsewhere ? `. The chat in focus belongs to ${describeAgent(roster, focused)}` : ""}`;
   if (!enabled) {
     return /* @__PURE__ */ React.createElement(
       "span",
@@ -2474,16 +2478,17 @@ function AgentPicker() {
     $agent.set(target ? { connectionId: target.connectionId, profile: target.profile, targetProfile: target.targetProfile } : null);
     setOpen(false);
   };
-  return /* @__PURE__ */ React.createElement(Popover, { open, onOpenChange: setOpen }, /* @__PURE__ */ React.createElement(PopoverTrigger, { asChild: true }, /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement("span", { className: "ho-agent" }, /* @__PURE__ */ React.createElement(Popover, { open, onOpenChange: setOpen }, /* @__PURE__ */ React.createElement(PopoverTrigger, { asChild: true }, /* @__PURE__ */ React.createElement(
     "button",
     {
       type: "button",
       className: cn("ho-agent-chip", held2 && "ho-agent-chip-held"),
+      title: hint,
       "aria-label": `Showing ${describeAgent(roster, showing)}, ${held2 ? "held on this agent" : "following the chat in focus"}. Choose an agent`
     },
     /* @__PURE__ */ React.createElement(Avatar, { agent: shown, size: 16 }),
     /* @__PURE__ */ React.createElement("span", { className: "ho-agent-chip-name" }, describeAgent(roster, showing)),
-    /* @__PURE__ */ React.createElement("span", { className: "ho-agent-chip-mode" }, held2 ? heldHidden ? "held \xB7 hidden" : "held" : "following chat"),
+    /* @__PURE__ */ React.createElement("span", { className: "ho-agent-chip-mode" }, mode),
     /* @__PURE__ */ React.createElement(Codicon, { name: "chevron-down" })
   )), /* @__PURE__ */ React.createElement(PopoverContent, { align: "start", variant: "menu", className: "ho-agent-menu" }, /* @__PURE__ */ React.createElement("div", { role: "listbox", "aria-label": "Agent whose telemetry this page shows" }, /* @__PURE__ */ React.createElement("button", { type: "button", role: "option", "aria-selected": !held2, className: "ho-agent-row", onClick: () => pick(null) }, /* @__PURE__ */ React.createElement(Codicon, { name: "comment-discussion", className: "ho-agent-follow-icon" }), /* @__PURE__ */ React.createElement("span", { className: "ho-agent-name" }, "Follow the chat in focus"), /* @__PURE__ */ React.createElement("span", { className: "ho-agent-sub" }, describeAgent(roster, focused)), !held2 ? /* @__PURE__ */ React.createElement(Codicon, { name: "check" }) : null), groups.map(({ source, agents }) => /* @__PURE__ */ React.createElement("div", { key: source.connectionId, className: "ho-agent-group", role: "group", "aria-label": machineName(source.connectionId, source.label) }, /* @__PURE__ */ React.createElement("div", { className: "ho-agent-group-head" }, /* @__PURE__ */ React.createElement("span", { className: cn("ho-state-dot", source.reachable ? "ho-state-ok" : "ho-state-idle"), "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "ho-agent-group-name" }, machineName(source.connectionId, source.label)), /* @__PURE__ */ React.createElement("span", { className: "ho-agent-sub" }, source.needsSignIn ? "sign in needed" : source.reachable ? `${agents.length} agent${agents.length === 1 ? "" : "s"}` : "unreachable")), agents.map((a) => /* @__PURE__ */ React.createElement(AgentRow, { key: sidebarKey(a) + a.profile, agent: a, current: sameAgent(held2, a), onPick: () => pick(a) })))), hidden.length ? /* @__PURE__ */ React.createElement("div", { className: "ho-agent-group", role: "group", "aria-label": "Hidden agents" }, /* @__PURE__ */ React.createElement(
     "button",
@@ -2506,16 +2511,17 @@ function AgentPicker() {
       note: machineName(a.connectionId, a.connectionLabel),
       onPick: () => pick(a)
     }
-  )) : null) : null, roster == null ? /* @__PURE__ */ React.createElement("p", { className: "ho-agent-empty ho-muted" }, "This Hermes Desktop does not list its agents to plugins.") : null)));
-}
-function AgentNotice() {
-  const roster = useAgents().data;
-  const focused = useFocusedAgent();
-  const enabled = useValue2($prefs).agentPicker;
-  const held2 = useValue2($agent);
-  if (!enabled || !held2 || sameAgent(held2, focused)) return null;
-  const gone = roster != null && !findAgent(roster, held2);
-  return /* @__PURE__ */ React.createElement("p", { className: "ho-agent-notice", role: "status" }, /* @__PURE__ */ React.createElement(Codicon, { name: "pinned" }), gone ? /* @__PURE__ */ React.createElement("span", null, "This page is held on ", /* @__PURE__ */ React.createElement("strong", null, describeAgent(roster, held2)), ", which Desktop no longer lists.") : /* @__PURE__ */ React.createElement("span", null, "Showing ", /* @__PURE__ */ React.createElement("strong", null, describeAgent(roster, held2)), ". The chat in focus belongs to ", describeAgent(roster, focused), "."), /* @__PURE__ */ React.createElement("button", { type: "button", className: "ho-agent-notice-action", onClick: () => $agent.set(null) }, "Follow the chat"));
+  )) : null) : null, roster == null ? /* @__PURE__ */ React.createElement("p", { className: "ho-agent-empty ho-muted" }, "This Hermes Desktop does not list its agents to plugins.") : null))), held2 ? /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ho-agent-release",
+      title: `Follow the chat in focus (${describeAgent(roster, focused)})`,
+      "aria-label": "Follow the chat in focus",
+      onClick: () => $agent.set(null)
+    },
+    /* @__PURE__ */ React.createElement(Codicon, { name: "close" })
+  ) : null);
 }
 
 // src/desktop/ui.tsx
@@ -4284,12 +4290,12 @@ function LiveView() {
     return /* @__PURE__ */ React21.createElement(Blank, { title: "The local store is off" }, status2.data?.reason || "Set local_store.enabled: true in hermes_otel.yaml (it is on by default), then run a turn.", status2.data?.path ? /* @__PURE__ */ React21.createElement("div", { className: "ho-mono" }, status2.data.path) : null);
   }
   const all = turns.data || [];
-  const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const hiddenPings = all.length - rows.length;
   const stats = deriveStats(rows);
   const kinds = Object.keys(stats.byKind).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7);
   const error = fault(turns.error) || fault(status2.error);
-  const list = /* @__PURE__ */ React21.createElement(React21.Fragment, null, open ? null : /* @__PURE__ */ React21.createElement("div", { className: "ho-live-top" }, /* @__PURE__ */ React21.createElement("div", { className: "ho-stats" }, /* @__PURE__ */ React21.createElement(Stat, { label: "Cost", value: stats.cost != null ? fmtCost(stats.cost) : null, sub: stats.cost == null ? "no pricing data" : void 0 }), /* @__PURE__ */ React21.createElement(Stat, { label: "Tokens", value: stats.tokens != null ? fmtInt(stats.tokens) : null, sub: stats.tokens == null ? "not recorded" : void 0 }), /* @__PURE__ */ React21.createElement(Stat, { label: "Turns", value: fmtInt(stats.turns) }), /* @__PURE__ */ React21.createElement(Stat, { label: "Spans", value: stats.spans != null ? fmtInt(stats.spans) : null }), /* @__PURE__ */ React21.createElement(Stat, { label: "Errors", value: fmtInt(stats.errors), tone: stats.errors ? "bad" : void 0 })), /* @__PURE__ */ React21.createElement("div", { className: "ho-live-activity" }, /* @__PURE__ */ React21.createElement(Bars, { values: activityBuckets(rows), label: `spans finished per ${BUCKET_S} seconds over the last ${BUCKETS * BUCKET_S} seconds` }), /* @__PURE__ */ React21.createElement("div", { className: "ho-live-kinds" }, kinds.map((k) => /* @__PURE__ */ React21.createElement("span", { key: k, className: "ho-kind-tag" }, /* @__PURE__ */ React21.createElement(KindDot, { kind: k }), k.replace("_", " "), " ", /* @__PURE__ */ React21.createElement("span", { className: "ho-num" }, stats.byKind[k])))))), error ? /* @__PURE__ */ React21.createElement(Fault, { error, onRetry: () => void turns.refetch() }) : null, status2.data?.write_error ? /* @__PURE__ */ React21.createElement(Fault, { error: { status: null, kind: "config", text: "The local store could not be written", detail: String(status2.data.write_error), hint: null } }) : null, /* @__PURE__ */ React21.createElement("div", { className: "ho-list-caption" }, /* @__PURE__ */ React21.createElement("span", null, "Last ", RECENT_HOURS, " h, newest ", RECENT_TURNS, " turns"), /* @__PURE__ */ React21.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React21.createElement("label", { className: "ho-inline-toggle" }, /* @__PURE__ */ React21.createElement(Switch, { size: "xs", checked: showPings, onCheckedChange: (on) => setPref("showPings", on), "aria-label": "Show MCP keep-alive pings" }), "MCP keep-alive pings", hiddenPings ? ` (${hiddenPings} hidden)` : "")), turns.isLoading ? /* @__PURE__ */ React21.createElement(Busy, null) : rows.length === 0 ? /* @__PURE__ */ React21.createElement(Blank, { title: "Waiting for activity" }, "Send a message in any chat. Each turn appears here as it runs; open one to see every span, its timing and its attributes.") : /* @__PURE__ */ React21.createElement("div", { className: "ho-rows" }, rows.map((row) => /* @__PURE__ */ React21.createElement(TurnRow, { key: row.traceId, row, compact: !!open, selected: open?.traceId === row.traceId, onOpen: (r) => openTrace(r.traceId, r, LOCAL) }))));
+  const list = /* @__PURE__ */ React21.createElement(React21.Fragment, null, open ? null : /* @__PURE__ */ React21.createElement("div", { className: "ho-live-top" }, /* @__PURE__ */ React21.createElement("div", { className: "ho-stats" }, /* @__PURE__ */ React21.createElement(Stat, { label: "Cost", value: stats.cost != null ? fmtCost(stats.cost) : null, sub: stats.cost == null ? "no pricing data" : void 0 }), /* @__PURE__ */ React21.createElement(Stat, { label: "Tokens", value: stats.tokens != null ? fmtInt(stats.tokens) : null, sub: stats.tokens == null ? "not recorded" : void 0 }), /* @__PURE__ */ React21.createElement(Stat, { label: "Turns", value: fmtInt(stats.turns) }), /* @__PURE__ */ React21.createElement(Stat, { label: "Spans", value: stats.spans != null ? fmtInt(stats.spans) : null }), /* @__PURE__ */ React21.createElement(Stat, { label: "Errors", value: fmtInt(stats.errors), tone: stats.errors ? "bad" : void 0 })), /* @__PURE__ */ React21.createElement("div", { className: "ho-live-activity" }, /* @__PURE__ */ React21.createElement(Bars, { values: activityBuckets(rows), label: `spans finished per ${BUCKET_S} seconds over the last ${BUCKETS * BUCKET_S} seconds` }), /* @__PURE__ */ React21.createElement("div", { className: "ho-live-kinds" }, kinds.map((k) => /* @__PURE__ */ React21.createElement("span", { key: k, className: "ho-kind-tag" }, /* @__PURE__ */ React21.createElement(KindDot, { kind: k }), k.replace("_", " "), " ", /* @__PURE__ */ React21.createElement("span", { className: "ho-num" }, stats.byKind[k])))))), error ? /* @__PURE__ */ React21.createElement(Fault, { error, onRetry: () => void turns.refetch() }) : null, status2.data?.write_error ? /* @__PURE__ */ React21.createElement(Fault, { error: { status: null, kind: "config", text: "The local store could not be written", detail: String(status2.data.write_error), hint: null } }) : null, /* @__PURE__ */ React21.createElement("div", { className: "ho-list-caption" }, /* @__PURE__ */ React21.createElement("span", null, "Last ", RECENT_HOURS, " h, newest ", RECENT_TURNS, " turns"), /* @__PURE__ */ React21.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React21.createElement("label", { className: "ho-inline-toggle" }, /* @__PURE__ */ React21.createElement(Switch, { size: "xs", checked: showPings, onCheckedChange: (on) => setPref("showPings", on), "aria-label": "Show MCP connection traffic" }), "MCP traffic", hiddenPings ? ` (${hiddenPings} hidden)` : "")), turns.isLoading ? /* @__PURE__ */ React21.createElement(Busy, null) : rows.length === 0 ? /* @__PURE__ */ React21.createElement(Blank, { title: "Waiting for activity" }, "Send a message in any chat. Each turn appears here as it runs; open one to see every span, its timing and its attributes.") : /* @__PURE__ */ React21.createElement("div", { className: "ho-rows" }, rows.map((row) => /* @__PURE__ */ React21.createElement(TurnRow, { key: row.traceId, row, compact: !!open, selected: open?.traceId === row.traceId, onOpen: (r) => openTrace(r.traceId, r, LOCAL) }))));
   return /* @__PURE__ */ React21.createElement(Split, { open: !!open, list, detail: open ? /* @__PURE__ */ React21.createElement(TraceInspector, { traceId: open.traceId, row: open.row, source: LOCAL, onClose: closeTrace }) : null });
 }
 
@@ -5280,7 +5286,7 @@ function SearchFooter({
   const page = search.page;
   const newestRow = shown[0];
   const oldestRow = shown[shown.length - 1];
-  return /* @__PURE__ */ React29.createElement("div", { className: "ho-footer ho-pager" }, /* @__PURE__ */ React29.createElement("span", { className: "ho-pager-count" }, page ? countText(shown, page.total, filters, isLocal) : null, page?.hasMore ? " \xB7 more available" : "", page ? ` \xB7 ${followText(search, isLocal)}` : ""), page?.ignored.length ? /* @__PURE__ */ React29.createElement("span", { className: "ho-pager-ignored" }, backendName || "The backend", " ignored: ", page.ignored.join(", ")) : null, newestRow?.startNs && oldestRow?.startNs ? /* @__PURE__ */ React29.createElement("span", { className: "ho-num" }, fmtClock(oldestRow.startNs), " \u2192 ", fmtClock(newestRow.startNs)) : null, /* @__PURE__ */ React29.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React29.createElement("label", { className: "ho-inline-toggle" }, /* @__PURE__ */ React29.createElement(Switch3, { size: "xs", checked: showPings, onCheckedChange: (on) => setPref("showPings", on), "aria-label": "Show MCP keep-alive pings" }), "Pings", hiddenPings ? ` (${hiddenPings} hidden)` : ""), /* @__PURE__ */ React29.createElement("span", { className: "ho-pager-buttons" }, search.before ? /* @__PURE__ */ React29.createElement(Button5, { variant: "ghost", size: "xs", onClick: search.newest }, "Newest") : null, /* @__PURE__ */ React29.createElement(Button5, { variant: "ghost", size: "xs", onClick: search.newer, disabled: !search.before }, "Newer"), /* @__PURE__ */ React29.createElement("span", { className: "ho-num ho-muted", "aria-label": `page ${search.pageNumber}` }, search.pageNumber), /* @__PURE__ */ React29.createElement(Button5, { variant: "ghost", size: "xs", onClick: search.older, disabled: !page?.hasMore || !page.nextBefore }, "Older")));
+  return /* @__PURE__ */ React29.createElement("div", { className: "ho-footer ho-pager" }, /* @__PURE__ */ React29.createElement("span", { className: "ho-pager-count" }, page ? countText(shown, page.total, filters, isLocal) : null, page?.hasMore ? " \xB7 more available" : "", page ? ` \xB7 ${followText(search, isLocal)}` : ""), page?.ignored.length ? /* @__PURE__ */ React29.createElement("span", { className: "ho-pager-ignored" }, backendName || "The backend", " ignored: ", page.ignored.join(", ")) : null, newestRow?.startNs && oldestRow?.startNs ? /* @__PURE__ */ React29.createElement("span", { className: "ho-num" }, fmtClock(oldestRow.startNs), " \u2192 ", fmtClock(newestRow.startNs)) : null, /* @__PURE__ */ React29.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React29.createElement("label", { className: "ho-inline-toggle" }, /* @__PURE__ */ React29.createElement(Switch3, { size: "xs", checked: showPings, onCheckedChange: (on) => setPref("showPings", on), "aria-label": "Show MCP connection traffic" }), "MCP traffic", hiddenPings ? ` (${hiddenPings} hidden)` : ""), /* @__PURE__ */ React29.createElement("span", { className: "ho-pager-buttons" }, search.before ? /* @__PURE__ */ React29.createElement(Button5, { variant: "ghost", size: "xs", onClick: search.newest }, "Newest") : null, /* @__PURE__ */ React29.createElement(Button5, { variant: "ghost", size: "xs", onClick: search.newer, disabled: !search.before }, "Newer"), /* @__PURE__ */ React29.createElement("span", { className: "ho-num ho-muted", "aria-label": `page ${search.pageNumber}` }, search.pageNumber), /* @__PURE__ */ React29.createElement(Button5, { variant: "ghost", size: "xs", onClick: search.older, disabled: !page?.hasMore || !page.nextBefore }, "Older")));
 }
 
 // src/desktop/traces/notice.tsx
@@ -5482,7 +5488,7 @@ function LiveList({ list, lookback, openId }) {
 }
 function groupPage(search, showPings) {
   const all = search.page?.rows || [];
-  const shown = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const shown = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const rows = groupBySession(shown.map((r) => r.raw));
   return { all, shown, rows, fromTrace: rows.filter((r) => r.fromTrace).length };
 }
@@ -6036,7 +6042,7 @@ function Empty({ search, isLocal, hiddenPings, narrowed }) {
   const back = /* @__PURE__ */ React43.createElement(Button11, { variant: "outline", size: "xs", onClick: search.newer }, "Back to the newer page");
   if (search.before) return /* @__PURE__ */ React43.createElement(Blank, { title: "No older traces", action: back });
   if (hiddenPings) {
-    return /* @__PURE__ */ React43.createElement(Blank, { title: "Only keep-alive pings matched" }, `${hiddenPings} MCP keep-alive ping${hiddenPings === 1 ? "" : "s"} hidden: show them with the Pings switch below.`);
+    return /* @__PURE__ */ React43.createElement(Blank, { title: "Only MCP connection traffic matched" }, `${hiddenPings} MCP ping${hiddenPings === 1 ? "" : "s"} and handshake${hiddenPings === 1 ? "" : "s"} hidden: show them with the MCP traffic switch below.`);
   }
   if (isLocal && !narrowed) {
     return /* @__PURE__ */ React43.createElement(Blank, { title: "No traces yet" }, "Run a Hermes turn. Each turn appears here as a trace you can open into its spans. No backend needed.");
@@ -6059,7 +6065,7 @@ function TracesView() {
   const notice = sourceNotice(info, live.data);
   const search = useTraceSearch({ filters, source: info.source, isLocal: info.isLocal, enabled: !notice });
   const rows = search.page?.rows || [];
-  const shown = showPings ? rows : rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const shown = showPings ? rows : rows.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const hiddenPings = rows.length - shown.length;
   let body;
   if (notice) body = notice;
@@ -6147,7 +6153,7 @@ function Page() {
       active: paused,
       onClick: () => $paused.set(!paused)
     }
-  ), /* @__PURE__ */ React44.createElement(IconButton, { codicon: "refresh", label: "Refresh", onClick: refreshAll }), /* @__PURE__ */ React44.createElement(IconButton, { codicon: "settings", label: "Plugin settings", onClick: () => host5.navigate(pluginSettingsHref2(PLUGIN_ID)) }))), /* @__PURE__ */ React44.createElement(AgentNotice, null), /* @__PURE__ */ React44.createElement("nav", { className: "ho-tabs", role: "tablist", "aria-label": "OpenTelemetry views" }, VIEWS.map((v) => /* @__PURE__ */ React44.createElement("button", { key: v.id, type: "button", role: "tab", "aria-selected": view === v.id, className: cn18("ho-tab"), onClick: () => showView(v.id) }, /* @__PURE__ */ React44.createElement(Codicon6, { name: v.codicon }), v.label))), /* @__PURE__ */ React44.createElement("div", { key: scope, className: "ho-body", role: "tabpanel", "aria-label": VIEWS.find((v) => v.id === view)?.label }, VIEW[view]()));
+  ), /* @__PURE__ */ React44.createElement(IconButton, { codicon: "refresh", label: "Refresh", onClick: refreshAll }), /* @__PURE__ */ React44.createElement(IconButton, { codicon: "settings", label: "Plugin settings", onClick: () => host5.navigate(pluginSettingsHref2(PLUGIN_ID)) }))), /* @__PURE__ */ React44.createElement("nav", { className: "ho-tabs", role: "tablist", "aria-label": "OpenTelemetry views" }, VIEWS.map((v) => /* @__PURE__ */ React44.createElement("button", { key: v.id, type: "button", role: "tab", "aria-selected": view === v.id, className: cn18("ho-tab"), onClick: () => showView(v.id) }, /* @__PURE__ */ React44.createElement(Codicon6, { name: v.codicon }), v.label))), /* @__PURE__ */ React44.createElement("div", { key: scope, className: "ho-body", role: "tabpanel", "aria-label": VIEWS.find((v) => v.id === view)?.label }, VIEW[view]()));
 }
 
 // src/desktop/styles/base.css
@@ -6420,38 +6426,31 @@ var base_default = `/*
   font-size: 11px;
 }
 
-/* Under the header while the page shows another agent than the chat in focus. */
-.ho-agent-notice {
-  display: flex;
-  flex-shrink: 0;
+/* The label with the button that lets go of a held agent beside it. */
+.ho-agent {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin: 6px 16px 0;
-  padding: 3px 10px;
-  border-radius: var(--ho-radius);
-  background: color-mix(in srgb, var(--ho-accent) 12%, transparent);
-  color: var(--ho-text);
-  font-size: 12px;
-}
-
-.ho-agent-notice > span {
-  flex: 1;
+  gap: 2px;
   min-width: 0;
 }
 
-.ho-agent-notice-action {
+.ho-agent-release {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
+  border-radius: 50%;
   background: none;
-  color: var(--ho-accent);
-  font: inherit;
-  font-weight: 600;
-  white-space: nowrap;
+  color: var(--ho-text-3);
   cursor: pointer;
 }
 
-.ho-root[data-full] > .ho-agent-notice {
-  display: none;
+.ho-agent-release:hover {
+  background: var(--ho-hover);
+  color: var(--ho-text);
 }
 
 /* The view tabs: plain text, the current one underlined in the accent. */
@@ -8343,7 +8342,7 @@ function SessionPane() {
     if (status2.isLoading || turns.isLoading) return /* @__PURE__ */ React47.createElement(Busy, null);
     const error = fault(turns.error);
     const all = turns.data || [];
-    const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+    const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
     const open = (row) => revealTrace(row.traceId, LOCAL);
     return /* @__PURE__ */ React47.createElement(React47.Fragment, null, /* @__PURE__ */ React47.createElement(PaneHeader, { session, rows }), error ? /* @__PURE__ */ React47.createElement(Fault, { error, onRetry: () => void turns.refetch() }) : null, rows.length === 0 ? error ? null : /* @__PURE__ */ React47.createElement(Blank, { title: "No turns yet" }, "Send a message: this chat's turns will appear here.") : /* @__PURE__ */ React47.createElement(React47.Fragment, null, /* @__PURE__ */ React47.createElement(SessionTotals, { rows, session: sessionRow }), /* @__PURE__ */ React47.createElement(TurnChart, { rows, onOpen: open }), /* @__PURE__ */ React47.createElement("div", { className: "ho-pane-label ho-pane-turns-label" }, "Turns, newest first"), /* @__PURE__ */ React47.createElement("div", { className: "ho-rows" }, rows.map((row) => /* @__PURE__ */ React47.createElement(TurnRow, { key: row.traceId, row, compact: true, onOpen: open }))), /* @__PURE__ */ React47.createElement("div", { className: "ho-pane-foot" }, all.length >= TURNS ? `The newest ${TURNS} turns of the last 7 days. ` : "The last 7 days. ", "Turns from before a context compression carry the chat's earlier id and are not listed.")));
   }
@@ -8393,8 +8392,8 @@ function Preferences() {
   ), /* @__PURE__ */ React48.createElement(
     ToggleRow,
     {
-      label: "Show MCP keep-alive pings",
-      description: "Hermes pings its MCP servers between turns. They are hidden from the turn lists unless this is on.",
+      label: "Show MCP connection traffic",
+      description: "Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on. A failed one always shows.",
       checked: prefs.showPings,
       onChange: (on) => setPref("showPings", on)
     }
@@ -8472,7 +8471,7 @@ function StatusChip() {
   const { showPings } = useValue20($prefs);
   if (!storeOn || status2.isError || !turns.data) return null;
   const all = turns.data;
-  const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const stats = deriveStats(rows);
   const running = rows.some((r) => r.partial);
   const capped = all.length >= RECENT_TURNS;

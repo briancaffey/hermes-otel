@@ -267,38 +267,31 @@
   font-size: 11px;
 }
 
-/* Under the header while the page shows another agent than the chat in focus. */
-.ho-agent-notice {
-  display: flex;
-  flex-shrink: 0;
+/* The label with the button that lets go of a held agent beside it. */
+.ho-agent {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin: 6px 16px 0;
-  padding: 3px 10px;
-  border-radius: var(--ho-radius);
-  background: color-mix(in srgb, var(--ho-accent) 12%, transparent);
-  color: var(--ho-text);
-  font-size: 12px;
-}
-
-.ho-agent-notice > span {
-  flex: 1;
+  gap: 2px;
   min-width: 0;
 }
 
-.ho-agent-notice-action {
+.ho-agent-release {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
+  border-radius: 50%;
   background: none;
-  color: var(--ho-accent);
-  font: inherit;
-  font-weight: 600;
-  white-space: nowrap;
+  color: var(--ho-text-3);
   cursor: pointer;
 }
 
-.ho-root[data-full] > .ho-agent-notice {
-  display: none;
+.ho-agent-release:hover {
+  background: var(--ho-hover);
+  color: var(--ho-text);
 }
 
 /* The view tabs: plain text, the current one underlined in the accent. */

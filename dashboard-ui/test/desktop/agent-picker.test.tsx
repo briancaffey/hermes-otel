@@ -5,7 +5,7 @@ import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { host } from "@hermes/plugin-sdk";
 
-import { AgentNotice, AgentPicker } from "../../src/desktop/agent-picker";
+import { AgentPicker } from "../../src/desktop/agent-picker";
 import { groupAgents, sameAgent, sidebarKey } from "../../src/desktop/agents";
 import { api } from "../../src/desktop/host";
 import { $agent, $pageOpen, $prefs, DEFAULT_PREFS, revealTrace } from "../../src/desktop/state";
@@ -52,12 +52,7 @@ async function open(agentPicker = true) {
   // After `serve`, which binds the plugin and so reloads the stored preferences.
   $prefs.set({ ...DEFAULT_PREFS, agentPicker });
   host.agents = async () => ROSTER;
-  view = await mount(
-    <>
-      <AgentPicker />
-      <AgentNotice />
-    </>
-  );
+  view = await mount(<AgentPicker />);
 }
 
 describe("agent picker", () => {
@@ -67,7 +62,7 @@ describe("agent picker", () => {
     expect(text(".ho-agent-chip-name")).toBe("This device · Hermes");
     expect(view!.el.querySelector(".ho-agent-chip")?.tagName).toBe("SPAN");
     expect(view!.el.querySelector(".ho-agent-row")).toBeNull();
-    expect(view!.el.querySelector(".ho-agent-notice")).toBeNull();
+    expect(view!.el.querySelector(".ho-agent-release")).toBeNull();
     const bridge = vi.fn(async () => ({}));
     (globalThis as any).hermesDesktop = { api: bridge };
     $pageOpen.set(true);
@@ -92,7 +87,7 @@ describe("agent picker", () => {
     await open();
     expect(text(".ho-agent-chip-name")).toBe("This device · Hermes");
     expect(text(".ho-agent-chip-mode")).toBe("following chat");
-    expect(view!.el.querySelector(".ho-agent-notice")).toBeNull();
+    expect(view!.el.querySelector(".ho-agent-release")).toBeNull();
   });
 
   it("lists agents under their machine and holds the page on the one picked", async () => {
@@ -101,9 +96,9 @@ describe("agent picker", () => {
     await click(row("director"));
     expect($agent.get()).toEqual({ connectionId: "c1", profile: "director", targetProfile: undefined });
     expect(text(".ho-agent-chip-name")).toBe("hermes.lan · director");
-    expect(text(".ho-agent-chip-mode")).toBe("held");
-    expect(text(".ho-agent-notice")).toContain("The chat in focus belongs to This device · Hermes");
-    await click(view!.el.querySelector<HTMLButtonElement>(".ho-agent-notice-action")!);
+    expect(text(".ho-agent-chip-mode")).toBe("held · not the chat's agent");
+    expect(view!.el.querySelector(".ho-agent-chip")?.getAttribute("title")).toContain("The chat in focus belongs to This device · Hermes");
+    await click(view!.el.querySelector<HTMLButtonElement>(".ho-agent-release")!);
     expect($agent.get()).toBeNull();
   });
 

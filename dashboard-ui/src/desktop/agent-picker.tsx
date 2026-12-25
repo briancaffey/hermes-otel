@@ -2,7 +2,8 @@
 // "Choose the agent on the page" setting on, the name is a menu that can hold
 // the page on another agent; it is laid out as Desktop's chat list is: agents
 // under their machine with their avatars, and the ones hidden from the chat
-// list in their own folded section at the bottom.
+// list in their own folded section at the bottom. A held page says so in the
+// label itself, with a button beside it that goes back to following the chat.
 import * as React from "react";
 import * as sdk from "@hermes/plugin-sdk";
 import { Codicon, Popover, PopoverContent, PopoverTrigger, cn, useValue } from "@hermes/plugin-sdk";
@@ -63,6 +64,13 @@ export function AgentPicker() {
   const showing = held ?? focused;
   const shown = findAgent(roster, showing) ?? showing;
   const heldHidden = !!held && hiddenKeys.includes(sidebarKey(held));
+  // The two cases in which what is on screen is not what the reader might assume.
+  const elsewhere = !!held && !sameAgent(held, focused);
+  const gone = !!held && roster != null && !findAgent(roster, held);
+  const mode = !held ? "following chat" : gone ? "held · no longer listed" : heldHidden ? "held · hidden" : elsewhere ? "held · not the chat's agent" : "held";
+  const hint = !held
+    ? "This page shows the agent of the chat in focus"
+    : `This page stays on ${describeAgent(roster, held)}${elsewhere ? `. The chat in focus belongs to ${describeAgent(roster, focused)}` : ""}`;
 
   if (!enabled) {
     return (
@@ -82,101 +90,84 @@ export function AgentPicker() {
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <span className="ho-agent">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={cn("ho-agent-chip", held && "ho-agent-chip-held")}
+            title={hint}
+            aria-label={`Showing ${describeAgent(roster, showing)}, ${held ? "held on this agent" : "following the chat in focus"}. Choose an agent`}
+          >
+            <Avatar agent={shown} size={16} />
+            <span className="ho-agent-chip-name">{describeAgent(roster, showing)}</span>
+            <span className="ho-agent-chip-mode">{mode}</span>
+            <Codicon name="chevron-down" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" variant="menu" className="ho-agent-menu">
+          <div role="listbox" aria-label="Agent whose telemetry this page shows">
+            <button type="button" role="option" aria-selected={!held} className="ho-agent-row" onClick={() => pick(null)}>
+              <Codicon name="comment-discussion" className="ho-agent-follow-icon" />
+              <span className="ho-agent-name">Follow the chat in focus</span>
+              <span className="ho-agent-sub">{describeAgent(roster, focused)}</span>
+              {!held ? <Codicon name="check" /> : null}
+            </button>
+            {groups.map(({ source, agents }) => (
+              <div key={source.connectionId} className="ho-agent-group" role="group" aria-label={machineName(source.connectionId, source.label)}>
+                <div className="ho-agent-group-head">
+                  <span className={cn("ho-state-dot", source.reachable ? "ho-state-ok" : "ho-state-idle")} aria-hidden="true" />
+                  <span className="ho-agent-group-name">{machineName(source.connectionId, source.label)}</span>
+                  <span className="ho-agent-sub">
+                    {source.needsSignIn ? "sign in needed" : source.reachable ? `${agents.length} agent${agents.length === 1 ? "" : "s"}` : "unreachable"}
+                  </span>
+                </div>
+                {agents.map((a) => (
+                  <AgentRow key={sidebarKey(a) + a.profile} agent={a} current={sameAgent(held, a)} onPick={() => pick(a)} />
+                ))}
+              </div>
+            ))}
+            {hidden.length ? (
+              <div className="ho-agent-group" role="group" aria-label="Hidden agents">
+                <button
+                  type="button"
+                  className="ho-agent-group-head ho-agent-hidden-toggle"
+                  aria-expanded={showHidden}
+                  onClick={() => setShowHidden(!showHidden)}
+                >
+                  <Codicon name="eye-closed" />
+                  <span className="ho-agent-group-name">Hidden agents</span>
+                  <span className="ho-agent-sub">{hidden.length}</span>
+                  <Codicon name={showHidden ? "chevron-up" : "chevron-right"} />
+                </button>
+                {showHidden || hidden.some((a) => sameAgent(held, a))
+                  ? hidden.map((a) => (
+                      <AgentRow
+                        key={sidebarKey(a) + a.profile}
+                        agent={a}
+                        current={sameAgent(held, a)}
+                        note={machineName(a.connectionId, a.connectionLabel)}
+                        onPick={() => pick(a)}
+                      />
+                    ))
+                  : null}
+              </div>
+            ) : null}
+            {roster == null ? <p className="ho-agent-empty ho-muted">This Hermes Desktop does not list its agents to plugins.</p> : null}
+          </div>
+        </PopoverContent>
+      </Popover>
+      {held ? (
         <button
           type="button"
-          className={cn("ho-agent-chip", held && "ho-agent-chip-held")}
-          aria-label={`Showing ${describeAgent(roster, showing)}, ${held ? "held on this agent" : "following the chat in focus"}. Choose an agent`}
+          className="ho-agent-release"
+          title={`Follow the chat in focus (${describeAgent(roster, focused)})`}
+          aria-label="Follow the chat in focus"
+          onClick={() => $agent.set(null)}
         >
-          <Avatar agent={shown} size={16} />
-          <span className="ho-agent-chip-name">{describeAgent(roster, showing)}</span>
-          <span className="ho-agent-chip-mode">{held ? (heldHidden ? "held · hidden" : "held") : "following chat"}</span>
-          <Codicon name="chevron-down" />
+          <Codicon name="close" />
         </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" variant="menu" className="ho-agent-menu">
-        <div role="listbox" aria-label="Agent whose telemetry this page shows">
-          <button type="button" role="option" aria-selected={!held} className="ho-agent-row" onClick={() => pick(null)}>
-            <Codicon name="comment-discussion" className="ho-agent-follow-icon" />
-            <span className="ho-agent-name">Follow the chat in focus</span>
-            <span className="ho-agent-sub">{describeAgent(roster, focused)}</span>
-            {!held ? <Codicon name="check" /> : null}
-          </button>
-          {groups.map(({ source, agents }) => (
-            <div key={source.connectionId} className="ho-agent-group" role="group" aria-label={machineName(source.connectionId, source.label)}>
-              <div className="ho-agent-group-head">
-                <span className={cn("ho-state-dot", source.reachable ? "ho-state-ok" : "ho-state-idle")} aria-hidden="true" />
-                <span className="ho-agent-group-name">{machineName(source.connectionId, source.label)}</span>
-                <span className="ho-agent-sub">
-                  {source.needsSignIn ? "sign in needed" : source.reachable ? `${agents.length} agent${agents.length === 1 ? "" : "s"}` : "unreachable"}
-                </span>
-              </div>
-              {agents.map((a) => (
-                <AgentRow key={sidebarKey(a) + a.profile} agent={a} current={sameAgent(held, a)} onPick={() => pick(a)} />
-              ))}
-            </div>
-          ))}
-          {hidden.length ? (
-            <div className="ho-agent-group" role="group" aria-label="Hidden agents">
-              <button
-                type="button"
-                className="ho-agent-group-head ho-agent-hidden-toggle"
-                aria-expanded={showHidden}
-                onClick={() => setShowHidden(!showHidden)}
-              >
-                <Codicon name="eye-closed" />
-                <span className="ho-agent-group-name">Hidden agents</span>
-                <span className="ho-agent-sub">{hidden.length}</span>
-                <Codicon name={showHidden ? "chevron-up" : "chevron-right"} />
-              </button>
-              {showHidden || hidden.some((a) => sameAgent(held, a))
-                ? hidden.map((a) => (
-                    <AgentRow
-                      key={sidebarKey(a) + a.profile}
-                      agent={a}
-                      current={sameAgent(held, a)}
-                      note={machineName(a.connectionId, a.connectionLabel)}
-                      onPick={() => pick(a)}
-                    />
-                  ))
-                : null}
-            </div>
-          ) : null}
-          {roster == null ? <p className="ho-agent-empty ho-muted">This Hermes Desktop does not list its agents to plugins.</p> : null}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/**
- * A line under the header whenever the page is held on an agent other than
- * the one whose chat is in focus, or on one Desktop no longer lists: the two
- * cases in which what is on screen is not what the reader might assume.
- */
-export function AgentNotice() {
-  const roster = useAgents().data;
-  const focused = useFocusedAgent();
-  const enabled = useValue($prefs).agentPicker;
-  const held = useValue($agent);
-  if (!enabled || !held || sameAgent(held, focused)) return null;
-  const gone = roster != null && !findAgent(roster, held);
-  return (
-    <p className="ho-agent-notice" role="status">
-      <Codicon name="pinned" />
-      {gone ? (
-        <span>
-          This page is held on <strong>{describeAgent(roster, held)}</strong>, which Desktop no longer lists.
-        </span>
-      ) : (
-        <span>
-          Showing <strong>{describeAgent(roster, held)}</strong>. The chat in focus belongs to {describeAgent(roster, focused)}.
-        </span>
-      )}
-      <button type="button" className="ho-agent-notice-action" onClick={() => $agent.set(null)}>
-        Follow the chat
-      </button>
-    </p>
+      ) : null}
+    </span>
   );
 }

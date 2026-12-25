@@ -105,13 +105,13 @@ Desktop 部分随插件一起提供（`hermes_otel/desktop/plugin.js`），无�
 |---|---|---|
 | Refresh every | 3 s | 视图读取新数据的频率。Metrics 每 30 秒刷新一次。 |
 | Open on | 上次的视图 | 页面打开时显示的视图。 |
-| MCP keep-alive pings | 隐藏 | 是否将 MCP keep-alive ping 列为轮次。 |
+| MCP connection traffic | 隐藏 | 是否将 Hermes 在轮次之间发给 MCP 服务器的请求（ping、每次重连时的握手、工具列表）列为轮次。失败的请求始终列出。 |
 | Status-bar item | 开 | 显示状态栏项。 |
 | Choose the agent on the page | 关 | 把页头的智能体标签变成菜单。见下文。 |
 
 ### 选择智能体 {#choosing-the-agent}
 
-打开 **Choose the agent on the page** 后，智能体标签会打开一个菜单，布局与聊天列表相同：每台机器及其智能体，然后是折叠的 **Hidden agents** 部分，列出你在聊天列表中隐藏的智能体。选择一个后，页面会停留在该智能体上（标签显示 `held`），你可以同时与其他任何智能体聊天。当停留的智能体不是当前聚焦聊天的智能体时，页头下方会有一行说明。菜单中的 **Follow the chat in focus** 或那一行上的 **Follow the chat** 会取消停留。
+打开 **Choose the agent on the page** 后，智能体标签会打开一个菜单，布局与聊天列表相同：每台机器及其智能体，然后是折叠的 **Hidden agents** 部分，列出你在聊天列表中隐藏的智能体。选择一个后，页面会停留在该智能体上（标签显示 `held`），你可以同时与其他任何智能体聊天。当停留的智能体不是当前聚焦聊天的智能体时，标签显示 `held · not the chat's agent`。菜单中的 **Follow the chat in focus** 或标签旁的 **×** 会取消停留。
 
 - 停留只在页面打开时生效。聊天旁的 Telemetry 面板始终显示该聊天的智能体。页面打开时，状态栏项统计页面所显示智能体的轮次。
 - 从聊天中打开 trace、会话或其日志行会取消停留，因为它们属于该聊天的智能体。

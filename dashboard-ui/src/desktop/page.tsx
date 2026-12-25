@@ -8,7 +8,7 @@ import { host } from "@hermes/plugin-sdk";
 
 import { fmtInt } from "../core/lib";
 
-import { AgentNotice, AgentPicker } from "./agent-picker";
+import { AgentPicker } from "./agent-picker";
 import { refreshAll, useLiveStatus, useScope } from "./data";
 import { PLUGIN_ID } from "./host";
 import { $fullScreen, $heldAgent, $openTrace, $pageOpen, $paused, $prefs, showView, $view, VIEWS, type ViewId } from "./state";
@@ -111,7 +111,6 @@ export function Page() {
           <IconButton codicon="settings" label="Plugin settings" onClick={() => host.navigate(pluginSettingsHref(PLUGIN_ID))} />
         </div>
       </header>
-      <AgentNotice />
       <nav className="ho-tabs" role="tablist" aria-label="OpenTelemetry views">
         {VIEWS.map((v) => (
           <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={cn("ho-tab")} onClick={() => showView(v.id)}>

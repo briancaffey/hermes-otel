@@ -5,7 +5,7 @@
 import * as React from "react";
 import { Switch, useValue } from "@hermes/plugin-sdk";
 
-import { fmtCost, fmtInt, isMcpKeepalivePing, type Kind } from "../../core/lib";
+import { fmtCost, fmtInt, isMcpTraffic, type Kind } from "../../core/lib";
 import { BUCKETS, BUCKET_S, activityBuckets, deriveStats } from "../../core/live-stats";
 import { LOCAL } from "../../core/params";
 
@@ -32,7 +32,7 @@ export function LiveView() {
   }
 
   const all = turns.data || [];
-  const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const hiddenPings = all.length - rows.length;
   const stats = deriveStats(rows);
   const kinds = (Object.keys(stats.byKind) as Kind[]).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7);
@@ -72,8 +72,8 @@ export function LiveView() {
         </span>
         <span className="ho-spacer" />
         <label className="ho-inline-toggle">
-          <Switch size="xs" checked={showPings} onCheckedChange={(on: boolean) => setPref("showPings", on)} aria-label="Show MCP keep-alive pings" />
-          MCP keep-alive pings{hiddenPings ? ` (${hiddenPings} hidden)` : ""}
+          <Switch size="xs" checked={showPings} onCheckedChange={(on: boolean) => setPref("showPings", on)} aria-label="Show MCP connection traffic" />
+          MCP traffic{hiddenPings ? ` (${hiddenPings} hidden)` : ""}
         </label>
       </div>
       {turns.isLoading ? (
