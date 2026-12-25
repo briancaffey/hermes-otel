@@ -209,6 +209,38 @@ describe("TraceInspector waterfall", () => {
   });
 });
 
+describe("TraceInspector model call phases", () => {
+  const call = (attributes: Record<string, any>) => [
+    span("root", null, "hermes.turn", 0, 4000, {}),
+    span("chat", "root", "chat qwen4", 0, 4000, { "gen_ai.operation.name": "chat", ...attributes }),
+  ];
+  const widths = (cls: string) => view!.el.querySelector<HTMLElement>(`[data-span=chat] .${cls}`)?.style.width;
+
+  it("divides a call into the wait for the first chunk, thinking and the answer", async () => {
+    const spans = call({ "gen_ai.usage.output_tokens": 200, "gen_ai.usage.reasoning.output_tokens": 150, "hermes.api.ttfc_ms": 1000 });
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans } });
+    // 1 s of 4 s waiting; the other 75% split 150 : 50 by tokens.
+    expect([widths("ho-wf-phase-wait"), widths("ho-wf-phase-think"), widths("ho-wf-phase-out")]).toEqual(["25%", "56.25%", "18.75%"]);
+    expect(view!.el.querySelector("[data-span=chat] .ho-wf-bar")?.getAttribute("title")).toBe(
+      "first chunk after 1.00s · thinking about 2.25s (150 tokens) · answer about 750ms (50 tokens)"
+    );
+    expect(view!.el.querySelector(".ho-wf-legend")?.textContent).toContain("thinking");
+  });
+
+  it("splits by tokens alone when no time to first chunk was recorded", async () => {
+    const spans = call({ "llm.token_count.completion": 100, "llm.token_count.completion_details.reasoning": 40 });
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans } });
+    expect([widths("ho-wf-phase-wait"), widths("ho-wf-phase-think"), widths("ho-wf-phase-out")]).toEqual(["0%", "40%", "60%"]);
+  });
+
+  it("leaves the bar whole, with no legend, when the call reports no reasoning tokens", async () => {
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: call({ "gen_ai.usage.output_tokens": 200, "hermes.api.ttfc_ms": 1000 }) } });
+    expect(view!.el.querySelector(".ho-wf-phase")).toBeNull();
+    expect(view!.el.querySelector(".ho-wf-legend")).toBeNull();
+    expect(view!.el.querySelector("[data-span=chat] .ho-wf-bar")).not.toBeNull();
+  });
+});
+
 describe("TraceInspector background work", () => {
   it("marks where the turn ended when a background sub-agent ran on after it", async () => {
     const sub = span("sub", "root", "invoke_agent hermes.session", 3000, 9000, { "hermes.span_kind": "subagent", "hermes.subagent.role": "leaf" });

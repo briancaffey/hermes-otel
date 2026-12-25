@@ -87,3 +87,34 @@ export function barOf(s: TreeSpan, scale: Scale): { left: number; width: number;
   const width = open ? 100 - left : Math.min(100 - left, Math.max(0.4, ((s.endNs - s.startNs) / scale.totalNs) * 100));
   return { left, width, open };
 }
+
+/**
+ * How a model call's time divides, as shares of its bar (they sum to 100).
+ *
+ * `wait` is measured: the time to the first streamed chunk. `think` and `out`
+ * are an estimate: the rest of the call split by reasoning tokens against the
+ * other output tokens, as if tokens arrived at an even rate. Null when the
+ * call reports no reasoning tokens (or has not ended), so its bar stays whole.
+ */
+export type LlmPhases = { wait: number; think: number; out: number; waitMs: number | null; reasoningTokens: number; answerTokens: number };
+
+const num = (v: unknown): number | null => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+
+export function llmPhases(s: TreeSpan): LlmPhases | null {
+  const a = s._attrs || {};
+  const output = num(a["gen_ai.usage.output_tokens"]) ?? num(a["llm.token_count.completion"]);
+  const reasoning = num(a["gen_ai.usage.reasoning.output_tokens"]) ?? num(a["llm.token_count.completion_details.reasoning"]);
+  if (!output || !reasoning || reasoning <= 0 || !(s.durationMs > 0) || isOpenSpan(s)) return null;
+  const ttfcS = num(a["gen_ai.response.time_to_first_chunk"]);
+  const waitMs = num(a["hermes.api.ttfc_ms"]) ?? (ttfcS == null ? null : ttfcS * 1000);
+  const wait = waitMs == null ? 0 : Math.max(0, Math.min(1, waitMs / s.durationMs));
+  const think = (1 - wait) * Math.min(1, reasoning / output);
+  return {
+    wait: wait * 100,
+    think: think * 100,
+    out: (1 - wait - think) * 100,
+    waitMs,
+    reasoningTokens: reasoning,
+    answerTokens: Math.max(0, output - reasoning),
+  };
+}
