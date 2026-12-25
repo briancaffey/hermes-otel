@@ -2,13 +2,14 @@
 // read (`useValue($view)`) and change through the actions below. The page, the
 // chat pane, the status-bar item and the command palette all go through these,
 // so "open this trace" means the same thing wherever it is asked.
-import { atom } from "@hermes/plugin-sdk";
+import { atom, computed } from "@hermes/plugin-sdk";
 
 import type { TraceRow } from "../core/lib";
 import type { ValueView } from "../core/values";
 import { DEFAULT_FILTERS, DEFAULT_LOG_FILTERS, LOCAL, RANGES, type ExplorerState, type LogFilters, type TraceFilters } from "../core/params";
 
-import { openPage, persisted } from "./host";
+import type { AgentTarget } from "./agents";
+import { holdAgent, openPage, persisted } from "./host";
 
 export const VIEWS = [
   { id: "live", label: "Live", codicon: "pulse" },
@@ -31,8 +32,10 @@ export type Prefs = {
   startView: ViewId | "last";
   /** Show the status-bar item. */
   statusItem: boolean;
+  /** Let the page be held on a chosen agent. Off: it follows the chat in focus, as every Desktop plugin does. */
+  agentPicker: boolean;
 };
-export const DEFAULT_PREFS: Prefs = { pollSeconds: 3, showPings: false, startView: "last", statusItem: true };
+export const DEFAULT_PREFS: Prefs = { pollSeconds: 3, showPings: false, startView: "last", statusItem: true, agentPicker: false };
 export const POLL_CHOICES = [2, 3, 5, 10, 30];
 
 export const $prefs = persisted<Prefs>("prefs", DEFAULT_PREFS);
@@ -115,6 +118,7 @@ export function closeTrace(): void {
 
 /** Open a trace from anywhere outside the page: lands on Traces with the inspector open. */
 export function revealTrace(traceId: string, source = $source.get()): void {
+  followChat();
   if ($view.get() !== "live" && $view.get() !== "traces") $view.set("traces");
   $openTrace.set({ traceId, row: null, source });
   openPage();
@@ -122,6 +126,7 @@ export function revealTrace(traceId: string, source = $source.get()): void {
 
 /** Open the Sessions view on one session. */
 export function revealSession(session: string): void {
+  followChat();
   $openTrace.set(null);
   $openSession.set(session);
   $view.set("sessions");
@@ -142,6 +147,27 @@ export function showLogsFor(target: { traceId?: string; session?: string }, look
 
 /** Open the page on the log lines of one session (from the chat pane). */
 export function revealLogs(session: string): void {
+  followChat();
   showLogsFor({ session });
   openPage();
+}
+
+/** The agent the page is held on; null follows the chat in focus, as Desktop plugins do by default. */
+export const $agent = persisted<AgentTarget | null>("agent", null);
+/** Whether the page is on screen. */
+export const $pageOpen = atom(false);
+/**
+ * The agent every request of the plugin goes to now, or null for the chat in
+ * focus. A hold counts only with the setting on and while the page is on
+ * screen: the pane beside a chat is never up at the same time, and the status
+ * bar then counts the turns of the agent the page shows.
+ */
+export const $heldAgent = computed([$agent, $pageOpen, $prefs], (agent: AgentTarget | null, open: boolean, prefs: Prefs) =>
+  open && prefs.agentPicker ? agent : null
+);
+$heldAgent.subscribe(holdAgent);
+
+/** Let go of a held agent. A trace, session or log line opened from a chat belongs to that chat's agent, so the page goes back to following it. */
+export function followChat(): void {
+  if ($agent.get()) $agent.set(null);
 }

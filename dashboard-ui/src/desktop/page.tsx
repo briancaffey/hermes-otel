@@ -8,9 +8,10 @@ import { host } from "@hermes/plugin-sdk";
 
 import { fmtInt } from "../core/lib";
 
-import { refreshAll, useLiveStatus } from "./data";
+import { AgentNotice, AgentPicker } from "./agent-picker";
+import { refreshAll, useLiveStatus, useScope } from "./data";
 import { PLUGIN_ID } from "./host";
-import { $fullScreen, $openTrace, $paused, $prefs, showView, $view, VIEWS, type ViewId } from "./state";
+import { $fullScreen, $heldAgent, $openTrace, $pageOpen, $paused, $prefs, showView, $view, VIEWS, type ViewId } from "./state";
 import { IconButton, SourcePicker, StateDot } from "./ui";
 import { AboutView } from "./views/about";
 import { LiveView } from "./views/live";
@@ -37,10 +38,11 @@ const NEEDS: Partial<Record<ViewId, "traces" | "metrics" | "logs">> = { traces: 
 function StoreNote() {
   const status = useLiveStatus();
   const paused = useValue($paused);
+  const held = useValue($heldAgent);
   if (status.isError) {
     return (
       <span className="ho-header-note">
-        <StateDot state="error" /> plugin API unreachable
+        <StateDot state="error" /> {held ? "hermes-otel does not answer on this agent" : "plugin API unreachable"}
       </span>
     );
   }
@@ -62,6 +64,11 @@ function StoreNote() {
 export function Page() {
   // No Telemetry pane beside the page itself (surfaces/pane-presence.ts).
   React.useEffect(pageShown, []);
+  // The agent hold applies while the page is on screen (state.ts).
+  React.useEffect(() => {
+    $pageOpen.set(true);
+    return () => $pageOpen.set(false);
+  }, []);
   const stored = useValue($view);
   const paused = useValue($paused);
   // The start view applies once, when the page first mounts.
@@ -76,11 +83,21 @@ export function Page() {
   const fullScreen = useValue($fullScreen);
   const openTrace = useValue($openTrace);
   const full = fullScreen && !!openTrace;
+  // Another agent is another store: its views start empty instead of keeping the
+  // last agent's rows on screen while they load, and a trace open from the last one closes.
+  const scope = useScope().join("\u0000");
+  const lastScope = React.useRef(scope);
+  React.useEffect(() => {
+    if (lastScope.current === scope) return;
+    lastScope.current = scope;
+    $openTrace.set(null);
+  }, [scope]);
 
   return (
     <div className="ho-root" data-view={view} data-full={full ? "" : undefined}>
       <header className="ho-header">
         <h1 className="ho-title">OpenTelemetry</h1>
+        <AgentPicker />
         <StoreNote />
         <div className="ho-header-actions">
           {need ? <SourcePicker need={need} /> : null}
@@ -94,6 +111,7 @@ export function Page() {
           <IconButton codicon="settings" label="Plugin settings" onClick={() => host.navigate(pluginSettingsHref(PLUGIN_ID))} />
         </div>
       </header>
+      <AgentNotice />
       <nav className="ho-tabs" role="tablist" aria-label="OpenTelemetry views">
         {VIEWS.map((v) => (
           <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={cn("ho-tab")} onClick={() => showView(v.id)}>
@@ -102,7 +120,7 @@ export function Page() {
           </button>
         ))}
       </nav>
-      <div className="ho-body" role="tabpanel" aria-label={VIEWS.find((v) => v.id === view)?.label}>
+      <div key={scope} className="ho-body" role="tabpanel" aria-label={VIEWS.find((v) => v.id === view)?.label}>
         {VIEW[view]()}
       </div>
     </div>

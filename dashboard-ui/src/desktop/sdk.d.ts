@@ -84,6 +84,7 @@ declare module "@hermes/plugin-sdk" {
   export const EmptyState: Component;
   export const ErrorState: Component;
   export const CopyButton: Component;
+  export const AgentOrb: Component | undefined;
   export const Codicon: Component;
   export const ListRow: Component;
   export const ToggleRow: Component;

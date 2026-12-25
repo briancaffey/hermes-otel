@@ -25,6 +25,8 @@ Nothing else needs configuring. With no backend configured, the page reads the l
 
 The header holds the source picker, a pause button that stops all refreshing, a refresh button and a link to the plugin settings.
 
+**Agent label.** Next to the title the header names the agent whose telemetry the page shows, with its avatar: `This device · Hermes`, or `hermes.lan · director` for an agent on a connected machine. Like every Desktop plugin, the page reads from the agent of the chat in focus, so the label changes when you open a chat of another agent. See [Choosing the agent](#choosing-the-agent) to keep the page on one agent.
+
 **Source picker.** It lists `Local store` and every configured backend that has a [query adapter](/reference/query-api#which-backends-can-the-views-query) and whose [mode](/configuration/read-write-modes) allows reading. A destination that is not `read_write` carries a mode badge. Here `relay-phoenix` is a `read_only` entry that reads NeMo Relay's Phoenix project.
 
 ![The source picker with the local store, a read-write Phoenix and a read-only Phoenix entry](/img/desktop/source-picker.png)
@@ -106,6 +108,16 @@ A turn's root span counts only the parent agent's own calls. Each sub-agent's se
 | Open on | the last view | The view the page opens on. |
 | MCP keep-alive pings | hidden | Whether MCP keep-alive pings are listed as turns. |
 | Status-bar item | on | Show the status-bar item. |
+| Choose the agent on the page | off | Turn the header's agent label into a menu. See below. |
+
+### Choosing the agent
+
+With **Choose the agent on the page** on, the agent label opens a menu laid out like the chat list: each machine with its agents, then the agents you have hidden from the chat list in a folded **Hidden agents** section. Pick one and the page stays on that agent (the label reads `held`) while you chat with any other. A line under the header says so whenever the held agent is not the one of the chat in focus. **Follow the chat in focus** in the menu, or **Follow the chat** on that line, lets go.
+
+- The hold applies while the page is open. The Telemetry pane beside a chat always shows that chat's agent. The status-bar item counts the turns of the agent the page shows while the page is open.
+- Opening a trace, a session or its log lines from a chat lets go of the hold, because they belong to that chat's agent.
+- The agent you pick needs hermes-otel enabled as well. If it is not, the header says that hermes-otel does not answer on that agent.
+- The setting is off by default because it depends on parts of Hermes Desktop that are not in the plugin SDK: a request to an agent other than the one in focus, and the list of hidden agents. A Desktop update can change either. With the setting off the page uses the SDK only.
 
 ## Limits
 

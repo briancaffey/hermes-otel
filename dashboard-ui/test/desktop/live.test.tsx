@@ -3,7 +3,7 @@ import React, { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Page } from "../../src/desktop/page";
-import { $fullScreen, $openTrace, $paused, $view, openTrace } from "../../src/desktop/state";
+import { $agent, $fullScreen, $openTrace, $paused, $prefs, $view, DEFAULT_PREFS, openTrace } from "../../src/desktop/state";
 import { serve } from "../desktop-harness";
 import { LIVE_STATUS, STATUS, liveSpan, liveTrace } from "./fixtures";
 import { click, mount, type Mounted } from "./mount";
@@ -77,8 +77,23 @@ describe("Live view", () => {
   it("opens a turn in the inspector", async () => {
     serve(ROUTES);
     page = await mount(<Page />);
-    await click(page, /agent/);
+    await click(page, /^agent/);
     expect($openTrace.get()?.traceId).toBe("t1");
+  });
+
+  it("drops the last agent's turns at once when the page moves to another agent", async () => {
+    serve(ROUTES);
+    page = await mount(<Page />);
+    expect(page.el.querySelectorAll(".ho-row").length).toBeGreaterThan(0);
+    // The other agent's store never answers: nothing of the first may stay on screen meanwhile.
+    (globalThis as any).hermesDesktop = { api: () => new Promise(() => undefined) };
+    $prefs.set({ ...DEFAULT_PREFS, agentPicker: true });
+    await act(async () => $agent.set({ connectionId: "c1", profile: "director" }));
+    await page.settle();
+    expect(page.el.querySelectorAll(".ho-row").length).toBe(0);
+    await act(async () => $agent.set(null));
+    $prefs.set(DEFAULT_PREFS);
+    delete (globalThis as any).hermesDesktop;
   });
 
   it("says so when the local store is off", async () => {

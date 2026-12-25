@@ -62,6 +62,9 @@ describe("Preferences page", () => {
     expect($prefs.get().showPings).toBe(true);
     await toggle("Status-bar item");
     expect($prefs.get().statusItem).toBe(false);
+    expect(DEFAULT_PREFS.agentPicker).toBe(false);
+    await toggle("Choose the agent on the page");
+    expect($prefs.get().agentPicker).toBe(true);
 
     const select = page.el.querySelector("select")!;
     await act(async () => {

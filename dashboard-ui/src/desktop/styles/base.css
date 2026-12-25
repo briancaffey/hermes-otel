@@ -105,6 +105,202 @@
   margin-left: auto;
 }
 
+/* The agent label: whose telemetry the page shows. A plain label while the page
+   follows the chat in focus with the menu off; outlined as a menu; filled with
+   the accent's tint while the page is held on one agent. */
+.ho-agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 7px 0 3px;
+  border: 1px solid var(--ho-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ho-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ho-agent-chip-static {
+  padding-right: 9px;
+  cursor: default;
+}
+
+.ho-agent-chip:not(.ho-agent-chip-static):hover {
+  background: var(--ho-hover);
+}
+
+.ho-agent-chip-held {
+  border-color: var(--ho-accent);
+  background: color-mix(in srgb, var(--ho-accent) 14%, transparent);
+}
+
+.ho-agent-chip-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-agent-chip-mode {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ho-agent-chip-held .ho-agent-chip-mode {
+  color: var(--ho-accent);
+}
+
+.ho-agent-orb {
+  flex-shrink: 0;
+}
+
+.ho-agent-dot {
+  flex: 0 0 8px;
+  height: 8px;
+  margin: 0 4px;
+  border-radius: 50%;
+  background: var(--ho-text-3);
+}
+
+/* The menu takes the app's own menu surface (the popover's "menu" variant);
+   only its size and rows are the plugin's. */
+.ho-agent-menu {
+  width: 272px;
+  max-height: 60vh;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.ho-agent-group {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-agent-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 8px 2px;
+  border: 0;
+  background: none;
+  color: var(--ho-text-3);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+}
+
+.ho-agent-group-name {
+  color: var(--ho-text-2);
+  font-weight: 600;
+}
+
+.ho-agent-hidden-toggle {
+  border-radius: var(--ho-radius);
+  cursor: pointer;
+}
+
+.ho-agent-hidden-toggle:hover {
+  background: var(--ho-hover);
+}
+
+.ho-agent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--ho-radius);
+  background: none;
+  color: var(--ho-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ho-agent-row:hover:not(:disabled) {
+  background: var(--ho-hover);
+}
+
+.ho-agent-row[aria-selected="true"] {
+  background: var(--ho-active);
+}
+
+.ho-agent-row:disabled {
+  color: var(--ho-text-3);
+  cursor: default;
+}
+
+/* As wide as an avatar, so the first row lines up with the agents. */
+.ho-agent-follow-icon {
+  flex: 0 0 18px;
+  text-align: center;
+}
+
+.ho-agent-name {
+  flex-shrink: 0;
+  font-weight: 500;
+}
+
+.ho-agent-sub {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ho-text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-agent-empty {
+  margin: 0;
+  padding: 8px;
+  font-size: 11px;
+}
+
+/* Under the header while the page shows another agent than the chat in focus. */
+.ho-agent-notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 16px 0;
+  padding: 3px 10px;
+  border-radius: var(--ho-radius);
+  background: color-mix(in srgb, var(--ho-accent) 12%, transparent);
+  color: var(--ho-text);
+  font-size: 12px;
+}
+
+.ho-agent-notice > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.ho-agent-notice-action {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ho-accent);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ho-root[data-full] > .ho-agent-notice {
+  display: none;
+}
+
 /* The view tabs: plain text, the current one underlined in the accent. */
 .ho-tabs {
   display: flex;

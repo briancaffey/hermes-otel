@@ -110,6 +110,8 @@ export function useQuery<T>(options: {
 export const host: any = {
   navigate: (_path: string) => undefined,
   notify: (_input: unknown) => undefined,
+  // Tests assign `host.agents` a roster; absent, the picker says Desktop lists none.
+  agents: undefined as undefined | (() => Promise<unknown>),
   state: {
     connectionId: atom<string | null>(null),
     profile: atom<string | null>("default"),
@@ -177,6 +179,10 @@ export const ToggleRow = ({ label, description, checked, onChange, disabled }: a
   </label>
 );
 export const KbdGroup = ({ keys }: any) => <kbd>{(keys || []).join("+")}</kbd>;
+/** The agent avatar: the profile it was asked to draw, for the tests to read. */
+export const AgentOrb = ({ profile, connectionId }: any) => (
+  <span className="agent-orb" data-profile={profile} data-connection={connectionId ?? "local"} aria-hidden="true" />
+);
 export const Codicon = ({ name, className }: any) => <i className={cn("codicon", `codicon-${name}`, className)} aria-hidden="true" />;
 export const Loader = ({ label }: any) => <div role="status" aria-label={label || "Loading"} />;
 export const EmptyState = ({ title, description, action }: any) => (

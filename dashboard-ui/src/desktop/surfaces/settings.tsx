@@ -74,6 +74,14 @@ function Preferences() {
           onChange={(on: boolean) => setPref("statusItem", on)}
         />
       </Section>
+      <Section title="Agents">
+        <ToggleRow
+          label="Choose the agent on the page"
+          description="Off: the page shows the agent of the chat in focus and names it in the header. On: that name becomes a menu of all your agents, so the page can stay on one while you chat with another. It uses parts of Desktop that plugins have no official access to yet, so a Desktop update may break it."
+          checked={prefs.agentPicker}
+          onChange={(on: boolean) => setPref("agentPicker", on)}
+        />
+      </Section>
       <Section title="Shortcut and commands">
         {key ? <ListRow title={key.label} description="Default shortcut." action={<KbdGroup keys={comboKeys(key.defaults[0])} size="sm" />} /> : null}
         <ul className="ho-settings-commands">

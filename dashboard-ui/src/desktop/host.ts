@@ -9,11 +9,23 @@ import { atom, host, type Atom } from "@hermes/plugin-sdk";
 
 import { createClient, queryString, type ApiParams } from "../core/api";
 
+import type { AgentTarget, Roster } from "./agents";
+
 export const PLUGIN_ID = "hermes_otel";
 /** The page's route in the app (`host.navigate(ROUTE)`). */
 export const ROUTE = "/otel";
 
 let ctx: any = null;
+/** The agent the page is held on, or null to follow the chat in focus (state.ts sets it). */
+let held: AgentTarget | null = null;
+export function holdAgent(target: AgentTarget | null): void {
+  held = target;
+}
+
+/** Desktop's roster of agents across every machine it is connected to; null on a Desktop that has none. */
+export function listAgents(): Promise<Roster | null> {
+  return host.agents ? Promise.resolve(host.agents()) : Promise.resolve(null);
+}
 const persistedAtoms: { key: string; store: Atom<any>; fallback: any }[] = [];
 
 /** Called once from `register(ctx)`: adopts the context and loads the stored preferences. */
@@ -64,6 +76,17 @@ function unwrap(e: unknown): Error {
 /** GET one of the plugin's routes (`/api/plugins/hermes_otel/<path>` on the active profile's backend). */
 export function api(path: string, params?: ApiParams): Promise<any> {
   if (!ctx) return Promise.reject(new Error("The OpenTelemetry plugin is not loaded"));
+  if (held) {
+    // `ctx.rest` always goes to the agent of the chat in focus, so a held agent
+    // is reached through the app's own request bridge, which takes a route.
+    const bridge = (globalThis as any).hermesDesktop?.api;
+    if (!bridge) return Promise.reject(new Error("This Hermes Desktop cannot read another agent's plugin. Follow the chat in focus instead."));
+    return Promise.resolve(
+      bridge({ path: `/api/plugins/${PLUGIN_ID}${path}${queryString(params)}`, profile: held.profile, connectionId: held.connectionId })
+    ).catch((e: unknown) => {
+      throw unwrap(e);
+    });
+  }
   return ctx.rest(`${path}${queryString(params)}`).catch((e: unknown) => {
     throw unwrap(e);
   });

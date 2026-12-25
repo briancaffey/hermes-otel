@@ -14,8 +14,9 @@ import { detailFromBackend, detailFromLive, rowForTraceId, type TraceDetail } fr
 import type { LiveTrace, TraceRow } from "../core/lib";
 import { findRoot } from "../core/lib";
 
-import { PLUGIN_ID, client } from "./host";
-import { $paused, $prefs, $source } from "./state";
+import type { AgentTarget, Roster } from "./agents";
+import { PLUGIN_ID, client, listAgents } from "./host";
+import { $heldAgent, $paused, $prefs, $source } from "./state";
 
 // Stands in for a host atom an older Desktop does not publish.
 const absent = atom<string | null>(null);
@@ -24,7 +25,21 @@ const absent = atom<string | null>(null);
 export function useScope(): readonly unknown[] {
   const connection = useValue<string | null>(host.state?.connectionId ?? absent);
   const profile = useValue<string | null>(host.state?.profile ?? absent);
+  const held = useValue($heldAgent);
+  if (held) return [PLUGIN_ID, held.connectionId || "local", held.profile || "default", "held"];
   return [PLUGIN_ID, connection ?? "local", profile ?? "default"];
+}
+
+/** The agent of the chat in focus: where the plugin reads from unless the page is held on another. */
+export function useFocusedAgent(): AgentTarget {
+  const connection = useValue<string | null>(host.state?.connectionId ?? absent);
+  const profile = useValue<string | null>(host.state?.profile ?? absent);
+  return { connectionId: connection ?? "local", profile: profile ?? "default" };
+}
+
+/** Desktop's agents across every connected machine, for the page's agent picker. */
+export function useAgents() {
+  return useQuery<Roster | null>({ queryKey: [PLUGIN_ID, "agents"], queryFn: listAgents, staleTime: 30_000, retry: 1 });
 }
 
 /** Refetch everything the plugin shows (the header's refresh button). */
