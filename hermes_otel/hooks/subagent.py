@@ -17,6 +17,7 @@ from .. import log_events as EV
 from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import truncate_string
+from ..redaction import truncate_redacted
 from ._common import _emit_event, _fail_open, _preview_for, get_tracer, span_context_of
 from .attributes import (
     _ID_MAX,
@@ -251,7 +252,7 @@ def on_subagent_stop(
         # The summary is content: with content_capture off the status
         # description carries the child's status word only.
         summary_text = child_summary if tracer.config.captures_content() else None
-        error_message = truncate_string(summary_text or child_status, 500)
+        error_message = truncate_redacted(summary_text or child_status, 500)
 
     child_span = tracer.spans.get_span(key)
     _emit_event(

@@ -28,10 +28,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import threading
-from typing import Any, Callable, Mapping, MutableMapping, Optional
+from typing import Any, Callable, List, Mapping, MutableMapping, Optional
 
-from .helpers import clip_preview, flatten_text
+from .helpers import clip_joined, clip_preview, flatten_text, truncate_string
 
 _MASK = "***"
 # What the settings report shows in place of a secret value (whole, never partial).
@@ -331,18 +332,13 @@ _CLIP_MARGIN = 4096
 _CLIP_ROUNDS = 3
 
 
-def clip_redacted(value: Any, max_chars: int) -> Optional[str]:
-    """:func:`helpers.clip_preview` for content: secrets are masked before the cut.
+def _masked_prefix(text: str, keep: int) -> str:
+    """The first *keep* characters of *text*, longer than that, with its secrets masked.
 
-    Text that fits is returned as :func:`clip_preview` returns it; the export
-    pass redacts it. Longer text is redacted up to a margin past the cut and
-    then clipped, so the cost follows *max_chars*, not the size of the value.
-    The margin itself is never shown: a secret may be cut off at its end.
+    The text is redacted up to a margin past the cut, so the cost follows
+    *keep*, not the size of the text. The margin itself is never shown: a
+    secret may be cut off at its end.
     """
-    text = flatten_text(value)
-    if text is None or max_chars <= 3 or len(text) <= max_chars:
-        return clip_preview(text, max_chars)
-    keep = max_chars - 3
     size = keep
     for _ in range(_CLIP_ROUNDS):
         window = text[: size + _CLIP_MARGIN]
@@ -351,7 +347,34 @@ def clip_redacted(value: Any, max_chars: int) -> Optional[str]:
         if safe >= keep or len(window) == len(text):
             break
         size += keep - safe  # masking shortened the text: take in as much more
-    return f"{masked[: max(0, min(keep, safe))]}..."
+    return masked[: max(0, min(keep, safe))]
+
+
+def clip_redacted(value: Any, max_chars: int) -> Optional[str]:
+    """:func:`helpers.clip_preview` for content: secrets are masked before the cut.
+
+    Text that fits is returned as :func:`clip_preview` returns it; the export
+    pass redacts it.
+    """
+    text = flatten_text(value)
+    if text is None or max_chars <= 3 or len(text) <= max_chars:
+        return clip_preview(text, max_chars)
+    return f"{_masked_prefix(text, max_chars - 3)}..."
+
+
+def truncate_redacted(value: Any, max_len: int) -> str:
+    """:func:`helpers.truncate_string` for free text (a command, a path, an
+    error): secrets are masked before the cut. Text that fits is unchanged."""
+    text = truncate_string(value, sys.maxsize)
+    return text if len(text) <= max_len else f"{_masked_prefix(text, max_len)}..."
+
+
+def join_redacted(items: List[str], sep: str, limit: int = 500) -> str:
+    """:func:`helpers.clip_joined` for free text: secrets are masked before the cut."""
+    joined = sep.join(items)
+    if limit <= 3 or len(joined) <= limit:
+        return clip_joined(items, sep, limit)
+    return f"{_masked_prefix(joined, limit - 3)}..."
 
 
 # How deep a nested attribute value is followed. An OTel value is a small tree;

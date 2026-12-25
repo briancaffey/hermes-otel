@@ -37,6 +37,7 @@ from .. import span_names as SN
 from ..debug_utils import debug_log
 from ..helpers import truncate_string
 from ..instruments import COMPAT_SESSION_LABEL
+from ..redaction import truncate_redacted
 from ..semconv import CALL_ROLE_AUXILIARY_PREFIX, QUERY_SOURCE_AUXILIARY
 from ._common import _emit_event, _fail_open, as_dict, get_tracer
 from .api_call import (
@@ -302,7 +303,7 @@ def on_post_auxiliary_call(
     key = auxiliary_span_key(api_request_id, task, started_at)
     failed = error is not None or bool(error_type)
     err_type = truncate_string(error_type, _ID_MAX) if error_type else ("error" if failed else "")
-    err_message = truncate_string(error, 500) if error else ""
+    err_message = truncate_redacted(error, 500) if error else ""
 
     attributes: Dict[str, Any] = {
         "hermes.query_source": QUERY_SOURCE_AUXILIARY,

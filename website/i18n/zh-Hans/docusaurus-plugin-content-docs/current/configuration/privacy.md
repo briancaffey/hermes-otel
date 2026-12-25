@@ -86,7 +86,7 @@ capture_error_message: false   # HERMES_OTEL_CAPTURE_ERROR_MESSAGE
 | 开关 | `security.redact_secrets: false` 或 `HERMES_REDACT_SECRETS=false` 同时关闭两者。这与 Hermes 用于自身日志的开关相同。 |
 | 属性 | `SENSITIVE_ATTRIBUTES`（`hermes_otel/semconv.py`）中的自由文本属性：`input.value`、`output.value`、`gen_ai.*.messages`、`gen_ai.system_instructions`、`gen_ai.tool.call.arguments` / `.result`、`hermes.tool.command` / `.target`、轮次汇总值、审批、人工输入、子智能体和看板文本、`error.message`、`exception.*` 和状态描述。id、模型名称、计数和枚举值从不改动。 |
 | JSON | JSON 值会被解析并逐个字符串脱敏，因此仍是有效的 JSON。凭据类键下的值（`{"api_key": "…"}`）总会被检查。 |
-| 预览 | 超过预览上限的文本先脱敏再截断，因此截断不会让密钥漏过。 |
+| 预览 | 超过预览上限的文本先脱敏再截断，因此截断不会让密钥漏过。在 500 个字符处截断的命令、路径、URL 和错误文本也是如此。 |
 
 键值处理如何判断：
 

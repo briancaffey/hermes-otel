@@ -349,3 +349,31 @@ class TestClipRedacted:
         monkeypatch.setattr(r, "redact_content", lambda t: seen.append(len(t)) or t)
         r.clip_redacted("a" * 5_000_000, 1200)
         assert sum(seen) <= 1200 + r._CLIP_MARGIN
+
+
+class TestTruncateRedacted:
+    """The 500-character cuts of commands, paths and errors mask before cutting too."""
+
+    def test_no_part_of_a_secret_shows_wherever_the_cut_falls(self):
+        secret = SECRETS["github"]
+        for lead in range(100):
+            text = "z" * lead + " " + secret + " " + PAD
+            assert secret[:12] not in r.truncate_redacted(text, 80), lead
+            assert secret[:12] not in r.join_redacted(["ls", text, "pwd"], "|", 80), lead
+
+    def test_text_with_nothing_to_mask_is_cut_as_before(self):
+        from hermes_otel.helpers import clip_joined, truncate_string
+
+        for value in ("", "short", "  a\n\tb  ", "z" * 81, PAD, None, 7, ["x"] * 50):
+            for limit in (0, 2, 80, 10**6):
+                assert r.truncate_redacted(value, limit) == truncate_string(value, limit)
+        for items in ([], ["ls"], ["echo  a\n", "pwd"], ["z" * 50] * 3, [PAD]):
+            for limit in (0, 2, 3, 4, 80, 10**6):
+                assert r.join_redacted(items, "|", limit) == clip_joined(items, "|", limit)
+
+    def test_a_value_whose_str_raises(self):
+        class Bad:
+            def __str__(self):
+                raise RuntimeError("nope")
+
+        assert r.truncate_redacted(Bad(), 80) == "<unserializable>"
