@@ -25,6 +25,7 @@ place that decides what counts as a credential.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -190,6 +191,53 @@ def redact_key_values(text: str) -> str:
     return _KV_SECRET.sub(_kv_sub, text)
 
 
+# ── Bearer / Basic credentials in free text ───────────────────────────────
+# Hermes's redactor masks these in an ``Authorization`` header only, so
+# ``use Bearer <token>`` in a prompt or a tool result passed. This pass runs
+# after either redactor; the value is judged by its shape so prose survives.
+# The second lookbehind is the ``\\n`` of JSON that was cut and no longer parses.
+_AUTH_VALUE = re.compile(
+    r"(?i)(?:(?<![A-Za-z0-9_])|(?<=\\[nrt]))(bearer|basic)"
+    r"([\"']?[ \t]*:[ \t]*[\"']?|[ \t]+[\"']?)"
+    r"([A-Za-z0-9._~+/=\-]{8,})"
+)
+# What Hermes leaves of a masked token: ``sk-ant...ghij``.
+_HERMES_MASKED = re.compile(r"[^.]{1,8}\.{3}[^.]{4}")
+_TOKEN_SEPARATORS = re.compile(r"[._~+/=\-]+")
+_OPAQUE_WORD = 20  # an unbroken run this long is a token even without a digit
+
+
+def _is_auth_token(scheme: str, value: str) -> bool:
+    """Whether the word after ``Bearer`` / ``Basic`` is a credential.
+
+    A Basic one is base64 of ``user:password``. A Bearer one mixes letters and
+    digits, or holds an unbroken run of 20 characters, so ``Bearer
+    authentication`` and ``Bearer my-access-token`` stay.
+    """
+    if _HERMES_MASKED.fullmatch(value):
+        return False
+    if scheme.lower() == "basic":
+        body = value.rstrip("=.")
+        try:
+            decoded = base64.b64decode(body + "=" * (-len(body) % 4), validate=True).decode("utf-8")
+        except ValueError:
+            return False
+        return ":" in decoded and decoded.isprintable()
+    if any(c.isdigit() for c in value) and any(c.isalpha() for c in value):
+        return True
+    return any(len(run) >= _OPAQUE_WORD for run in _TOKEN_SEPARATORS.split(value))
+
+
+def _auth_sub(m: "re.Match[str]") -> str:
+    scheme, sep, value = m.groups()
+    return f"{scheme}{sep}{mask(value)}" if _is_auth_token(scheme, value) else m.group(0)
+
+
+def redact_auth_values(text: str) -> str:
+    """Mask the token of ``Bearer <token>`` / ``Basic <base64>`` written anywhere."""
+    return _AUTH_VALUE.sub(_auth_sub, text)
+
+
 def _redaction_enabled() -> bool:
     """Hermes's effective switch (per profile) when Hermes is loaded, else the env var."""
     try:
@@ -203,8 +251,9 @@ def _redaction_enabled() -> bool:
 def redact_text(text: Any) -> Any:
     """Redact secrets from *text*; non-strings and empty strings pass through unchanged.
 
-    Hermes's redactor (or the built-in fallback), then the key/value pass
-    (:func:`redact_key_values`), both off when redaction is switched off.
+    Hermes's redactor (or the built-in fallback), then the ``Bearer`` / ``Basic``
+    pass (:func:`redact_auth_values`) and the key/value pass
+    (:func:`redact_key_values`), all off when redaction is switched off.
     Never raises: a redactor failure returns the original text, the same
     choice Hermes makes for its own log formatter.
     """
@@ -213,9 +262,13 @@ def redact_text(text: Any) -> Any:
     redactor = _resolve_hermes_redactor()
     try:
         out = redactor(text) if redactor is not None else _fallback(text)
-        if ":" in out or "=" in out:
+        auth = _AUTH_VALUE.search(out) is not None
+        pairs = ":" in out or "=" in out
+        if auth or pairs:
             enabled = _redaction_enabled() if redactor is not None else _fallback_enabled()
-            if enabled:
+            if enabled and auth:
+                out = redact_auth_values(out)
+            if enabled and pairs:
                 out = redact_key_values(out)
         return out
     except Exception:
@@ -225,7 +278,7 @@ def redact_text(text: Any) -> Any:
 # JSON keys whose value is a secret because of the key (``{"password": "…"}``).
 # Only a candidate filter: the redactor still decides, with the key in view.
 _JSON_SECRET_KEY = re.compile(
-    r"(key|secret|token|pass|pwd|\bpw\b|auth|credential|cookie|dsn|signature|session)", re.I
+    r"(key|secret|token|pass|pwd|\bpw\b|auth|credential|cookie|dsn|signature|session|bearer)", re.I
 )
 _NOT_JSON = object()
 
