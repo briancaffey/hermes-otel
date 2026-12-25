@@ -110,9 +110,10 @@ export const LOOKBACKS: { label: string; hours: number }[] = [
 export function lookbackLabel(hours: number): string {
   const l = LOOKBACKS.find((x) => x.hours === hours);
   if (l) return l.label;
-  if (hours < 1) return `${Math.round(hours * 60)}m`;
-  if (hours % 24 === 0) return `${hours / 24}d`;
-  return `${hours}h`;
+  const round = (n: number) => String(Math.round(n * 100) / 100);
+  if (hours < 1) return `${round(hours * 60)}m`;
+  if (hours >= 24 && hours % 24 === 0) return `${hours / 24}d`;
+  return `${round(hours)}h`;
 }
 
 export const KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
@@ -444,6 +445,27 @@ export const RANGES: { label: string; hours: number; bucket: number }[] = [
   { label: "30d", hours: 720, bucket: 3600 * 12 },
 ];
 export const AGGS = ["sum", "count", "avg", "max", "last"];
+/** The usual windows the Desktop page offers, grouped by unit (hours each). */
+export const RANGE_GROUPS: { label: string; hours: number[] }[] = [
+  { label: "Minutes", hours: [5 / 60, 0.25, 0.5] },
+  { label: "Hours", hours: [1, 3, 6, 12, 24] },
+  { label: "Days", hours: [48, 72, 168, 336, 720, 2160] },
+];
+export const RANGE_STEPS: number[] = RANGE_GROUPS.flatMap((g) => g.hours);
+/** What a range may be: the API takes up to a year, and under a minute shows nothing useful. */
+export const MIN_RANGE_HOURS = 1 / 60;
+export const MAX_RANGE_HOURS = 8760;
+
+// Bucket sizes a chart reads well in, in seconds.
+const BUCKET_STEPS = [15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400];
+/** The metrics range for any number of hours: the listed one, else a bucket size that keeps a chart near 100 points. */
+export function rangeFor(hours: number): (typeof RANGES)[number] {
+  const listed = RANGES.find((r) => r.hours === hours);
+  if (listed) return listed;
+  const want = (hours * 3600) / 100;
+  return { label: lookbackLabel(hours), hours, bucket: BUCKET_STEPS.find((b) => b >= want) ?? 86400 };
+}
+
 export type ExplorerState = { range: (typeof RANGES)[number]; instrument: string; groupBy: string; agg: string };
 export function explorerFromNav(nav: NavState): ExplorerState {
   const range = RANGES.find((r) => String(r.hours) === nav.range) || RANGES[1];

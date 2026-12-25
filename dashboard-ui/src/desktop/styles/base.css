@@ -290,13 +290,118 @@
   color: var(--ho-bad);
 }
 
-/* The one time range of the page, at the right end of the view tabs. */
+/* The one time range of the page, at the right end of the view tabs: the
+   button, with a narrower and a wider step either side of it. */
 .ho-range {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   align-self: center;
+  gap: 2px;
   padding-bottom: 4px;
+}
+
+.ho-range-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--ho-line);
+  border-radius: var(--ho-radius);
+  background: transparent;
+  color: var(--ho-text);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.ho-range-button:hover,
+.ho-range-step:hover:not(:disabled) {
+  background: var(--ho-hover);
+}
+
+.ho-range-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ho-radius);
+  background: none;
+  color: var(--ho-text-2);
+  cursor: pointer;
+}
+
+.ho-range-step:disabled {
+  color: var(--ho-text-3);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ho-range-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 352px;
+  padding: 8px;
+  font-size: 12px;
+}
+
+.ho-range-group,
+.ho-range-custom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ho-range-group-name {
+  flex: 0 0 54px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-range-chip {
+  min-width: 36px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--ho-line);
+  border-radius: var(--ho-radius);
+  background: none;
+  color: var(--ho-text);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.ho-range-chip:hover {
+  background: var(--ho-hover);
+}
+
+.ho-range-chip-on {
+  border-color: var(--ho-accent);
+  background: color-mix(in srgb, var(--ho-accent) 14%, transparent);
+}
+
+.ho-range-custom {
+  padding-top: 6px;
+  border-top: 1px solid var(--ho-line);
+}
+
+/* The app's input grows to fill a row and shrinks to nothing in one: hold its width. */
+.ho-range-amount {
+  flex: 0 0 56px;
+  width: 56px;
+  min-width: 56px;
+}
+
+.ho-range-foot {
+  color: var(--ho-text-3);
+  font-size: 11px;
 }
 
 /* The label with the button that lets go of a held agent beside it. */

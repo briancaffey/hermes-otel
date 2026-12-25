@@ -902,9 +902,10 @@
   function lookbackLabel(hours) {
     const l = LOOKBACKS.find((x) => x.hours === hours);
     if (l) return l.label;
-    if (hours < 1) return `${Math.round(hours * 60)}m`;
-    if (hours % 24 === 0) return `${hours / 24}d`;
-    return `${hours}h`;
+    const round = (n) => String(Math.round(n * 100) / 100);
+    if (hours < 1) return `${round(hours * 60)}m`;
+    if (hours >= 24 && hours % 24 === 0) return `${hours / 24}d`;
+    return `${round(hours)}h`;
   }
   var KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
   var firstName = (kind) => {
@@ -1112,6 +1113,13 @@
     { label: "30d", hours: 720, bucket: 3600 * 12 }
   ];
   var AGGS = ["sum", "count", "avg", "max", "last"];
+  var RANGE_GROUPS = [
+    { label: "Minutes", hours: [5 / 60, 0.25, 0.5] },
+    { label: "Hours", hours: [1, 3, 6, 12, 24] },
+    { label: "Days", hours: [48, 72, 168, 336, 720, 2160] }
+  ];
+  var RANGE_STEPS = RANGE_GROUPS.flatMap((g) => g.hours);
+  var MIN_RANGE_HOURS = 1 / 60;
   function explorerFromNav(nav) {
     const range = RANGES.find((r) => String(r.hours) === nav.range) || RANGES[1];
     return { range, instrument: nav.inst || "", groupBy: nav.group || "", agg: nav.agg && AGGS.includes(nav.agg) ? nav.agg : "sum" };

@@ -27,7 +27,7 @@ Desktop 部分随插件一起提供（`hermes_otel/desktop/plugin.js`），无�
 
 **智能体标签。** 标题旁边显示页面正在读取哪个智能体的遥测数据，并带有它的头像：`This device · Hermes`，或已连接机器上的智能体，如 `hermes.lan · director`。和所有 Desktop 插件一样，页面读取当前聚焦聊天所属的智能体，所以打开另一个智能体的聊天时标签会随之变化。要让页面停留在某个智能体上，见[选择智能体](#choosing-the-agent)。
 
-**时间范围。** 视图标签右端的一个选择（`Last 15m` 到 `Last 30d`，初始为 `Last 1h`）为 Live、Traces、Sessions、Metrics 和 Logs 设置范围。在视图之间切换以及重启后它保持不变。Metrics 还会显示与该范围对应的桶大小。需要更宽范围的链接（例如较早会话的日志行）会为整个页面加宽范围。
+**时间范围。** 视图标签右端的一个按钮（初始为 `Last 1h`）设置范围。它的菜单按单位列出常用窗口，从 5 分钟到 90 天，也接受以数量和单位输入的任意长度（`90 minutes`、`10 days`，最长一年）。按钮两侧的放大镜切换到下一个更窄或更宽的窗口，菜单会显示窗口的起始时间。该选择为 Live、Traces、Sessions、Metrics 和 Logs 设置范围。在视图之间切换以及重启后它保持不变。Metrics 还会显示与该范围对应的桶大小。需要更宽范围的链接（例如较早会话的日志行）会为整个页面加宽范围。
 
 **数据源选择器。** 它列出 `Local store`，以及每个具有[查询适配器](/reference/query-api#which-backends-can-the-views-query)且[模式](/configuration/read-write-modes)允许读取的已配置后端。模式不是 `read_write` 的目的地会带有模式标记。图中的 `relay-phoenix` 是一个 `read_only` 条目，读取 NeMo Relay 的 Phoenix 项目。
 

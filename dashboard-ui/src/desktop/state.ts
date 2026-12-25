@@ -6,7 +6,7 @@ import { atom, computed } from "@hermes/plugin-sdk";
 
 import type { TraceRow } from "../core/lib";
 import type { ValueView } from "../core/values";
-import { DEFAULT_FILTERS, DEFAULT_LOG_FILTERS, LOCAL, RANGES, type ExplorerState, type LogFilters, type TraceFilters } from "../core/params";
+import { DEFAULT_FILTERS, DEFAULT_LOG_FILTERS, LOCAL, RANGES, rangeFor, type ExplorerState, type LogFilters, type TraceFilters } from "../core/params";
 
 import type { AgentTarget } from "./agents";
 import { holdAgent, openPage, persisted } from "./host";
@@ -95,7 +95,7 @@ export const $logFilters = atom<LogFilters>(DEFAULT_LOG_FILTERS);
 export const $explorer = atom<ExplorerState>({ range: RANGES[1], instrument: "", groupBy: "", agg: "sum" });
 
 /**
- * The time range every view reads: the last N hours, one of `LOOKBACKS`. It is
+ * The time range every view reads: the last N hours, any length the API takes. It is
  * chosen in one place (the right end of the view tabs) and kept across
  * restarts. The trace filters, the log filters and the metrics explorer each
  * carry their own copy of it, because their queries are built from those
@@ -109,8 +109,7 @@ export function setRange(hours: number): void {
 $range.subscribe((hours: number) => {
   if ($traceFilters.get().lookback !== hours) $traceFilters.set({ ...$traceFilters.get(), lookback: hours });
   if ($logFilters.get().lookback !== hours) $logFilters.set({ ...$logFilters.get(), lookback: hours });
-  const range = RANGES.find((r) => r.hours === hours);
-  if (range && $explorer.get().range.hours !== hours) $explorer.set({ ...$explorer.get(), range });
+  if ($explorer.get().range.hours !== hours) $explorer.set({ ...$explorer.get(), range: rangeFor(hours) });
 });
 $traceFilters.listen((f: TraceFilters) => setRange(f.lookback));
 $logFilters.listen((f: LogFilters) => setRange(f.lookback));
