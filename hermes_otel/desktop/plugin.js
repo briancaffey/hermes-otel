@@ -233,9 +233,9 @@ function fmtTimeAgo(unixNano) {
 }
 function fmtTokens(n) {
   if (n == null || isNaN(Number(n))) return null;
-  const num = Number(n);
-  if (num >= 1e4) return `${(num / 1e3).toFixed(num >= 1e5 ? 0 : 1)}k`;
-  return num.toLocaleString("en-US");
+  const num2 = Number(n);
+  if (num2 >= 1e4) return `${(num2 / 1e3).toFixed(num2 >= 1e5 ? 0 : 1)}k`;
+  return num2.toLocaleString("en-US");
 }
 function fmtCost(usd) {
   if (usd == null || isNaN(Number(usd))) return "\u2014";
@@ -620,10 +620,10 @@ function groupAttrs(attrs) {
 }
 function headerFacts(root, spans = []) {
   const a = root || {};
-  const num = (...keys) => attrNum(a, ...keys);
-  let totalTokens = rollup(num("gen_ai.usage.total_tokens", "llm.token_count.total"));
-  let inputTokens = rollup(num("gen_ai.usage.input_tokens", "llm.token_count.prompt"));
-  let outputTokens = rollup(num("gen_ai.usage.output_tokens", "llm.token_count.completion"));
+  const num2 = (...keys) => attrNum(a, ...keys);
+  let totalTokens = rollup(num2("gen_ai.usage.total_tokens", "llm.token_count.total"));
+  let inputTokens = rollup(num2("gen_ai.usage.input_tokens", "llm.token_count.prompt"));
+  let outputTokens = rollup(num2("gen_ai.usage.output_tokens", "llm.token_count.completion"));
   if (totalTokens == null) {
     const t = sumApiSpans(spans, "gen_ai.usage.total_tokens", "llm.token_count.total");
     if (t != null) {
@@ -631,11 +631,11 @@ function headerFacts(root, spans = []) {
       inputTokens = inputTokens ?? sumApiSpans(spans, "gen_ai.usage.input_tokens", "llm.token_count.prompt");
       outputTokens = outputTokens ?? sumApiSpans(spans, "gen_ai.usage.output_tokens", "llm.token_count.completion");
     } else {
-      totalTokens = num("gen_ai.usage.total_tokens", "llm.token_count.total");
+      totalTokens = num2("gen_ai.usage.total_tokens", "llm.token_count.total");
     }
   }
-  const costUnknown = a["hermes.cost.status"] != null && num("hermes.cost.usage") == null;
-  const cost = costUnknown ? null : num("hermes.cost.usage") ?? sumApiSpans(spans, "hermes.cost.usage");
+  const costUnknown = a["hermes.cost.status"] != null && num2("hermes.cost.usage") == null;
+  const cost = costUnknown ? null : num2("hermes.cost.usage") ?? sumApiSpans(spans, "hermes.cost.usage");
   const toolsRaw = a["hermes.turn.tools"];
   let tools = [];
   if (Array.isArray(toolsRaw)) tools = toolsRaw.map(String);
@@ -655,8 +655,8 @@ function headerFacts(root, spans = []) {
     responseModel: responseModel && responseModel !== requestModel ? responseModel : null,
     inputTokens,
     outputTokens,
-    reasoningTokens: num("gen_ai.usage.reasoning.output_tokens", "llm.token_count.completion_details.reasoning"),
-    cacheReadTokens: num("gen_ai.usage.cache_read.input_tokens", "gen_ai.usage.cache_read_input_tokens", "llm.token_count.prompt_details.cache_read"),
+    reasoningTokens: num2("gen_ai.usage.reasoning.output_tokens", "llm.token_count.completion_details.reasoning"),
+    cacheReadTokens: num2("gen_ai.usage.cache_read.input_tokens", "gen_ai.usage.cache_read_input_tokens", "llm.token_count.prompt_details.cache_read"),
     totalTokens,
     cost,
     costUnknown,
@@ -664,7 +664,7 @@ function headerFacts(root, spans = []) {
     exitReason: a["hermes.turn.exit_reason"] || null,
     finalStatus: a["hermes.turn.final_status"] || null,
     session: a["hermes.session_id"] || a["session.id"] || a["session_id"] || null,
-    turn: num("hermes.turn.number"),
+    turn: num2("hermes.turn.number"),
     platform: a["hermes.platform"] || null
   };
 }
@@ -1453,11 +1453,11 @@ function classify(key, raw) {
   if (ID_KEYS.has(key)) return { kind: "id", value: text, text };
   if (PATH_KEYS.has(key)) return { kind: "path", value: text, text };
   if (/^https?:\/\/\S+$/.test(text.trim())) return { kind: "url", value: text.trim(), text };
-  const num = typeof raw === "number" ? raw : /^-?\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : null;
-  if (num != null && Number.isFinite(num)) {
-    if (/(_ms|\.ms|duration_ms|latency_ms)$/.test(k)) return { kind: "duration", value: num, text };
-    if (/duration_s$/.test(k)) return { kind: "duration", value: num * 1e3, text };
-    return { kind: "count", value: num, text };
+  const num2 = typeof raw === "number" ? raw : /^-?\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : null;
+  if (num2 != null && Number.isFinite(num2)) {
+    if (/(_ms|\.ms|duration_ms|latency_ms)$/.test(k)) return { kind: "duration", value: num2, text };
+    if (/duration_s$/.test(k)) return { kind: "duration", value: num2 * 1e3, text };
+    return { kind: "count", value: num2, text };
   }
   const instructions = textParts(raw);
   if (instructions != null) return { kind: "markdown", value: instructions, text };
@@ -2966,8 +2966,8 @@ import { Badge, Codicon as Codicon2, useValue as useValue3 } from "@hermes/plugi
 var STATE_LABEL = { running: "in progress", error: "error", ok: "ok" };
 var dash = /* @__PURE__ */ React4.createElement("span", { className: "ho-muted" }, "\u2014");
 function AgentTable({ b }) {
-  const num = (v, fmt) => v != null ? fmt(v) : dash;
-  return /* @__PURE__ */ React4.createElement("table", { className: "ho-insp-table", "aria-label": "Cost and tokens by agent" }, /* @__PURE__ */ React4.createElement("thead", null, /* @__PURE__ */ React4.createElement("tr", null, /* @__PURE__ */ React4.createElement("th", null, "agent"), /* @__PURE__ */ React4.createElement("th", null, "model"), /* @__PURE__ */ React4.createElement("th", { className: "ho-num" }, "tokens"), /* @__PURE__ */ React4.createElement("th", { className: "ho-num" }, "API calls"), /* @__PURE__ */ React4.createElement("th", { className: "ho-num" }, "cost"))), /* @__PURE__ */ React4.createElement("tbody", null, b.rows.map((r, i) => /* @__PURE__ */ React4.createElement("tr", { key: i }, /* @__PURE__ */ React4.createElement("td", { className: r.error ? "ho-tone-bad" : void 0 }, r.main ? "main" : /* @__PURE__ */ React4.createElement("span", { className: "ho-mono" }, r.label)), /* @__PURE__ */ React4.createElement("td", { className: "ho-mono" }, r.model || dash), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num(r.tokens, fmtTokens)), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num(r.calls, fmtInt)), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num(r.cost, fmtCostExact)))), /* @__PURE__ */ React4.createElement("tr", { className: "ho-insp-total" }, /* @__PURE__ */ React4.createElement("td", null, "whole run"), /* @__PURE__ */ React4.createElement("td", null), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num(b.total.tokens, fmtTokens)), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num(b.total.calls, fmtInt)), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num(b.total.cost, fmtCostExact)))));
+  const num2 = (v, fmt) => v != null ? fmt(v) : dash;
+  return /* @__PURE__ */ React4.createElement("table", { className: "ho-insp-table", "aria-label": "Cost and tokens by agent" }, /* @__PURE__ */ React4.createElement("thead", null, /* @__PURE__ */ React4.createElement("tr", null, /* @__PURE__ */ React4.createElement("th", null, "agent"), /* @__PURE__ */ React4.createElement("th", null, "model"), /* @__PURE__ */ React4.createElement("th", { className: "ho-num" }, "tokens"), /* @__PURE__ */ React4.createElement("th", { className: "ho-num" }, "API calls"), /* @__PURE__ */ React4.createElement("th", { className: "ho-num" }, "cost"))), /* @__PURE__ */ React4.createElement("tbody", null, b.rows.map((r, i) => /* @__PURE__ */ React4.createElement("tr", { key: i }, /* @__PURE__ */ React4.createElement("td", { className: r.error ? "ho-tone-bad" : void 0 }, r.main ? "main" : /* @__PURE__ */ React4.createElement("span", { className: "ho-mono" }, r.label)), /* @__PURE__ */ React4.createElement("td", { className: "ho-mono" }, r.model || dash), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num2(r.tokens, fmtTokens)), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num2(r.calls, fmtInt)), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num2(r.cost, fmtCostExact)))), /* @__PURE__ */ React4.createElement("tr", { className: "ho-insp-total" }, /* @__PURE__ */ React4.createElement("td", null, "whole run"), /* @__PURE__ */ React4.createElement("td", null), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num2(b.total.tokens, fmtTokens)), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num2(b.total.calls, fmtInt)), /* @__PURE__ */ React4.createElement("td", { className: "ho-num" }, num2(b.total.cost, fmtCostExact)))));
 }
 function InspectorHeader({ detail, uiLabel, onClose }) {
   const f = React4.useMemo(() => headerFacts(detail.rootAttrs, detail.named), [detail.rootAttrs, detail.named]);
@@ -3796,6 +3796,25 @@ function barOf(s, scale) {
   const width = open ? 100 - left : Math.min(100 - left, Math.max(0.4, (s.endNs - s.startNs) / scale.totalNs * 100));
   return { left, width, open };
 }
+var num = (v) => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+function llmPhases(s) {
+  const a = s._attrs || {};
+  const output = num(a["gen_ai.usage.output_tokens"]) ?? num(a["llm.token_count.completion"]);
+  const reasoning = num(a["gen_ai.usage.reasoning.output_tokens"]) ?? num(a["llm.token_count.completion_details.reasoning"]);
+  if (!output || !reasoning || reasoning <= 0 || !(s.durationMs > 0) || isOpenSpan(s)) return null;
+  const ttfcS = num(a["gen_ai.response.time_to_first_chunk"]);
+  const waitMs = num(a["hermes.api.ttfc_ms"]) ?? (ttfcS == null ? null : ttfcS * 1e3);
+  const wait = waitMs == null ? 0 : Math.max(0, Math.min(1, waitMs / s.durationMs));
+  const think = (1 - wait) * Math.min(1, reasoning / output);
+  return {
+    wait: wait * 100,
+    think: think * 100,
+    out: (1 - wait - think) * 100,
+    waitMs,
+    reasoningTokens: reasoning,
+    answerTokens: Math.max(0, output - reasoning)
+  };
+}
 
 // src/desktop/inspector/waterfall.tsx
 function Row({
@@ -3813,6 +3832,12 @@ function Row({
   const error = isErrorSpan(span);
   const bar = barOf(span, scale);
   const label = bar.open ? "running" : fmtDurationMs(span.durationMs);
+  const phases = kind === "llm" || kind === "api" ? llmPhases(span) : null;
+  const phaseTitle = phases ? [
+    phases.waitMs == null ? null : `first chunk after ${fmtDurationMs(phases.waitMs)}`,
+    `thinking about ${fmtDurationMs(span.durationMs * phases.think / 100)} (${phases.reasoningTokens} tokens)`,
+    `answer about ${fmtDurationMs(span.durationMs * phases.out / 100)} (${phases.answerTokens} tokens)`
+  ].filter(Boolean).join(" \xB7 ") : void 0;
   return /* @__PURE__ */ React17.createElement(
     "button",
     {
@@ -3827,7 +3852,17 @@ function Row({
       onClick: (e) => e.target.closest(".ho-wf-twisty") ? onFold() : onSelect()
     },
     /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-tree" }, Array.from({ length: depth }, (_, i) => /* @__PURE__ */ React17.createElement("span", { key: i, className: "ho-wf-guide", "aria-hidden": "true" })), /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-twisty", "aria-hidden": "true" }, hasKids ? /* @__PURE__ */ React17.createElement("span", { className: cn8("ho-twisty", !folded && "ho-twisty-open") }) : null), /* @__PURE__ */ React17.createElement("span", { className: "ho-kind-dot", style: { background: KIND_COLOR[kind] }, "aria-hidden": "true" }), /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-name ho-mono" }, span.name), span.note ? /* @__PURE__ */ React17.createElement("span", { className: "ho-muted ho-mono ho-wf-note" }, span.note) : null, error ? /* @__PURE__ */ React17.createElement("span", { className: "ho-state-dot ho-state-error", role: "img", "aria-label": "error" }) : null),
-    /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-time" }, turnEndPct != null ? /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-mark", style: { left: `${turnEndPct}%` }, "aria-hidden": "true" }) : null, /* @__PURE__ */ React17.createElement(
+    /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-time" }, turnEndPct != null ? /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-mark", style: { left: `${turnEndPct}%` }, "aria-hidden": "true" }) : null, phases ? /* @__PURE__ */ React17.createElement(
+      "span",
+      {
+        className: cn8("ho-wf-bar ho-wf-bar-phased", error && "ho-wf-bar-error"),
+        style: { left: `${bar.left}%`, width: `${bar.width}%`, color: KIND_COLOR[kind] },
+        title: phaseTitle
+      },
+      /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-phase ho-wf-phase-wait", style: { width: `${phases.wait}%` } }),
+      /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-phase ho-wf-phase-think", style: { width: `${phases.think}%` } }),
+      /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-phase ho-wf-phase-out", style: { width: `${phases.out}%` } })
+    ) : /* @__PURE__ */ React17.createElement(
       "span",
       {
         className: cn8("ho-wf-bar", error && "ho-wf-bar-error", bar.open && "ho-wf-bar-open"),
@@ -3874,6 +3909,7 @@ function Waterfall({
   const scale = timeScale(all, running, Date.now() * 1e6);
   const after = overrun(roots, all, scale);
   const errors = React17.useMemo(() => all.filter(isErrorSpan).length, [all]);
+  const phased = React17.useMemo(() => all.some((s) => llmPhases(s) != null), [all]);
   const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
   const fold = (id, on) => setFolded((prev) => {
     const next = new Set(prev);
@@ -3922,7 +3958,7 @@ function Waterfall({
         onChange: (id) => setErrorsOnly(id === "errors"),
         sizing: "content"
       }
-    ), /* @__PURE__ */ React17.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React17.createElement(IconButton, { codicon: "expand-all", label: "Expand all", onClick: () => setFolded(/* @__PURE__ */ new Set()) }), /* @__PURE__ */ React17.createElement(IconButton, { codicon: "collapse-all", label: "Collapse all", onClick: () => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId))) })),
+    ), /* @__PURE__ */ React17.createElement("span", { className: "ho-spacer" }), phased ? /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-legend ho-muted", "aria-label": "How a model call's bar divides" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-key ho-wf-phase-wait" }), " wait", /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-key ho-wf-phase-think" }), " thinking", /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-key ho-wf-phase-out" }), " answer") : null, /* @__PURE__ */ React17.createElement(IconButton, { codicon: "expand-all", label: "Expand all", onClick: () => setFolded(/* @__PURE__ */ new Set()) }), /* @__PURE__ */ React17.createElement(IconButton, { codicon: "collapse-all", label: "Collapse all", onClick: () => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId))) })),
     after ? /* @__PURE__ */ React17.createElement("p", { className: "ho-wf-after" }, /* @__PURE__ */ React17.createElement("span", { className: "ho-wf-mark-key", "aria-hidden": "true" }), "The turn ended at ", fmtDurationMs(after.turnMs), ".", " ", after.subagent ? "A sub-agent it started in the background" : `${after.spans} span${after.spans === 1 ? "" : "s"}`, " ran on for", " ", fmtDurationMs(after.afterMs), " more.") : null,
     /* @__PURE__ */ React17.createElement(Axis, { scale }),
     /* @__PURE__ */ React17.createElement("div", { className: "ho-wf-rows", role: "tree", "aria-label": "Span tree", ref: listRef, onKeyDown }, rows.length === 0 ? /* @__PURE__ */ React17.createElement("p", { className: "ho-wf-empty ho-muted" }, errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter.") : rows.map((r) => /* @__PURE__ */ React17.createElement(
@@ -6834,6 +6870,49 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   margin-top: -4px;
   border-radius: 2px;
   opacity: 0.8;
+}
+
+/* A model call that reports reasoning tokens: its bar in three parts. The wait
+   for the first chunk is a thin line, thinking is hatched, the answer is solid. */
+.ho-wf-bar-phased {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.ho-wf-phase {
+  flex: 0 0 auto;
+  height: 100%;
+  background-color: currentColor;
+}
+
+.ho-wf-phase-wait {
+  height: 2px;
+}
+
+.ho-wf-phase-think {
+  background-image: repeating-linear-gradient(135deg, transparent 0 2px, var(--dt-background) 2px 3.5px);
+}
+
+.ho-wf-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.ho-wf-key {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 2px;
+  background-color: var(--otel-kind-api);
+}
+
+.ho-wf-key.ho-wf-phase-wait {
+  height: 2px;
 }
 
 .ho-wf-row[aria-selected="true"] .ho-wf-bar {

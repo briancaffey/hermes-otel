@@ -9,7 +9,7 @@ import { axisTicks } from "../../core/charts";
 import { KIND_COLOR, collapseSingleAttempts, flatten, fmtDurationMs, kindOf, type TreeSpan } from "../../core/lib";
 
 import { IconButton } from "../ui";
-import { barOf, isErrorSpan, overrun, timeScale, visibleRows, type Scale, type WfRow } from "./tree";
+import { barOf, isErrorSpan, llmPhases, overrun, timeScale, visibleRows, type Scale, type WfRow } from "./tree";
 
 function Row({
   row,
@@ -36,6 +36,16 @@ function Row({
   const error = isErrorSpan(span);
   const bar = barOf(span, scale);
   const label = bar.open ? "running" : fmtDurationMs(span.durationMs);
+  const phases = kind === "llm" || kind === "api" ? llmPhases(span) : null;
+  const phaseTitle = phases
+    ? [
+        phases.waitMs == null ? null : `first chunk after ${fmtDurationMs(phases.waitMs)}`,
+        `thinking about ${fmtDurationMs((span.durationMs * phases.think) / 100)} (${phases.reasoningTokens} tokens)`,
+        `answer about ${fmtDurationMs((span.durationMs * phases.out) / 100)} (${phases.answerTokens} tokens)`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : undefined;
   return (
     <button
       type="button"
@@ -62,10 +72,22 @@ function Row({
       </span>
       <span className="ho-wf-time">
         {turnEndPct != null ? <span className="ho-wf-mark" style={{ left: `${turnEndPct}%` }} aria-hidden="true" /> : null}
-        <span
-          className={cn("ho-wf-bar", error && "ho-wf-bar-error", bar.open && "ho-wf-bar-open")}
-          style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: KIND_COLOR[kind] }}
-        />
+        {phases ? (
+          <span
+            className={cn("ho-wf-bar ho-wf-bar-phased", error && "ho-wf-bar-error")}
+            style={{ left: `${bar.left}%`, width: `${bar.width}%`, color: KIND_COLOR[kind] }}
+            title={phaseTitle}
+          >
+            <span className="ho-wf-phase ho-wf-phase-wait" style={{ width: `${phases.wait}%` }} />
+            <span className="ho-wf-phase ho-wf-phase-think" style={{ width: `${phases.think}%` }} />
+            <span className="ho-wf-phase ho-wf-phase-out" style={{ width: `${phases.out}%` }} />
+          </span>
+        ) : (
+          <span
+            className={cn("ho-wf-bar", error && "ho-wf-bar-error", bar.open && "ho-wf-bar-open")}
+            style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: KIND_COLOR[kind] }}
+          />
+        )}
         <span
           className={cn("ho-wf-dur ho-num", bar.left + bar.width > 78 && "ho-wf-dur-over")}
           style={bar.left + bar.width > 78 ? { right: `${100 - bar.left - bar.width}%` } : { left: `${bar.left + bar.width}%`, paddingLeft: 4 }}
@@ -128,6 +150,7 @@ export function Waterfall({
   const scale = timeScale(all, running, Date.now() * 1e6);
   const after = overrun(roots, all, scale);
   const errors = React.useMemo(() => all.filter(isErrorSpan).length, [all]);
+  const phased = React.useMemo(() => all.some((s) => llmPhases(s) != null), [all]);
   // Tab lands on the selected row, or on the first one while the selection is filtered out.
   const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
 
@@ -187,6 +210,13 @@ export function Waterfall({
           sizing="content"
         />
         <span className="ho-spacer" />
+        {phased ? (
+          <span className="ho-wf-legend ho-muted" aria-label="How a model call's bar divides">
+            <span className="ho-wf-key ho-wf-phase-wait" /> wait
+            <span className="ho-wf-key ho-wf-phase-think" /> thinking
+            <span className="ho-wf-key ho-wf-phase-out" /> answer
+          </span>
+        ) : null}
         <IconButton codicon="expand-all" label="Expand all" onClick={() => setFolded(new Set())} />
         <IconButton codicon="collapse-all" label="Collapse all" onClick={() => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId)))} />
       </div>

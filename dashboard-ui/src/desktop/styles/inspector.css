@@ -322,6 +322,49 @@
   opacity: 0.8;
 }
 
+/* A model call that reports reasoning tokens: its bar in three parts. The wait
+   for the first chunk is a thin line, thinking is hatched, the answer is solid. */
+.ho-wf-bar-phased {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.ho-wf-phase {
+  flex: 0 0 auto;
+  height: 100%;
+  background-color: currentColor;
+}
+
+.ho-wf-phase-wait {
+  height: 2px;
+}
+
+.ho-wf-phase-think {
+  background-image: repeating-linear-gradient(135deg, transparent 0 2px, var(--dt-background) 2px 3.5px);
+}
+
+.ho-wf-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.ho-wf-key {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 2px;
+  background-color: var(--otel-kind-api);
+}
+
+.ho-wf-key.ho-wf-phase-wait {
+  height: 2px;
+}
+
 .ho-wf-row[aria-selected="true"] .ho-wf-bar {
   opacity: 1;
 }
