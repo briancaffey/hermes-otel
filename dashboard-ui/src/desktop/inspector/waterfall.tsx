@@ -195,9 +195,22 @@ export function Waterfall({
   const after = overrun(roots, all, scale);
   const errors = React.useMemo(() => all.filter(isErrorSpan).length, [all]);
   const totals = React.useMemo(() => phaseTotals(all), [all]);
-  const { contextChart = "k", contextFit = "rows", rowDensity = "regular" } = useValue($prefs);
+  const { contextChart = "k", rowDensity = "regular" } = useValue($prefs);
   const dense = rowDensity === "dense";
   const context = React.useMemo(() => (contextChart === "off" ? [] : contextLines(all)), [all, contextChart]);
+  // Where each span is drawn: its own row, or the row of the nearest span above it that shows (it is folded away).
+  const rowOf = React.useMemo(() => {
+    const at = new Map(rows.map((r, i) => [r.span.spanId, i]));
+    const parent = new Map(all.map((sp) => [sp.spanId, sp.parentSpanId]));
+    return (id: string): number | null => {
+      for (let cur: string | null | undefined = id, i = 0; cur && i < 64; cur = parent.get(cur), i++) {
+        const row = at.get(cur);
+        if (row != null) return row;
+      }
+      return null;
+    };
+  }, [rows, all]);
+  const ctx = { lines: context, rowOf, rows: rows.length, t0: scale.t0, unit: contextChart, short: compact, ticks: marks };
   // Tab lands on the selected row, or on the first one while the selection is filtered out.
   const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
 
@@ -308,8 +321,8 @@ export function Waterfall({
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
       >
-        <div className={cn("ho-wf-rows-inner", contextFit === "panel" && "ho-wf-rows-tall")}>
-          {context.length ? <ContextLayer lines={context} scale={scale} unit={contextChart} short={compact} /> : null}
+        <div className="ho-wf-rows-inner">
+          {context.length ? <ContextLayer {...ctx} /> : null}
           {rows.length === 0 ? (
             <p className="ho-wf-empty ho-muted">{errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter."}</p>
           ) : (
@@ -327,7 +340,7 @@ export function Waterfall({
               />
             ))
           )}
-          {context.length ? <ContextLayer lines={context} scale={scale} unit={contextChart} short={compact} marks /> : null}
+          {context.length ? <ContextLayer {...ctx} marks /> : null}
           {moving ? (
             <div
               className="ho-row ho-wf-row ho-wf-tail"
@@ -349,7 +362,7 @@ export function Waterfall({
           ) : null}
         </div>
       </div>
-      {context.length ? <ContextAxis lines={context} scale={scale} unit={contextChart} ticks={axisTicks(scale.totalNs / 1e6, marks)} short={compact} /> : null}
+      {context.length ? <ContextAxis lines={context} unit={contextChart} ticks={axisTicks(scale.totalNs / 1e6, marks)} short={compact} /> : null}
     </section>
   );
 }

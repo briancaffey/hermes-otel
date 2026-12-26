@@ -101,7 +101,7 @@ function Preferences() {
         />
         <ListRow
           title="Context chart"
-          description="A light line over a trace's spans that shows the context growing through the turn, with its size along the bottom."
+          description="A light line down a trace's spans that shows the context growing through the turn: further right is larger, on the axis along the bottom."
           action={
             <SegmentedControl
               options={[
@@ -115,23 +115,6 @@ function Preferences() {
             />
           }
         />
-        {prefs.contextChart !== "off" ? (
-          <ListRow
-            title="Context line ends at"
-            description="Where the line's bottom right corner sits when a trace has fewer spans than the panel has room for."
-            action={
-              <SegmentedControl
-                options={[
-                  { id: "rows", label: "The last span" },
-                  { id: "panel", label: "The bottom of the panel" },
-                ]}
-                value={prefs.contextFit}
-                onChange={(id: string) => setPref("contextFit", id as Prefs["contextFit"])}
-                sizing="content"
-              />
-            }
-          />
-        ) : null}
         <ToggleRow
           label="Show MCP connection traffic"
           description="Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on. A failed one always shows."

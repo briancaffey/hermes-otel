@@ -1,18 +1,17 @@
-// The size of the context over a turn, drawn over the waterfall's rows as a
-// light staircase: the context the turn began with at the top left, its
-// largest at the bottom, time left to right on the waterfall's own axis. A model call steps
-// the line to its input, slopes it as the output is generated, and the line
-// holds while tools run. Where the context was rebuilt smaller (a compaction)
-// the line steps back toward the top at that moment, on a marked riser, and
-// goes on from there. The axis under the rows reads the line off in tokens,
-// opposite the time axis above them.
+// The size of the context over a turn, drawn over the waterfall's rows. Rows
+// run down in time, so the line runs down with them: each model call is met on
+// its own row. Tokens are the horizontal, read off the axis under the rows:
+// further right is a larger context. Across a call's row the line steps to the
+// call's input and slopes to its input plus output; between calls it drops
+// straight down. Where the context was rebuilt smaller (a compaction) the line
+// steps back to the left, dashed and named, on the row where that happened.
 import * as React from "react";
 import { cn } from "@hermes/plugin-sdk";
 
 import { fmtDurationMs, fmtInt } from "../../core/lib";
 
 import type { Prefs } from "../state";
-import { contextAt, contextCorners, contextRange, dropSpot, type ContextDrop, type ContextLine, type Scale } from "./tree";
+import { contextPath, contextRange, type ContextDrop, type ContextLine } from "./tree";
 
 /** A token count in the unit the reader chose: "16.2k" or "16,178". */
 export function fmtContext(tokens: number, unit: Prefs["contextChart"]): string {
@@ -33,74 +32,80 @@ const dropTitle = (d: ContextDrop, unit: Prefs["contextChart"], atMs: number) =>
   (d.reason === "shrank"
     ? "The next model call was sent less than the one before it; the trace does not say why."
     : d.summaries
-      ? `${d.summaries} summary call${d.summaries === 1 ? "" : "s"} rewrote the conversation; the line steps when the last one finished.`
-      : "The session id changed between two model calls, which a compaction does; the line steps at the next call.");
+      ? `${d.summaries} summary call${d.summaries === 1 ? "" : "s"} rewrote the conversation.`
+      : "The session id changed between two model calls, which a compaction does.");
 
 /**
  * The lines, behind the bars of every row, or (`marks`) the words at each
  * rebuild, over the rows so a duration under them cannot run through them.
- * Neither takes clicks.
+ * `rowOf` is a span's row among the rows drawn, `rows` how many there are.
  */
 export function ContextLayer({
   lines,
-  scale,
+  rowOf,
+  rows,
+  t0,
   unit,
   short,
   marks,
+  ticks = 5,
 }: {
   lines: ContextLine[];
-  scale: Scale;
+  rowOf: (spanId: string) => number | null;
+  rows: number;
+  /** The start of the trace, to say when a rebuild happened. */
+  t0: number;
   unit: Prefs["contextChart"];
   short?: boolean;
   marks?: boolean;
+  ticks?: number;
 }) {
-  const range = contextRange(lines);
-  if (!range) return null;
-  const endNs = scale.t0 + scale.totalNs;
-  const x = (ns: number) => Math.max(0, Math.min(100, ((ns - scale.t0) / scale.totalNs) * 100));
-  // The line stops a little short of the bottom so its last step is not cut by the edge.
-  const y = (tokens: number) => ((tokens - range.low) / (range.high - range.low)) * 94 + 3;
-  const d = (l: ContextLine) =>
-    contextCorners(l, l.main ? scale.t0 : (l.calls[0]?.startNs ?? scale.t0), l.main ? endNs : (l.calls[l.calls.length - 1]?.endNs ?? endNs))
-      .map(([ns, tokens], i) => `${i ? "L" : "M"}${x(ns).toFixed(3)} ${y(tokens).toFixed(3)}`)
-      .join(" ");
-  const drops = lines.flatMap((l) =>
-    l.drops.map((drop) => {
-      const spot = dropSpot(l, drop);
-      const size = (v: number | null) => y(v ?? l.calls[0]?.input ?? range.low);
-      return { drop, key: `${l.agent}:${drop.at}`, left: x(spot.ns), from: size(spot.from), to: size(spot.to) };
-    })
-  );
-  if (marks && !drops.length) return null;
+  const range = contextRange(lines, ticks);
+  if (!range || !rows) return null;
+  const x = (tokens: number) => ((tokens - range.low) / (range.high - range.low)) * 100;
+  const paths = lines.map((l) => ({ line: l, ...contextPath(l, rowOf, rows) }));
+  const steps = paths.flatMap((p) => p.steps.map((s) => ({ ...s, key: `${p.line.agent}:${s.drop.at}` })));
+  if (marks && !steps.length) return null;
+  const d = (pts: [number, number][]) => pts.map(([tokens, y], i) => `${i ? "L" : "M"}${x(tokens).toFixed(3)} ${y.toFixed(3)}`).join(" ");
   return (
-    <div className={cn("ho-ctx-layer", marks && "ho-ctx-layer-top")} aria-hidden="true">
+    <div
+      className={cn("ho-ctx-layer", marks && "ho-ctx-layer-top")}
+      style={{ height: `calc(${rows} * var(--ho-wf-row-h))` }}
+      aria-hidden={marks ? undefined : true}
+    >
       <span />
       <span className="ho-ctx-plot">
         {marks ? (
-          <>
-            {drops.map((m) => (
+          steps.map((m) => {
+            // The words sit on the middle of the step, like a name on a line; near an edge they keep inside it.
+            const mid = (x(m.from) + x(m.to)) / 2;
+            return (
               <span
                 key={m.key}
-                className={cn("ho-ctx-mark", m.left > 62 && "ho-ctx-mark-left")}
+                className={cn("ho-ctx-mark", mid < 25 && "ho-ctx-mark-start", mid > 75 && "ho-ctx-mark-end")}
                 data-reason={m.drop.reason}
-                style={{ left: `${m.left}%`, top: `${Math.min(m.from, m.to)}%` }}
+                style={{ left: `${mid < 25 ? 0 : mid > 75 ? 100 : mid}%`, top: `${(m.y / rows) * 100}%` }}
+                title={dropTitle(m.drop, unit, (m.drop.atNs - t0) / 1e6)}
               >
                 <i />
                 {dropLabel(m.drop, unit, short)}
               </span>
-            ))}
-          </>
+            );
+          })
         ) : (
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-            {lines.map((l) => (
-              <path key={l.agent} className={cn("ho-ctx-line", !l.main && "ho-ctx-line-sub")} d={d(l)} vectorEffect="non-scaling-stroke" />
+          <svg viewBox={`0 0 100 ${rows}`} preserveAspectRatio="none">
+            {paths.map((p) => (
+              <path key={p.line.agent} className={cn("ho-ctx-line", !p.line.main && "ho-ctx-line-sub")} d={d(p.pts)} vectorEffect="non-scaling-stroke" />
             ))}
-            {drops.map((m) =>
+            {steps.map((m) =>
               m.from === m.to ? null : (
                 <path
                   key={m.key}
                   className="ho-ctx-drop"
-                  d={`M${m.left.toFixed(3)} ${m.from.toFixed(3)} L${m.left.toFixed(3)} ${m.to.toFixed(3)}`}
+                  d={d([
+                    [m.from, m.y],
+                    [m.to, m.y],
+                  ])}
                   vectorEffect="non-scaling-stroke"
                 />
               )
@@ -112,33 +117,18 @@ export function ContextLayer({
   );
 }
 
-/** Under the rows: the context's size at each mark of the time axis above them. */
-export function ContextAxis({
-  lines,
-  scale,
-  unit,
-  ticks,
-  short,
-}: {
-  lines: ContextLine[];
-  scale: Scale;
-  unit: Prefs["contextChart"];
-  ticks: { pct: number }[];
-  /** A narrow place: the label without its unit spelled out. */
-  short?: boolean;
-}) {
-  const main = lines.find((l) => l.main) ?? lines[0];
-  if (!main || !contextRange(lines)) return null;
-  const subs = lines.filter((l) => l !== main).length;
+/** Under the rows: the token axis the line is read against, left the smallest context and right the largest. */
+export function ContextAxis({ lines, unit, ticks, short }: { lines: ContextLine[]; unit: Prefs["contextChart"]; ticks: { pct: number }[]; short?: boolean }) {
+  const range = contextRange(lines, Math.max(1, ticks.length - 1));
+  if (!range) return null;
+  const subs = lines.filter((l) => !l.main).length;
   const calls = lines.reduce((n, l) => n + l.calls.length, 0);
-  const pct = (ns: number) => Math.max(0, Math.min(100, ((ns - scale.t0) / scale.totalNs) * 100));
-  const drops = lines.flatMap((l) => l.drops.map((drop) => ({ drop, key: `${l.agent}:${drop.at}`, ns: dropSpot(l, drop).ns })));
   return (
     <div
       className="ho-wf-axis ho-ctx-axis"
       role="group"
-      aria-label="Context size over the turn"
-      title={`The context's size at each mark: the input of the latest model call plus what it had generated by then. Helper calls (titles, image descriptions, compaction summaries) are sent their own prompt and are not on the line. ${calls} model call${calls === 1 ? "" : "s"}${subs ? `; ${subs} sub-agent${subs === 1 ? " has its" : "s have their"} own dashed line` : ""}.`}
+      aria-label="Context size"
+      title={`The line over the rows is read against this axis: further right is a larger context. It runs down the rows in time; on a model call's row it steps to the call's input and slopes to its input plus output. A step back to the left is a compaction. Helper calls (titles, image descriptions, compaction summaries) are sent their own prompt and are not on the line. ${calls} model call${calls === 1 ? "" : "s"}${subs ? `; ${subs} sub-agent${subs === 1 ? " has its" : "s have their"} own dashed line` : ""}.`}
     >
       <span className="ho-wf-tree ho-ctx-label">
         <i className="ho-ctx-key" /> {short ? "context" : `context, ${unit === "tokens" ? "tokens" : "thousands of tokens"}`}
@@ -150,19 +140,8 @@ export function ContextAxis({
             className={cn("ho-wf-tick", i === 0 && "ho-wf-tick-first", i === ticks.length - 1 && "ho-wf-tick-last")}
             style={{ left: `${t.pct}%` }}
           >
-            {fmtContext(contextAt(main, scale.t0 + (scale.totalNs * t.pct) / 100), unit)}
+            {fmtContext(range.low + ((range.high - range.low) * t.pct) / 100, unit)}
           </span>
-        ))}
-        {drops.map((m) => (
-          <span
-            key={m.key}
-            className="ho-ctx-tick"
-            data-reason={m.drop.reason}
-            style={{ left: `${pct(m.ns)}%` }}
-            role="img"
-            aria-label={dropTitle(m.drop, unit, (m.ns - scale.t0) / 1e6)}
-            title={dropTitle(m.drop, unit, (m.ns - scale.t0) / 1e6)}
-          />
         ))}
       </span>
     </div>

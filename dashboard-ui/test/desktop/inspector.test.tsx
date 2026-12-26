@@ -412,48 +412,46 @@ describe("TraceInspector context line", () => {
   const routes = { ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: turn } };
   const ticks = () => [...view!.el.querySelectorAll(".ho-ctx-axis .ho-wf-tick")].map((n) => n.textContent);
 
-  it("draws a staircase over the rows: a step to each call's input, a slope while it writes", async () => {
+  const corners = (path: Element) =>
+    (path.getAttribute("d") || "")
+      .split(/[ML]/)
+      .filter(Boolean)
+      .map((c) => c.trim().split(" ").map(Number));
+
+  it("runs down the rows with tokens across: a step to each call's input, a slope over its row", async () => {
     await open(routes);
     const paths = [...view!.el.querySelectorAll(".ho-wf-rows .ho-ctx-layer path")];
     // The turn's own agent, then the sub-agent's dashed line.
     expect(paths.map((p) => p.getAttribute("class"))).toEqual(["ho-ctx-line", "ho-ctx-line ho-ctx-line-sub"]);
-    const corners = (paths[0].getAttribute("d") || "")
-      .split(/[ML]/)
-      .filter(Boolean)
-      .map((c) => c.trim().split(" ").map(Number));
-    // The sub-agent's 4,000 is the smallest size on the drawing, the last call's 18,000 the largest.
-    const y = (tokens: number) => ((tokens - 4000) / 14000) * 94 + 3;
-    // 12,000 from the top left, held for the 1 s wait; 13,000 by the end of the call; held through the
-    // tool and the sub-agent; 16,000 at the last call, 18,000 at the bottom right.
-    expect(corners.map(([cx, cy]) => [Math.round(cx), Math.round(cy * 100) / 100])).toEqual(
-      [
-        [0, y(12000)],
-        [0, y(12000)],
-        [0, y(12000)],
-        [10, y(12000)],
-        [20, y(13000)],
-        [80, y(13000)],
-        [80, y(16000)],
-        [80, y(16000)],
-        [100, y(18000)],
-        [100, y(18000)],
-      ].map(([cx, cy]) => [cx, Math.round(cy * 100) / 100])
-    );
+    // Six rows: the turn, its first call, the tool, the sub-agent, the sub-agent's call, the last call.
+    expect(view!.el.querySelector(".ho-ctx-layer svg")?.getAttribute("viewBox")).toBe("0 0 100 6");
+    // The axis runs 0 to 25,000, so a token count is 1/250 of the way across.
+    // 12,000 from the top down to the first call's row, 13,000 across it; straight down past the
+    // tool and the sub-agent; 16,000 then 18,000 across the last call's row, and down to the end.
+    expect(corners(paths[0])).toEqual([
+      [48, 0],
+      [48, 1.25],
+      [52, 1.75],
+      [52, 5.25],
+      [64, 5.25],
+      [72, 5.75],
+      [72, 6],
+    ]);
+    // The sub-agent's line is only on its own call's row.
+    expect(corners(paths[1])).toEqual([
+      [16, 4.25],
+      [16, 4.25],
+      [18, 4.75],
+    ]);
   });
 
-  it("reads the line off in tokens under the rows, opposite the time axis", async () => {
+  it("has a token axis under the rows, smallest at the left", async () => {
     await open(routes);
-    // At 0, 2, 4, 6, 8 and 10 s. The first call starts at 0 s, so the context is already its input there.
-    expect(ticks()).toEqual(["12.0k", "13.0k", "13.0k", "13.0k", "16.0k", "18.0k"]);
+    expect(ticks()).toEqual(["0", "5.0k", "10.0k", "15.0k", "20.0k", "25.0k"]);
     expect(view!.el.querySelector(".ho-ctx-label")?.textContent?.trim()).toBe("context, thousands of tokens");
-    // The line ends at the last span row unless the setting gives it the whole panel.
-    expect(view!.el.querySelector(".ho-wf-rows-tall")).toBeNull();
-    $prefs.set({ ...$prefs.get(), contextFit: "panel" });
-    await act(async () => {});
-    expect(view!.el.querySelector(".ho-wf-rows-inner")?.className).toContain("ho-wf-rows-tall");
     $prefs.set({ ...$prefs.get(), contextChart: "tokens" });
     await act(async () => {});
-    expect(ticks()).toEqual(["12,000", "13,000", "13,000", "13,000", "16,000", "18,000"]);
+    expect(ticks()).toEqual(["0", "5,000", "10,000", "15,000", "20,000", "25,000"]);
     $prefs.set({ ...$prefs.get(), contextChart: "off" });
     await act(async () => {});
     expect(view!.el.querySelector(".ho-ctx-layer")).toBeNull();
@@ -477,56 +475,43 @@ describe("TraceInspector context line", () => {
     span("c3", "task-turn", "chat qwen4", 13000, 15000, { "gen_ai.usage.input_tokens": 5000, "gen_ai.usage.output_tokens": 100, "session.id": "s9" }),
     span("c4", "root", "chat qwen4", 16000, 20000, { "gen_ai.usage.input_tokens": 20600, "gen_ai.usage.output_tokens": 400, "session.id": "s2" }),
   ];
-  const corners = (path: Element) =>
-    (path.getAttribute("d") || "")
-      .split(/[ML]/)
-      .filter(Boolean)
-      .map((c) => c.trim().split(" ").map(Number));
-
-  it("keeps helper calls and a delegated task off the turn's line, and steps back where the context was compacted", async () => {
+  it("keeps helper calls and a delegated task off the turn's line, and steps back left where the context was compacted", async () => {
     await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: compacting } });
     const paths = [...view!.el.querySelectorAll(".ho-wf-rows .ho-ctx-layer path")];
     expect(paths.map((p) => p.getAttribute("class"))).toEqual(["ho-ctx-line", "ho-ctx-line ho-ctx-line-sub", "ho-ctx-drop"]);
-    // The delegated task's 5,000 is the smallest size, the first call's 31,000 the largest: the title's 200 is not on the drawing.
-    // The path is written to three decimals: compare to one.
-    const y = (tokens: number) => Math.round((((tokens - 5000) / 26000) * 94 + 3) * 10) / 10;
-    const main = corners(paths[0]).map(([cx, cy]) => [Math.round(cx), Math.round(cy * 10) / 10]);
+    // Ten rows. The axis runs 0 to 50,000 (the title's 200 is not on it), so a token count is 1/500 of the way across.
+    const main = corners(paths[0]);
     expect(main).toEqual([
-      [0, y(30000)],
-      [0, y(30000)],
-      [0, y(30000)],
-      [0, y(30000)],
-      [10, y(31000)],
-      // Held until the summary is written at 8 s, then back to what the next call is sent.
-      [40, y(31000)],
-      [40, y(20000)],
-      [50, y(20000)],
-      [50, y(20000)],
-      [50, y(20000)],
-      [60, y(20500)],
-      [80, y(20500)],
-      [80, y(20600)],
-      [80, y(20600)],
-      [100, y(21000)],
-      [100, y(21000)],
+      [60, 0],
+      [60, 1.25],
+      [62, 1.75],
+      // Straight down to the row of the summary that was written, and back left there to what the next call is sent.
+      [62, 4.5],
+      [40, 4.5],
+      [40, 5.25],
+      [41, 5.75],
+      [41, 9.25],
+      [41.2, 9.25],
+      [42, 9.75],
+      [42, 10],
     ]);
-    // Time only runs forward along the line.
-    expect(main.every(([cx], i) => i === 0 || cx >= main[i - 1][0])).toBe(true);
-    // The delegated task has a line of its own, over its own call.
-    expect(corners(paths[1]).map(([cx]) => Math.round(cx))).toEqual([65, 65, 65, 65, 75, 75]);
-    // The riser is marked on the drawing and on the axis under it.
-    expect(corners(paths[2]).map(([cx, cy]) => [Math.round(cx), Math.round(cy * 10) / 10])).toEqual([
-      [40, y(31000)],
-      [40, y(20000)],
+    // The line only ever runs down the rows: it never goes back to an earlier one.
+    expect(main.every(([, cy], i) => i === 0 || cy >= main[i - 1][1])).toBe(true);
+    // The delegated task has a line of its own, on its own call's row.
+    expect(corners(paths[1])).toEqual([
+      [10, 8.25],
+      [10, 8.25],
+      [10.2, 8.75],
+    ]);
+    // The step back is dashed and named.
+    expect(corners(paths[2])).toEqual([
+      [62, 4.5],
+      [40, 4.5],
     ]);
     const marks = [...view!.el.querySelectorAll(".ho-ctx-mark")];
     expect(marks.map((m) => m.textContent)).toEqual(["compacted 31.0k → 20.0k"]);
-    const axisMarks = [...view!.el.querySelectorAll(".ho-ctx-axis .ho-ctx-tick")];
-    expect(axisMarks.map((m) => m.getAttribute("title"))).toEqual([
-      "compacted 31.0k → 20.0k at 8.00s. 1 summary call rewrote the conversation; the line steps when the last one finished.",
-    ]);
-    // The axis reads the same line: 31.0k until the summary, the rebuilt 20.0k at 8 s.
-    expect(ticks()).toEqual(["30.0k", "31.0k", "20.0k", "20.5k", "20.6k", "21.0k"]);
+    expect(marks.map((m) => m.getAttribute("title"))).toEqual(["compacted 31.0k → 20.0k at 8.00s. 1 summary call rewrote the conversation."]);
+    expect(ticks()).toEqual(["0", "10.0k", "20.0k", "30.0k", "40.0k", "50.0k"]);
   });
 
   it("marks a context that shrank with no compaction on record, and one a session change gives away", async () => {

@@ -138,19 +138,17 @@ export function phaseTotals(all: TreeSpan[]): PhaseTotals | null {
 }
 
 /**
- * The size of the context over a turn, as a staircase. Each model call first
- * sets the context to its input (the prompt, read in while the call waits for
- * its first chunk), then adds its output as it is generated, at an even rate
- * from the first chunk to the end of the call. Between calls the size holds.
+ * The size of the context over a turn. Each model call first sets the context
+ * to its input (the prompt it was sent), then adds its output. Between calls
+ * the size holds.
  *
  * One line per agent, the turn's own first, because a sub-agent has a context
  * of its own. A helper call (a title, an image description, the summary a
  * compaction writes) is on no line: it is sent a prompt of its own, not the
  * agent's context.
  *
- * A line only ever moves forward in time. Where the context was rebuilt
- * smaller it steps back toward the top, and the step is kept as a
- * `ContextDrop` so it can be marked.
+ * Where the context was rebuilt smaller, the step is kept as a `ContextDrop`
+ * so it can be marked.
  */
 export type ContextCall = { spanId: string; name: string; startNs: number; firstNs: number; endNs: number; input: number; output: number; session: string };
 /**
@@ -159,30 +157,40 @@ export type ContextCall = { spanId: string; name: string; startNs: number; first
  * next call was simply sent less than the one before it and nothing says why.
  * `at` is the index of the call that follows (the number of calls when none
  * does); `before` and `after` are null where no call measured them.
+ * `summarySpan` is the last summary call, when there was one.
  */
-export type ContextDrop = { at: number; atNs: number; before: number | null; after: number | null; reason: "compaction" | "shrank"; summaries: number };
+export type ContextDrop = {
+  at: number;
+  atNs: number;
+  before: number | null;
+  after: number | null;
+  reason: "compaction" | "shrank";
+  summaries: number;
+  summarySpan: string | null;
+};
 export type ContextLine = { agent: string; main: boolean; calls: ContextCall[]; drops: ContextDrop[] };
+type Summary = { endNs: number; spanId: string };
 
 const isAuxiliary = (a: Record<string, any>) =>
   a["hermes.query_source"] === "auxiliary" || a["hermes.auxiliary.task"] != null || String(a["hermes.call_role"] ?? "").startsWith("auxiliary");
 
-function dropsOf(calls: ContextCall[], summaries: number[]): ContextDrop[] {
+function dropsOf(calls: ContextCall[], summaries: Summary[]): ContextDrop[] {
   const out: ContextDrop[] = [];
   let si = 0;
   for (let i = 0; i <= calls.length; i++) {
     const prev = calls[i - 1];
     const next = calls[i];
     // The summaries that finished before the next call was sent.
-    let last: number | null = null;
+    let last: Summary | null = null;
     let count = 0;
-    for (; si < summaries.length && (!next || summaries[si] <= next.startNs); si++, count++) last = summaries[si];
+    for (; si < summaries.length && (!next || summaries[si].endNs <= next.startNs); si++, count++) last = summaries[si];
     const before = prev ? prev.input + prev.output : null;
     const after = next ? next.input : null;
-    if (last != null) out.push({ at: i, atNs: prev ? Math.max(last, prev.endNs) : last, before, after, reason: "compaction", summaries: count });
-    else if (prev && next && prev.session && next.session && prev.session !== next.session)
-      out.push({ at: i, atNs: next.startNs, before, after, reason: "compaction", summaries: 0 });
+    const drop = { at: i, before, after, summaries: count, summarySpan: last ? last.spanId : null };
+    if (last) out.push({ ...drop, atNs: prev ? Math.max(last.endNs, prev.endNs) : last.endNs, reason: "compaction" });
+    else if (prev && next && prev.session && next.session && prev.session !== next.session) out.push({ ...drop, atNs: next.startNs, reason: "compaction" });
     // Less than the last call was *sent*: its output alone leaving (reasoning is not sent back) is not a rebuild.
-    else if (prev && next && next.input < prev.input) out.push({ at: i, atNs: next.startNs, before, after, reason: "shrank", summaries: 0 });
+    else if (prev && next && next.input < prev.input) out.push({ ...drop, atNs: next.startNs, reason: "shrank" });
   }
   return out;
 }
@@ -203,7 +211,7 @@ export function contextLines(all: TreeSpan[]): ContextLine[] {
     return "";
   };
   const lines = new Map<string, ContextLine>();
-  const summaries = new Map<string, number[]>();
+  const summaries = new Map<string, Summary[]>();
   for (const s of [...all].sort((a, b) => a.startNs - b.startNs)) {
     if (kindOf(s.name, s._attrs) !== "api") continue;
     const a = s._attrs || {};
@@ -212,7 +220,7 @@ export function contextLines(all: TreeSpan[]): ContextLine[] {
       // A summary that was written is a compaction of its agent's context.
       if (a["hermes.auxiliary.task"] === "compression" && !open && !isErrorSpan(s)) {
         const agent = agentOf(s);
-        summaries.set(agent, [...(summaries.get(agent) ?? []), s.endNs]);
+        summaries.set(agent, [...(summaries.get(agent) ?? []), { endNs: s.endNs, spanId: s.spanId }]);
       }
       continue;
     }
@@ -232,74 +240,87 @@ export function contextLines(all: TreeSpan[]): ContextLine[] {
   for (const l of lines.values())
     l.drops = dropsOf(
       l.calls,
-      (summaries.get(l.agent) ?? []).sort((a, b) => a - b)
+      (summaries.get(l.agent) ?? []).sort((a, b) => a.endNs - b.endNs)
     );
   return [...lines.values()].sort((a, b) => Number(b.main) - Number(a.main));
 }
 
 /**
- * The line as [time, tokens] corners, from `fromNs` to its last size at `toNs`.
- * It starts at the size the first call was sent: the context was already that
- * large when the turn began (the conversation so far), not empty. After a
- * rebuild the line is at the next call's input from the moment of the rebuild,
- * not from that call's start. No corner is earlier than the one before it.
+ * The line over the waterfall's rows. Rows run down in time and each model
+ * call has a row, so the line runs down too: it is `[tokens, y]` corners, `y`
+ * in rows from the top of the first. Across a call's row it steps to the
+ * call's input and slopes to its input plus output; between calls it drops
+ * straight down. Tokens are the horizontal: growth goes right, a rebuild goes
+ * back left on the row where it happened (the summary's row when it has one,
+ * else the row of the call that was sent less). `y` never decreases.
+ *
+ * `rowOf` gives a span's row, or null while it is folded away or filtered
+ * out; a call with no row of its own is drawn where the line already is.
  */
-export function contextCorners(line: ContextLine, fromNs: number, toNs: number): [number, number][] {
-  let size = line.calls[0]?.input ?? 0;
-  let at = fromNs;
-  const out: [number, number][] = [];
-  const to = (ns: number, tokens: number) => {
-    at = Math.max(at, ns);
-    out.push([at, tokens]);
+export type ContextStep = { drop: ContextDrop; y: number; from: number; to: number };
+export type ContextPath = { pts: [number, number][]; steps: ContextStep[] };
+
+export function contextPath(line: ContextLine, rowOf: (spanId: string) => number | null, rows: number): ContextPath {
+  const pts: [number, number][] = [];
+  const steps: ContextStep[] = [];
+  if (!line.calls.length) return { pts, steps };
+  let size = line.calls[0].input;
+  let y = 0;
+  const to = (tokens: number, at: number) => {
+    y = Math.max(y, at);
+    pts.push([tokens, y]);
   };
-  to(fromNs, size);
+  const summaryY = (d: ContextDrop | undefined) => {
+    const r = d && d.summarySpan ? rowOf(d.summarySpan) : null;
+    return r == null ? null : r + 0.5;
+  };
   line.calls.forEach((c, i) => {
-    const drop = i ? line.drops.find((d) => d.at === i) : undefined;
-    if (drop && drop.atNs < c.startNs) {
-      to(drop.atNs, size);
-      to(drop.atNs, c.input);
+    const r = rowOf(c.spanId);
+    const top = r == null ? y : r + 0.25;
+    const drop = line.drops.find((d) => d.at === i);
+    // The turn's own line comes down from the top; a sub-agent's starts at its first call.
+    if (i === 0) to(size, line.main ? 0 : top);
+    const sy = summaryY(drop);
+    let marked = false;
+    if (drop && sy != null && sy >= y && sy <= top) {
+      to(size, sy);
+      if (i > 0) to(c.input, sy);
+      steps.push({ drop, y: sy, from: size, to: c.input });
       size = c.input;
+      marked = true;
     }
-    to(c.startNs, size);
-    to(c.startNs, c.input);
-    to(c.firstNs, c.input);
-    to(c.endNs, c.input + c.output);
+    to(size, top);
+    if (c.input !== size) to(c.input, top);
+    if (drop && !marked && i > 0) steps.push({ drop, y, from: size, to: c.input });
+    to(c.input + c.output, r == null ? y : r + 0.75);
     size = c.input + c.output;
   });
-  to(toNs, size);
-  return out;
-}
-
-/** Where a rebuild sits on its line: the moment, and the sizes it stepped between (null: not measured). */
-export function dropSpot(line: ContextLine, d: ContextDrop): { ns: number; from: number | null; to: number | null } {
-  const prev = line.calls[d.at - 1];
-  const next = line.calls[d.at];
-  const ns = Math.max(prev ? prev.endNs : -Infinity, next ? Math.min(d.atNs, next.startNs) : d.atNs);
-  return { ns, from: d.before ?? d.after, to: d.after ?? d.before };
-}
-
-/** The context's size at one moment, read off the line (the later size where it steps). */
-export function contextAt(line: ContextLine, ns: number): number {
-  const pts = contextCorners(line, Math.min(ns, line.calls[0]?.startNs ?? ns), ns);
-  let size = pts[0][1];
-  for (let i = 1; i < pts.length; i++) {
-    const [x, y] = pts[i];
-    const [px, py] = pts[i - 1];
-    if (x <= ns) size = y;
-    else {
-      if (x > px) size = py + ((y - py) * (ns - px)) / (x - px);
-      break;
-    }
+  // A summary written after the last call: what it left is not measured, so it is marked and no more.
+  const last = line.drops.find((d) => d.at === line.calls.length);
+  const ly = summaryY(last);
+  if (last && ly != null && ly >= y) {
+    to(size, ly);
+    steps.push({ drop: last, y: ly, from: size, to: size });
   }
-  return size;
+  if (line.main) to(size, rows);
+  return { pts, steps };
 }
 
-/** The smallest and largest size any line has: the top and the bottom of the drawing. */
-export function contextRange(lines: ContextLine[]): { low: number; high: number } | null {
+/**
+ * The token axis: the smallest and largest size any line has, widened to round
+ * numbers so that `marks` equal parts of it read cleanly.
+ */
+export function contextRange(lines: ContextLine[], marks = 5): { low: number; high: number } | null {
   const sizes = lines.flatMap((l) => l.calls.flatMap((c) => [c.input, c.input + c.output]));
   if (!sizes.length) return null;
-  const high = Math.max(...sizes);
-  const low = Math.min(...sizes);
-  // One size only (a single call that wrote nothing): draw it from zero.
-  return { low: low === high ? 0 : low, high };
+  const max = Math.max(...sizes);
+  const min = Math.min(...sizes);
+  if (min === max) return { low: 0, high: max };
+  for (let mag = 10 ** Math.floor(Math.log10((max - min) / marks)); ; mag *= 10) {
+    for (const m of [1, 2, 2.5, 5]) {
+      const step = m * mag;
+      const low = Math.floor(min / step) * step;
+      if (low + step * marks >= max) return { low, high: low + step * marks };
+    }
+  }
 }

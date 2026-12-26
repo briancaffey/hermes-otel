@@ -42,10 +42,8 @@ export type Prefs = {
   paneView: "summary" | "live";
   /** Draw the buttons the agent puts in a chat message to open this page. */
   chatLinks: boolean;
-  /** The context line under a trace's waterfall: in thousands of tokens, in exact tokens, or not drawn. */
+  /** The context line over a trace's waterfall: in thousands of tokens, in exact tokens, or not drawn. */
   contextChart: "k" | "tokens" | "off";
-  /** How far down the context line reaches: the last span row, or the bottom of the panel. */
-  contextFit: "rows" | "panel";
   /** How tall a waterfall's span rows are: the usual height, or shorter rows that fit more of a long trace. */
   rowDensity: "regular" | "dense";
 };
@@ -60,7 +58,6 @@ export const DEFAULT_PREFS: Prefs = {
   paneView: "summary",
   chatLinks: true,
   contextChart: "k",
-  contextFit: "rows",
   rowDensity: "regular",
 };
 export const POLL_CHOICES = [2, 3, 5, 10, 30];
