@@ -84,6 +84,22 @@ function Preferences() {
             <Pick value={prefs.startView} onChange={(v) => setPref("startView", v as Prefs["startView"])} options={START_OPTIONS} label="Open on" width={180} />
           }
         />
+        <ListRow
+          title="Context chart"
+          description="A light line over a trace's spans that shows the context growing through the turn, with its size along the bottom."
+          action={
+            <SegmentedControl
+              options={[
+                { id: "k", label: "Thousands" },
+                { id: "tokens", label: "Exact tokens" },
+                { id: "off", label: "Off" },
+              ]}
+              value={prefs.contextChart}
+              onChange={(id: string) => setPref("contextChart", id as Prefs["contextChart"])}
+              sizing="content"
+            />
+          }
+        />
         <ToggleRow
           label="Show MCP connection traffic"
           description="Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on. A failed one always shows."

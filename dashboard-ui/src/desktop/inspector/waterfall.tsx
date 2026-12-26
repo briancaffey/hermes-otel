@@ -3,13 +3,15 @@
 // the right. One row per span; arrow keys move the selection, left and right
 // fold and unfold, and a filter narrows the rows to matching spans.
 import * as React from "react";
-import { SearchField, SegmentedControl, cn } from "@hermes/plugin-sdk";
+import { SearchField, SegmentedControl, cn, useValue } from "@hermes/plugin-sdk";
 
 import { axisTicks } from "../../core/charts";
 import { KIND_COLOR, collapseSingleAttempts, flatten, fmtDurationMs, kindOf, type TreeSpan } from "../../core/lib";
 
+import { $prefs } from "../state";
 import { IconButton } from "../ui";
-import { barOf, isErrorSpan, llmPhases, overrun, timeScale, visibleRows, type Scale, type WfRow } from "./tree";
+import { ContextAxis, ContextLayer } from "./context-chart";
+import { barOf, contextLines, isErrorSpan, llmPhases, overrun, phaseTotals, timeScale, visibleRows, type Scale, type WfRow } from "./tree";
 
 function Row({
   row,
@@ -150,7 +152,9 @@ export function Waterfall({
   const scale = timeScale(all, running, Date.now() * 1e6);
   const after = overrun(roots, all, scale);
   const errors = React.useMemo(() => all.filter(isErrorSpan).length, [all]);
-  const phased = React.useMemo(() => all.some((s) => llmPhases(s) != null), [all]);
+  const totals = React.useMemo(() => phaseTotals(all), [all]);
+  const { contextChart = "k" } = useValue($prefs);
+  const context = React.useMemo(() => (contextChart === "off" ? [] : contextLines(all)), [all, contextChart]);
   // Tab lands on the selected row, or on the first one while the selection is filtered out.
   const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
 
@@ -210,11 +214,15 @@ export function Waterfall({
           sizing="content"
         />
         <span className="ho-spacer" />
-        {phased ? (
-          <span className="ho-wf-legend ho-muted" aria-label="How a model call's bar divides">
-            <span className="ho-wf-key ho-wf-phase-wait" /> wait
-            <span className="ho-wf-key ho-wf-phase-think" /> thinking
-            <span className="ho-wf-key ho-wf-phase-out" /> answer
+        {totals ? (
+          <span
+            className="ho-wf-legend ho-muted"
+            aria-label="How a model call's bar divides, with the time in each state"
+            title={`Over ${totals.calls} model call${totals.calls === 1 ? "" : "s"} that reported reasoning tokens. The wait is measured; thinking and answer are the rest of each call, divided by its tokens.`}
+          >
+            <span className="ho-wf-key ho-wf-phase-wait" /> wait <b className="ho-num">{fmtDurationMs(totals.waitMs)}</b>
+            <span className="ho-wf-key ho-wf-phase-think" /> thinking <b className="ho-num">{fmtDurationMs(totals.thinkMs)}</b>
+            <span className="ho-wf-key ho-wf-phase-out" /> answer <b className="ho-num">{fmtDurationMs(totals.outMs)}</b>
           </span>
         ) : null}
         <IconButton codicon="expand-all" label="Expand all" onClick={() => setFolded(new Set())} />
@@ -230,24 +238,28 @@ export function Waterfall({
       ) : null}
       <Axis scale={scale} />
       <div className="ho-wf-rows" role="tree" aria-label="Span tree" ref={listRef} onKeyDown={onKeyDown}>
-        {rows.length === 0 ? (
-          <p className="ho-wf-empty ho-muted">{errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter."}</p>
-        ) : (
-          rows.map((r) => (
-            <Row
-              key={r.span.spanId}
-              row={r}
-              scale={scale}
-              selected={r.span.spanId === selectedId}
-              focusable={r.span.spanId === focusId}
-              folded={folded.has(r.span.spanId)}
-              turnEndPct={after ? after.atPct : null}
-              onSelect={() => onSelect(r.span.spanId)}
-              onFold={() => fold(r.span.spanId)}
-            />
-          ))
-        )}
+        <div className="ho-wf-rows-inner">
+          {context.length ? <ContextLayer lines={context} scale={scale} /> : null}
+          {rows.length === 0 ? (
+            <p className="ho-wf-empty ho-muted">{errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter."}</p>
+          ) : (
+            rows.map((r) => (
+              <Row
+                key={r.span.spanId}
+                row={r}
+                scale={scale}
+                selected={r.span.spanId === selectedId}
+                focusable={r.span.spanId === focusId}
+                folded={folded.has(r.span.spanId)}
+                turnEndPct={after ? after.atPct : null}
+                onSelect={() => onSelect(r.span.spanId)}
+                onFold={() => fold(r.span.spanId)}
+              />
+            ))
+          )}
+        </div>
       </div>
+      {context.length ? <ContextAxis lines={context} scale={scale} unit={contextChart} ticks={axisTicks(scale.totalNs / 1e6)} /> : null}
     </section>
   );
 }

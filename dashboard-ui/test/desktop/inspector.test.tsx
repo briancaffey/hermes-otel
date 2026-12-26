@@ -6,7 +6,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TraceInspector } from "../../src/desktop/inspector";
-import { $fullScreen, $layout, $logFilters, $openSession, $view, DEFAULT_LAYOUT } from "../../src/desktop/state";
+import { $fullScreen, $layout, $logFilters, $openSession, $prefs, $view, DEFAULT_LAYOUT, DEFAULT_PREFS } from "../../src/desktop/state";
 import { serve } from "../desktop-harness";
 import { NOW_NS, STATUS, liveSpan, liveTrace } from "./fixtures";
 import { click, mount, type Mounted } from "./mount";
@@ -211,7 +211,11 @@ describe("TraceInspector waterfall", () => {
 
 describe("TraceInspector model call phases", () => {
   const call = (attributes: Record<string, any>) => [
-    span("root", null, "hermes.turn", 0, 4000, {}),
+    // The root repeats its call's totals, as a real turn does; it must not be counted as a call.
+    span("root", null, "hermes.turn", 0, 4000, {
+      "gen_ai.usage.output_tokens": attributes["gen_ai.usage.output_tokens"],
+      "gen_ai.usage.reasoning.output_tokens": attributes["gen_ai.usage.reasoning.output_tokens"],
+    }),
     span("chat", "root", "chat qwen4", 0, 4000, { "gen_ai.operation.name": "chat", ...attributes }),
   ];
   const widths = (cls: string) => view!.el.querySelector<HTMLElement>(`[data-span=chat] .${cls}`)?.style.width;
@@ -225,6 +229,8 @@ describe("TraceInspector model call phases", () => {
       "first chunk after 1.00s · thinking about 2.25s (150 tokens) · answer about 750ms (50 tokens)"
     );
     expect(view!.el.querySelector(".ho-wf-legend")?.textContent).toContain("thinking");
+    // The legend adds the time in each state over the calls that are divided.
+    expect(view!.el.querySelector(".ho-wf-legend")?.textContent?.replace(/\s+/g, " ").trim()).toBe("wait 1.00s thinking 2.25s answer 750ms");
   });
 
   it("splits by tokens alone when no time to first chunk was recorded", async () => {
@@ -389,5 +395,70 @@ describe("TraceInspector on a backend", () => {
   it("reads a failed request as an error", async () => {
     await open({ ...ROUTES, "/traces/t1": new Error('502: {"detail":"jaeger unreachable","kind":"backend"}') }, { source: "jaeger-local" });
     expect(view!.el.querySelector("[role=alert]")?.textContent).toContain("jaeger unreachable");
+  });
+});
+
+describe("TraceInspector context line", () => {
+  // A 10 s turn: a call that waits 1 s and then writes 1,000 tokens in 1 s, a
+  // tool, a sub-agent with a call of its own, and a last call with no first-chunk time.
+  const turn = [
+    span("root", null, "hermes.turn", 0, 10000, { "gen_ai.usage.input_tokens": 52000, "gen_ai.usage.output_tokens": 3000 }),
+    span("c1", "root", "chat qwen4", 0, 2000, { "gen_ai.usage.input_tokens": 12000, "gen_ai.usage.output_tokens": 1000, "hermes.api.ttfc_ms": 1000 }),
+    span("t1", "root", "execute_tool terminal", 2000, 4000, {}),
+    span("sub", "root", "delegate_task", 4000, 8000, { "hermes.span_kind": "subagent" }),
+    span("c3", "sub", "chat qwen4", 5000, 7000, { "gen_ai.usage.input_tokens": 4000, "gen_ai.usage.output_tokens": 500 }),
+    span("c4", "root", "chat qwen4", 8000, 10000, { "llm.token_count.prompt": 16000, "llm.token_count.completion": 2000 }),
+  ];
+  const routes = { ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: turn } };
+  const ticks = () => [...view!.el.querySelectorAll(".ho-ctx-axis .ho-wf-tick")].map((n) => n.textContent);
+
+  it("draws a staircase over the rows: a step to each call's input, a slope while it writes", async () => {
+    await open(routes);
+    const paths = [...view!.el.querySelectorAll(".ho-wf-rows .ho-ctx-layer path")];
+    // The turn's own agent, then the sub-agent's dashed line.
+    expect(paths.map((p) => p.getAttribute("class"))).toEqual(["ho-ctx-line", "ho-ctx-line ho-ctx-line-sub"]);
+    const corners = (paths[0].getAttribute("d") || "")
+      .split(/[ML]/)
+      .filter(Boolean)
+      .map((c) => c.trim().split(" ").map(Number));
+    // The sub-agent's 4,000 is the smallest size on the drawing, the last call's 18,000 the largest.
+    const y = (tokens: number) => ((tokens - 4000) / 14000) * 94 + 3;
+    // 12,000 from the top left, held for the 1 s wait; 13,000 by the end of the call; held through the
+    // tool and the sub-agent; 16,000 at the last call, 18,000 at the bottom right.
+    expect(corners.map(([cx, cy]) => [Math.round(cx), Math.round(cy * 100) / 100])).toEqual(
+      [
+        [0, y(12000)],
+        [0, y(12000)],
+        [0, y(12000)],
+        [10, y(12000)],
+        [20, y(13000)],
+        [80, y(13000)],
+        [80, y(16000)],
+        [80, y(16000)],
+        [100, y(18000)],
+        [100, y(18000)],
+      ].map(([cx, cy]) => [cx, Math.round(cy * 100) / 100])
+    );
+  });
+
+  it("reads the line off in tokens under the rows, opposite the time axis", async () => {
+    await open(routes);
+    // At 0, 2, 4, 6, 8 and 10 s. The first call starts at 0 s, so the context is already its input there.
+    expect(ticks()).toEqual(["12.0k", "13.0k", "13.0k", "13.0k", "16.0k", "18.0k"]);
+    expect(view!.el.querySelector(".ho-ctx-label")?.textContent?.trim()).toBe("context, thousands of tokens");
+    $prefs.set({ ...$prefs.get(), contextChart: "tokens" });
+    await act(async () => {});
+    expect(ticks()).toEqual(["12,000", "13,000", "13,000", "13,000", "16,000", "18,000"]);
+    $prefs.set({ ...$prefs.get(), contextChart: "off" });
+    await act(async () => {});
+    expect(view!.el.querySelector(".ho-ctx-layer")).toBeNull();
+    expect(view!.el.querySelector(".ho-ctx-axis")).toBeNull();
+    $prefs.set(DEFAULT_PREFS);
+  });
+
+  it("is left out when no model call reports its input", async () => {
+    await open({ ...LIVE_ROUTES, "/local/traces/t1": { trace: liveTrace(), spans: [span("root", null, "hermes.turn", 0, 1000, {})] } });
+    expect(view!.el.querySelector(".ho-ctx-layer")).toBeNull();
+    expect(view!.el.querySelector(".ho-ctx-axis")).toBeNull();
   });
 });

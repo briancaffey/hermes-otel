@@ -118,3 +118,98 @@ export function llmPhases(s: TreeSpan): LlmPhases | null {
     answerTokens: Math.max(0, output - reasoning),
   };
 }
+
+/** Time spent in each state over the model calls whose bars are divided, in ms. */
+export type PhaseTotals = { waitMs: number; thinkMs: number; outMs: number; calls: number };
+
+export function phaseTotals(all: TreeSpan[]): PhaseTotals | null {
+  const t: PhaseTotals = { waitMs: 0, thinkMs: 0, outMs: 0, calls: 0 };
+  for (const s of all) {
+    // A turn's root carries the totals of its calls: only the calls themselves count.
+    if (kindOf(s.name, s._attrs) !== "api") continue;
+    const p = llmPhases(s);
+    if (!p) continue;
+    t.waitMs += (s.durationMs * p.wait) / 100;
+    t.thinkMs += (s.durationMs * p.think) / 100;
+    t.outMs += (s.durationMs * p.out) / 100;
+    t.calls += 1;
+  }
+  return t.calls ? t : null;
+}
+
+/**
+ * The size of the context over a turn, as a staircase. Each model call first
+ * sets the context to its input (the prompt, read in while the call waits for
+ * its first chunk), then adds its output as it is generated, at an even rate
+ * from the first chunk to the end of the call. Between calls the size holds.
+ * One line per agent, the turn's own first, because a sub-agent has a context
+ * of its own.
+ */
+export type ContextCall = { spanId: string; name: string; startNs: number; firstNs: number; endNs: number; input: number; output: number };
+export type ContextLine = { agent: string; main: boolean; calls: ContextCall[] };
+
+export function contextLines(all: TreeSpan[]): ContextLine[] {
+  const byId = new Map(all.map((s) => [s.spanId, s]));
+  // The nearest sub-agent a span runs under, or "" for the turn's own agent.
+  const agentOf = (s: TreeSpan): string => {
+    for (let p = s.parentSpanId ? byId.get(s.parentSpanId) : undefined, i = 0; p && i < 64; p = p.parentSpanId ? byId.get(p.parentSpanId) : undefined, i++) {
+      if (kindOf(p.name, p._attrs) === "subagent") return p.spanId;
+    }
+    return "";
+  };
+  const lines = new Map<string, ContextLine>();
+  for (const s of [...all].sort((a, b) => a.startNs - b.startNs)) {
+    if (kindOf(s.name, s._attrs) !== "api") continue;
+    const a = s._attrs || {};
+    const input = num(a["gen_ai.usage.input_tokens"]) ?? num(a["llm.token_count.prompt"]);
+    if (input == null || input <= 0) continue;
+    const open = isOpenSpan(s);
+    const endNs = open ? s.startNs : s.endNs;
+    const ttfcS = num(a["gen_ai.response.time_to_first_chunk"]);
+    const waitMs = num(a["hermes.api.ttfc_ms"]) ?? (ttfcS == null ? null : ttfcS * 1000);
+    // Without a measured first chunk the output is spread over the whole call.
+    const firstNs = Math.min(endNs, s.startNs + Math.max(0, waitMs ?? 0) * 1e6);
+    const output = open ? 0 : (num(a["gen_ai.usage.output_tokens"]) ?? num(a["llm.token_count.completion"]) ?? 0);
+    const agent = agentOf(s);
+    if (!lines.has(agent)) lines.set(agent, { agent, main: agent === "", calls: [] });
+    lines.get(agent)!.calls.push({ spanId: s.spanId, name: s.name, startNs: s.startNs, firstNs, endNs, input, output: Math.max(0, output) });
+  }
+  return [...lines.values()].sort((a, b) => Number(b.main) - Number(a.main));
+}
+
+/**
+ * The line as [time, tokens] corners, from `fromNs` to its last size at `toNs`.
+ * It starts at the size the first call was sent: the context was already that
+ * large when the turn began (the conversation so far), not empty.
+ */
+export function contextCorners(line: ContextLine, fromNs: number, toNs: number): [number, number][] {
+  let size = line.calls[0]?.input ?? 0;
+  const out: [number, number][] = [[fromNs, size]];
+  for (const c of line.calls) {
+    out.push([c.startNs, size], [c.startNs, c.input], [c.firstNs, c.input], [c.endNs, c.input + c.output]);
+    size = c.input + c.output;
+  }
+  out.push([Math.max(toNs, out[out.length - 1][0]), size]);
+  return out;
+}
+
+/** The context's size at one moment, read off the line. */
+export function contextAt(line: ContextLine, ns: number): number {
+  let size = line.calls[0]?.input ?? 0;
+  for (const c of line.calls) {
+    if (ns < c.startNs) break;
+    if (ns <= c.firstNs || c.endNs <= c.firstNs) size = ns >= c.endNs ? c.input + c.output : c.input;
+    else size = c.input + c.output * Math.min(1, (ns - c.firstNs) / (c.endNs - c.firstNs));
+  }
+  return size;
+}
+
+/** The smallest and largest size any line has: the top and the bottom of the drawing. */
+export function contextRange(lines: ContextLine[]): { low: number; high: number } | null {
+  const sizes = lines.flatMap((l) => l.calls.flatMap((c) => [c.input, c.input + c.output]));
+  if (!sizes.length) return null;
+  const high = Math.max(...sizes);
+  const low = Math.min(...sizes);
+  // One size only (a single call that wrote nothing): draw it from zero.
+  return { low: low === high ? 0 : low, high };
+}

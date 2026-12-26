@@ -40,6 +40,8 @@ export type Prefs = {
   chatPane: boolean;
   /** Draw the buttons the agent puts in a chat message to open this page. */
   chatLinks: boolean;
+  /** The context line under a trace's waterfall: in thousands of tokens, in exact tokens, or not drawn. */
+  contextChart: "k" | "tokens" | "off";
 };
 export const DEFAULT_PREFS: Prefs = {
   pollSeconds: 3,
@@ -50,6 +52,7 @@ export const DEFAULT_PREFS: Prefs = {
   agentLabel: "icon",
   chatPane: true,
   chatLinks: true,
+  contextChart: "k",
 };
 export const POLL_CHOICES = [2, 3, 5, 10, 30];
 
