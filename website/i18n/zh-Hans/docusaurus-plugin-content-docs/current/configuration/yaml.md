@@ -188,6 +188,7 @@ disable_spans:                      # 环境变量：HERMES_OTEL_DISABLE_SPANS=a
 ```yaml
 skill_spans: true                   # 从技能加载到轮次结束的 hermes.skill <name> span；属性和计数器在两种情况下都会记录
 suppress_mcp_ping_spans: true       # 丢弃成功的 MCP 保活 ping span；失败的 ping 保留
+suppress_mcp_traffic_spans: false   # true 时丢弃在轮次之外发送的全部 MCP 连接 span（ping、握手、工具列表），失败的也丢弃
 ```
 
 见 [span 层级 → `hermes.skill`](/architecture/span-hierarchy#skill)。

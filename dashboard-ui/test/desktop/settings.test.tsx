@@ -60,6 +60,9 @@ describe("Preferences page", () => {
     };
     await toggle("Show MCP connection traffic");
     expect($prefs.get().showPings).toBe(true);
+    expect($prefs.get().hideFailedMcp).toBe(true);
+    await toggle("Hide failed MCP connection traffic too");
+    expect($prefs.get().hideFailedMcp).toBe(false);
     const part = async (label: string) => {
       await act(async () => page!.el.querySelector<HTMLInputElement>(`.ho-map-list input[aria-label="${label}"]`)!.click());
     };

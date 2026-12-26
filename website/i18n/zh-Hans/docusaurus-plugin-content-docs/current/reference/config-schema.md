@@ -94,6 +94,7 @@ description: "完整的 hermes_otel.yaml schema，逐字段说明。"
 | `host_metrics_gpu` | string | `"auto"` | `auto` · `amd` · `nvidia` · `off` — which GPU SDK to probe |
 | `host_metrics_interval_ms` | int | `1000` | Host sampling cadence (floor 50 ms). Bounds: ≥ 1 |
 | `suppress_mcp_ping_spans` | bool | `true` | Drop successful MCP keepalive `ping` spans before export |
+| `suppress_mcp_traffic_spans` | bool | `false` | Drop every MCP connection span sent outside a turn (ping, handshake, tool listing), failed ones included |
 | `backends` | list | *(unset)* | Multi-backend fan-out list; see the `backends[]` section |
 
 [//]: # (generated:config-fields:end)

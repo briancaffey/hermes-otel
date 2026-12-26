@@ -5,14 +5,14 @@
 import * as React from "react";
 import { Switch, useValue } from "@hermes/plugin-sdk";
 
-import { fmtCost, fmtInt, isMcpTraffic, type Kind } from "../../core/lib";
+import { fmtCost, fmtInt, type Kind } from "../../core/lib";
 import { BUCKETS, BUCKET_S, activityBuckets, deriveStats } from "../../core/live-stats";
 import { LOCAL, lookbackLabel } from "../../core/params";
 
 import { RECENT_TURNS, fault, useLiveStatus, useRecentTurns } from "../data";
 import { TraceInspector } from "../inspector";
 import { TurnRow } from "../rows";
-import { $openTrace, $prefs, $range, closeTrace, openTrace, setPref } from "../state";
+import { $openTrace, $prefs, $range, closeTrace, hidesMcp, openTrace, setPref } from "../state";
 import { Bars, Blank, Busy, Fault, KindDot, Split, Stat } from "../ui";
 
 export function LiveView() {
@@ -21,7 +21,8 @@ export function LiveView() {
   const hours = useValue($range);
   const turns = useRecentTurns(!storeOff, hours);
   const open = useValue($openTrace);
-  const { showPings } = useValue($prefs);
+  const mcpPrefs = useValue($prefs);
+  const { showPings } = mcpPrefs;
 
   if (storeOff) {
     return (
@@ -33,7 +34,7 @@ export function LiveView() {
   }
 
   const all = turns.data || [];
-  const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+  const rows = all.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
   const hiddenPings = all.length - rows.length;
   const stats = deriveStats(rows);
   const kinds = (Object.keys(stats.byKind) as Kind[]).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7);

@@ -49,6 +49,20 @@ async function typeInto(m: Mounted, label: string, value: string, enter = true) 
 }
 
 describe("Traces view, local store", () => {
+  it("reads the local store when the remembered backend is not on this agent", async () => {
+    $source.set("langfuse");
+    const refused = (path: string) => (path.includes("langfuse") ? new Error('400: {"detail":"Unknown backend"}') : STATUS);
+    const { calls } = serve({ ...ROUTES, "/status": refused });
+    view = await mount(<TracesView />);
+    for (let i = 0; i < 40 && !view.text().includes("gpt-4o-mini"); i++) {
+      await act(async () => void (await new Promise((r) => setTimeout(r, 100))));
+      await view.settle();
+    }
+    expect(view.text()).toContain("gpt-4o-mini");
+    expect(calls.some((c) => c.startsWith("/local/traces"))).toBe(true);
+    $source.set("local");
+  });
+
   it("lists a page of turns with their figures, the count and the paging state", async () => {
     serve(ROUTES);
     view = await mount(<TracesView />);

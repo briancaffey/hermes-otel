@@ -4,7 +4,7 @@
 // so "open this trace" means the same thing wherever it is asked.
 import { atom, computed } from "@hermes/plugin-sdk";
 
-import type { TraceRow } from "../core/lib";
+import { isMcpTraffic, type TraceRow } from "../core/lib";
 import type { ValueView } from "../core/values";
 import { DEFAULT_FILTERS, DEFAULT_LOG_FILTERS, LOCAL, RANGES, rangeFor, type ExplorerState, type LogFilters, type TraceFilters } from "../core/params";
 
@@ -28,6 +28,8 @@ export type Prefs = {
   pollSeconds: number;
   /** Show the MCP connection traffic (pings, handshakes, tool listings) Hermes sends between turns. */
   showPings: boolean;
+  /** While the traffic is hidden, hide the requests that failed too. Off: a failed one stays in the lists. */
+  hideFailedMcp: boolean;
   /** The view the page opens on; "last" reopens the one that was showing. */
   startView: ViewId | "last";
   /** Show the status-bar item. */
@@ -50,6 +52,7 @@ export type Prefs = {
 export const DEFAULT_PREFS: Prefs = {
   pollSeconds: 3,
   showPings: false,
+  hideFailedMcp: true,
   startView: "last",
   statusItem: true,
   agentPicker: false,
@@ -215,4 +218,13 @@ $heldAgent.subscribe(holdAgent);
 /** Let go of a held agent. A trace, session or log line opened from a chat belongs to that chat's agent, so the page goes back to following it. */
 export function followChat(): void {
   if ($agent.get()) $agent.set(null);
+}
+
+/** Whether the turn lists leave this trace out as MCP connection traffic, under these preferences. */
+export function hidesMcp(
+  prefs: Pick<Prefs, "showPings"> & Partial<Pick<Prefs, "hideFailedMcp">>,
+  rootName: string | null | undefined,
+  error: boolean
+): boolean {
+  return !prefs.showPings && isMcpTraffic(rootName, error && !(prefs.hideFailedMcp ?? true));
 }

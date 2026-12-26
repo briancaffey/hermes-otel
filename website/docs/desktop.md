@@ -113,7 +113,8 @@ A turn's root span counts only the parent agent's own calls. Each sub-agent's se
 | Open on | the last view | The view the page opens on. |
 | Context chart | Thousands | The unit of the context line's axis under a trace's spans: thousands of tokens, exact tokens, or off. |
 | Span rows | Regular | The height of a waterfall's rows. Dense rows are shorter, so more of a long trace fits without scrolling. A trace with more than 12 spans also offers Regular and Dense above its rows. |
-| MCP connection traffic | hidden | Whether the requests Hermes sends its MCP servers between turns (pings, the handshake on every reconnect, tool listings) are listed as turns. A failed one is always listed. |
+| MCP connection traffic | hidden | Whether the requests Hermes sends its MCP servers between turns (pings, the handshake on every reconnect, tool listings) are listed as turns. |
+| Hide failed MCP traffic too | on | While the traffic is hidden, hide the requests that failed as well, so no MCP connection traffic is listed at all. A server that does not speak the newer MCP protocol fails one handshake step on every reconnect. Off: a failed one stays in the lists. To keep the traffic out of the store and the backends too, set [`suppress_mcp_traffic_spans`](/configuration/yaml). |
 | Buttons in chat | on | Draw the buttons the agent puts in its answers. Off: the text the agent wrote stays. |
 | Telemetry pane | on | Show the pane beside a chat. |
 | Status-bar item | on | Show the status-bar item. |

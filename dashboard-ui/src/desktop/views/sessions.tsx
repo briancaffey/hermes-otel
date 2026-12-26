@@ -6,11 +6,11 @@
 import * as React from "react";
 import { Button, useValue } from "@hermes/plugin-sdk";
 
-import { fmtInt, groupBySession, isMcpTraffic, type SessionRow } from "../../core/lib";
+import { fmtInt, groupBySession, type SessionRow } from "../../core/lib";
 import { DEFAULT_FILTERS, lookbackLabel } from "../../core/params";
 
 import { fault, useLiveStatus, useSourceInfo } from "../data";
-import { $openSession, $prefs, $range, closeTrace } from "../state";
+import { $openSession, $prefs, $range, closeTrace, hidesMcp, type Prefs } from "../state";
 import { SearchFooter } from "../traces/footer";
 import { sourceNotice } from "../traces/notice";
 import { PAGE, useTraceSearch, type TraceSearch } from "../traces/search";
@@ -78,9 +78,9 @@ function LiveList({ list, lookback, openId }: { list: ReturnType<typeof useLiveL
 }
 
 /** A backend's page of results grouped by the session id each carries; keep-alive pings stay out unless asked for. */
-function groupPage(search: TraceSearch, showPings: boolean) {
+function groupPage(search: TraceSearch, mcpPrefs: Prefs) {
   const all = search.page?.rows || [];
-  const shown = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+  const shown = all.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
   const rows = groupBySession(shown.map((r) => r.raw));
   return { all, shown, rows, fromTrace: rows.filter((r) => r.fromTrace).length };
 }
@@ -130,14 +130,14 @@ export function SessionsView() {
   const info = useSourceInfo();
   const live = useLiveStatus();
   const openId = useValue($openSession);
-  const { showPings } = useValue($prefs);
+  const mcpPrefs = useValue($prefs);
   const lookback = useValue($range);
   const notice = sourceNotice(info, live.data);
 
   const liveList = useLiveList(lookback, !notice && info.isLocal);
   const filters = React.useMemo(() => ({ ...DEFAULT_FILTERS, lookback }), [lookback]);
   const search = useTraceSearch({ filters, source: info.source, isLocal: false, enabled: !notice && !info.isLocal });
-  const grouped = groupPage(search, showPings);
+  const grouped = groupPage(search, mcpPrefs);
   const listed = info.isLocal ? liveList.q.data?.sessions || [] : grouped.rows;
   const listRow = (openId && listed.find((r) => r.session === openId)) || null;
 

@@ -12,11 +12,11 @@ import { LOCAL, normalizeSource } from "../core/params";
 import { LOCAL_FILTERS, backendUsable, localReadable, type BackendInfo, type Need, type SourceStatus } from "../core/sources";
 import { detailFromBackend, detailFromLive, rowForTraceId, type TraceDetail } from "../core/trace-detail";
 import type { LiveTrace, TraceRow } from "../core/lib";
-import { findRoot, isMcpTraffic, rowFromLive } from "../core/lib";
+import { findRoot, rowFromLive } from "../core/lib";
 
 import { sidebarKey, type AgentTarget, type Roster, type RosterAgent } from "./agents";
 import { PLUGIN_ID, apiOf, client, listAgents } from "./host";
-import { $heldAgent, $paused, $prefs, $source } from "./state";
+import { $heldAgent, $paused, $prefs, $source, hidesMcp } from "./state";
 
 // Stands in for a host atom an older Desktop does not publish.
 const absent = atom<string | null>(null);
@@ -74,7 +74,7 @@ export function useAgentCount(agent: RosterAgent, hours: number, enabled: boolea
       try {
         const r = await Promise.race([apiOf(agent, "/local/traces", { lookback_hours: hours, limit: COUNT_LIMIT }), late]);
         const all: TraceRow[] = (r?.traces || []).map(rowFromLive);
-        const rows = all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+        const rows = all.filter((t) => !hidesMcp({ ...$prefs.get(), showPings: false }, t.rootName, t.error));
         return { turns: rows.length, failed: rows.filter((t) => t.error).length, running: rows.some((t) => t.partial), capped: all.length >= COUNT_LIMIT };
       } finally {
         clearTimeout(timer);
@@ -145,13 +145,24 @@ export type SourceInfo = {
 export function useSourceInfo(): SourceInfo {
   const scope = useScope();
   const chosen = normalizeSource(useValue($source));
-  const q = useQuery<SourceStatus>({ queryKey: [...scope, "status", chosen], queryFn: () => client.status(chosen), staleTime: 30_000, retry: 1 });
+  const asked = useQuery<SourceStatus>({ queryKey: [...scope, "status", chosen], queryFn: () => client.status(chosen), staleTime: 30_000, retry: 1 });
+  // The backend remembered from one agent may not exist on the agent the page
+  // has moved to, which refuses the question itself: ask about the local store.
+  const refused = chosen !== LOCAL && asked.isError;
+  const local = useQuery<SourceStatus>({
+    queryKey: [...scope, "status", LOCAL],
+    queryFn: () => client.status(LOCAL),
+    staleTime: 30_000,
+    retry: 1,
+    enabled: refused,
+  });
+  const q = refused ? local : asked;
   const status = q.data ?? null;
   const backends = status?.available || [];
   // A remembered backend that is no longer configured reads as the local
   // store; an unreadable local store (2.0 modes) reads as the first readable
   // backend.
-  const known = chosen === LOCAL || !status || backends.some((b) => b.name === chosen);
+  const known = chosen === LOCAL || (!status && !refused) || backends.some((b) => b.name === chosen);
   let source = known ? chosen : LOCAL;
   if (source === LOCAL && status && !localReadable(status)) {
     const first = backends.find((b) => backendUsable(b, "traces"));

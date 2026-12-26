@@ -5,12 +5,12 @@
 import * as React from "react";
 import { Tip, useValue } from "@hermes/plugin-sdk";
 
-import { fmtCost, fmtInt, fmtTokens, isMcpTraffic } from "../../core/lib";
+import { fmtCost, fmtInt, fmtTokens } from "../../core/lib";
 import { deriveStats } from "../../core/live-stats";
 
 import { RECENT_TURNS, useLiveStatus, useRecentTurns } from "../data";
 import { openPage } from "../host";
-import { $prefs } from "../state";
+import { $prefs, hidesMcp } from "../state";
 import { StateDot } from "../ui";
 
 export function StatusItem() {
@@ -52,11 +52,11 @@ function StatusChip() {
   const status = useLiveStatus();
   const storeOn = status.data?.live === true;
   const turns = useRecentTurns(storeOn);
-  const { showPings } = useValue($prefs);
+  const mcpPrefs = useValue($prefs);
   if (!storeOn || status.isError || !turns.data) return null;
 
   const all = turns.data;
-  const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+  const rows = all.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
   const stats = deriveStats(rows);
   const running = rows.some((r) => r.partial);
   // The query asks for the newest RECENT_TURNS turns: a full page means there may be more.

@@ -467,6 +467,17 @@
 # Also settable via HERMES_OTEL_SUPPRESS_MCP_PING_SPANS.
 # suppress_mcp_ping_spans: true
 
+# The same SDK records the rest of the connection traffic too: the handshake
+# (`initialize`, or `server/discover` on the newer protocol) on every
+# reconnect, and the `tools/list` that follows it. A server that does not speak
+# the newer protocol fails `server/discover` on every reconnect, by design.
+# True drops all of it (pings, handshakes and tool listings, failed ones
+# included) when it is sent outside a turn, before it reaches any backend or
+# the local store. The same requests made during a turn are kept. Off by
+# default, because a failed handshake is how a broken MCP server shows up.
+# Also settable via HERMES_OTEL_SUPPRESS_MCP_TRAFFIC_SPANS.
+# suppress_mcp_traffic_spans: false
+
 # ── Lifecycle / cleanup ───────────────────────────────────────────────────────
 
 # Orphan-turn sweep TTL. If a session's root span has been open longer than
