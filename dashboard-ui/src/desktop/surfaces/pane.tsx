@@ -10,13 +10,13 @@
 import * as React from "react";
 import { atom, host, SegmentedControl, useQuery, useValue } from "@hermes/plugin-sdk";
 
-import { isMcpTraffic, rowFromLive, type SessionRow, type TraceRow } from "../../core/lib";
+import { rowFromLive, type SessionRow, type TraceRow } from "../../core/lib";
 import { DEFAULT_FILTERS, LOCAL } from "../../core/params";
 
 import { fault, useLiveStatus, usePollMs, useScope } from "../data";
 import { client } from "../host";
 import { TurnRow } from "../rows";
-import { $prefs, revealTrace, setPref, type Prefs } from "../state";
+import { $prefs, hidesMcp, revealTrace, setPref, type Prefs } from "../state";
 import { Blank, Busy, Fault } from "../ui";
 import { TurnChart } from "./session/chart";
 import { LiveTurn } from "./session/live";
@@ -85,7 +85,8 @@ export function SessionPane() {
   const storeOn = status.data?.live === true;
   const turns = useSessionTurns(session, storeOn);
   const sessionRow = useSessionRow(session, storeOn);
-  const { showPings, paneView = "summary" } = useValue($prefs);
+  const mcpPrefs = useValue($prefs);
+  const { paneView = "summary" } = mcpPrefs;
 
   const watched = React.useRef<{ session: string | null; traceId: string | null }>({ session: null, traceId: null });
   const liveRow = (rows: TraceRow[]): TraceRow => {
@@ -118,7 +119,7 @@ export function SessionPane() {
 
     const error = fault(turns.error);
     const all = turns.data || [];
-    const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+    const rows = all.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
     const open = (row: TraceRow) => revealTrace(row.traceId, LOCAL);
     return (
       <>

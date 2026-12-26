@@ -117,9 +117,15 @@ function Preferences() {
         />
         <ToggleRow
           label="Show MCP connection traffic"
-          description="Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on. A failed one always shows."
+          description="Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on."
           checked={prefs.showPings}
           onChange={(on: boolean) => setPref("showPings", on)}
+        />
+        <ToggleRow
+          label="Hide failed MCP connection traffic too"
+          description="A server that does not speak the newer MCP protocol fails one handshake step on every reconnect, so failures can fill the lists. On: no MCP connection traffic is listed at all. Off: a failed one stays in the lists."
+          checked={prefs.hideFailedMcp ?? true}
+          onChange={(on: boolean) => setPref("hideFailedMcp", on)}
         />
       </Section>
       <Section title="Shortcut and commands">

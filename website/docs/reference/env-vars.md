@@ -212,6 +212,7 @@ These select one backend, and only when the file has no `backends:` list. The `O
 | `HERMES_OTEL_HOST_METRICS_GPU` | `host_metrics_gpu` | string | `"auto"` |
 | `HERMES_OTEL_HOST_METRICS_INTERVAL_MS` | `host_metrics_interval_ms` | int | `1000` |
 | `HERMES_OTEL_SUPPRESS_MCP_PING_SPANS` | `suppress_mcp_ping_spans` | bool | `true` |
+| `HERMES_OTEL_SUPPRESS_MCP_TRAFFIC_SPANS` | `suppress_mcp_traffic_spans` | bool | `false` |
 
 [//]: # (generated:env-overrides:end)
 

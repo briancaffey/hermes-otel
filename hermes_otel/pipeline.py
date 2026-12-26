@@ -306,6 +306,28 @@ def is_mcp_keepalive_ping(span: Any) -> bool:
     return getattr(code, "name", None) != "ERROR"
 
 
+#: The requests an MCP client sends a server to keep a connection up, not to do
+#: an agent's work: the keepalive, the handshake (``server/discover`` on the
+#: newer protocol) and the tool listing.
+MCP_TRAFFIC_METHODS = frozenset({"ping", "initialize", "server/discover", "tools/list"})
+
+
+def is_mcp_connection_traffic(span: Any) -> bool:
+    """True for a finished MCP connection request sent outside a turn, failed or not.
+
+    Outside a turn means the span has no parent: the same request made while
+    an agent is working sits under that work and is kept.
+    """
+    if getattr(span, "parent", None) is not None:
+        return False
+    attrs = getattr(span, "attributes", None) or {}
+    method = attrs.get("mcp.method.name")
+    if method is None:
+        name = getattr(span, "name", None) or ""
+        method = name[len("MCP send ") :] if name.startswith("MCP send ") else None
+    return method in MCP_TRAFFIC_METHODS
+
+
 class _DelegatingExporter:
     """Base for the per-backend exporter wrappers: ``shutdown`` and
     ``force_flush`` go to the wrapped exporter, subclasses own ``export``."""
@@ -441,14 +463,20 @@ if _OTEL_AVAILABLE:
         passed through — that is the one case where the span is diagnostic.
         """
 
-        def __init__(self, inner: SpanProcessor) -> None:
+        def __init__(self, inner: SpanProcessor, pings: bool = True, traffic: bool = False) -> None:
             self._inner = inner
+            self._pings = pings
+            #: ``suppress_mcp_traffic_spans``: every connection request sent
+            #: outside a turn goes, failed ones included.
+            self._traffic = traffic
 
         def on_start(self, span: Any, parent_context: Any = None) -> None:
             self._inner.on_start(span, parent_context=parent_context)
 
         def on_end(self, span: Any) -> None:
-            if is_mcp_keepalive_ping(span):
+            if self._pings and is_mcp_keepalive_ping(span):
+                return
+            if self._traffic and is_mcp_connection_traffic(span):
                 return
             self._inner.on_end(span)
 
@@ -882,8 +910,12 @@ def build_pipeline(
         # Every processor sits behind the same MCP keepalive filter so
         # the OTLP backends and the local store agree on what a
         # trace list looks like. See _MCPPingFilterProcessor.
-        if config.suppress_mcp_ping_spans:
-            processor = _MCPPingFilterProcessor(processor)
+        if config.suppress_mcp_ping_spans or config.suppress_mcp_traffic_spans:
+            processor = _MCPPingFilterProcessor(
+                processor,
+                pings=config.suppress_mcp_ping_spans,
+                traffic=config.suppress_mcp_traffic_spans,
+            )
         provider.add_span_processor(processor)
 
     # ``common_attributes`` go on before any processor sees a span, so the

@@ -845,6 +845,15 @@ class HermesOtelConfig:
     suppress_mcp_ping_spans: bool = _field(
         True, "Drop successful MCP keepalive `ping` spans before export", "Spans and metrics"
     )
+    # The rest of the connection traffic (the handshake on every reconnect,
+    # the tool listing) and failed requests of either kind, when sent outside a
+    # turn. Off by default: a failed handshake is how a broken server shows.
+    suppress_mcp_traffic_spans: bool = _field(
+        False,
+        "Drop every MCP connection span sent outside a turn (ping, handshake, tool listing), "
+        "failed ones included",
+        "Spans and metrics",
+    )
     # ── Multi-backend fan-out ───────────────────────────────────────────
     backends: Optional[Tuple[BackendConfig, ...]] = _field(
         None, "Multi-backend fan-out list; see the `backends[]` section", "Backends"

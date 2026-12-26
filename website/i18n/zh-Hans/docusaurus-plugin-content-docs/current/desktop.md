@@ -113,7 +113,8 @@ Desktop 部分随插件一起提供（`hermes_otel/desktop/plugin.js`），无�
 | Open on | 上次的视图 | 页面打开时显示的视图。 |
 | Context chart | Thousands | trace 的 span 下方上下文线坐标轴的单位：千 token、精确 token，或关闭。 |
 | Span rows | Regular | 瀑布图行的高度。Dense 行更矮，长 trace 无需滚动就能显示更多内容。超过 12 个 span 的 trace 还会在行的上方提供 Regular 和 Dense。 |
-| MCP connection traffic | 隐藏 | 是否将 Hermes 在轮次之间发给 MCP 服务器的请求（ping、每次重连时的握手、工具列表）列为轮次。失败的请求始终列出。 |
+| MCP connection traffic | 隐藏 | 是否将 Hermes 在轮次之间发给 MCP 服务器的请求（ping、每次重连时的握手、工具列表）列为轮次。 |
+| Hide failed MCP traffic too | 开 | 隐藏连接流量时，把失败的请求也隐藏，这样列表里完全没有 MCP 连接流量。不支持较新 MCP 协议的服务器在每次重连时都会有一步握手失败。关闭后，失败的请求仍会列出。若要让这些流量也不进入本地存储和后端，请设置 [`suppress_mcp_traffic_spans`](/configuration/yaml)。 |
 | Buttons in chat | 开 | 绘制智能体放在回答中的按钮。关闭时保留智能体写下的文字。 |
 | Telemetry pane | 开 | 在聊天旁显示面板。 |
 | Status-bar item | 开 | 显示状态栏项。 |

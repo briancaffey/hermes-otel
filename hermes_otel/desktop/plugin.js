@@ -2228,6 +2228,7 @@ var VIEWS = [
 var DEFAULT_PREFS = {
   pollSeconds: 3,
   showPings: false,
+  hideFailedMcp: true,
   startView: "last",
   statusItem: true,
   agentPicker: false,
@@ -2327,6 +2328,9 @@ $heldAgent.subscribe(holdAgent);
 function followChat() {
   if ($agent.get()) $agent.set(null);
 }
+function hidesMcp(prefs, rootName, error) {
+  return !prefs.showPings && isMcpTraffic(rootName, error && !(prefs.hideFailedMcp ?? true));
+}
 
 // src/desktop/data.ts
 var absent = atom3(null);
@@ -2364,7 +2368,7 @@ function useAgentCount(agent, hours, enabled) {
       try {
         const r = await Promise.race([apiOf(agent, "/local/traces", { lookback_hours: hours, limit: COUNT_LIMIT }), late]);
         const all = (r?.traces || []).map(rowFromLive);
-        const rows = all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+        const rows = all.filter((t) => !hidesMcp({ ...$prefs.get(), showPings: false }, t.rootName, t.error));
         return { turns: rows.length, failed: rows.filter((t) => t.error).length, running: rows.some((t) => t.partial), capped: all.length >= COUNT_LIMIT };
       } finally {
         clearTimeout(timer);
@@ -2405,10 +2409,19 @@ function useLiveStatus() {
 function useSourceInfo() {
   const scope = useScope();
   const chosen = normalizeSource(useValue($source));
-  const q = useQuery({ queryKey: [...scope, "status", chosen], queryFn: () => client.status(chosen), staleTime: 3e4, retry: 1 });
+  const asked = useQuery({ queryKey: [...scope, "status", chosen], queryFn: () => client.status(chosen), staleTime: 3e4, retry: 1 });
+  const refused = chosen !== LOCAL && asked.isError;
+  const local = useQuery({
+    queryKey: [...scope, "status", LOCAL],
+    queryFn: () => client.status(LOCAL),
+    staleTime: 3e4,
+    retry: 1,
+    enabled: refused
+  });
+  const q = refused ? local : asked;
   const status2 = q.data ?? null;
   const backends = status2?.available || [];
-  const known = chosen === LOCAL || !status2 || backends.some((b) => b.name === chosen);
+  const known = chosen === LOCAL || !status2 && !refused || backends.some((b) => b.name === chosen);
   let source = known ? chosen : LOCAL;
   if (source === LOCAL && status2 && !localReadable(status2)) {
     const first2 = backends.find((b) => backendUsable(b, "traces"));
@@ -4852,12 +4865,13 @@ function LiveView() {
   const hours = useValue9($range);
   const turns = useRecentTurns(!storeOff, hours);
   const open = useValue9($openTrace);
-  const { showPings } = useValue9($prefs);
+  const mcpPrefs = useValue9($prefs);
+  const { showPings } = mcpPrefs;
   if (storeOff) {
     return /* @__PURE__ */ React23.createElement(Blank, { title: "The local store is off" }, status2.data?.reason || "Set local_store.enabled: true in hermes_otel.yaml (it is on by default), then run a turn.", status2.data?.path ? /* @__PURE__ */ React23.createElement("div", { className: "ho-mono" }, status2.data.path) : null);
   }
   const all = turns.data || [];
-  const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+  const rows = all.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
   const hiddenPings = all.length - rows.length;
   const stats = deriveStats(rows);
   const kinds = Object.keys(stats.byKind).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7);
@@ -6034,9 +6048,9 @@ function LiveList({ list, lookback, openId }) {
   if (q.isLoading) return /* @__PURE__ */ React36.createElement(Busy, null);
   return /* @__PURE__ */ React36.createElement(React36.Fragment, null, error ? /* @__PURE__ */ React36.createElement(Fault, { error, onRetry: () => void q.refetch() }) : null, rows.length ? /* @__PURE__ */ React36.createElement(SessionRows, { rows, openId }) : error ? null : /* @__PURE__ */ React36.createElement(Blank, { title: `No sessions in the last ${lookbackLabel(lookback)}` }, "Turns carry ", /* @__PURE__ */ React36.createElement("span", { className: "ho-mono" }, "hermes.session_id"), "; sessions group them."), /* @__PURE__ */ React36.createElement("div", { className: "ho-footer" }, /* @__PURE__ */ React36.createElement("span", null, fmtInt(rows.length), " session", rows.length === 1 ? "" : "s", " in the last ", lookbackLabel(lookback), q.data?.has_more ? " \xB7 more available" : ""), /* @__PURE__ */ React36.createElement("span", { className: "ho-spacer" }), q.data?.has_more ? /* @__PURE__ */ React36.createElement(Button8, { variant: "ghost", size: "xs", onClick: more }, "Show more sessions") : null));
 }
-function groupPage(search, showPings) {
+function groupPage(search, mcpPrefs) {
   const all = search.page?.rows || [];
-  const shown = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+  const shown = all.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
   const rows = groupBySession(shown.map((r) => r.raw));
   return { all, shown, rows, fromTrace: rows.filter((r) => r.fromTrace).length };
 }
@@ -6065,13 +6079,13 @@ function SessionsView() {
   const info = useSourceInfo();
   const live = useLiveStatus();
   const openId = useValue16($openSession);
-  const { showPings } = useValue16($prefs);
+  const mcpPrefs = useValue16($prefs);
   const lookback = useValue16($range);
   const notice = sourceNotice(info, live.data);
   const liveList = useLiveList(lookback, !notice && info.isLocal);
   const filters = React36.useMemo(() => ({ ...DEFAULT_FILTERS, lookback }), [lookback]);
   const search = useTraceSearch({ filters, source: info.source, isLocal: false, enabled: !notice && !info.isLocal });
-  const grouped = groupPage(search, showPings);
+  const grouped = groupPage(search, mcpPrefs);
   const listed = info.isLocal ? liveList.q.data?.sessions || [] : grouped.rows;
   const listRow = openId && listed.find((r) => r.session === openId) || null;
   const list = /* @__PURE__ */ React36.createElement(React36.Fragment, null, /* @__PURE__ */ React36.createElement(Toolbar, null, /* @__PURE__ */ React36.createElement("span", { className: "ho-muted" }, info.isLocal ? "Whole sessions from the local store" : "Grouped from trace search results")), notice || (info.isLocal ? /* @__PURE__ */ React36.createElement(LiveList, { list: liveList, lookback, openId }) : /* @__PURE__ */ React36.createElement(BackendList, { search, grouped, lookback, openId, backendName: info.backend?.name || null })));
@@ -6591,11 +6605,11 @@ function TracesView() {
   const live = useLiveStatus();
   const filters = useValue18($traceFilters);
   const open = useValue18($openTrace);
-  const { showPings } = useValue18($prefs);
+  const mcpPrefs = useValue18($prefs);
   const notice = sourceNotice(info, live.data);
   const search = useTraceSearch({ filters, source: info.source, isLocal: info.isLocal, enabled: !notice });
   const rows = search.page?.rows || [];
-  const shown = showPings ? rows : rows.filter((t) => !isMcpTraffic(t.rootName, t.error));
+  const shown = rows.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
   const hiddenPings = rows.length - shown.length;
   let body;
   if (notice) body = notice;
@@ -9957,7 +9971,8 @@ function SessionPane() {
   const storeOn = status2.data?.live === true;
   const turns = useSessionTurns2(session, storeOn);
   const sessionRow = useSessionRow(session, storeOn);
-  const { showPings, paneView = "summary" } = useValue20($prefs);
+  const mcpPrefs = useValue20($prefs);
+  const { paneView = "summary" } = mcpPrefs;
   const watched = React50.useRef({ session: null, traceId: null });
   const liveRow = (rows) => {
     if (watched.current.session !== session) watched.current = { session, traceId: null };
@@ -9977,7 +9992,7 @@ function SessionPane() {
     if (status2.isLoading || turns.isLoading) return /* @__PURE__ */ React50.createElement(Busy, null);
     const error = fault(turns.error);
     const all = turns.data || [];
-    const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+    const rows = all.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
     const open = (row) => revealTrace(row.traceId, LOCAL);
     return /* @__PURE__ */ React50.createElement(React50.Fragment, null, /* @__PURE__ */ React50.createElement(PaneHeader, { session, rows }), /* @__PURE__ */ React50.createElement("div", { className: "ho-pane-switch" }, /* @__PURE__ */ React50.createElement(
       SegmentedControl12,
@@ -10231,9 +10246,17 @@ function Preferences() {
     ToggleRow,
     {
       label: "Show MCP connection traffic",
-      description: "Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on. A failed one always shows.",
+      description: "Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on.",
       checked: prefs.showPings,
       onChange: (on) => setPref("showPings", on)
+    }
+  ), /* @__PURE__ */ React53.createElement(
+    ToggleRow,
+    {
+      label: "Hide failed MCP connection traffic too",
+      description: "A server that does not speak the newer MCP protocol fails one handshake step on every reconnect, so failures can fill the lists. On: no MCP connection traffic is listed at all. Off: a failed one stays in the lists.",
+      checked: prefs.hideFailedMcp ?? true,
+      onChange: (on) => setPref("hideFailedMcp", on)
     }
   )), /* @__PURE__ */ React53.createElement(Section, { title: "Shortcut and commands" }, key ? /* @__PURE__ */ React53.createElement(ListRow, { title: key.label, description: "Default shortcut.", action: /* @__PURE__ */ React53.createElement(KbdGroup, { keys: comboKeys(key.defaults[0]), size: "sm" }) }) : null, /* @__PURE__ */ React53.createElement("ul", { className: "ho-settings-commands" }, palette.map((c) => /* @__PURE__ */ React53.createElement("li", { key: c.id }, c.label)))), /* @__PURE__ */ React53.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React53.createElement(Button13, { variant: "default", size: "sm", onClick: openPage }, "Open OpenTelemetry"), /* @__PURE__ */ React53.createElement(Button13, { variant: "outline", size: "sm", disabled: isDefault, onClick: () => $prefs.set(DEFAULT_PREFS) }, "Reset to defaults")));
 }
@@ -10290,10 +10313,10 @@ function StatusChip() {
   const status2 = useLiveStatus();
   const storeOn = status2.data?.live === true;
   const turns = useRecentTurns(storeOn);
-  const { showPings } = useValue24($prefs);
+  const mcpPrefs = useValue24($prefs);
   if (!storeOn || status2.isError || !turns.data) return null;
   const all = turns.data;
-  const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+  const rows = all.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
   const stats = deriveStats(rows);
   const running = rows.some((r) => r.partial);
   const capped = all.length >= RECENT_TURNS;

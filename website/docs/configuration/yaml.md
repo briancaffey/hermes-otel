@@ -188,6 +188,7 @@ The plugin logs both lists at startup.
 ```yaml
 skill_spans: true                   # a hermes.skill <name> span from skill load to turn end; the attribute and counter are recorded either way
 suppress_mcp_ping_spans: true       # drop successful MCP keepalive ping spans; failed pings are kept
+suppress_mcp_traffic_spans: false   # true drops every MCP connection span sent outside a turn (ping, handshake, tool listing), failed ones included
 ```
 
 See [Span hierarchy → `hermes.skill`](/architecture/span-hierarchy#skill).
