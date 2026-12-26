@@ -375,9 +375,28 @@ function collapseSingleAttempts(roots) {
         return { ...n, children: numbered, note: `${attempts.length} attempts${role != null ? ` \xB7 ${role}` : ""}` };
       }
     }
-    return { ...n, children: kids };
+    return { ...n, children: betweenAttempts(kids) };
   };
   return roots.map(walk);
+}
+var isHelperCall = (s) => String(s._attrs["hermes.call_role"] ?? "").startsWith("auxiliary");
+function betweenAttempts(kids) {
+  const retried = kids.filter((k) => k.name === SPAN_LOGICAL_CALL && k.children.filter((c) => kindOf(c.name, c._attrs) === "api").length > 1);
+  if (!retried.length) return kids;
+  const home = /* @__PURE__ */ new Map();
+  const rest = [];
+  for (const k of kids) {
+    const into = isHelperCall(k) ? retried.find((r) => {
+      const attempts = r.children.filter((c) => kindOf(c.name, c._attrs) === "api");
+      return attempts.some((a, i) => i + 1 < attempts.length && k.startNs >= a.endNs && k.endNs > 0 && k.endNs <= attempts[i + 1].startNs);
+    }) : void 0;
+    if (into) home.set(into, [...home.get(into) ?? [], k]);
+    else rest.push(k);
+  }
+  return rest.map((k) => {
+    const more = home.get(k);
+    return more ? { ...k, children: [...k.children, ...more].sort((a, b) => a.startNs - b.startNs) } : k;
+  });
 }
 function buildSpanTree(batches) {
   if (!batches || !batches.length) return { roots: [], all: [] };
