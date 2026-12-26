@@ -60,10 +60,13 @@ describe("Preferences page", () => {
     };
     await toggle("Show MCP connection traffic");
     expect($prefs.get().showPings).toBe(true);
-    await toggle("Status-bar item");
+    const part = async (label: string) => {
+      await act(async () => page!.el.querySelector<HTMLInputElement>(`.ho-map-list input[aria-label="${label}"]`)!.click());
+    };
+    await part("Status-bar item");
     expect($prefs.get().statusItem).toBe(false);
     expect(DEFAULT_PREFS.agentPicker).toBe(false);
-    await toggle("Choose the agent on the page");
+    await part("Agent menu");
     expect($prefs.get().agentPicker).toBe(true);
 
     const select = page.el.querySelector("select")!;
@@ -72,6 +75,25 @@ describe("Preferences page", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect($prefs.get().startView).toBe("metrics");
+  });
+
+  it("draws where each part is and turns one on or off from the drawing", async () => {
+    page = await render(registered().render);
+    const parts = (sel: string) => [...page!.el.querySelectorAll<HTMLButtonElement>(sel)];
+    // Two windows: a chat (sidebar entry, chat button, pane, status item) and the page (sidebar entry, agent menu, status item).
+    expect(page.el.querySelectorAll(".ho-map-window")).toHaveLength(2);
+    expect(parts(".ho-map-part.ho-map-on").length).toBe(6);
+    expect(parts(".ho-map-agent")[0].className).toContain("ho-map-off");
+    expect(parts(".ho-map-nav")[0].disabled).toBe(true);
+    expect(page.text()).toContain("always on");
+    expect(page.text()).not.toContain("Pinned agent label");
+
+    await act(async () => parts(".ho-map-pane")[0].click());
+    expect($prefs.get().chatPane).toBe(false);
+    await act(async () => parts(".ho-map-agent")[0].click());
+    expect($prefs.get().agentPicker).toBe(true);
+    await click(page, "Words");
+    expect($prefs.get().agentLabel).toBe("words");
   });
 
   it("resets to the defaults", async () => {

@@ -91,7 +91,7 @@ function AgentRow({
 export function AgentPicker() {
   const roster = useAgents().data;
   const focused = useFocusedAgent();
-  const enabled = useValue($prefs).agentPicker;
+  const { agentPicker: enabled, agentLabel = "icon" } = useValue($prefs);
   const chosen = useValue($agent);
   const held = enabled ? chosen : null;
   const [open, setOpen] = React.useState(false);
@@ -107,10 +107,10 @@ export function AgentPicker() {
   // The two cases in which what is on screen is not what the reader might assume.
   const elsewhere = !!held && !sameAgent(held, focused);
   const gone = !!held && roster != null && !findAgent(roster, held);
-  const mode = !held ? "following chat" : gone ? "held · no longer listed" : heldHidden ? "held · hidden" : elsewhere ? "held · not the chat's agent" : "held";
+  const mode = !held ? "follows chat" : gone ? "pinned · not listed" : heldHidden ? "pinned · hidden" : "pinned";
   const hint = !held
     ? "This page shows the agent of the chat in focus"
-    : `This page stays on ${describeAgent(roster, held)}${elsewhere ? `. The chat in focus belongs to ${describeAgent(roster, focused)}` : ""}`;
+    : `Pinned: this page stays on ${describeAgent(roster, held)}${elsewhere ? `. The chat in focus belongs to ${describeAgent(roster, focused)}` : ""}`;
 
   if (!enabled) {
     return (
@@ -137,11 +137,12 @@ export function AgentPicker() {
             type="button"
             className={cn("ho-agent-chip", held && "ho-agent-chip-held")}
             title={hint}
-            aria-label={`Showing ${describeAgent(roster, showing)}, ${held ? "held on this agent" : "following the chat in focus"}. Choose an agent`}
+            aria-label={`Showing ${describeAgent(roster, showing)}, ${held ? "pinned" : "following the chat in focus"}. Choose an agent`}
           >
             <Avatar agent={shown} size={16} />
             <span className="ho-agent-chip-name">{describeAgent(roster, showing)}</span>
-            <span className="ho-agent-chip-mode">{mode}</span>
+            {agentLabel === "words" ? <span className="ho-agent-chip-mode">{mode}</span> : null}
+            {agentLabel === "icon" && held ? <Codicon name="pinned" className="ho-agent-chip-mode" /> : null}
             <Codicon name="chevron-down" />
           </button>
         </PopoverTrigger>
@@ -203,8 +204,8 @@ export function AgentPicker() {
         <button
           type="button"
           className="ho-agent-release"
-          title={`Follow the chat in focus (${describeAgent(roster, focused)})`}
-          aria-label="Follow the chat in focus"
+          title={`Unpin: follow the chat in focus (${describeAgent(roster, focused)})`}
+          aria-label="Unpin"
           onClick={() => $agent.set(null)}
         >
           <Codicon name="close" />

@@ -86,6 +86,7 @@ The page follows the app's light theme too.
 
 - **Telemetry pane.** While a chat is open, the pane shows that chat's session: turns, tokens, cost, tool calls, errors, time, and its turns. If you close it, the command **OpenTelemetry: Show the Telemetry pane beside the chat** brings it back.
 - **Status-bar item.** Counts the turns of the last hour and the failed ones, and shows a running turn. Clicking it opens the page.
+- **Buttons in chat.** The agent can end an answer with a button that opens the page on what it found: a view, a time range, trace or log filters, one session, or one trace (full screen if asked). The plugin's bundled skill tells the agent how; you can ask for one ("give me a button to the failed turns this week"). The agent writes `::otel{view="traces" status="error" range="7d"}` as its own paragraph and Desktop draws the button in its place. Other surfaces show that text as written.
 - **Command palette.** Opens the page or a view, shows the current chat's session, pauses or resumes updates, refreshes, and opens the settings.
 
 ![The Telemetry pane beside a chat](/img/desktop/chat-pane.png)
@@ -109,15 +110,20 @@ A turn's root span counts only the parent agent's own calls. Each sub-agent's se
 | Refresh every | 3 s | How often the views read new data. Metrics refresh every 30 seconds. |
 | Open on | the last view | The view the page opens on. |
 | MCP connection traffic | hidden | Whether the requests Hermes sends its MCP servers between turns (pings, the handshake on every reconnect, tool listings) are listed as turns. A failed one is always listed. |
+| Buttons in chat | on | Draw the buttons the agent puts in its answers. Off: the text the agent wrote stays. |
+| Telemetry pane | on | Show the pane beside a chat. |
 | Status-bar item | on | Show the status-bar item. |
-| Choose the agent on the page | off | Turn the header's agent label into a menu. See below. |
+| Agent menu | off | Turn the header's agent label into a menu. See below. |
+| Pinned agent label | Pin icon | What the header shows beside a pinned agent's name: nothing, a pin, or the word `pinned`. Shown when the agent menu is on. |
+
+The last five are under **Where the plugin shows up**: a drawing of the Desktop window with a chat open and with the page open, each part of the plugin in its place. A part that is on is filled; pointing at a part or at its row lights both, and a click on either turns it on or off.
 
 ### Choosing the agent
 
-With **Choose the agent on the page** on, the agent label opens a menu laid out like the chat list: each machine with its agents, then the agents you have hidden from the chat list in a folded **Hidden agents** section. Each row shows that agent's turns and failures over the page's time range, read from its own local store; a dash means hermes-otel did not answer there. Pick one and the page stays on that agent (the label reads `held`) while you chat with any other. When the held agent is not the one of the chat in focus, the label reads `held · not the chat's agent`. **Follow the chat in focus** in the menu, or the **×** beside the label, lets go.
+With **Agent menu** on, the agent label opens a menu laid out like the chat list: each machine with its agents, then the agents you have hidden from the chat list in a folded **Hidden agents** section. Each row shows that agent's turns and failures over the page's time range, read from its own local store; a dash means hermes-otel did not answer there. Pick one and the page stays on that agent while you chat with any other: it is pinned, and the label shows a pin. **Follow the chat in focus** in the menu, or the **×** beside the label, unpins it.
 
-- The hold applies while the page is open. The Telemetry pane beside a chat always shows that chat's agent. The status-bar item counts the turns of the agent the page shows while the page is open.
-- Opening a trace, a session or its log lines from a chat lets go of the hold, because they belong to that chat's agent.
+- The pin applies while the page is open. The Telemetry pane beside a chat always shows that chat's agent. The status-bar item counts the turns of the agent the page shows while the page is open.
+- Opening a trace, a session or its log lines from a chat, or pressing a button in a chat, unpins the page, because they belong to that chat's agent.
 - The agent you pick needs hermes-otel enabled as well. If it is not, the header says that hermes-otel does not answer on that agent.
 - The setting is off by default because it depends on parts of Hermes Desktop that are not in the plugin SDK: a request to an agent other than the one in focus, and the list of hidden agents. A Desktop update can change either. With the setting off the page uses the SDK only.
 

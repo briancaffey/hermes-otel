@@ -42,7 +42,7 @@ export function StatusTip({
       <div>
         {fmtInt(stats.errors)} failed · {tokens ? `${tokens} tokens` : "tokens not recorded"} · {stats.cost != null ? fmtCost(stats.cost) : "no pricing data"}
       </div>
-      {spans != null ? <div>{fmtInt(spans)} spans buffered</div> : null}
+      {spans != null ? <div>{fmtInt(spans)} spans in the local store</div> : null}
       <div>{running ? "A turn is running. " : ""}Click to open OpenTelemetry.</div>
     </div>
   );

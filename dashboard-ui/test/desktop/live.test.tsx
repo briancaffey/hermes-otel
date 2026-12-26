@@ -44,7 +44,7 @@ describe("Desktop page", () => {
     serve(ROUTES);
     page = await mount(<Page />);
     expect(page.text()).toContain("OpenTelemetry");
-    expect(page.text()).toContain("3 spans buffered");
+    expect(page.text()).toContain("3 spans stored");
     const tabs = [...page.el.querySelectorAll("[role=tab]")].map((t) => t.textContent);
     expect(tabs).toEqual(["Live", "Traces", "Sessions", "Metrics", "Logs", "Setup", "About"]);
   });

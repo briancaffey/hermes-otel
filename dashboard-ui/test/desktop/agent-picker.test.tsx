@@ -107,7 +107,7 @@ describe("agent picker", () => {
   it("names the agent of the chat in focus until one is chosen", async () => {
     await open();
     expect(text(".ho-agent-chip-name")).toBe("This device · Hermes");
-    expect(text(".ho-agent-chip-mode")).toBe("following chat");
+    expect(view!.el.querySelector(".ho-agent-chip-mode")).toBeNull();
     expect(view!.el.querySelector(".ho-agent-release")).toBeNull();
   });
 
@@ -117,7 +117,13 @@ describe("agent picker", () => {
     await click(row("director"));
     expect($agent.get()).toEqual({ connectionId: "c1", profile: "director", targetProfile: undefined });
     expect(text(".ho-agent-chip-name")).toBe("hermes.lan · director");
-    expect(text(".ho-agent-chip-mode")).toBe("held · not the chat's agent");
+    expect(view!.el.querySelector(".ho-agent-chip .codicon-pinned")).not.toBeNull();
+    $prefs.set({ ...$prefs.get(), agentLabel: "words" });
+    await act(async () => {});
+    expect(text(".ho-agent-chip-mode")).toBe("pinned");
+    $prefs.set({ ...$prefs.get(), agentLabel: "name" });
+    await act(async () => {});
+    expect(view!.el.querySelector(".ho-agent-chip-mode")).toBeNull();
     expect(view!.el.querySelector(".ho-agent-chip")?.getAttribute("title")).toContain("The chat in focus belongs to This device · Hermes");
     await click(view!.el.querySelector<HTMLButtonElement>(".ho-agent-release")!);
     expect($agent.get()).toBeNull();
@@ -129,7 +135,9 @@ describe("agent picker", () => {
     expect(row("hnfm")).toBeUndefined();
     await click(view!.el.querySelector<HTMLButtonElement>(".ho-agent-hidden-toggle")!);
     await click(row("hnfm"));
-    expect(text(".ho-agent-chip-mode")).toBe("held · hidden");
+    $prefs.set({ ...$prefs.get(), agentLabel: "words" });
+    await act(async () => {});
+    expect(text(".ho-agent-chip-mode")).toBe("pinned · hidden");
   });
 
   it("sends a held agent's requests through the app's bridge, and only while the page is open", async () => {

@@ -1,8 +1,8 @@
 /* hermes-otel for Hermes Desktop — built from dashboard-ui/src/desktop (esbuild). Edit the TSX, not this file. */
 
 // src/desktop/plugin.tsx
-import * as React51 from "react";
-import { PANES_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS } from "@hermes/plugin-sdk";
+import * as React53 from "react";
+import { PANES_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS, TRANSCRIPT_DIRECTIVE_AREA } from "@hermes/plugin-sdk";
 
 // src/desktop/commands.ts
 import { KEYBINDS_AREA, PALETTE_AREA, host as host3, pluginSettingsHref } from "@hermes/plugin-sdk";
@@ -2206,7 +2206,16 @@ var VIEWS = [
   { id: "setup", label: "Setup", codicon: "settings-gear" },
   { id: "about", label: "About", codicon: "info" }
 ];
-var DEFAULT_PREFS = { pollSeconds: 3, showPings: false, startView: "last", statusItem: true, agentPicker: false };
+var DEFAULT_PREFS = {
+  pollSeconds: 3,
+  showPings: false,
+  startView: "last",
+  statusItem: true,
+  agentPicker: false,
+  agentLabel: "icon",
+  chatPane: true,
+  chatLinks: true
+};
 var POLL_CHOICES = [2, 3, 5, 10, 30];
 var $prefs = persisted("prefs", DEFAULT_PREFS);
 function setPref(key, value2) {
@@ -2456,17 +2465,29 @@ import * as React45 from "react";
 var register = null;
 var dispose = null;
 var pages = 0;
+var wanted = true;
+function sync() {
+  const show = wanted && pages === 0 && !!register;
+  if (show && !dispose) dispose = register() || null;
+  if (!show && dispose) {
+    dispose();
+    dispose = null;
+  }
+}
+function setPaneWanted(on) {
+  wanted = on;
+  sync();
+}
 function managePane(reg) {
   register = reg;
-  dispose = pages > 0 ? null : reg() || null;
+  sync();
 }
 function pageShown() {
   pages += 1;
-  dispose?.();
-  dispose = null;
+  sync();
   return () => {
     pages = Math.max(0, pages - 1);
-    if (pages === 0 && register && !dispose) dispose = register() || null;
+    sync();
   };
 }
 function resetPane() {
@@ -2474,6 +2495,7 @@ function resetPane() {
   register = null;
   dispose = null;
   pages = 0;
+  wanted = true;
 }
 
 // src/desktop/page.tsx
@@ -2520,7 +2542,7 @@ function AgentRow({
 function AgentPicker() {
   const roster = useAgents().data;
   const focused = useFocusedAgent();
-  const enabled = useValue2($prefs).agentPicker;
+  const { agentPicker: enabled, agentLabel = "icon" } = useValue2($prefs);
   const chosen = useValue2($agent);
   const held2 = enabled ? chosen : null;
   const [open, setOpen] = React.useState(false);
@@ -2534,8 +2556,8 @@ function AgentPicker() {
   const heldHidden = !!held2 && hiddenKeys.includes(sidebarKey(held2));
   const elsewhere = !!held2 && !sameAgent(held2, focused);
   const gone = !!held2 && roster != null && !findAgent(roster, held2);
-  const mode = !held2 ? "following chat" : gone ? "held \xB7 no longer listed" : heldHidden ? "held \xB7 hidden" : elsewhere ? "held \xB7 not the chat's agent" : "held";
-  const hint = !held2 ? "This page shows the agent of the chat in focus" : `This page stays on ${describeAgent(roster, held2)}${elsewhere ? `. The chat in focus belongs to ${describeAgent(roster, focused)}` : ""}`;
+  const mode = !held2 ? "follows chat" : gone ? "pinned \xB7 not listed" : heldHidden ? "pinned \xB7 hidden" : "pinned";
+  const hint = !held2 ? "This page shows the agent of the chat in focus" : `Pinned: this page stays on ${describeAgent(roster, held2)}${elsewhere ? `. The chat in focus belongs to ${describeAgent(roster, focused)}` : ""}`;
   if (!enabled) {
     return /* @__PURE__ */ React.createElement(
       "span",
@@ -2557,11 +2579,12 @@ function AgentPicker() {
       type: "button",
       className: cn("ho-agent-chip", held2 && "ho-agent-chip-held"),
       title: hint,
-      "aria-label": `Showing ${describeAgent(roster, showing)}, ${held2 ? "held on this agent" : "following the chat in focus"}. Choose an agent`
+      "aria-label": `Showing ${describeAgent(roster, showing)}, ${held2 ? "pinned" : "following the chat in focus"}. Choose an agent`
     },
     /* @__PURE__ */ React.createElement(Avatar, { agent: shown, size: 16 }),
     /* @__PURE__ */ React.createElement("span", { className: "ho-agent-chip-name" }, describeAgent(roster, showing)),
-    /* @__PURE__ */ React.createElement("span", { className: "ho-agent-chip-mode" }, mode),
+    agentLabel === "words" ? /* @__PURE__ */ React.createElement("span", { className: "ho-agent-chip-mode" }, mode) : null,
+    agentLabel === "icon" && held2 ? /* @__PURE__ */ React.createElement(Codicon, { name: "pinned", className: "ho-agent-chip-mode" }) : null,
     /* @__PURE__ */ React.createElement(Codicon, { name: "chevron-down" })
   )), /* @__PURE__ */ React.createElement(PopoverContent, { align: "start", variant: "menu", className: "ho-agent-menu" }, /* @__PURE__ */ React.createElement("div", { role: "listbox", "aria-label": "Agent whose telemetry this page shows" }, /* @__PURE__ */ React.createElement("div", { className: "ho-agent-menu-note" }, "Turns in the last ", lookbackLabel(hours)), /* @__PURE__ */ React.createElement("button", { type: "button", role: "option", "aria-selected": !held2, className: "ho-agent-row", onClick: () => pick(null) }, /* @__PURE__ */ React.createElement(Codicon, { name: "comment-discussion", className: "ho-agent-follow-icon" }), /* @__PURE__ */ React.createElement("span", { className: "ho-agent-name" }, "Follow the chat in focus"), /* @__PURE__ */ React.createElement("span", { className: "ho-agent-sub" }, describeAgent(roster, focused)), !held2 ? /* @__PURE__ */ React.createElement(Codicon, { name: "check" }) : null), groups.map(({ source, agents }) => /* @__PURE__ */ React.createElement("div", { key: source.connectionId, className: "ho-agent-group", role: "group", "aria-label": machineName(source.connectionId, source.label) }, /* @__PURE__ */ React.createElement("div", { className: "ho-agent-group-head" }, /* @__PURE__ */ React.createElement("span", { className: cn("ho-state-dot", source.reachable ? "ho-state-ok" : "ho-state-idle"), "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "ho-agent-group-name" }, machineName(source.connectionId, source.label)), /* @__PURE__ */ React.createElement("span", { className: "ho-agent-sub" }, source.needsSignIn ? "sign in needed" : source.reachable ? `${agents.length} agent${agents.length === 1 ? "" : "s"}` : "unreachable")), agents.map((a) => /* @__PURE__ */ React.createElement(AgentRow, { key: sidebarKey(a) + a.profile, agent: a, current: sameAgent(held2, a), counts, onPick: () => pick(a) })))), hidden.length ? /* @__PURE__ */ React.createElement("div", { className: "ho-agent-group", role: "group", "aria-label": "Hidden agents" }, /* @__PURE__ */ React.createElement(
     "button",
@@ -2590,8 +2613,8 @@ function AgentPicker() {
     {
       type: "button",
       className: "ho-agent-release",
-      title: `Follow the chat in focus (${describeAgent(roster, focused)})`,
-      "aria-label": "Follow the chat in focus",
+      title: `Unpin: follow the chat in focus (${describeAgent(roster, focused)})`,
+      "aria-label": "Unpin",
       onClick: () => $agent.set(null)
     },
     /* @__PURE__ */ React.createElement(Codicon, { name: "close" })
@@ -6280,7 +6303,18 @@ function StoreNote() {
   if (status2.data.live === false) {
     return /* @__PURE__ */ React45.createElement("span", { className: "ho-header-note" }, /* @__PURE__ */ React45.createElement(StateDot, { state: "idle" }), " local store off");
   }
-  return /* @__PURE__ */ React45.createElement("span", { className: "ho-header-note" }, /* @__PURE__ */ React45.createElement(StateDot, { state: paused ? "idle" : "running" }), " ", fmtInt(status2.data.spans), " spans buffered", paused ? ", paused" : "");
+  return /* @__PURE__ */ React45.createElement(
+    "span",
+    {
+      className: "ho-header-note",
+      title: "Spans in this agent's local store right now. The store is the plugin's own copy on disk; the oldest spans leave it at its row limit and its age limit."
+    },
+    /* @__PURE__ */ React45.createElement(StateDot, { state: paused ? "idle" : "running" }),
+    " ",
+    fmtInt(status2.data.spans),
+    " spans stored",
+    paused ? ", paused" : ""
+  );
 }
 function Page() {
   React45.useEffect(pageShown, []);
@@ -7226,6 +7260,43 @@ var base_default = `/*
   color: var(--ho-text-3);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+/* The button the agent puts in a chat message (\`::otel{...}\`). It is drawn in
+   the chat, outside the plugin's own surfaces. */
+.ho-chat-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 2px 0;
+  padding: 3px 9px;
+  border: 1px solid var(--ho-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ho-accent) 10%, transparent);
+  color: var(--ho-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ho-chat-link:hover {
+  border-color: var(--ho-accent);
+  background: color-mix(in srgb, var(--ho-accent) 20%, transparent);
+}
+
+.ho-chat-link-label {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-chat-link-what {
+  overflow: hidden;
+  color: var(--ho-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 `;
 
@@ -8255,7 +8326,617 @@ var logs_default = '/* logs.css: the Logs view (views/logs.tsx) and the shared l
 var metrics_default = "/*\n * metrics.css: the Metrics view (views/metrics.tsx, metrics/*) and the\n * plugin's charts (charts.tsx), which other surfaces may reuse.\n * A calm instrument panel: flat panels in a grid, separated by whitespace and\n * one hairline; series colours from --ho-series-*, axes in --ho-line / --ho-text-3.\n */\n\n/* \u2500\u2500 charts \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-chart {\n  position: relative;\n  width: 100%;\n  min-width: 0;\n  outline: none;\n  touch-action: pan-y;\n}\n\n.ho-chart:focus-visible {\n  border-radius: var(--ho-radius);\n  box-shadow: 0 0 0 2px var(--dt-ring, var(--ho-accent));\n}\n\n.ho-chart svg {\n  display: block;\n  overflow: visible;\n}\n\n.ho-chart-grid {\n  stroke: var(--ho-line);\n  stroke-width: 1;\n  shape-rendering: crispEdges;\n}\n\n.ho-chart-tick {\n  fill: var(--ho-text-3);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n}\n\n.ho-chart-line {\n  fill: none;\n  stroke-width: 1.5;\n  stroke-linejoin: round;\n  stroke-linecap: round;\n}\n\n.ho-chart-cross {\n  stroke: var(--ho-text-3);\n  stroke-width: 1;\n  stroke-dasharray: 2 2;\n}\n\n/* The readout floats beside the crosshair; past the middle it flips to the left. */\n.ho-chart-readout {\n  position: absolute;\n  top: 4px;\n  z-index: 2;\n  min-width: 140px;\n  max-width: 240px;\n  margin-left: 10px;\n  padding: 6px 8px;\n  border: 1px solid var(--ho-line-strong);\n  border-radius: var(--ho-radius);\n  background: var(--ui-bg-elevated, var(--dt-popover));\n  box-shadow: var(--portal-shadow-floating, var(--shadow-nous, none));\n  font-size: 11px;\n  pointer-events: none;\n}\n\n.ho-chart-readout-left {\n  margin-left: 0;\n  transform: translateX(calc(-100% - 10px));\n}\n\n.ho-chart-readout-time {\n  margin-bottom: 2px;\n  color: var(--ho-text-3);\n  font-variant-numeric: tabular-nums;\n}\n\n.ho-chart-readout-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.ho-chart-readout-label {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--ho-text-2);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-swatch {\n  flex-shrink: 0;\n  width: 8px;\n  height: 8px;\n  border-radius: 2px;\n}\n\n.ho-legend {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 2px 14px;\n  margin: 6px 0 0;\n  padding: 0;\n  list-style: none;\n  font-size: 11px;\n}\n\n.ho-legend li {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n.ho-legend-label {\n  max-width: 220px;\n  overflow: hidden;\n  color: var(--ho-text-2);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-legend-value {\n  color: var(--ho-text);\n}\n\n.ho-chart-note {\n  padding: 4px 0;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-spark {\n  display: block;\n}\n\n.ho-barlist ul {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.ho-barlist-row {\n  display: grid;\n  grid-template-columns: minmax(64px, 34%) 1fr auto;\n  align-items: center;\n  gap: 8px;\n  font-size: 11px;\n}\n\n.ho-barlist-label {\n  overflow: hidden;\n  color: var(--ho-text-2);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-barlist-track {\n  height: 6px;\n  border-radius: 1px;\n  background: color-mix(in oklab, var(--ho-line) 60%, transparent);\n  overflow: hidden;\n}\n\n.ho-barlist-bar {\n  display: block;\n  height: 100%;\n  border-radius: 1px;\n}\n\n.ho-barlist-value {\n  min-width: 48px;\n  color: var(--ho-text);\n  text-align: right;\n}\n\n/* \u2500\u2500 the view \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-metric-toolbar {\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-metric-headlines {\n  padding-bottom: 16px;\n}\n\n.ho-metric-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));\n  column-gap: 32px;\n}\n\n.ho-metric-panel {\n  min-width: 0;\n  padding: 12px 0 20px;\n  border-top: 1px solid var(--ho-line);\n}\n\n.ho-metric-panel .ho-center {\n  min-height: 120px;\n  padding: 8px;\n}\n\n.ho-metric-head {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n}\n\n.ho-metric-title {\n  margin: 0;\n  color: var(--ho-text-2);\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  text-transform: uppercase;\n}\n\n.ho-metric-subhead {\n  margin-top: 16px;\n  margin-bottom: 6px;\n}\n\n.ho-metric-sub {\n  margin-left: auto;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-metric-figure {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  margin: 2px 0 8px;\n  font-size: 18px;\n  font-weight: 600;\n  letter-spacing: -0.01em;\n}\n\n.ho-metric-unit {\n  color: var(--ho-text-3);\n  font-size: 11px;\n  font-weight: 400;\n  letter-spacing: 0;\n}\n\n.ho-metric-controls {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 8px;\n  padding-bottom: 12px;\n  border-bottom: 1px solid var(--ho-line);\n}\n\n.ho-metric-attr {\n  width: 140px;\n}\n\n.ho-metric-result {\n  padding-top: 12px;\n}\n";
 
 // src/desktop/styles/setup.css
-var setup_default = '/* setup.css: the Setup view (views/setup.tsx, setup/*) and the Settings \u2192 Plugins pages (surfaces/settings.tsx). */\n\n/* \u2500\u2500 frame: section list beside the section \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-setup {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n}\n\n.ho-setup-narrow {\n  flex-direction: column;\n}\n\n.ho-setup-nav {\n  display: flex;\n  flex: 0 0 176px;\n  flex-direction: column;\n  gap: 1px;\n  padding: 10px 8px;\n  border-right: 1px solid var(--ho-line);\n  overflow-y: auto;\n}\n\n.ho-setup-nav-strip {\n  flex: 0 0 auto;\n  flex-direction: row;\n  padding: 6px 12px;\n  border-right: 0;\n  border-bottom: 1px solid var(--ho-line);\n  overflow-x: auto;\n  overflow-y: hidden;\n  scrollbar-width: none;\n}\n\n.ho-setup-nav-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 5px 8px;\n  border: 0;\n  border-radius: var(--ho-radius);\n  background: none;\n  color: var(--ho-text-2);\n  font: inherit;\n  text-align: left;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.ho-setup-nav-item:hover {\n  background: var(--ho-hover);\n  color: var(--ho-text);\n}\n\n.ho-setup-nav-item[aria-current="true"] {\n  background: var(--ho-selected);\n  color: var(--ho-text);\n  font-weight: 500;\n}\n\n.ho-setup-nav-item:focus-visible {\n  outline: 2px solid var(--dt-ring, var(--ho-accent));\n  outline-offset: -2px;\n}\n\n.ho-setup-nav-label {\n  flex: 1;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.ho-setup-nav .ho-num {\n  font-size: 11px;\n}\n\n.ho-setup-main {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  min-height: 0;\n  min-width: 0;\n}\n\n.ho-setup-main > .ho-scroll {\n  max-width: 920px;\n}\n\n/* \u2500\u2500 overview \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-setup-health {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: 14px;\n  font-weight: 500;\n}\n\n.ho-problems {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.ho-problem {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  padding: 6px 0;\n}\n\n.ho-problem + .ho-problem {\n  border-top: 1px solid var(--ho-line);\n}\n\n.ho-problem > .ho-state-dot {\n  margin-top: 6px;\n}\n\n.ho-problem-body {\n  flex: 1;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.ho-dot-warn {\n  background: var(--ho-warn);\n}\n\n.ho-setup-precedence {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 10px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-setup-para {\n  margin: 0 0 8px;\n  overflow-wrap: anywhere;\n}\n\n.ho-setup-path {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin: 0 0 8px;\n}\n\n/* \u2500\u2500 values: origin label, copyable raw text, inline code \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-origin {\n  color: var(--ho-text-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.ho-origin-env {\n  color: var(--ho-accent);\n}\n\n.ho-copyable {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  min-width: 0;\n  color: var(--ho-text-2);\n  overflow-wrap: anywhere;\n}\n\n.ho-code {\n  font-family: var(--ho-mono);\n  font-size: 11px;\n}\n\n/* \u2500\u2500 option rows \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-fields {\n  display: flex;\n  flex-direction: column;\n}\n\n.ho-field {\n  display: grid;\n  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);\n  gap: 4px 20px;\n  padding: 8px 0;\n}\n\n.ho-field + .ho-field {\n  border-top: 1px solid var(--ho-line);\n}\n\n.ho-setup-narrow .ho-field,\n.ho-settings .ho-field {\n  grid-template-columns: minmax(0, 1fr);\n}\n\n.ho-field-name {\n  min-width: 0;\n}\n\n.ho-field-key {\n  margin-right: 8px;\n  color: var(--ho-text);\n}\n\n.ho-field-env {\n  color: var(--ho-text-4);\n  font-size: 11px;\n}\n\n.ho-field-desc {\n  margin-top: 2px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n.ho-field-value {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.ho-field-line {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 4px 8px;\n}\n\n.ho-field-on {\n  color: var(--ho-text);\n  font-weight: 500;\n}\n\n.ho-field-map {\n  display: flex;\n  flex-direction: column;\n}\n\n.ho-field-note {\n  margin-top: 2px;\n  color: var(--ho-text-3);\n  font-size: 11px;\n}\n\n/* \u2500\u2500 backends \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-backends {\n  display: flex;\n  flex-direction: column;\n}\n\n.ho-backend {\n  padding: 12px 0;\n}\n\n.ho-backend + .ho-backend {\n  border-top: 1px solid var(--ho-line);\n}\n\n.ho-backend:first-child {\n  padding-top: 0;\n}\n\n.ho-backend-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 8px;\n  margin-bottom: 6px;\n}\n\n.ho-backend-name {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.ho-backend-signals {\n  display: inline-flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n.ho-kv {\n  display: grid;\n  grid-template-columns: max-content minmax(0, 1fr);\n  gap: 3px 16px;\n  margin: 0;\n}\n\n.ho-kv + .ho-kv {\n  margin-top: 3px;\n}\n\n.ho-kv dt {\n  color: var(--ho-text-3);\n  font-size: 11px;\n  line-height: 18px;\n}\n\n.ho-kv dd {\n  min-width: 0;\n  margin: 0;\n  line-height: 18px;\n  overflow-wrap: anywhere;\n}\n\n.ho-kv-value {\n  display: inline-flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 4px 8px;\n  min-width: 0;\n}\n\n/* \u2500\u2500 config file and environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-setup-yaml-bar,\n.ho-setup-env-bar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 12px;\n  margin-bottom: 8px;\n  font-size: 11px;\n}\n\n.ho-setup-caption {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.ho-yaml {\n  margin: 0;\n  padding: 8px 10px;\n  border: 1px solid var(--ho-line);\n  border-radius: var(--ho-radius);\n  color: var(--ho-text-2);\n  font-family: var(--ho-mono);\n  font-size: 11px;\n  line-height: 1.55;\n  overflow: auto;\n  white-space: pre;\n}\n\n.ho-mark {\n  background: color-mix(in oklab, var(--ho-accent) 22%, transparent);\n  color: var(--ho-text);\n}\n\n/* \u2500\u2500 Settings \u2192 Plugins \u2192 OpenTelemetry \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-settings {\n  color: var(--ho-text);\n  font-size: 12px;\n  line-height: 1.45;\n}\n\n.ho-settings .ho-section {\n  margin-bottom: 24px;\n}\n\n.ho-settings-commands {\n  margin: 4px 0 0;\n  padding: 0;\n  color: var(--ho-text-2);\n  list-style: none;\n}\n\n.ho-settings-commands li {\n  padding: 3px 0;\n}\n\n.ho-settings-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 16px;\n  margin-top: 12px;\n}\n\n/* \u2500\u2500 About \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n.ho-about {\n  display: flex;\n  flex-direction: column;\n  flex: 1;\n  min-height: 0;\n}\n\n.ho-about-table {\n  width: 100%;\n}\n\n.ho-about-table td {\n  vertical-align: top;\n}\n\n.ho-about-path {\n  overflow-wrap: anywhere;\n}\n\n.ho-about-links {\n  margin: 0;\n  padding-left: 16px;\n  line-height: 1.8;\n}\n';
+var setup_default = `/* setup.css: the Setup view (views/setup.tsx, setup/*) and the Settings \u2192 Plugins pages (surfaces/settings.tsx). */
+
+/* \u2500\u2500 frame: section list beside the section \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-setup {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-setup-narrow {
+  flex-direction: column;
+}
+
+.ho-setup-nav {
+  display: flex;
+  flex: 0 0 176px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 8px;
+  border-right: 1px solid var(--ho-line);
+  overflow-y: auto;
+}
+
+.ho-setup-nav-strip {
+  flex: 0 0 auto;
+  flex-direction: row;
+  padding: 6px 12px;
+  border-right: 0;
+  border-bottom: 1px solid var(--ho-line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.ho-setup-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--ho-radius);
+  background: none;
+  color: var(--ho-text-2);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ho-setup-nav-item:hover {
+  background: var(--ho-hover);
+  color: var(--ho-text);
+}
+
+.ho-setup-nav-item[aria-current="true"] {
+  background: var(--ho-selected);
+  color: var(--ho-text);
+  font-weight: 500;
+}
+
+.ho-setup-nav-item:focus-visible {
+  outline: 2px solid var(--dt-ring, var(--ho-accent));
+  outline-offset: -2px;
+}
+
+.ho-setup-nav-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ho-setup-nav .ho-num {
+  font-size: 11px;
+}
+
+.ho-setup-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ho-setup-main > .ho-scroll {
+  max-width: 920px;
+}
+
+/* \u2500\u2500 overview \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-setup-health {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ho-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ho-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.ho-problem + .ho-problem {
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-problem > .ho-state-dot {
+  margin-top: 6px;
+}
+
+.ho-problem-body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ho-dot-warn {
+  background: var(--ho-warn);
+}
+
+.ho-setup-precedence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-setup-para {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.ho-setup-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+/* \u2500\u2500 values: origin label, copyable raw text, inline code \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-origin {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ho-origin-env {
+  color: var(--ho-accent);
+}
+
+.ho-copyable {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  color: var(--ho-text-2);
+  overflow-wrap: anywhere;
+}
+
+.ho-code {
+  font-family: var(--ho-mono);
+  font-size: 11px;
+}
+
+/* \u2500\u2500 option rows \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.ho-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 8px 0;
+}
+
+.ho-field + .ho-field {
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-setup-narrow .ho-field,
+.ho-settings .ho-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ho-field-name {
+  min-width: 0;
+}
+
+.ho-field-key {
+  margin-right: 8px;
+  color: var(--ho-text);
+}
+
+.ho-field-env {
+  color: var(--ho-text-4);
+  font-size: 11px;
+}
+
+.ho-field-desc {
+  margin-top: 2px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-field-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ho-field-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.ho-field-on {
+  color: var(--ho-text);
+  font-weight: 500;
+}
+
+.ho-field-map {
+  display: flex;
+  flex-direction: column;
+}
+
+.ho-field-note {
+  margin-top: 2px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+/* \u2500\u2500 backends \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-backends {
+  display: flex;
+  flex-direction: column;
+}
+
+.ho-backend {
+  padding: 12px 0;
+}
+
+.ho-backend + .ho-backend {
+  border-top: 1px solid var(--ho-line);
+}
+
+.ho-backend:first-child {
+  padding-top: 0;
+}
+
+.ho-backend-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+}
+
+.ho-backend-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ho-backend-signals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ho-kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 16px;
+  margin: 0;
+}
+
+.ho-kv + .ho-kv {
+  margin-top: 3px;
+}
+
+.ho-kv dt {
+  color: var(--ho-text-3);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.ho-kv dd {
+  min-width: 0;
+  margin: 0;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.ho-kv-value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+/* \u2500\u2500 config file and environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-setup-yaml-bar,
+.ho-setup-env-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+
+.ho-setup-caption {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ho-yaml {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ho-line);
+  border-radius: var(--ho-radius);
+  color: var(--ho-text-2);
+  font-family: var(--ho-mono);
+  font-size: 11px;
+  line-height: 1.55;
+  overflow: auto;
+  white-space: pre;
+}
+
+.ho-mark {
+  background: color-mix(in oklab, var(--ho-accent) 22%, transparent);
+  color: var(--ho-text);
+}
+
+/* \u2500\u2500 Settings \u2192 Plugins \u2192 OpenTelemetry \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-settings {
+  color: var(--ho-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ho-settings .ho-section {
+  margin-bottom: 24px;
+}
+
+.ho-settings-commands {
+  margin: 4px 0 0;
+  padding: 0;
+  color: var(--ho-text-2);
+  list-style: none;
+}
+
+.ho-settings-commands li {
+  padding: 3px 0;
+}
+
+.ho-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+/* \u2500\u2500 About \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+.ho-about {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.ho-about-table {
+  width: 100%;
+}
+
+.ho-about-table td {
+  vertical-align: top;
+}
+
+.ho-about-path {
+  overflow-wrap: anywhere;
+}
+
+.ho-about-links {
+  margin: 0;
+  padding-left: 16px;
+  line-height: 1.8;
+}
+
+/* Settings: the drawing of where the plugin's parts are in Desktop. */
+.ho-map-windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.ho-map-window {
+  flex: 1 1 220px;
+  max-width: 320px;
+  margin: 0;
+}
+
+.ho-map-window figcaption {
+  margin-top: 4px;
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+
+.ho-map-frame {
+  display: grid;
+  grid-template: "side main pane" 1fr "bar bar bar" 12px / 46px 1fr auto;
+  height: 132px;
+  overflow: hidden;
+  border: 1px solid var(--ho-line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ho-text) 3%, transparent);
+}
+
+.ho-map-frame i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ho-text) 12%, transparent);
+}
+
+.ho-map-side {
+  display: flex;
+  grid-area: side;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 6px;
+  border-right: 1px solid var(--ho-line);
+}
+
+.ho-map-main {
+  display: flex;
+  grid-area: main;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px;
+}
+
+.ho-map-frame .ho-map-user {
+  align-self: flex-end;
+  width: 45%;
+}
+
+.ho-map-frame .ho-map-short {
+  width: 60%;
+}
+
+.ho-map-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ho-map-frame .ho-map-title {
+  width: 34px;
+  height: 7px;
+}
+
+.ho-map-frame .ho-map-tabs {
+  height: 3px;
+  margin-bottom: 2px;
+}
+
+.ho-map-bar {
+  display: flex;
+  grid-area: bar;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 6px;
+  border-top: 1px solid var(--ho-line);
+}
+
+/* A part: lit when on, an outline when off. */
+.ho-map-part {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--ho-accent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ho-accent) 55%, transparent);
+  color: var(--ho-text);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.ho-map-part:disabled {
+  cursor: default;
+}
+
+.ho-map-part.ho-map-off {
+  border-style: dashed;
+  border-color: var(--ho-text-3);
+  background: transparent;
+}
+
+.ho-map-part.ho-map-active {
+  outline: 2px solid var(--ho-accent);
+  outline-offset: 2px;
+}
+
+.ho-map-nav {
+  height: 9px;
+}
+
+.ho-map-link {
+  align-self: flex-start;
+  width: 64px;
+  height: 14px;
+  border-radius: 7px;
+}
+
+.ho-map-pane {
+  grid-area: pane;
+  width: 54px;
+  margin: 6px;
+}
+
+.ho-map-status {
+  width: 26px;
+  height: 6px;
+}
+
+.ho-map-agent {
+  width: 52px;
+  height: 11px;
+  border-radius: 6px;
+}
+
+.ho-map-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ho-map-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--ho-radius);
+}
+
+.ho-map-row.ho-map-active {
+  background: var(--ho-hover);
+}
+
+.ho-map-key {
+  flex: 0 0 10px;
+  height: 10px;
+  border: 1px solid var(--ho-accent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ho-accent) 55%, transparent);
+}
+
+.ho-map-key.ho-map-off {
+  border-style: dashed;
+  border-color: var(--ho-text-3);
+  background: transparent;
+}
+
+.ho-map-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ho-map-name {
+  font-weight: 600;
+}
+
+.ho-map-what,
+.ho-map-always {
+  color: var(--ho-text-3);
+  font-size: 11px;
+}
+`;
 
 // src/desktop/styles/surfaces.css
 var surfaces_default = `/* surfaces.css: the chat pane (surfaces/pane.tsx, surfaces/session/) and the status-bar item (surfaces/statusbar.tsx). */
@@ -8647,9 +9328,144 @@ function SessionPane() {
   }
 }
 
-// src/desktop/surfaces/settings.tsx
+// src/desktop/surfaces/chat-link.tsx
 import * as React49 from "react";
-import { Button as Button13, KEYBINDS_AREA as KEYBINDS_AREA2, KbdGroup, ListRow, PALETTE_AREA as PALETTE_AREA2, SegmentedControl as SegmentedControl12, ToggleRow, useValue as useValue20 } from "@hermes/plugin-sdk";
+import { Codicon as Codicon8, useValue as useValue20 } from "@hermes/plugin-sdk";
+var LINK_DIRECTIVE = "otel";
+var LINK_VIEWS = ["live", "traces", "sessions", "metrics", "logs"];
+var clean = (v, max = 160) => typeof v === "string" ? v.trim().slice(0, max) : "";
+function parseRange(value2) {
+  const m = /^(\d+(?:\.\d+)?)\s*([mhd]?)$/i.exec(clean(value2, 12));
+  if (!m) return null;
+  const hours = Number(m[1]) * { m: 1 / 60, h: 1, d: 24 }[m[2].toLowerCase() || "h"];
+  return hours >= MIN_RANGE_HOURS && hours <= MAX_RANGE_HOURS ? hours : null;
+}
+function parseLink(attrs) {
+  const trace = /^[0-9a-f]{16,64}$/i.test(clean(attrs.trace)) ? clean(attrs.trace).toLowerCase() : "";
+  const session = clean(attrs.session);
+  const asked = clean(attrs.view).toLowerCase();
+  const view = LINK_VIEWS.includes(asked) ? asked : session && !trace ? "sessions" : "traces";
+  const status2 = clean(attrs.status).toLowerCase();
+  const level = clean(attrs.level).toLowerCase();
+  return {
+    view,
+    hours: parseRange(attrs.range),
+    status: status2 === "ok" || status2 === "error" ? status2 : "",
+    tool: clean(attrs.tool, 80),
+    model: clean(attrs.model, 80),
+    text: clean(attrs.text, 120),
+    session,
+    trace,
+    level: level && LOG_LEVELS.find((l) => l.label.toLowerCase().startsWith(level.slice(0, 4)))?.value || "",
+    full: /^(true|1|yes)$/i.test(clean(attrs.full)),
+    label: clean(attrs.label, 80)
+  };
+}
+function describeLink(link) {
+  if (link.trace) return `Trace ${link.trace.slice(0, 8)}${link.full ? " \xB7 full screen" : ""}`;
+  const parts2 = [VIEWS.find((v) => v.id === link.view).label];
+  const filtered = link.view === "traces" || link.view === "logs";
+  if (link.view === "traces" && link.status) parts2.push(link.status === "error" ? "errors" : "ok only");
+  if (link.view === "traces" && link.tool) parts2.push(`tool ${link.tool}`);
+  if (link.view === "traces" && link.model) parts2.push(`model ${link.model}`);
+  if (link.view === "logs" && link.level) parts2.push(LOG_LEVELS.find((l) => l.value === link.level).label.split(" ")[0]);
+  if (filtered && link.text) parts2.push(`"${link.text}"`);
+  if (link.session) parts2.push(`session ${link.session.slice(0, 12)}`);
+  if (link.hours != null) parts2.push(`last ${lookbackLabel(link.hours)}`);
+  return parts2.join(" \xB7 ");
+}
+function openLink(link) {
+  followChat();
+  if (link.hours != null) setRange(link.hours);
+  const lookback = $range.get();
+  if (link.trace) {
+    revealTrace(link.trace);
+    $fullScreen.set(link.full);
+    return;
+  }
+  if (link.view === "sessions" && link.session) return revealSession(link.session);
+  if (link.view === "traces") {
+    $traceFilters.set({ ...DEFAULT_FILTERS, lookback, status: link.status, tool: link.tool, model: link.model, text: link.text, session: link.session });
+  }
+  if (link.view === "logs") {
+    $logFilters.set({ ...DEFAULT_LOG_FILTERS, lookback, minLevel: link.level || DEFAULT_LOG_FILTERS.minLevel, text: link.text, session: link.session });
+  }
+  showView(link.view);
+  openPage();
+}
+function ChatLinkButton({ attrs, source }) {
+  const { chatLinks } = useValue20($prefs);
+  const link = parseLink(attrs || {});
+  if (!chatLinks) return /* @__PURE__ */ React49.createElement("span", { className: "ho-chat-link-off" }, source);
+  const what = describeLink(link);
+  return /* @__PURE__ */ React49.createElement("button", { type: "button", className: "ho-chat-link", title: `Open OpenTelemetry: ${what}`, onClick: () => openLink(link) }, /* @__PURE__ */ React49.createElement(Codicon8, { name: "broadcast" }), /* @__PURE__ */ React49.createElement("span", { className: "ho-chat-link-label" }, link.label || what), link.label ? /* @__PURE__ */ React49.createElement("span", { className: "ho-chat-link-what" }, what) : null, /* @__PURE__ */ React49.createElement(Codicon8, { name: "arrow-right" }));
+}
+
+// src/desktop/surfaces/settings.tsx
+import * as React51 from "react";
+import { Button as Button13, KEYBINDS_AREA as KEYBINDS_AREA2, KbdGroup, ListRow, PALETTE_AREA as PALETTE_AREA2, SegmentedControl as SegmentedControl12, ToggleRow, useValue as useValue22 } from "@hermes/plugin-sdk";
+
+// src/desktop/surfaces/parts-map.tsx
+import * as React50 from "react";
+import { Codicon as Codicon9, Switch as Switch7, cn as cn21, useValue as useValue21 } from "@hermes/plugin-sdk";
+var PARTS = [
+  { id: "nav", name: "Sidebar entry", what: "Opens the page. Desktop's own sidebar settings can hide or move it." },
+  {
+    id: "link",
+    name: "Buttons in chat",
+    what: "The agent can put a button in its answer that opens the page on a view with filters applied.",
+    pref: "chatLinks"
+  },
+  { id: "pane", name: "Telemetry pane", what: "The turns of the chat beside it.", pref: "chatPane" },
+  { id: "status", name: "Status-bar item", what: "Turns and failures in the last hour.", pref: "statusItem" },
+  {
+    id: "agent",
+    name: "Agent menu",
+    what: "Off: the page names the agent of the chat in focus. On: the name is a menu, so the page can be pinned to any agent. It uses parts of Desktop that plugins have no official access to yet, so a Desktop update may break it.",
+    pref: "agentPicker"
+  }
+];
+function PartsMap() {
+  const prefs = useValue21($prefs);
+  const [active, setActive] = React50.useState(null);
+  const isOn = (p) => p.pref ? prefs[p.pref] !== false : true;
+  const toggle = (p) => p.pref && setPref(p.pref, !isOn(p));
+  const part = (id, className, children) => {
+    const p = PARTS.find((x) => x.id === id);
+    return /* @__PURE__ */ React50.createElement(
+      "button",
+      {
+        type: "button",
+        className: cn21("ho-map-part", className, isOn(p) ? "ho-map-on" : "ho-map-off", active === id && "ho-map-active"),
+        "aria-label": `${p.name}: ${isOn(p) ? "on" : "off"}`,
+        "aria-pressed": isOn(p),
+        disabled: !p.pref,
+        title: p.name,
+        onMouseEnter: () => setActive(id),
+        onMouseLeave: () => setActive(null),
+        onFocus: () => setActive(id),
+        onBlur: () => setActive(null),
+        onClick: () => toggle(p)
+      },
+      children
+    );
+  };
+  const sidebar = /* @__PURE__ */ React50.createElement("div", { className: "ho-map-side" }, /* @__PURE__ */ React50.createElement("i", null), /* @__PURE__ */ React50.createElement("i", null), /* @__PURE__ */ React50.createElement("i", null), part("nav", "ho-map-nav"));
+  return /* @__PURE__ */ React50.createElement("div", { className: "ho-map" }, /* @__PURE__ */ React50.createElement("div", { className: "ho-map-windows", "aria-label": "Where the plugin's parts are in Hermes Desktop" }, /* @__PURE__ */ React50.createElement("figure", { className: "ho-map-window" }, /* @__PURE__ */ React50.createElement("div", { className: "ho-map-frame" }, sidebar, /* @__PURE__ */ React50.createElement("div", { className: "ho-map-main" }, /* @__PURE__ */ React50.createElement("i", { className: "ho-map-line ho-map-user" }), /* @__PURE__ */ React50.createElement("i", { className: "ho-map-line" }), /* @__PURE__ */ React50.createElement("i", { className: "ho-map-line ho-map-short" }), part("link", "ho-map-link", /* @__PURE__ */ React50.createElement(Codicon9, { name: "broadcast" }))), part("pane", "ho-map-pane"), /* @__PURE__ */ React50.createElement("div", { className: "ho-map-bar" }, part("status", "ho-map-status"))), /* @__PURE__ */ React50.createElement("figcaption", null, "In a chat")), /* @__PURE__ */ React50.createElement("figure", { className: "ho-map-window" }, /* @__PURE__ */ React50.createElement("div", { className: "ho-map-frame" }, sidebar, /* @__PURE__ */ React50.createElement("div", { className: "ho-map-main" }, /* @__PURE__ */ React50.createElement("div", { className: "ho-map-head" }, /* @__PURE__ */ React50.createElement("i", { className: "ho-map-title" }), part("agent", "ho-map-agent")), /* @__PURE__ */ React50.createElement("i", { className: "ho-map-tabs" }), /* @__PURE__ */ React50.createElement("i", { className: "ho-map-line" }), /* @__PURE__ */ React50.createElement("i", { className: "ho-map-line" }), /* @__PURE__ */ React50.createElement("i", { className: "ho-map-line ho-map-short" })), /* @__PURE__ */ React50.createElement("div", { className: "ho-map-bar" }, part("status", "ho-map-status"))), /* @__PURE__ */ React50.createElement("figcaption", null, "On the OpenTelemetry page"))), /* @__PURE__ */ React50.createElement("ul", { className: "ho-map-list" }, PARTS.map((p) => /* @__PURE__ */ React50.createElement(
+    "li",
+    {
+      key: p.id,
+      className: cn21("ho-map-row", active === p.id && "ho-map-active"),
+      onMouseEnter: () => setActive(p.id),
+      onMouseLeave: () => setActive(null)
+    },
+    /* @__PURE__ */ React50.createElement("span", { className: cn21("ho-map-key", isOn(p) ? "ho-map-on" : "ho-map-off"), "aria-hidden": "true" }),
+    /* @__PURE__ */ React50.createElement("span", { className: "ho-map-text" }, /* @__PURE__ */ React50.createElement("span", { className: "ho-map-name" }, p.name), /* @__PURE__ */ React50.createElement("span", { className: "ho-map-what" }, p.what)),
+    p.pref ? /* @__PURE__ */ React50.createElement(Switch7, { checked: isOn(p), onCheckedChange: (on) => setPref(p.pref, on), "aria-label": p.name }) : /* @__PURE__ */ React50.createElement("span", { className: "ho-map-always" }, "always on")
+  ))));
+}
+
+// src/desktop/surfaces/settings.tsx
 var MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 var KEY_NAMES = MAC ? { mod: "\u2318", alt: "\u2325", shift: "\u21E7", ctrl: "\u2303" } : { mod: "Ctrl", alt: "Alt", shift: "Shift", ctrl: "Ctrl" };
 function comboKeys(combo) {
@@ -8663,15 +9479,34 @@ function shortcutsOf() {
 }
 var START_OPTIONS = [{ value: "last", label: "The last view shown" }, ...VIEWS.map((v) => ({ value: v.id, label: v.label }))];
 function Preferences() {
-  const prefs = useValue20($prefs);
+  const prefs = useValue22($prefs);
   const { key, palette } = shortcutsOf();
   const isDefault = Object.keys(DEFAULT_PREFS).every((k) => prefs[k] === DEFAULT_PREFS[k]);
-  return /* @__PURE__ */ React49.createElement("div", { className: "ho-settings" }, /* @__PURE__ */ React49.createElement(Section, { title: "Views" }, /* @__PURE__ */ React49.createElement(
+  return /* @__PURE__ */ React51.createElement("div", { className: "ho-settings" }, /* @__PURE__ */ React51.createElement(Section, { title: "Where the plugin shows up" }, /* @__PURE__ */ React51.createElement(PartsMap, null), prefs.agentPicker ? /* @__PURE__ */ React51.createElement(
+    ListRow,
+    {
+      title: "Pinned agent label",
+      description: "What the page header shows beside the agent's name while the page is pinned to an agent.",
+      action: /* @__PURE__ */ React51.createElement(
+        SegmentedControl12,
+        {
+          options: [
+            { id: "name", label: "Name only" },
+            { id: "icon", label: "Pin icon" },
+            { id: "words", label: "Words" }
+          ],
+          value: prefs.agentLabel,
+          onChange: (id) => setPref("agentLabel", id),
+          sizing: "content"
+        }
+      )
+    }
+  ) : null), /* @__PURE__ */ React51.createElement(Section, { title: "Views" }, /* @__PURE__ */ React51.createElement(
     ListRow,
     {
       title: "Refresh every",
       description: "How often the live views ask for new data. Pausing from the page header stops it.",
-      action: /* @__PURE__ */ React49.createElement(
+      action: /* @__PURE__ */ React51.createElement(
         SegmentedControl12,
         {
           options: POLL_CHOICES.map((n) => ({ id: String(n), label: `${n} s` })),
@@ -8681,14 +9516,14 @@ function Preferences() {
         }
       )
     }
-  ), /* @__PURE__ */ React49.createElement(
+  ), /* @__PURE__ */ React51.createElement(
     ListRow,
     {
       title: "Open on",
       description: "The view the page shows when it opens.",
-      action: /* @__PURE__ */ React49.createElement(Pick, { value: prefs.startView, onChange: (v) => setPref("startView", v), options: START_OPTIONS, label: "Open on", width: 180 })
+      action: /* @__PURE__ */ React51.createElement(Pick, { value: prefs.startView, onChange: (v) => setPref("startView", v), options: START_OPTIONS, label: "Open on", width: 180 })
     }
-  ), /* @__PURE__ */ React49.createElement(
+  ), /* @__PURE__ */ React51.createElement(
     ToggleRow,
     {
       label: "Show MCP connection traffic",
@@ -8696,41 +9531,25 @@ function Preferences() {
       checked: prefs.showPings,
       onChange: (on) => setPref("showPings", on)
     }
-  ), /* @__PURE__ */ React49.createElement(
-    ToggleRow,
-    {
-      label: "Status-bar item",
-      description: "Show the plugin's item in the status bar.",
-      checked: prefs.statusItem,
-      onChange: (on) => setPref("statusItem", on)
-    }
-  )), /* @__PURE__ */ React49.createElement(Section, { title: "Agents" }, /* @__PURE__ */ React49.createElement(
-    ToggleRow,
-    {
-      label: "Choose the agent on the page",
-      description: "Off: the page shows the agent of the chat in focus and names it in the header. On: that name becomes a menu of all your agents, so the page can stay on one while you chat with another. It uses parts of Desktop that plugins have no official access to yet, so a Desktop update may break it.",
-      checked: prefs.agentPicker,
-      onChange: (on) => setPref("agentPicker", on)
-    }
-  )), /* @__PURE__ */ React49.createElement(Section, { title: "Shortcut and commands" }, key ? /* @__PURE__ */ React49.createElement(ListRow, { title: key.label, description: "Default shortcut.", action: /* @__PURE__ */ React49.createElement(KbdGroup, { keys: comboKeys(key.defaults[0]), size: "sm" }) }) : null, /* @__PURE__ */ React49.createElement("ul", { className: "ho-settings-commands" }, palette.map((c) => /* @__PURE__ */ React49.createElement("li", { key: c.id }, c.label)))), /* @__PURE__ */ React49.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React49.createElement(Button13, { variant: "default", size: "sm", onClick: openPage }, "Open OpenTelemetry"), /* @__PURE__ */ React49.createElement(Button13, { variant: "outline", size: "sm", disabled: isDefault, onClick: () => $prefs.set(DEFAULT_PREFS) }, "Reset to defaults")));
+  )), /* @__PURE__ */ React51.createElement(Section, { title: "Shortcut and commands" }, key ? /* @__PURE__ */ React51.createElement(ListRow, { title: key.label, description: "Default shortcut.", action: /* @__PURE__ */ React51.createElement(KbdGroup, { keys: comboKeys(key.defaults[0]), size: "sm" }) }) : null, /* @__PURE__ */ React51.createElement("ul", { className: "ho-settings-commands" }, palette.map((c) => /* @__PURE__ */ React51.createElement("li", { key: c.id }, c.label)))), /* @__PURE__ */ React51.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React51.createElement(Button13, { variant: "default", size: "sm", onClick: openPage }, "Open OpenTelemetry"), /* @__PURE__ */ React51.createElement(Button13, { variant: "outline", size: "sm", disabled: isDefault, onClick: () => $prefs.set(DEFAULT_PREFS) }, "Reset to defaults")));
 }
 function BackendsPage() {
   const { report, loading, error, refetch } = useSettingsReport(false);
   const info = useSourceInfo();
   const backends = reportBackends(report);
-  return /* @__PURE__ */ React49.createElement("div", { className: "ho-settings" }, loading ? /* @__PURE__ */ React49.createElement(Busy, null) : null, error ? /* @__PURE__ */ React49.createElement(Fault, { error, onRetry: () => void refetch(), compact: true }) : null, report && !backends.length ? /* @__PURE__ */ React49.createElement(Blank, { title: "No backends configured" }, "Telemetry stays in the local store on this machine.") : null, backends.length ? /* @__PURE__ */ React49.createElement(BackendList2, { backends, infos: info.backends, source: info.source, onUse: info.setSource, compact: true }) : null, /* @__PURE__ */ React49.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React49.createElement(Button13, { variant: "outline", size: "sm", onClick: () => goTo("setup") }, "Open the Setup view")));
+  return /* @__PURE__ */ React51.createElement("div", { className: "ho-settings" }, loading ? /* @__PURE__ */ React51.createElement(Busy, null) : null, error ? /* @__PURE__ */ React51.createElement(Fault, { error, onRetry: () => void refetch(), compact: true }) : null, report && !backends.length ? /* @__PURE__ */ React51.createElement(Blank, { title: "No backends configured" }, "Telemetry stays in the local store on this machine.") : null, backends.length ? /* @__PURE__ */ React51.createElement(BackendList2, { backends, infos: info.backends, source: info.source, onUse: info.setSource, compact: true }) : null, /* @__PURE__ */ React51.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React51.createElement(Button13, { variant: "outline", size: "sm", onClick: () => goTo("setup") }, "Open the Setup view")));
 }
 function AboutPage() {
   const { report, error } = useSettingsReport(false);
-  return /* @__PURE__ */ React49.createElement("div", { className: "ho-settings" }, /* @__PURE__ */ React49.createElement("p", { className: "ho-setup-para" }, "hermes-otel is an OpenTelemetry plugin for Hermes Agent: it exports traces, metrics and logs of every turn to the backends you configure. This part of it shows that telemetry inside Hermes Desktop, from the plugin's local store or a backend it can query."), error ? /* @__PURE__ */ React49.createElement(Fault, { error, compact: true }) : null, report ? /* @__PURE__ */ React49.createElement(
+  return /* @__PURE__ */ React51.createElement("div", { className: "ho-settings" }, /* @__PURE__ */ React51.createElement("p", { className: "ho-setup-para" }, "hermes-otel is an OpenTelemetry plugin for Hermes Agent: it exports traces, metrics and logs of every turn to the backends you configure. This part of it shows that telemetry inside Hermes Desktop, from the plugin's local store or a backend it can query."), error ? /* @__PURE__ */ React51.createElement(Fault, { error, compact: true }) : null, report ? /* @__PURE__ */ React51.createElement(
     Facts,
     {
       items: [
         { label: "Version", value: report.process.plugin_version ? `hermes-otel ${report.process.plugin_version}` : null },
-        { label: "Config file", value: /* @__PURE__ */ React49.createElement(Copyable, { value: editablePath(report.config), label: "Copy the config file path" }) }
+        { label: "Config file", value: /* @__PURE__ */ React51.createElement(Copyable, { value: editablePath(report.config), label: "Copy the config file path" }) }
       ]
     }
-  ) : null, /* @__PURE__ */ React49.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React49.createElement(ExternalLink, { href: `${DOCS_BASE}/` }, "Documentation"), /* @__PURE__ */ React49.createElement(ExternalLink, { href: REPO_URL }, "GitHub repository")));
+  ) : null, /* @__PURE__ */ React51.createElement("div", { className: "ho-settings-actions" }, /* @__PURE__ */ React51.createElement(ExternalLink, { href: `${DOCS_BASE}/` }, "Documentation"), /* @__PURE__ */ React51.createElement(ExternalLink, { href: REPO_URL }, "GitHub repository")));
 }
 function registerSettings(ctx2) {
   ctx2.registerSettingsPage?.({
@@ -8738,20 +9557,20 @@ function registerSettings(ctx2) {
     title: "OpenTelemetry",
     icon: "broadcast",
     order: 60,
-    render: () => /* @__PURE__ */ React49.createElement(Preferences, null),
+    render: () => /* @__PURE__ */ React51.createElement(Preferences, null),
     children: [
-      { id: "backends", title: "Backends", render: () => /* @__PURE__ */ React49.createElement(BackendsPage, null) },
-      { id: "about", title: "About", render: () => /* @__PURE__ */ React49.createElement(AboutPage, null) }
+      { id: "backends", title: "Backends", render: () => /* @__PURE__ */ React51.createElement(BackendsPage, null) },
+      { id: "about", title: "About", render: () => /* @__PURE__ */ React51.createElement(AboutPage, null) }
     ]
   });
 }
 
 // src/desktop/surfaces/statusbar.tsx
-import * as React50 from "react";
-import { Tip as Tip9, useValue as useValue21 } from "@hermes/plugin-sdk";
+import * as React52 from "react";
+import { Tip as Tip9, useValue as useValue23 } from "@hermes/plugin-sdk";
 function StatusItem() {
-  const { statusItem } = useValue21($prefs);
-  return statusItem ? /* @__PURE__ */ React50.createElement(StatusChip, null) : null;
+  const { statusItem } = useValue23($prefs);
+  return statusItem ? /* @__PURE__ */ React52.createElement(StatusChip, null) : null;
 }
 function StatusTip({
   stats,
@@ -8761,13 +9580,13 @@ function StatusTip({
   spans
 }) {
   const tokens = fmtTokens(stats.tokens);
-  return /* @__PURE__ */ React50.createElement("div", { className: "ho-status-tip" }, /* @__PURE__ */ React50.createElement("div", null, "Last hour: ", count, " turn", stats.turns === 1 && !capped ? "" : "s", capped ? ` (figures over the newest ${RECENT_TURNS})` : ""), /* @__PURE__ */ React50.createElement("div", null, fmtInt(stats.errors), " failed \xB7 ", tokens ? `${tokens} tokens` : "tokens not recorded", " \xB7 ", stats.cost != null ? fmtCost(stats.cost) : "no pricing data"), spans != null ? /* @__PURE__ */ React50.createElement("div", null, fmtInt(spans), " spans buffered") : null, /* @__PURE__ */ React50.createElement("div", null, running ? "A turn is running. " : "", "Click to open OpenTelemetry."));
+  return /* @__PURE__ */ React52.createElement("div", { className: "ho-status-tip" }, /* @__PURE__ */ React52.createElement("div", null, "Last hour: ", count, " turn", stats.turns === 1 && !capped ? "" : "s", capped ? ` (figures over the newest ${RECENT_TURNS})` : ""), /* @__PURE__ */ React52.createElement("div", null, fmtInt(stats.errors), " failed \xB7 ", tokens ? `${tokens} tokens` : "tokens not recorded", " \xB7 ", stats.cost != null ? fmtCost(stats.cost) : "no pricing data"), spans != null ? /* @__PURE__ */ React52.createElement("div", null, fmtInt(spans), " spans in the local store") : null, /* @__PURE__ */ React52.createElement("div", null, running ? "A turn is running. " : "", "Click to open OpenTelemetry."));
 }
 function StatusChip() {
   const status2 = useLiveStatus();
   const storeOn = status2.data?.live === true;
   const turns = useRecentTurns(storeOn);
-  const { showPings } = useValue21($prefs);
+  const { showPings } = useValue23($prefs);
   if (!storeOn || status2.isError || !turns.data) return null;
   const all = turns.data;
   const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
@@ -8775,7 +9594,7 @@ function StatusChip() {
   const running = rows.some((r) => r.partial);
   const capped = all.length >= RECENT_TURNS;
   const count = `${fmtInt(stats.turns)}${capped ? "+" : ""}`;
-  return /* @__PURE__ */ React50.createElement(Tip9, { label: /* @__PURE__ */ React50.createElement(StatusTip, { stats, count, capped, running, spans: status2.data.spans ?? null }) }, /* @__PURE__ */ React50.createElement(
+  return /* @__PURE__ */ React52.createElement(Tip9, { label: /* @__PURE__ */ React52.createElement(StatusTip, { stats, count, capped, running, spans: status2.data.spans ?? null }) }, /* @__PURE__ */ React52.createElement(
     "button",
     {
       type: "button",
@@ -8783,8 +9602,8 @@ function StatusChip() {
       "aria-label": running ? "OpenTelemetry: a turn is running" : `OpenTelemetry: ${count} turns in the last hour, ${stats.errors} failed`,
       onClick: openPage
     },
-    /* @__PURE__ */ React50.createElement(StateDot, { state: running ? "running" : stats.errors ? "error" : "ok" }),
-    running ? /* @__PURE__ */ React50.createElement("span", null, "running") : /* @__PURE__ */ React50.createElement(React50.Fragment, null, /* @__PURE__ */ React50.createElement("span", { className: "ho-num" }, count, " turn", stats.turns === 1 && !capped ? "" : "s"), stats.errors ? /* @__PURE__ */ React50.createElement("span", { className: "ho-num ho-status-bad" }, fmtInt(stats.errors), " failed") : null)
+    /* @__PURE__ */ React52.createElement(StateDot, { state: running ? "running" : stats.errors ? "error" : "ok" }),
+    running ? /* @__PURE__ */ React52.createElement("span", null, "running") : /* @__PURE__ */ React52.createElement(React52.Fragment, null, /* @__PURE__ */ React52.createElement("span", { className: "ho-num" }, count, " turn", stats.turns === 1 && !capped ? "" : "s"), stats.errors ? /* @__PURE__ */ React52.createElement("span", { className: "ho-num ho-status-bad" }, fmtInt(stats.errors), " failed") : null)
   ));
 }
 
@@ -8806,16 +9625,27 @@ var plugin_default = {
     bind(ctx2);
     injectStyles(ctx2);
     ctx2.registerMany([
-      { id: "page", area: ROUTES_AREA, title: "OpenTelemetry", data: { path: ROUTE }, render: () => /* @__PURE__ */ React51.createElement(Page, null) },
+      { id: "page", area: ROUTES_AREA, title: "OpenTelemetry", data: { path: ROUTE }, render: () => /* @__PURE__ */ React53.createElement(Page, null) },
       { id: "nav", area: SIDEBAR_NAV_AREA, order: 60, data: { path: ROUTE, label: "OpenTelemetry", codicon: "broadcast" } },
-      { id: "status", area: STATUSBAR_AREAS.right, order: 85, render: () => /* @__PURE__ */ React51.createElement(StatusItem, null) },
+      { id: "status", area: STATUSBAR_AREAS.right, order: 85, render: () => /* @__PURE__ */ React53.createElement(StatusItem, null) },
       ...commands()
     ]);
+    if (TRANSCRIPT_DIRECTIVE_AREA && typeof ctx2.register === "function") {
+      ctx2.register({
+        id: "chat-link",
+        area: TRANSCRIPT_DIRECTIVE_AREA,
+        data: { name: LINK_DIRECTIVE, render: (props) => /* @__PURE__ */ React53.createElement(ChatLinkButton, { attrs: props.attrs, source: props.source }) }
+      });
+    }
     if (typeof ctx2.register === "function") {
-      managePane(() => ctx2.register({ id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => /* @__PURE__ */ React51.createElement(SessionPane, null) }));
-      ctx2.onDispose?.(resetPane);
+      managePane(() => ctx2.register({ id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => /* @__PURE__ */ React53.createElement(SessionPane, null) }));
+      const stop = $prefs.subscribe((p) => setPaneWanted(p.chatPane !== false));
+      ctx2.onDispose?.(() => {
+        stop?.();
+        resetPane();
+      });
     } else {
-      ctx2.registerMany([{ id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => /* @__PURE__ */ React51.createElement(SessionPane, null) }]);
+      ctx2.registerMany([{ id: PANE_ID, area: PANES_AREA, title: "Telemetry", data: PANE_PLACEMENT, render: () => /* @__PURE__ */ React53.createElement(SessionPane, null) }]);
     }
     registerSettings(ctx2);
   }

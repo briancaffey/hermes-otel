@@ -154,6 +154,32 @@ complete on its own, and `mcp-config` prints the registration for the user.
 - `backend … has no query adapter`: the backend's own UI is the way to query
   it. `status` shows which backends can be queried from here.
 
+## A button into the OpenTelemetry page (Hermes Desktop)
+
+In Hermes Desktop, a line of this form in your answer is drawn as a button
+that opens the plugin's OpenTelemetry page on what you found:
+
+```
+::otel{view="traces" status="error" range="24h" label="Failed turns today"}
+```
+
+Write it as its own paragraph, with an empty line before and after it (right
+under a sentence it stays plain text), after the evidence, when the user is in Hermes
+Desktop and would want to look for themselves. Elsewhere it shows as plain
+text, so leave it out when you cannot tell. Every attribute is optional:
+
+| Attribute | Values |
+|---|---|
+| `view` | `live`, `traces`, `sessions`, `metrics`, `logs` |
+| `range` | how far back: `15m`, `6h`, `7d` |
+| `status`, `tool`, `model`, `text` | trace filters; `status` is `ok` or `error` |
+| `level`, `text` | log filters; `level` is `debug`, `info`, `warn` or `error` |
+| `session` | a session id: the session itself, or its traces or logs with `view` |
+| `trace` | a trace id: opens that trace; add `full="true"` for full screen |
+| `label` | the button's words |
+
+Use ids the tool printed; never write one from memory.
+
 ## Configuring hermes-otel
 
 Telemetry to a backend needs one of two things: an environment variable such

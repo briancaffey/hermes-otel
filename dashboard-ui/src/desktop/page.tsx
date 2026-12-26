@@ -59,8 +59,11 @@ function StoreNote() {
     );
   }
   return (
-    <span className="ho-header-note">
-      <StateDot state={paused ? "idle" : "running"} /> {fmtInt(status.data.spans)} spans buffered{paused ? ", paused" : ""}
+    <span
+      className="ho-header-note"
+      title="Spans in this agent's local store right now. The store is the plugin's own copy on disk; the oldest spans leave it at its row limit and its age limit."
+    >
+      <StateDot state={paused ? "idle" : "running"} /> {fmtInt(status.data.spans)} spans stored{paused ? ", paused" : ""}
     </span>
   );
 }

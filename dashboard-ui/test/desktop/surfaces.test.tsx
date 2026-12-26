@@ -173,7 +173,7 @@ describe("status-bar item", () => {
     m = await mount(<StatusTip stats={deriveStats(TURNS.map((t) => rowFromLive(t as any)))} count="3" capped={false} running={false} spans={3} />);
     expect(m.text()).toContain("Last hour: 3 turns");
     expect(m.text()).toContain("1 failed · 192 tokens · $0.0032");
-    expect(m.text()).toContain("3 spans buffered");
+    expect(m.text()).toContain("3 spans in the local store");
   });
 
   it("says running while a turn is in flight", async () => {

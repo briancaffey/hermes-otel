@@ -17,6 +17,8 @@ import { Copyable, ExternalLink } from "../setup/text";
 import { $prefs, DEFAULT_PREFS, POLL_CHOICES, VIEWS, goTo, setPref, type Prefs } from "../state";
 import { Blank, Busy, Fault, Facts, Pick, Section } from "../ui";
 
+import { PartsMap } from "./parts-map";
+
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 const KEY_NAMES: Record<string, string> = MAC ? { mod: "⌘", alt: "⌥", shift: "⇧", ctrl: "⌃" } : { mod: "Ctrl", alt: "Alt", shift: "Shift", ctrl: "Ctrl" };
 
@@ -41,6 +43,27 @@ function Preferences() {
   const isDefault = (Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]).every((k) => prefs[k] === DEFAULT_PREFS[k]);
   return (
     <div className="ho-settings">
+      <Section title="Where the plugin shows up">
+        <PartsMap />
+        {prefs.agentPicker ? (
+          <ListRow
+            title="Pinned agent label"
+            description="What the page header shows beside the agent's name while the page is pinned to an agent."
+            action={
+              <SegmentedControl
+                options={[
+                  { id: "name", label: "Name only" },
+                  { id: "icon", label: "Pin icon" },
+                  { id: "words", label: "Words" },
+                ]}
+                value={prefs.agentLabel}
+                onChange={(id: string) => setPref("agentLabel", id as Prefs["agentLabel"])}
+                sizing="content"
+              />
+            }
+          />
+        ) : null}
+      </Section>
       <Section title="Views">
         <ListRow
           title="Refresh every"
@@ -66,20 +89,6 @@ function Preferences() {
           description="Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on. A failed one always shows."
           checked={prefs.showPings}
           onChange={(on: boolean) => setPref("showPings", on)}
-        />
-        <ToggleRow
-          label="Status-bar item"
-          description="Show the plugin's item in the status bar."
-          checked={prefs.statusItem}
-          onChange={(on: boolean) => setPref("statusItem", on)}
-        />
-      </Section>
-      <Section title="Agents">
-        <ToggleRow
-          label="Choose the agent on the page"
-          description="Off: the page shows the agent of the chat in focus and names it in the header. On: that name becomes a menu of all your agents, so the page can stay on one while you chat with another. It uses parts of Desktop that plugins have no official access to yet, so a Desktop update may break it."
-          checked={prefs.agentPicker}
-          onChange={(on: boolean) => setPref("agentPicker", on)}
         />
       </Section>
       <Section title="Shortcut and commands">

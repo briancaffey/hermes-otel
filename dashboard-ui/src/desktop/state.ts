@@ -34,8 +34,23 @@ export type Prefs = {
   statusItem: boolean;
   /** Let the page be held on a chosen agent. Off: it follows the chat in focus, as every Desktop plugin does. */
   agentPicker: boolean;
+  /** What the header says beside a pinned agent's name: nothing, a pin, or a word. */
+  agentLabel: "name" | "icon" | "words";
+  /** Show the Telemetry pane beside a chat. */
+  chatPane: boolean;
+  /** Draw the buttons the agent puts in a chat message to open this page. */
+  chatLinks: boolean;
 };
-export const DEFAULT_PREFS: Prefs = { pollSeconds: 3, showPings: false, startView: "last", statusItem: true, agentPicker: false };
+export const DEFAULT_PREFS: Prefs = {
+  pollSeconds: 3,
+  showPings: false,
+  startView: "last",
+  statusItem: true,
+  agentPicker: false,
+  agentLabel: "icon",
+  chatPane: true,
+  chatLinks: true,
+};
 export const POLL_CHOICES = [2, 3, 5, 10, 30];
 
 export const $prefs = persisted<Prefs>("prefs", DEFAULT_PREFS);

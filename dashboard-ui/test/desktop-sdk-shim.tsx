@@ -123,6 +123,7 @@ export const host: any = {
 export const ROUTES_AREA = "routes";
 export const SIDEBAR_NAV_AREA = "sidebar.nav";
 export const PANES_AREA = "panes";
+export const TRANSCRIPT_DIRECTIVE_AREA = "transcript.directives";
 export const PALETTE_AREA = "palette";
 export const KEYBINDS_AREA = "keybinds";
 export const STATUSBAR_AREAS = { left: "statusBar.left", right: "statusBar.right" };
