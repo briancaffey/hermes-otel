@@ -682,6 +682,8 @@ class Pipeline:
     instruments: Dict[str, Any] = field(default_factory=dict)
     logger_provider: Any = None
     log_processors: List[Any] = field(default_factory=list)
+    #: The resolved Hermes home the log handler serves (``install_handler``'s ``home``).
+    log_home: Optional[str] = None
     local_store_active: bool = False
     local_store: Any = None
     # Reachability probe (#481): the thread and its results, filled shortly
@@ -758,7 +760,7 @@ class Pipeline:
             with contextlib.suppress(Exception):
                 from . import log_handler
 
-                log_handler.uninstall_handler(attach_logger)
+                log_handler.uninstall_handler(attach_logger, self.log_home)
         return self.release_local_store()
 
     def release_local_store(self) -> bool:
@@ -1048,6 +1050,16 @@ def create_instruments(meter: Any, config: Any) -> Dict[str, Any]:
 # ── logs ───────────────────────────────────────────────────────────────
 
 
+def _resolved_home() -> Optional[str]:
+    """The Hermes home in force, spelled as Hermes stamps it on a log record."""
+    try:
+        from .hermes_home import resolve_hermes_home
+
+        return str(resolve_hermes_home().expanduser().resolve())
+    except Exception:  # pragma: no cover: a home that cannot be resolved takes every record
+        return None
+
+
 def init_logs_pipeline(
     pipeline: Pipeline,
     config: Any,
@@ -1127,6 +1139,9 @@ def init_logs_pipeline(
     # default) so Hermes's DEBUG firehose cannot evict useful lines from
     # the bounded buffer; OTLP keeps ``log_level``.
     local_level = max(level, python_level(config.local_store_log_min_level))
+    # One process can serve several homes: each home's handler takes the
+    # records logged under it, and leaves the other homes' handlers in place.
+    pipeline.log_home = _resolved_home()
     pipeline.logger_provider = log_handler.install_handler(
         resource=pipeline.resource,
         processors=processors,
@@ -1140,6 +1155,7 @@ def init_logs_pipeline(
         max_attribute_length=config.log_max_attribute_length,
         attach_handler=capture,
         common_attributes=config.common_attributes,
+        home=pipeline.log_home,
     )
     if pipeline.logger_provider is None:
         return

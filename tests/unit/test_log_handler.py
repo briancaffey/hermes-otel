@@ -1079,3 +1079,91 @@ class TestGlobalDisable:
         logging.disable(logging.NOTSET)
         self._install()
         assert logging.root.manager.disable == logging.NOTSET
+
+
+class TestHandlerPerHome:
+    """One process serves several Hermes homes: each keeps its own handler and its own records."""
+
+    def _install(self, store, home):
+        from opentelemetry.sdk.resources import Resource
+
+        return log_handler.install_handler(
+            resource=Resource.create({}),
+            processors=[],
+            level=logging.INFO,
+            local_store=store,
+            home=home,
+        )
+
+    def _emit(self, body, home):
+        record = logging.LogRecord("agent.turn", logging.INFO, __file__, 1, body, None, None)
+        if home is not None:
+            record.hermes_home = home
+        logging.getLogger().handle(record)
+
+    def _bodies(self, store):
+        store.flush()
+        return [row["body"] for row in store.logs()]
+
+    def test_a_second_home_does_not_take_the_first_homes_handler(self, clean_root_logger, tmp_path):
+        from hermes_otel.local_store import LocalStore
+
+        a = LocalStore(db_path=str(tmp_path / "a.db"))
+        b = LocalStore(db_path=str(tmp_path / "b.db"))
+        self._install(a, "/homes/a")
+        self._install(b, "/homes/b")
+        assert len(log_handler._own_handlers(clean_root_logger)) == 2
+
+        self._emit("turn in a", "/homes/a")
+        self._emit("turn in b", "/homes/b")
+        self._emit("no home on the record", None)
+
+        assert self._bodies(a) == ["turn in a", "no home on the record"]
+        assert self._bodies(b) == ["turn in b", "no home on the record"]
+        a.close()
+        b.close()
+
+    def test_reinstalling_one_home_replaces_only_its_handler(self, clean_root_logger, tmp_path):
+        from hermes_otel.local_store import LocalStore
+
+        a = LocalStore(db_path=str(tmp_path / "a.db"))
+        b = LocalStore(db_path=str(tmp_path / "b.db"))
+        self._install(a, "/homes/a")
+        self._install(b, "/homes/b")
+        self._install(b, "/homes/b")
+        homes = [
+            getattr(h, log_handler._HANDLER_HOME_ATTR)
+            for h in log_handler._own_handlers(clean_root_logger)
+        ]
+        assert homes == ["/homes/a", "/homes/b"]
+        a.close()
+        b.close()
+
+    def test_uninstalling_one_home_leaves_the_other_and_the_level(
+        self, clean_root_logger, tmp_path
+    ):
+        from hermes_otel.local_store import LocalStore
+
+        clean_root_logger.setLevel(logging.WARNING)
+        a = LocalStore(db_path=str(tmp_path / "a.db"))
+        b = LocalStore(db_path=str(tmp_path / "b.db"))
+        self._install(a, "/homes/a")
+        self._install(b, "/homes/b")
+
+        log_handler.uninstall_handler(home="/homes/b")
+        assert clean_root_logger.level == logging.INFO  # a still needs INFO records
+        self._emit("after b left", "/homes/a")
+        assert self._bodies(a) == ["after b left"]
+        assert self._bodies(b) == []
+
+        log_handler.uninstall_handler(home="/homes/a")
+        assert log_handler._own_handlers(clean_root_logger) == []
+        assert clean_root_logger.level == logging.WARNING  # what the first handler found
+        a.close()
+        b.close()
+
+    def test_the_pipeline_installs_for_its_own_home(self, clean_root_logger, tmp_path, monkeypatch):
+        from hermes_otel import pipeline as pipeline_mod
+
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+        assert pipeline_mod._resolved_home() == str((tmp_path / "home").resolve())

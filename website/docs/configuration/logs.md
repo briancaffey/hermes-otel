@@ -184,6 +184,7 @@ Redaction cost with Hermes's redactor: about 34 µs for a 75-character line, 73 
 - Logs are flushed at turn end and at exit, with spans and metrics.
 - `hermes -z` disables Python logging for the whole process. While capture is on, the plugin lowers that threshold to just below `level`, so a one-shot run exports logs. Removing the handler restores the threshold.
 - On `opentelemetry-sdk` 1.46 and later the plugin uses the `opentelemetry-instrumentation-logging` handler (a declared dependency) instead of the SDK's removed `LoggingHandler`. Nothing else changes.
+- One Hermes process can serve several profiles (the desktop app's backend serves all of them). Each profile's copy of the plugin has its own log handler, and takes the records Hermes logged under that profile's home, so a profile's logs go to its own backends and local store.
 
 ## Verifying
 
