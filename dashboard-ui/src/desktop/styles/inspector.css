@@ -608,9 +608,15 @@
 /* Attribute and tool rows: key, value. */
 .ho-insp-kv {
   display: grid;
-  grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
+  /* The key column is as wide as its longest key, up to half the panel, so a key wraps only when it must. */
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
   gap: 4px 12px;
   margin: 0;
+}
+
+/* A value that is a link starts where the other values start. */
+.ho-insp-kv dd .ho-link {
+  text-align: left;
 }
 
 .ho-insp-kv dt {

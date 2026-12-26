@@ -2909,7 +2909,7 @@ function StateDot({ state, label }) {
   return /* @__PURE__ */ React3.createElement("span", { className: cn3("ho-state-dot", `ho-state-${state}`), role: label ? "img" : void 0, "aria-label": label });
 }
 function Id({ value: value2, chars = 12, label }) {
-  return /* @__PURE__ */ React3.createElement("span", { className: "ho-id" }, /* @__PURE__ */ React3.createElement("span", { className: "ho-mono", title: value2 }, value2.length > chars ? value2.slice(0, chars) : value2), /* @__PURE__ */ React3.createElement(CopyButton, { text: value2, appearance: "inline", label: label || "Copy", className: "ho-id-copy" }));
+  return /* @__PURE__ */ React3.createElement("span", { className: "ho-id" }, /* @__PURE__ */ React3.createElement("span", { className: "ho-mono", title: value2 }, value2.length > chars ? value2.slice(0, chars) : value2), /* @__PURE__ */ React3.createElement(CopyButton, { text: value2, appearance: "inline", showLabel: false, label: label || "Copy", className: "ho-id-copy" }));
 }
 function IconButton({
   codicon,
@@ -3872,7 +3872,7 @@ function AttributesTab({ attrs }) {
   const q = query.trim().toLowerCase();
   const shown = q ? groups.map((g) => ({ ...g, entries: g.entries.filter((e) => e.key.toLowerCase().includes(q) || asText(e.value).toLowerCase().includes(q)) })).filter((g) => g.entries.length) : groups;
   if (!groups.length) return /* @__PURE__ */ React12.createElement("p", { className: "ho-muted" }, "This span has no attributes.");
-  return /* @__PURE__ */ React12.createElement("div", { className: "ho-insp-attrs" }, /* @__PURE__ */ React12.createElement(SearchField, { placeholder: "Filter attributes", value: query, onChange: setQuery, onClear: () => setQuery(""), "aria-label": "Filter attributes" }), shown.length === 0 ? /* @__PURE__ */ React12.createElement("p", { className: "ho-muted" }, "No attribute key or value contains \u201C", query, "\u201D.") : null, shown.map((g) => /* @__PURE__ */ React12.createElement("section", { key: g.prefix, className: "ho-insp-group" }, /* @__PURE__ */ React12.createElement("h3", { className: "ho-section-title" }, g.prefix), /* @__PURE__ */ React12.createElement("dl", { className: "ho-insp-kv" }, g.entries.map((e) => /* @__PURE__ */ React12.createElement(React12.Fragment, { key: e.key }, /* @__PURE__ */ React12.createElement("dt", { className: "ho-mono" }, e.key, e.aliases.length ? /* @__PURE__ */ React12.createElement(Tip3, { label: `also: ${e.aliases.join(", ")}` }, /* @__PURE__ */ React12.createElement("span", { className: "ho-insp-alias", tabIndex: 0, "aria-label": `also recorded as ${e.aliases.join(", ")}` }, "+", e.aliases.length)) : null), /* @__PURE__ */ React12.createElement("dd", { className: "ho-insp-value" }, /* @__PURE__ */ React12.createElement("div", { className: "ho-insp-value-body" }, SUMMARY_CONTENT_KEYS.has(e.key) ? /* @__PURE__ */ React12.createElement(Folded, { attrKey: e.key, value: e.value }) : /* @__PURE__ */ React12.createElement(ValueBody, { attrKey: e.key, value: e.value, links: true })), /* @__PURE__ */ React12.createElement(CopyButton4, { text: asText(e.value), appearance: "inline", label: `Copy ${e.key}`, className: "ho-insp-copy" }))))))));
+  return /* @__PURE__ */ React12.createElement("div", { className: "ho-insp-attrs" }, /* @__PURE__ */ React12.createElement(SearchField, { placeholder: "Filter attributes", value: query, onChange: setQuery, onClear: () => setQuery(""), "aria-label": "Filter attributes" }), shown.length === 0 ? /* @__PURE__ */ React12.createElement("p", { className: "ho-muted" }, "No attribute key or value contains \u201C", query, "\u201D.") : null, shown.map((g) => /* @__PURE__ */ React12.createElement("section", { key: g.prefix, className: "ho-insp-group" }, /* @__PURE__ */ React12.createElement("h3", { className: "ho-section-title" }, g.prefix), /* @__PURE__ */ React12.createElement("dl", { className: "ho-insp-kv" }, g.entries.map((e) => /* @__PURE__ */ React12.createElement(React12.Fragment, { key: e.key }, /* @__PURE__ */ React12.createElement("dt", { className: "ho-mono" }, e.key, e.aliases.length ? /* @__PURE__ */ React12.createElement(Tip3, { label: `also: ${e.aliases.join(", ")}` }, /* @__PURE__ */ React12.createElement("span", { className: "ho-insp-alias", tabIndex: 0, "aria-label": `also recorded as ${e.aliases.join(", ")}` }, "+", e.aliases.length)) : null), /* @__PURE__ */ React12.createElement("dd", { className: "ho-insp-value" }, /* @__PURE__ */ React12.createElement("div", { className: "ho-insp-value-body" }, SUMMARY_CONTENT_KEYS.has(e.key) ? /* @__PURE__ */ React12.createElement(Folded, { attrKey: e.key, value: e.value }) : /* @__PURE__ */ React12.createElement(ValueBody, { attrKey: e.key, value: e.value, links: true })), /* @__PURE__ */ React12.createElement(CopyButton4, { text: asText(e.value), appearance: "inline", showLabel: false, label: `Copy ${e.key}`, className: "ho-insp-copy" }))))))));
 }
 
 // src/desktop/inspector/logs.tsx
@@ -8257,9 +8257,15 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
 /* Attribute and tool rows: key, value. */
 .ho-insp-kv {
   display: grid;
-  grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
+  /* The key column is as wide as its longest key, up to half the panel, so a key wraps only when it must. */
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
   gap: 4px 12px;
   margin: 0;
+}
+
+/* A value that is a link starts where the other values start. */
+.ho-insp-kv dd .ho-link {
+  text-align: left;
 }
 
 .ho-insp-kv dt {

@@ -58,7 +58,7 @@ export function AttributesTab({ attrs }: { attrs: Record<string, any> }) {
                   <div className="ho-insp-value-body">
                     {SUMMARY_CONTENT_KEYS.has(e.key) ? <Folded attrKey={e.key} value={e.value} /> : <ValueBody attrKey={e.key} value={e.value} links />}
                   </div>
-                  <CopyButton text={asText(e.value)} appearance="inline" label={`Copy ${e.key}`} className="ho-insp-copy" />
+                  <CopyButton text={asText(e.value)} appearance="inline" showLabel={false} label={`Copy ${e.key}`} className="ho-insp-copy" />
                 </dd>
               </React.Fragment>
             ))}
