@@ -17,6 +17,8 @@ import { Copyable, ExternalLink } from "../setup/text";
 import { $prefs, DEFAULT_PREFS, POLL_CHOICES, VIEWS, goTo, setPref, type Prefs } from "../state";
 import { Blank, Busy, Fault, Facts, Pick, Section } from "../ui";
 
+import { PartsMap } from "./parts-map";
+
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 const KEY_NAMES: Record<string, string> = MAC ? { mod: "⌘", alt: "⌥", shift: "⇧", ctrl: "⌃" } : { mod: "Ctrl", alt: "Alt", shift: "Shift", ctrl: "Ctrl" };
 
@@ -41,6 +43,27 @@ function Preferences() {
   const isDefault = (Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]).every((k) => prefs[k] === DEFAULT_PREFS[k]);
   return (
     <div className="ho-settings">
+      <Section title="Where the plugin shows up">
+        <PartsMap />
+        {prefs.agentPicker ? (
+          <ListRow
+            title="Pinned agent label"
+            description="What the page header shows beside the agent's name while the page is pinned to an agent."
+            action={
+              <SegmentedControl
+                options={[
+                  { id: "name", label: "Name only" },
+                  { id: "icon", label: "Pin icon" },
+                  { id: "words", label: "Words" },
+                ]}
+                value={prefs.agentLabel}
+                onChange={(id: string) => setPref("agentLabel", id as Prefs["agentLabel"])}
+                sizing="content"
+              />
+            }
+          />
+        ) : null}
+      </Section>
       <Section title="Views">
         <ListRow
           title="Refresh every"
@@ -61,17 +84,42 @@ function Preferences() {
             <Pick value={prefs.startView} onChange={(v) => setPref("startView", v as Prefs["startView"])} options={START_OPTIONS} label="Open on" width={180} />
           }
         />
-        <ToggleRow
-          label="Show MCP keep-alive pings"
-          description="Hermes pings its MCP servers between turns. They are hidden from the turn lists unless this is on."
-          checked={prefs.showPings}
-          onChange={(on: boolean) => setPref("showPings", on)}
+        <ListRow
+          title="Span rows"
+          description="Dense rows are shorter, so more of a long trace fits without scrolling. A trace with many spans also offers this above its rows."
+          action={
+            <SegmentedControl
+              options={[
+                { id: "regular", label: "Regular" },
+                { id: "dense", label: "Dense" },
+              ]}
+              value={prefs.rowDensity ?? "regular"}
+              onChange={(id: string) => setPref("rowDensity", id as Prefs["rowDensity"])}
+              sizing="content"
+            />
+          }
+        />
+        <ListRow
+          title="Context chart"
+          description="A light line down a trace's spans that shows the context growing through the turn: further right is larger, on the axis along the bottom."
+          action={
+            <SegmentedControl
+              options={[
+                { id: "k", label: "Thousands" },
+                { id: "tokens", label: "Exact tokens" },
+                { id: "off", label: "Off" },
+              ]}
+              value={prefs.contextChart}
+              onChange={(id: string) => setPref("contextChart", id as Prefs["contextChart"])}
+              sizing="content"
+            />
+          }
         />
         <ToggleRow
-          label="Status-bar item"
-          description="Show the plugin's item in the status bar."
-          checked={prefs.statusItem}
-          onChange={(on: boolean) => setPref("statusItem", on)}
+          label="Show MCP connection traffic"
+          description="Between turns Hermes pings its MCP servers, repeats the handshake when it reconnects and lists their tools. These are hidden from the turn lists unless this is on. A failed one always shows."
+          checked={prefs.showPings}
+          onChange={(on: boolean) => setPref("showPings", on)}
         />
       </Section>
       <Section title="Shortcut and commands">

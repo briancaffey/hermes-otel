@@ -4,7 +4,7 @@
 // the same page shape (contract §3) and the cards are built from one
 // normalised row (lib.TraceRow).
 import { React, useState, useEffect, useRef, useCallback, useMemo, client, Card, CardHeader, CardContent, Badge, Button, cn } from "./sdk";
-import { buildSpanTree, liveTreeFromSpans, LiveSpan, LiveTrace, TraceRow, isMcpKeepalivePing, traceAttrs, findRoot } from "./core/lib";
+import { buildSpanTree, liveTreeFromSpans, LiveSpan, LiveTrace, TraceRow, isMcpTraffic, traceAttrs, findRoot } from "./core/lib";
 import { EMPTY_PAGE, TracePage } from "./core/api";
 import { MiniLabel, ErrorBanner, Pager, Segmented, Empty, Toggle } from "./atoms";
 import { IconPause, IconPlay } from "./icons";
@@ -141,8 +141,8 @@ function LiveTraces({ view, wanted, active }: { view: "turns" | "sessions"; want
     );
   }
 
-  const pingCount = page.rows.filter((t) => isMcpKeepalivePing(t.rootName, t.error)).length;
-  const shown = showPings ? page.rows : page.rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const pingCount = page.rows.filter((t) => isMcpTraffic(t.rootName, t.error)).length;
+  const shown = showPings ? page.rows : page.rows.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const oldest = shown.length ? shown[shown.length - 1] : null;
   const newestRow = shown.length ? shown[0] : null;
 
@@ -173,7 +173,12 @@ function LiveTraces({ view, wanted, active }: { view: "turns" | "sessions"; want
               {isDefaultFilters({ ...applied, lookback: DEFAULT_FILTERS.lookback }) ? "" : " matching"} in the last {lookbackLabel(applied.lookback)}
               {before ? " · older page, not following" : paused ? " · paused" : " · following"}
             </span>
-            <Toggle checked={showPings} onChange={setShowPings} label={`show MCP keepalive pings${pingCount ? ` (${pingCount})` : ""}`} Switch={Checkbox} />
+            <Toggle
+              checked={showPings}
+              onChange={setShowPings}
+              label={`show MCP pings and handshakes${pingCount ? ` (${pingCount})` : ""}`}
+              Switch={Checkbox}
+            />
             <Button
               variant="outline"
               size="sm"
@@ -457,8 +462,8 @@ function BackendTraces({
   // Same default as the Live views: successful MCP keepalive pings stay out of
   // the list unless asked for.
   const rows = page?.rows || [];
-  const pingCount = rows.filter((t) => isMcpKeepalivePing(t.rootName, t.error)).length;
-  const shown = showPings ? rows : rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const pingCount = rows.filter((t) => isMcpTraffic(t.rootName, t.error)).length;
+  const shown = showPings ? rows : rows.filter((t) => !isMcpTraffic(t.rootName, t.error));
 
   return (
     <div className="space-y-3">
@@ -480,7 +485,12 @@ function BackendTraces({
               {page == null ? "Searching…" : `${shown.length} trace${shown.length === 1 ? "" : "s"} on this page`}
               {page?.ignored.length ? <span title="fields this backend's adapter does not honour"> · ignored: {page.ignored.join(", ")}</span> : null}
             </span>
-            <Toggle checked={showPings} onChange={setShowPings} label={`show MCP keepalive pings${pingCount ? ` (${pingCount})` : ""}`} Switch={Checkbox} />
+            <Toggle
+              checked={showPings}
+              onChange={setShowPings}
+              label={`show MCP pings and handshakes${pingCount ? ` (${pingCount})` : ""}`}
+              Switch={Checkbox}
+            />
           </div>
         </CardContent>
       </Card>
@@ -502,7 +512,7 @@ function BackendTraces({
       ) : page && shown.length === 0 && !error ? (
         <Empty title={before ? "No older traces" : "No traces matched"}>
           {pingCount ? (
-            `Only MCP keepalive pings matched (${pingCount} hidden): show them with the switch above.`
+            `Only MCP pings and handshakes matched (${pingCount} hidden): show them with the switch above.`
           ) : before ? (
             <Button variant="outline" size="sm" onClick={paging.newer}>
               ← Back to the newer page

@@ -270,7 +270,7 @@ export function Id({ value, chars = 12, label }: { value: string; chars?: number
       <span className="ho-mono" title={value}>
         {value.length > chars ? value.slice(0, chars) : value}
       </span>
-      <CopyButton text={value} appearance="inline" label={label || "Copy"} className="ho-id-copy" />
+      <CopyButton text={value} appearance="inline" showLabel={false} label={label || "Copy"} className="ho-id-copy" />
     </span>
   );
 }

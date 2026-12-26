@@ -6,7 +6,6 @@ import * as React from "react";
 import { SegmentedControl, useValue } from "@hermes/plugin-sdk";
 
 import { metricSources, metricsQueryable, rangeLabel } from "../../core/metrics-lib";
-import { RANGES } from "../../core/params";
 import { unusableReason } from "../../core/sources";
 
 import { fault, useSourceInfo } from "../data";
@@ -30,13 +29,6 @@ export function MetricsView() {
 
   const toolbar = (
     <Toolbar className="ho-metric-toolbar">
-      <SegmentedControl
-        options={RANGES.map((r) => ({ id: String(r.hours), label: r.label }))}
-        value={String(ex.range.hours)}
-        onChange={(id: string) => $explorer.set({ ...$explorer.get(), range: RANGES.find((r) => String(r.hours) === id) || RANGES[1] })}
-        sizing="content"
-        aria-label="Time range"
-      />
       <span className="ho-muted">{rangeLabel(ex.range)}</span>
       <Spacer />
       {count != null ? (

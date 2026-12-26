@@ -286,9 +286,36 @@ export function collapseSingleAttempts(roots: TreeSpan[]): TreeSpan[] {
         return { ...n, children: numbered, note: `${attempts.length} attempts${role != null ? ` · ${role}` : ""}` };
       }
     }
-    return { ...n, children: kids };
+    return { ...n, children: betweenAttempts(kids) };
   };
   return roots.map(walk);
+}
+
+const isHelperCall = (s: TreeSpan) => String(s._attrs["hermes.call_role"] ?? "").startsWith("auxiliary");
+
+/** A helper call made between two attempts of a retried model call is shown
+ *  inside that call, in time order with its attempts. Hermes records it beside
+ *  the call (the summary a compaction writes after a context-overflow error is
+ *  the usual one), which lists the retry above the work it waited for. */
+function betweenAttempts(kids: TreeSpan[]): TreeSpan[] {
+  const retried = kids.filter((k) => k.name === SPAN_LOGICAL_CALL && k.children.filter((c) => kindOf(c.name, c._attrs) === "api").length > 1);
+  if (!retried.length) return kids;
+  const home = new Map<TreeSpan, TreeSpan[]>();
+  const rest: TreeSpan[] = [];
+  for (const k of kids) {
+    const into = isHelperCall(k)
+      ? retried.find((r) => {
+          const attempts = r.children.filter((c) => kindOf(c.name, c._attrs) === "api");
+          return attempts.some((a, i) => i + 1 < attempts.length && k.startNs >= a.endNs && k.endNs > 0 && k.endNs <= attempts[i + 1].startNs);
+        })
+      : undefined;
+    if (into) home.set(into, [...(home.get(into) ?? []), k]);
+    else rest.push(k);
+  }
+  return rest.map((k) => {
+    const more = home.get(k);
+    return more ? { ...k, children: [...k.children, ...more].sort((a, b) => a.startNs - b.startNs) } : k;
+  });
 }
 
 export function buildSpanTree(batches: any[]): { roots: TreeSpan[]; all: TreeSpan[] } {
@@ -683,13 +710,17 @@ export function groupLiveTraces(spans: LiveSpan[]): LiveTrace[] {
   return out.sort((a, b) => b.startNs - a.startNs);
 }
 
-// MCP keepalive pings (issue #62). MCP SDK 2.x records a one-span
-// "MCP send ping" trace per keepalive; the plugin drops the successful ones by
-// default (suppress_mcp_ping_spans), but a user who turns that off still wants
-// them hidden in the list unless asked. Failed pings are never hidden.
-export const MCP_PING_NAME = "MCP send ping";
-export function isMcpKeepalivePing(rootName: string | null | undefined, error: boolean): boolean {
-  return rootName === MCP_PING_NAME && !error;
+// MCP connection traffic (issue #62). The MCP SDK records a one-span trace for
+// every request Hermes sends a server outside a turn: the keep-alive `ping`
+// (dropped before export by default, suppress_mcp_ping_spans), the handshake
+// (`initialize`, or `server/discover` on the newer protocol, repeated on every
+// reconnect) and the `tools/list` that follows it or stands in for a ping.
+// None of them is a turn, so the turn lists hide them unless asked. They are
+// matched as root spans only, so the same request inside a turn is untouched,
+// and a failed one is never hidden.
+export const MCP_TRAFFIC_NAMES = ["MCP send ping", "MCP send initialize", "MCP send server/discover", "MCP send tools/list"];
+export function isMcpTraffic(rootName: string | null | undefined, error: boolean): boolean {
+  return !error && !!rootName && MCP_TRAFFIC_NAMES.includes(rootName);
 }
 
 // Live spans → the same TreeSpan shape the backend waterfall renders.

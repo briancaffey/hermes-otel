@@ -25,6 +25,10 @@ Nothing else needs configuring. With no backend configured, the page reads the l
 
 The header holds the source picker, a pause button that stops all refreshing, a refresh button and a link to the plugin settings.
 
+**Agent label.** Next to the title the header names the agent whose telemetry the page shows, with its avatar: `This device · Hermes`, or `hermes.lan · director` for an agent on a connected machine. Like every Desktop plugin, the page reads from the agent of the chat in focus, so the label changes when you open a chat of another agent. See [Choosing the agent](#choosing-the-agent) to keep the page on one agent.
+
+**Time range.** One button at the right end of the view tabs (`Last 1h` at first) sets the range. Its menu lists the usual windows by unit, from 5 minutes to 90 days, and takes any other length as an amount and a unit (`90 minutes`, `10 days`, up to a year). The magnifiers either side of the button step to the next narrower or wider window, and the menu says when the window starts. The choice applies to Live, Traces, Sessions, Metrics and Logs. It stays the same as you move between views and across restarts. Metrics also shows the bucket size that goes with the range. A link that needs a wider range, such as the log lines of an older session, widens it for the whole page.
+
 **Source picker.** It lists `Local store` and every configured backend that has a [query adapter](/reference/query-api#which-backends-can-the-views-query) and whose [mode](/configuration/read-write-modes) allows reading. A destination that is not `read_write` carries a mode badge. Here `relay-phoenix` is a `read_only` entry that reads NeMo Relay's Phoenix project.
 
 ![The source picker with the local store, a read-write Phoenix and a read-only Phoenix entry](/img/desktop/source-picker.png)
@@ -57,7 +61,8 @@ Opening a turn shows it beside the list in three parts:
 
 - **Header**: model, tokens and outcome. **Turn details** adds the token split (input, output, reasoning, cache), cost, tools used, and links to the session and the trace's log lines. A delegating turn adds a table per agent (see [Cost and tokens per agent](#cost-and-tokens-per-agent)).
 - **Waterfall**: the span tree on a timeline, coloured by span kind, with errors marked. You can filter by name, show only errors, fold subtrees and move with the arrow keys.
-- **Model call phases**: a model call that reports reasoning tokens has its bar in three parts. The thin line is the wait for the first streamed chunk, which is measured. The hatched part is thinking and the solid part is the answer; those two are an estimate, the rest of the call divided by reasoning tokens against the other output tokens. Hover the bar for the figures. A call that reports no reasoning tokens keeps a plain bar.
+- **Model call phases**: a model call that reports reasoning tokens has its bar in three parts. The thin line is the wait for the first streamed chunk, which is measured. The hatched part is thinking and the solid part is the answer; those two are an estimate, the rest of the call divided by reasoning tokens against the other output tokens. Hover the bar for the figures. A call that reports no reasoning tokens keeps a plain bar. The legend above the spans adds the time in each state, summed over the calls that are divided.
+- **Context**: a light line over the spans shows the context growing through the turn. It runs down the rows, which are in time order, and across in tokens: further right is a larger context, read off the token axis under the rows. On a model call's row the line steps to the call's input tokens and slopes to its input plus output (thinking and answer); between calls it drops straight down. Only the agent's own calls are on its line: a helper call (a chat title, an image description, the summary a compaction writes) is sent a prompt of its own, and a delegated task has a context of its own, drawn as a separate dashed line. When the context is compacted the line steps back to the left, dashed, on the row of the summary that was written, to the size the next call is sent, and is named there, for example `compacted 64.0k → 45.8k` (hover it for the details). A context that shrinks with no compaction in the trace is named `context shrank` instead. A call's reasoning tokens are not sent back, so the next input can be a little under the last input plus output. A helper call made between two attempts of a retried model call (the summary written after a context-overflow error is the usual one) is listed inside that call, between the attempts, so the rows read in the order things happened.
 - **Selected span**: a summary for the span's kind (the messages of a model call, the arguments and result of a tool call, the outcome of an approval), every attribute grouped by namespace, the log lines recorded during the span, and the raw record.
 
 A rich value has three readings, chosen with a switch and remembered: **Structured** (fields that fold; Markdown, diffs, file content, links and JSON inside strings are drawn as such), **JSON**, and **Raw**. A long value may be recorded as a preview (see [content capture](/configuration/conversation-capture)); the inspector ends the cut field with `…` and says that the value was cut.
@@ -81,7 +86,9 @@ The page follows the app's light theme too.
 ## Beside the chat
 
 - **Telemetry pane.** While a chat is open, the pane shows that chat's session: turns, tokens, cost, tool calls, errors, time, and its turns. If you close it, the command **OpenTelemetry: Show the Telemetry pane beside the chat** brings it back.
+  - **Live trace.** The pane's **Live trace** tab draws the chat's running turn as a waterfall while it runs. A span appears when it finishes, the time axis stretches with the clock, and a striped bar marks the step still running, which has no span until it ends. The spans are asked for once a second. When the turn ends it stays on screen until the next one runs. A new turn shows once its first span has finished. Select a span to open the turn on the page.
 - **Status-bar item.** Counts the turns of the last hour and the failed ones, and shows a running turn. Clicking it opens the page.
+- **Buttons in chat.** The agent can end an answer with a button that opens the page on what it found: a view, a time range, trace or log filters, one session, or one trace (full screen if asked). The plugin's bundled skill tells the agent how; you can ask for one ("give me a button to the failed turns this week"). The agent writes `::otel{view="traces" status="error" range="7d"}` as its own paragraph and Desktop draws the button in its place. Other surfaces show that text as written.
 - **Command palette.** Opens the page or a view, shows the current chat's session, pauses or resumes updates, refreshes, and opens the settings.
 
 ![The Telemetry pane beside a chat](/img/desktop/chat-pane.png)
@@ -104,8 +111,25 @@ A turn's root span counts only the parent agent's own calls. Each sub-agent's se
 |---|---|---|
 | Refresh every | 3 s | How often the views read new data. Metrics refresh every 30 seconds. |
 | Open on | the last view | The view the page opens on. |
-| MCP keep-alive pings | hidden | Whether MCP keep-alive pings are listed as turns. |
+| Context chart | Thousands | The unit of the context line's axis under a trace's spans: thousands of tokens, exact tokens, or off. |
+| Span rows | Regular | The height of a waterfall's rows. Dense rows are shorter, so more of a long trace fits without scrolling. A trace with more than 12 spans also offers Regular and Dense above its rows. |
+| MCP connection traffic | hidden | Whether the requests Hermes sends its MCP servers between turns (pings, the handshake on every reconnect, tool listings) are listed as turns. A failed one is always listed. |
+| Buttons in chat | on | Draw the buttons the agent puts in its answers. Off: the text the agent wrote stays. |
+| Telemetry pane | on | Show the pane beside a chat. |
 | Status-bar item | on | Show the status-bar item. |
+| Agent menu | off | Turn the header's agent label into a menu. See below. |
+| Pinned agent label | Pin icon | What the header shows beside a pinned agent's name: nothing, a pin, or the word `pinned`. Shown when the agent menu is on. |
+
+The last five are under **Where the plugin shows up**: a drawing of the Desktop window with a chat open and with the page open, each part of the plugin in its place. A part that is on is filled; pointing at a part or at its row lights both, and a click on either turns it on or off.
+
+### Choosing the agent
+
+With **Agent menu** on, the agent label opens a menu laid out like the chat list: each machine with its agents, then the agents you have hidden from the chat list in a folded **Hidden agents** section. Each row shows that agent's turns and failures over the page's time range, read from its own local store; a dash means hermes-otel did not answer there. Pick one and the page stays on that agent while you chat with any other: it is pinned, and the label shows a pin. **Follow the chat in focus** in the menu, or the **×** beside the label, unpins it.
+
+- The pin applies while the page is open. The Telemetry pane beside a chat always shows that chat's agent. The status-bar item counts the turns of the agent the page shows while the page is open.
+- Opening a trace, a session or its log lines from a chat, or pressing a button in a chat, unpins the page, because they belong to that chat's agent.
+- The agent you pick needs hermes-otel enabled as well. If it is not, the header says that hermes-otel does not answer on that agent.
+- The setting is off by default because it depends on parts of Hermes Desktop that are not in the plugin SDK: a request to an agent other than the one in focus, and the list of hidden agents. A Desktop update can change either. With the setting off the page uses the SDK only.
 
 ## Limits
 

@@ -22,8 +22,8 @@ BUNDLE = ARTIFACT / "desktop" / "plugin.js"
 ALLOWED_IMPORTS = {"@hermes/plugin-sdk", "react", "react/jsx-runtime", "react/jsx-dev-runtime"}
 
 # What the catalog's admission lint refuses in a plugin.js
-# (hermes_cli/plugin_validate_desktop.py, ``_FORBIDDEN``), and the two cues it
-# asks a reviewer to look at, which this plugin has no reason to trip.
+# (hermes_cli/plugin_validate_desktop.py, ``_FORBIDDEN``), and one of the two
+# cues it asks a reviewer to look at, which this plugin has no reason to trip.
 FORBIDDEN = {
     "dynamic code evaluation": r"(?<![\w$.])eval\(|\bnew\s+Function\(",
     "dynamic import": r"\bimport\(",
@@ -32,8 +32,14 @@ FORBIDDEN = {
     "app DOM reach (selector)": r"\[data-(?:slot|tour|sidebar|testid|tree-[\w-]+|pane-host|titlebar-cluster)\b",
     "app DOM reach (observer)": r"\.observe\(\s*document\.body\s*,\s*\{[^}]*\b(?:childList|subtree)\b",
     "preview guest reach": r"\b(?:querySelector(?:All)?|closest|getElementsByTagName|createElement)\(\s*[`'\"]webview\b",
-    "raw native bridge": r"\b(?:window|globalThis|self)\s*(?:\?\.|\.)\s*hermesDesktop\b",
 }
+
+# The other review cue (``_REVIEW``, warned and never refused): the app's raw
+# native bridge. The SDK has no call that reaches an agent other than the one
+# of the chat in focus, so the page's agent menu (off by default) sends its
+# requests for a held agent through the bridge's ``api``. That is the one use
+# allowed here; anything else on the bridge (files, git, installs) is not.
+RAW_BRIDGE = r"\b(?:window|globalThis|self)\s*(?:\?\.|\.)\s*hermesDesktop\b"
 
 
 @pytest.fixture(scope="module")
@@ -74,3 +80,9 @@ def test_has_nothing_the_catalog_refuses(source, rule):
     assert (
         hit is None
     ), f"{rule} at desktop/plugin.js:{line}: {source[hit.start() : hit.start() + 80]!r}"
+
+
+def test_uses_the_native_bridge_only_to_reach_a_held_agent(source):
+    uses = [source[m.start() : m.end() + 8] for m in re.finditer(RAW_BRIDGE, source)]
+    assert len(uses) == 1, f"the raw native bridge is used {len(uses)} times: {uses}"
+    assert re.fullmatch(RAW_BRIDGE + r"\?\.api\b.*", uses[0], re.S), uses[0]

@@ -9,21 +9,36 @@ type Register = () => (() => void) | void;
 let register: Register | null = null;
 let dispose: (() => void) | null = null;
 let pages = 0;
+let wanted = true;
+
+function sync(): void {
+  const show = wanted && pages === 0 && !!register;
+  if (show && !dispose) dispose = register!() || null;
+  if (!show && dispose) {
+    dispose();
+    dispose = null;
+  }
+}
+
+/** The setting that shows or hides the pane. */
+export function setPaneWanted(on: boolean): void {
+  wanted = on;
+  sync();
+}
 
 /** Start managing the pane: `reg` registers it and returns its disposer. */
 export function managePane(reg: Register): void {
   register = reg;
-  dispose = pages > 0 ? null : reg() || null;
+  sync();
 }
 
 /** The page mounted: take the pane away. Returns the page's unmount. */
 export function pageShown(): () => void {
   pages += 1;
-  dispose?.();
-  dispose = null;
+  sync();
   return () => {
     pages = Math.max(0, pages - 1);
-    if (pages === 0 && register && !dispose) dispose = register() || null;
+    sync();
   };
 }
 
@@ -38,4 +53,5 @@ export function resetPane(): void {
   register = null;
   dispose = null;
   pages = 0;
+  wanted = true;
 }

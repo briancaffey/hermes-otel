@@ -56,6 +56,7 @@ declare module "@hermes/plugin-sdk" {
   export const ROUTES_AREA: string;
   export const SIDEBAR_NAV_AREA: string;
   export const PANES_AREA: string;
+  export const TRANSCRIPT_DIRECTIVE_AREA: string;
   export const PALETTE_AREA: string;
   export const KEYBINDS_AREA: string;
   export const STATUSBAR_AREAS: { left: string; right: string };
@@ -84,6 +85,7 @@ declare module "@hermes/plugin-sdk" {
   export const EmptyState: Component;
   export const ErrorState: Component;
   export const CopyButton: Component;
+  export const AgentOrb: Component | undefined;
   export const Codicon: Component;
   export const ListRow: Component;
   export const ToggleRow: Component;

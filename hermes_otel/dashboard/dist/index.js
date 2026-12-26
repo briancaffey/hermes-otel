@@ -334,9 +334,32 @@
           return { ...n, children: numbered, note: `${attempts.length} attempts${role != null ? ` \xB7 ${role}` : ""}` };
         }
       }
-      return { ...n, children: kids };
+      return { ...n, children: betweenAttempts(kids) };
     };
     return roots.map(walk);
+  }
+  var isHelperCall = (s) => {
+    var _a;
+    return String((_a = s._attrs["hermes.call_role"]) != null ? _a : "").startsWith("auxiliary");
+  };
+  function betweenAttempts(kids) {
+    var _a;
+    const retried = kids.filter((k) => k.name === SPAN_LOGICAL_CALL && k.children.filter((c) => kindOf(c.name, c._attrs) === "api").length > 1);
+    if (!retried.length) return kids;
+    const home = /* @__PURE__ */ new Map();
+    const rest = [];
+    for (const k of kids) {
+      const into = isHelperCall(k) ? retried.find((r) => {
+        const attempts = r.children.filter((c) => kindOf(c.name, c._attrs) === "api");
+        return attempts.some((a, i) => i + 1 < attempts.length && k.startNs >= a.endNs && k.endNs > 0 && k.endNs <= attempts[i + 1].startNs);
+      }) : void 0;
+      if (into) home.set(into, [...(_a = home.get(into)) != null ? _a : [], k]);
+      else rest.push(k);
+    }
+    return rest.map((k) => {
+      const more = home.get(k);
+      return more ? { ...k, children: [...k.children, ...more].sort((a, b) => a.startNs - b.startNs) } : k;
+    });
   }
   function buildSpanTree(batches) {
     if (!batches || !batches.length) return { roots: [], all: [] };
@@ -533,9 +556,9 @@
   function rollup(v) {
     return v ? v : null;
   }
-  var MCP_PING_NAME = "MCP send ping";
-  function isMcpKeepalivePing(rootName, error) {
-    return rootName === MCP_PING_NAME && !error;
+  var MCP_TRAFFIC_NAMES = ["MCP send ping", "MCP send initialize", "MCP send server/discover", "MCP send tools/list"];
+  function isMcpTraffic(rootName, error) {
+    return !error && !!rootName && MCP_TRAFFIC_NAMES.includes(rootName);
   }
   function liveTreeFromSpans(spans) {
     const all = spans.map((s) => ({
@@ -902,9 +925,10 @@
   function lookbackLabel(hours) {
     const l = LOOKBACKS.find((x) => x.hours === hours);
     if (l) return l.label;
-    if (hours < 1) return `${Math.round(hours * 60)}m`;
-    if (hours % 24 === 0) return `${hours / 24}d`;
-    return `${hours}h`;
+    const round = (n) => String(Math.round(n * 100) / 100);
+    if (hours < 1) return `${round(hours * 60)}m`;
+    if (hours >= 24 && hours % 24 === 0) return `${hours / 24}d`;
+    return `${round(hours)}h`;
   }
   var KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
   var firstName = (kind) => {
@@ -1112,6 +1136,13 @@
     { label: "30d", hours: 720, bucket: 3600 * 12 }
   ];
   var AGGS = ["sum", "count", "avg", "max", "last"];
+  var RANGE_GROUPS = [
+    { label: "Minutes", hours: [5 / 60, 0.25, 0.5] },
+    { label: "Hours", hours: [1, 3, 6, 12, 24] },
+    { label: "Days", hours: [48, 72, 168, 336, 720, 2160] }
+  ];
+  var RANGE_STEPS = RANGE_GROUPS.flatMap((g) => g.hours);
+  var MIN_RANGE_HOURS = 1 / 60;
   function explorerFromNav(nav) {
     const range = RANGES.find((r) => String(r.hours) === nav.range) || RANGES[1];
     return { range, instrument: nav.inst || "", groupBy: nav.group || "", agg: nav.agg && AGGS.includes(nav.agg) ? nav.agg : "sum" };
@@ -3654,7 +3685,7 @@
       writeNav({ trace: selected ? String(selected.traceId) : "" });
     }, [selected, active]);
     const allRows = rows;
-    const shown = showPings ? allRows : allRows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+    const shown = showPings ? allRows : allRows.filter((t) => !isMcpTraffic(t.rootName, t.error));
     const hiddenPings = allRows.length - shown.length;
     const stats = deriveStats(shown);
     const buckets = activityBuckets(shown);
@@ -3683,7 +3714,7 @@
       {
         checked: showPings,
         onChange: setShowPings,
-        label: `show MCP keepalive pings${hiddenPings ? ` (${hiddenPings} hidden)` : ""}`,
+        label: `show MCP pings and handshakes${hiddenPings ? ` (${hiddenPings} hidden)` : ""}`,
         Switch: Checkbox
       }
     ), /* @__PURE__ */ React.createElement("span", null, "open a turn to see its span waterfall"))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, shown.length === 0 && loaded ? /* @__PURE__ */ React.createElement(Empty, { title: "Waiting for activity\u2026" }, "Run a Hermes turn (CLI, Telegram, anything). Each turn appears here as a card \u2014 open it to see every span, timing and attribute. No backend required.") : shown.map((t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: (r) => setSelected(r.raw) }))));
@@ -3971,8 +4002,8 @@
         }
       ));
     }
-    const pingCount = page.rows.filter((t) => isMcpKeepalivePing(t.rootName, t.error)).length;
-    const shown = showPings ? page.rows : page.rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+    const pingCount = page.rows.filter((t) => isMcpTraffic(t.rootName, t.error)).length;
+    const shown = showPings ? page.rows : page.rows.filter((t) => !isMcpTraffic(t.rootName, t.error));
     const oldest = shown.length ? shown[shown.length - 1] : null;
     const newestRow = shown.length ? shown[0] : null;
     return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-3 pt-4" }, /* @__PURE__ */ React.createElement(
@@ -3986,7 +4017,15 @@
         support: null,
         hide: view === "sessions" ? ["status", "kind", "tool", "model", "minDurationMs", "text", "traceId", "q", "service", "rootsOnly"] : void 0
       }
-    ))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error }) : null, view === "sessions" ? /* @__PURE__ */ React.createElement(LiveSessions, { filters: applied, wantedSession: wanted.session || "", onSelectTrace: setSelected, active }) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3 text-xs text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", null, shown.length, page.total != null ? ` of ${page.total}` : "", " trace", page.total === 1 ? "" : "s", isDefaultFilters({ ...applied, lookback: DEFAULT_FILTERS.lookback }) ? "" : " matching", " in the last ", lookbackLabel(applied.lookback), before ? " \xB7 older page, not following" : paused ? " \xB7 paused" : " \xB7 following"), /* @__PURE__ */ React.createElement(Toggle, { checked: showPings, onChange: setShowPings, label: `show MCP keepalive pings${pingCount ? ` (${pingCount})` : ""}`, Switch: Checkbox }), /* @__PURE__ */ React.createElement(
+    ))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error }) : null, view === "sessions" ? /* @__PURE__ */ React.createElement(LiveSessions, { filters: applied, wantedSession: wanted.session || "", onSelectTrace: setSelected, active }) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3 text-xs text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", null, shown.length, page.total != null ? ` of ${page.total}` : "", " trace", page.total === 1 ? "" : "s", isDefaultFilters({ ...applied, lookback: DEFAULT_FILTERS.lookback }) ? "" : " matching", " in the last ", lookbackLabel(applied.lookback), before ? " \xB7 older page, not following" : paused ? " \xB7 paused" : " \xB7 following"), /* @__PURE__ */ React.createElement(
+      Toggle,
+      {
+        checked: showPings,
+        onChange: setShowPings,
+        label: `show MCP pings and handshakes${pingCount ? ` (${pingCount})` : ""}`,
+        Switch: Checkbox
+      }
+    ), /* @__PURE__ */ React.createElement(
       Button,
       {
         variant: "outline",
@@ -4165,8 +4204,8 @@
         }
       );
     const rows = (page == null ? void 0 : page.rows) || [];
-    const pingCount = rows.filter((t) => isMcpKeepalivePing(t.rootName, t.error)).length;
-    const shown = showPings ? rows : rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+    const pingCount = rows.filter((t) => isMcpTraffic(t.rootName, t.error)).length;
+    const shown = showPings ? rows : rows.filter((t) => !isMcpTraffic(t.rootName, t.error));
     return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-3 pt-4" }, /* @__PURE__ */ React.createElement(StatusBar, { status: status2, onRefresh }), /* @__PURE__ */ React.createElement(
       FilterBar,
       {
@@ -4179,14 +4218,22 @@
         support,
         hide: view === "sessions" ? ["traceId"] : void 0
       }
-    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, page == null ? "Searching\u2026" : `${shown.length} trace${shown.length === 1 ? "" : "s"} on this page`, (page == null ? void 0 : page.ignored.length) ? /* @__PURE__ */ React.createElement("span", { title: "fields this backend's adapter does not honour" }, " \xB7 ignored: ", page.ignored.join(", ")) : null), /* @__PURE__ */ React.createElement(Toggle, { checked: showPings, onChange: setShowPings, label: `show MCP keepalive pings${pingCount ? ` (${pingCount})` : ""}`, Switch: Checkbox })))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Search" }) : null, page && shown.length > 0 ? view === "sessions" ? /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, page == null ? "Searching\u2026" : `${shown.length} trace${shown.length === 1 ? "" : "s"} on this page`, (page == null ? void 0 : page.ignored.length) ? /* @__PURE__ */ React.createElement("span", { title: "fields this backend's adapter does not honour" }, " \xB7 ignored: ", page.ignored.join(", ")) : null), /* @__PURE__ */ React.createElement(
+      Toggle,
+      {
+        checked: showPings,
+        onChange: setShowPings,
+        label: `show MCP pings and handshakes${pingCount ? ` (${pingCount})` : ""}`,
+        Switch: Checkbox
+      }
+    )))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Search" }) : null, page && shown.length > 0 ? view === "sessions" ? /* @__PURE__ */ React.createElement(
       BackendSessions,
       {
         rows: shown,
         wantedSession: wanted.session || "",
         renderTrace: (t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: setSelected })
       }
-    ) : /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, shown.map((t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: setSelected }))) : page && shown.length === 0 && !error ? /* @__PURE__ */ React.createElement(Empty, { title: before ? "No older traces" : "No traces matched" }, pingCount ? `Only MCP keepalive pings matched (${pingCount} hidden): show them with the switch above.` : before ? /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: paging.newer }, "\u2190 Back to the newer page") : "Widen the lookback or run a turn.") : null, page && (shown.length || before) ? /* @__PURE__ */ React.createElement(Pager, { page: paging.page, hasMore: page.hasMore, onNewest: paging.newest, onNewer: paging.newer, onOlder: () => paging.older(page.nextBefore) }) : null);
+    ) : /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, shown.map((t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: setSelected }))) : page && shown.length === 0 && !error ? /* @__PURE__ */ React.createElement(Empty, { title: before ? "No older traces" : "No traces matched" }, pingCount ? `Only MCP pings and handshakes matched (${pingCount} hidden): show them with the switch above.` : before ? /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: paging.newer }, "\u2190 Back to the newer page") : "Widen the lookback or run a turn.") : null, page && (shown.length || before) ? /* @__PURE__ */ React.createElement(Pager, { page: paging.page, hasMore: page.hasMore, onNewest: paging.newest, onNewer: paging.newer, onOlder: () => paging.older(page.nextBefore) }) : null);
   }
   function TracesPage() {
     const { source, setSource, status: status2, refresh, isLocal, filters } = useSource();

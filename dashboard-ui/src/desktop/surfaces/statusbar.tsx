@@ -5,7 +5,7 @@
 import * as React from "react";
 import { Tip, useValue } from "@hermes/plugin-sdk";
 
-import { fmtCost, fmtInt, fmtTokens, isMcpKeepalivePing } from "../../core/lib";
+import { fmtCost, fmtInt, fmtTokens, isMcpTraffic } from "../../core/lib";
 import { deriveStats } from "../../core/live-stats";
 
 import { RECENT_TURNS, useLiveStatus, useRecentTurns } from "../data";
@@ -42,7 +42,7 @@ export function StatusTip({
       <div>
         {fmtInt(stats.errors)} failed · {tokens ? `${tokens} tokens` : "tokens not recorded"} · {stats.cost != null ? fmtCost(stats.cost) : "no pricing data"}
       </div>
-      {spans != null ? <div>{fmtInt(spans)} spans buffered</div> : null}
+      {spans != null ? <div>{fmtInt(spans)} spans in the local store</div> : null}
       <div>{running ? "A turn is running. " : ""}Click to open OpenTelemetry.</div>
     </div>
   );
@@ -56,7 +56,7 @@ function StatusChip() {
   if (!storeOn || status.isError || !turns.data) return null;
 
   const all = turns.data;
-  const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const rows = showPings ? all : all.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const stats = deriveStats(rows);
   const running = rows.some((r) => r.partial);
   // The query asks for the newest RECENT_TURNS turns: a full page means there may be more.

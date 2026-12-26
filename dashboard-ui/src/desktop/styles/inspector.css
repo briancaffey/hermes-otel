@@ -380,8 +380,55 @@
   animation: ho-pulse 1.4s ease-in-out infinite;
 }
 
+/* A turn drawn as it runs: bars glide as the time axis stretches, a new row slides in. */
+.ho-wf-live .ho-wf-bar,
+.ho-wf-live .ho-wf-dur,
+.ho-wf-live .ho-wf-tick {
+  transition:
+    left 250ms linear,
+    right 250ms linear,
+    width 250ms linear;
+}
+
+.ho-wf-live .ho-wf-row {
+  animation: ho-wf-enter 320ms ease-out;
+}
+
+@keyframes ho-wf-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The step in flight: no span of its own until it finishes. */
+.ho-wf-tail {
+  cursor: default;
+  animation: none;
+}
+
+.ho-wf-tail .ho-wf-name {
+  color: var(--ho-text-3);
+  font-style: italic;
+}
+
+.ho-wf-bar-tail {
+  background: repeating-linear-gradient(-45deg, var(--ho-accent) 0 4px, transparent 4px 8px);
+  opacity: 0.7;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ho-wf-bar-open {
+    animation: none;
+  }
+
+  .ho-wf-live .ho-wf-bar,
+  .ho-wf-live .ho-wf-dur,
+  .ho-wf-live .ho-wf-tick {
+    transition: none;
+  }
+
+  .ho-wf-live .ho-wf-row {
     animation: none;
   }
 }
@@ -395,16 +442,58 @@
   white-space: nowrap;
 }
 
-/* A bar that reaches the right edge has no room after it: the label sits over its end,
-   raised so the bottom 2px of the bar still runs under it to the bar's end. */
+.ho-wf-dur-after {
+  padding-left: 4px;
+}
+
+/* A bar that ends at the right edge has no room after it: the duration reads before the bar. */
+.ho-wf-dur-before {
+  padding-right: 4px;
+}
+
+/* A bar with room on neither side carries the duration as a chip. It sits short
+   of the bar's end, so the end still shows past it, and lets the bar's colour
+   through, so the bar reads as running on underneath. */
 .ho-wf-dur-over {
-  top: calc(50% - 10px);
-  margin-right: 3px;
-  padding: 0 4px;
-  border-radius: var(--ho-radius);
-  background: var(--dt-background);
+  top: calc(50% - 6px);
+  margin-right: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dt-background) 62%, transparent);
+  box-shadow:
+    0 0 0 0.5px var(--ho-line-strong),
+    0 1px 2px color-mix(in srgb, black 28%, transparent);
   color: var(--ho-text-2);
+  font-size: 9.5px;
   line-height: 12px;
+}
+
+/* Shorter rows, for a trace with more spans than fit: chosen above the rows or in Settings. */
+.ho-wf-dense {
+  --ho-wf-row-h: 15px;
+}
+
+.ho-wf-dense .ho-wf-row {
+  font-size: 10.5px;
+}
+
+.ho-wf-dense .ho-wf-bar {
+  height: 6px;
+  margin-top: -3px;
+}
+
+.ho-wf-dense .ho-wf-dur {
+  font-size: 9px;
+}
+
+.ho-wf-dense .ho-wf-dur-over {
+  top: calc(50% - 5px);
+  line-height: 10px;
+}
+
+.ho-wf-dense .ho-wf-tree .ho-kind-dot,
+.ho-wf-dense .ho-wf-tree .ho-state-dot {
+  transform: scale(0.8);
 }
 
 .ho-insp-session {
@@ -519,9 +608,15 @@
 /* Attribute and tool rows: key, value. */
 .ho-insp-kv {
   display: grid;
-  grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
+  /* The key column is as wide as its longest key, up to half the panel, so a key wraps only when it must. */
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
   gap: 4px 12px;
   margin: 0;
+}
+
+/* A value that is a link starts where the other values start. */
+.ho-insp-kv dd .ho-link {
+  text-align: left;
 }
 
 .ho-insp-kv dt {
@@ -1010,4 +1105,132 @@
 .ho-insp-narrow .ho-wf-rows,
 .ho-insp-narrow .ho-insp-span-body {
   overflow: visible;
+}
+
+/* The model-call legend's seconds per state. */
+.ho-wf-legend b {
+  color: var(--ho-text-2);
+  font-weight: 600;
+}
+
+/* The context's size over the turn: a light line behind the bars, running down
+   the rows in time, the smallest context at the left and the largest at the right. */
+.ho-wf-rows-inner {
+  position: relative;
+}
+
+.ho-ctx-layer {
+  display: grid;
+  position: absolute;
+  inset: 0 0 auto;
+  grid-template-columns: var(--ho-wf-tree-w) minmax(0, 1fr);
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+/* The drawing takes the rows' height, never its own square shape. */
+.ho-ctx-plot {
+  position: relative;
+  min-height: 0;
+}
+
+.ho-ctx-layer svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ho-ctx-line {
+  fill: none;
+  stroke: var(--ho-text);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  opacity: 0.38;
+}
+
+.ho-ctx-line-sub {
+  stroke-dasharray: 4 3;
+  stroke-width: 1;
+  opacity: 0.28;
+}
+
+/* The bars sit over the line. */
+.ho-wf-row {
+  position: relative;
+}
+
+/* Under the rows, opposite the time axis: the line read off in tokens. */
+.ho-ctx-axis {
+  border-top: 1px solid var(--ho-line);
+  border-bottom: 0;
+}
+
+.ho-ctx-label {
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.ho-ctx-key {
+  display: inline-block;
+  flex: 0 0 14px;
+  border-top: 1.5px solid var(--ho-text);
+  opacity: 0.45;
+}
+
+/* Where the context was rebuilt smaller: the step back to the left, with what it stepped between. */
+.ho-ctx-drop {
+  fill: none;
+  stroke: var(--ho-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+  opacity: 0.85;
+}
+
+/* The words sit over the rows, on the middle of the step, on a plate that breaks the dashed line under them. */
+.ho-ctx-layer-top {
+  z-index: 1;
+}
+
+.ho-ctx-mark {
+  display: flex;
+  position: absolute;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--dt-background);
+  color: var(--ho-accent);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 12px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.ho-ctx-mark i {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  background: var(--ho-accent);
+  transform: rotate(45deg);
+}
+
+/* Near an edge of the drawing the words keep inside it. */
+.ho-ctx-mark-start {
+  transform: translate(0, -50%);
+}
+
+.ho-ctx-mark-end {
+  transform: translate(-100%, -50%);
+}
+
+.ho-ctx-mark[data-reason="shrank"] {
+  color: var(--ho-text-3);
+}
+
+.ho-ctx-mark[data-reason="shrank"] i {
+  background: var(--ho-text-3);
 }

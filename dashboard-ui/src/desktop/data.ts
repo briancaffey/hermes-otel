@@ -12,10 +12,11 @@ import { LOCAL, normalizeSource } from "../core/params";
 import { LOCAL_FILTERS, backendUsable, localReadable, type BackendInfo, type Need, type SourceStatus } from "../core/sources";
 import { detailFromBackend, detailFromLive, rowForTraceId, type TraceDetail } from "../core/trace-detail";
 import type { LiveTrace, TraceRow } from "../core/lib";
-import { findRoot } from "../core/lib";
+import { findRoot, isMcpTraffic, rowFromLive } from "../core/lib";
 
-import { PLUGIN_ID, client } from "./host";
-import { $paused, $prefs, $source } from "./state";
+import { sidebarKey, type AgentTarget, type Roster, type RosterAgent } from "./agents";
+import { PLUGIN_ID, apiOf, client, listAgents } from "./host";
+import { $heldAgent, $paused, $prefs, $source } from "./state";
 
 // Stands in for a host atom an older Desktop does not publish.
 const absent = atom<string | null>(null);
@@ -24,12 +25,66 @@ const absent = atom<string | null>(null);
 export function useScope(): readonly unknown[] {
   const connection = useValue<string | null>(host.state?.connectionId ?? absent);
   const profile = useValue<string | null>(host.state?.profile ?? absent);
+  const held = useValue($heldAgent);
+  if (held) return [PLUGIN_ID, held.connectionId || "local", held.profile || "default", "held"];
   return [PLUGIN_ID, connection ?? "local", profile ?? "default"];
+}
+
+/** The agent of the chat in focus: where the plugin reads from unless the page is held on another. */
+export function useFocusedAgent(): AgentTarget {
+  const connection = useValue<string | null>(host.state?.connectionId ?? absent);
+  const profile = useValue<string | null>(host.state?.profile ?? absent);
+  return { connectionId: connection ?? "local", profile: profile ?? "default" };
+}
+
+/** Desktop's agents across every connected machine, for the page's agent picker. */
+export function useAgents() {
+  return useQuery<Roster | null>({ queryKey: [PLUGIN_ID, "agents"], queryFn: listAgents, staleTime: 30_000, retry: 1 });
 }
 
 /** Refetch everything the plugin shows (the header's refresh button). */
 export function refreshAll(): void {
   void queryClient.invalidateQueries({ queryKey: [PLUGIN_ID] });
+}
+
+/** What one agent did over the page's range, for its row in the agent menu. */
+export type AgentCount = { turns: number; failed: number; running: boolean; capped: boolean };
+const COUNT_LIMIT = 200;
+
+/** `sidebarKey` plus the profile: one key per row of the menu. */
+export function agentKey(a: AgentTarget): string {
+  return `${sidebarKey(a)}:${a.profile}`;
+}
+
+/**
+ * Turns and failures of one agent over the last `hours`, read from its own
+ * local store while the menu is open. Each row asks for itself, so an agent
+ * that is slow or away holds up no other row; one that does not answer in
+ * `COUNT_WAIT_MS` (no hermes-otel there, store off, machine away) is an error.
+ */
+const COUNT_WAIT_MS = 8000;
+export function useAgentCount(agent: RosterAgent, hours: number, enabled: boolean) {
+  return useQuery<AgentCount>({
+    queryKey: [PLUGIN_ID, "agent-count", agentKey(agent), hours],
+    queryFn: async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("no answer")), COUNT_WAIT_MS);
+      });
+      try {
+        const r = await Promise.race([apiOf(agent, "/local/traces", { lookback_hours: hours, limit: COUNT_LIMIT }), late]);
+        const all: TraceRow[] = (r?.traces || []).map(rowFromLive);
+        const rows = all.filter((t) => !isMcpTraffic(t.rootName, t.error));
+        return { turns: rows.length, failed: rows.filter((t) => t.error).length, running: rows.some((t) => t.partial), capped: all.length >= COUNT_LIMIT };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    enabled,
+    // An agent without the plugin answers with an error that the app writes to its log: ask again at most once a minute.
+    staleTime: 60_000,
+    retry: 0,
+  });
 }
 
 /** The refresh interval of a live view: off while paused. */
@@ -39,16 +94,16 @@ export function usePollMs(): number | false {
   return paused ? false : Math.max(1, prefs.pollSeconds) * 1000;
 }
 
-/** The Live view's window: the newest `RECENT_TURNS` turns of the last `RECENT_HOURS` hours. */
+/** The status bar's window: the newest `RECENT_TURNS` turns of the last `RECENT_HOURS` hours. The Live view reads the page's range instead. */
 export const RECENT_HOURS = 1;
 export const RECENT_TURNS = 50;
 
-/** The newest turns of the last hour from the local store, refreshed while not paused. One cache entry for every surface that shows them. */
-export function useRecentTurns(enabled: boolean) {
+/** The newest turns of the last `hours` from the local store, refreshed while not paused. One cache entry per range for every surface that shows them. */
+export function useRecentTurns(enabled: boolean, hours: number = RECENT_HOURS) {
   const scope = useScope();
   return useQuery<TraceRow[]>({
-    queryKey: [...scope, "live-recent", RECENT_HOURS, RECENT_TURNS],
-    queryFn: () => client.liveRecent(RECENT_HOURS, RECENT_TURNS),
+    queryKey: [...scope, "live-recent", hours, RECENT_TURNS],
+    queryFn: () => client.liveRecent(hours, RECENT_TURNS),
     enabled,
     refetchInterval: usePollMs(),
     staleTime: 0,
@@ -118,7 +173,7 @@ export function useSourceInfo(): SourceInfo {
 }
 
 /** One trace ready to draw, from the local store or a backend. Refreshes while the turn is still running. */
-export function useTraceDetail(source: string, traceId: string | null, row: TraceRow | null) {
+export function useTraceDetail(source: string, traceId: string | null, row: TraceRow | null, fastMs?: number) {
   const scope = useScope();
   const pollMs = usePollMs();
   const isLocal = source === LOCAL;
@@ -130,7 +185,8 @@ export function useTraceDetail(source: string, traceId: string | null, row: Trac
     enabled: !!traceId,
     staleTime: 0,
     retry: 1,
-    refetchInterval: (query) => (unfinished(query.state.data) ? pollMs : false),
+    // A view that draws the turn as it runs asks more often than the lists do.
+    refetchInterval: (query) => (unfinished(query.state.data) && pollMs ? Math.min(pollMs, fastMs ?? pollMs) : false),
   });
   let detail: TraceDetail | null = null;
   if (traceId) {

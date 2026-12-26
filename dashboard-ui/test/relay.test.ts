@@ -85,6 +85,28 @@ describe("collapseSingleAttempts (#744)", () => {
     ]);
   });
 
+  it("shows a helper call made between two attempts inside the retried call", () => {
+    const at = (n: TreeSpan, startNs: number, endNs: number): TreeSpan => ({ ...n, startNs, endNs });
+    const aux = { "hermes.call_role": "auxiliary:compression" };
+    const tree = [
+      node("t", "hermes.turn", {}, [
+        at(node("l", "hermes.logical_llm_call", { "hermes.call_role": "primary" }, [at(node("a", "chat m"), 10, 11), at(node("b", "chat m"), 40, 50)]), 10, 50),
+        at(node("x", "hermes.logical_llm_call", aux, [at(node("s", "chat m"), 12, 39)]), 12, 39),
+        // a helper that overlaps an attempt ran beside the call, and stays beside it
+        at(node("y", "hermes.logical_llm_call", { "hermes.call_role": "auxiliary:title_generation" }, [at(node("u", "chat m"), 45, 60)]), 45, 60),
+      ]),
+    ];
+    const rows = flatten(collapseSingleAttempts(tree));
+    expect(rows.map((r) => [r.span.spanId, r.depth, r.span.note ?? null])).toEqual([
+      ["t", 0, null],
+      ["l", 1, "2 attempts · primary"],
+      ["a", 2, "attempt 1 of 2"],
+      ["s", 2, "auxiliary:compression"],
+      ["b", 2, "attempt 2 of 2"],
+      ["u", 1, "auxiliary:title_generation"],
+    ]);
+  });
+
   it("collapses Relay's OpenInference call too", () => {
     const tree = [node("l", "hermes.logical_llm_call", {}, [node("c", "openai.chat_completions", { "openinference.span.kind": "LLM" })])];
     expect(flatten(collapseSingleAttempts(tree)).map((r) => r.span.name)).toEqual(["openai.chat_completions"]);
