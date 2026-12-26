@@ -2217,7 +2217,8 @@ var DEFAULT_PREFS = {
   paneView: "summary",
   chatLinks: true,
   contextChart: "k",
-  contextFit: "rows"
+  contextFit: "rows",
+  rowDensity: "regular"
 };
 var POLL_CHOICES = [2, 3, 5, 10, 30];
 var $prefs = persisted("prefs", DEFAULT_PREFS);
@@ -4238,48 +4239,111 @@ function phaseTotals(all) {
   }
   return t.calls ? t : null;
 }
+var isAuxiliary = (a) => a["hermes.query_source"] === "auxiliary" || a["hermes.auxiliary.task"] != null || String(a["hermes.call_role"] ?? "").startsWith("auxiliary");
+function dropsOf(calls, summaries) {
+  const out = [];
+  let si = 0;
+  for (let i = 0; i <= calls.length; i++) {
+    const prev = calls[i - 1];
+    const next = calls[i];
+    let last = null;
+    let count = 0;
+    for (; si < summaries.length && (!next || summaries[si] <= next.startNs); si++, count++) last = summaries[si];
+    const before = prev ? prev.input + prev.output : null;
+    const after = next ? next.input : null;
+    if (last != null) out.push({ at: i, atNs: prev ? Math.max(last, prev.endNs) : last, before, after, reason: "compaction", summaries: count });
+    else if (prev && next && prev.session && next.session && prev.session !== next.session)
+      out.push({ at: i, atNs: next.startNs, before, after, reason: "compaction", summaries: 0 });
+    else if (prev && next && next.input < prev.input) out.push({ at: i, atNs: next.startNs, before, after, reason: "shrank", summaries: 0 });
+  }
+  return out;
+}
 function contextLines(all) {
   const byId = new Map(all.map((s) => [s.spanId, s]));
+  const up = (s) => s.parentSpanId ? byId.get(s.parentSpanId) : void 0;
+  const agentKind = (s) => kindOf(s.name, s._attrs) === "agent";
   const agentOf = (s) => {
-    for (let p = s.parentSpanId ? byId.get(s.parentSpanId) : void 0, i = 0; p && i < 64; p = p.parentSpanId ? byId.get(p.parentSpanId) : void 0, i++) {
+    for (let p = up(s), i = 0; p && i < 64; p = up(p), i++) {
       if (kindOf(p.name, p._attrs) === "subagent") return p.spanId;
+      if (!agentKind(p)) continue;
+      for (let q = up(p), j = 0; q && j < 64; q = up(q), j++) if (agentKind(q)) return p.spanId;
     }
     return "";
   };
   const lines = /* @__PURE__ */ new Map();
+  const summaries = /* @__PURE__ */ new Map();
   for (const s of [...all].sort((a, b) => a.startNs - b.startNs)) {
     if (kindOf(s.name, s._attrs) !== "api") continue;
     const a = s._attrs || {};
+    const open = isOpenSpan(s);
+    if (isAuxiliary(a)) {
+      if (a["hermes.auxiliary.task"] === "compression" && !open && !isErrorSpan(s)) {
+        const agent2 = agentOf(s);
+        summaries.set(agent2, [...summaries.get(agent2) ?? [], s.endNs]);
+      }
+      continue;
+    }
     const input = num(a["gen_ai.usage.input_tokens"]) ?? num(a["llm.token_count.prompt"]);
     if (input == null || input <= 0) continue;
-    const open = isOpenSpan(s);
     const endNs = open ? s.startNs : s.endNs;
     const ttfcS = num(a["gen_ai.response.time_to_first_chunk"]);
     const waitMs = num(a["hermes.api.ttfc_ms"]) ?? (ttfcS == null ? null : ttfcS * 1e3);
     const firstNs = Math.min(endNs, s.startNs + Math.max(0, waitMs ?? 0) * 1e6);
     const output = open ? 0 : num(a["gen_ai.usage.output_tokens"]) ?? num(a["llm.token_count.completion"]) ?? 0;
     const agent = agentOf(s);
-    if (!lines.has(agent)) lines.set(agent, { agent, main: agent === "", calls: [] });
-    lines.get(agent).calls.push({ spanId: s.spanId, name: s.name, startNs: s.startNs, firstNs, endNs, input, output: Math.max(0, output) });
+    if (!lines.has(agent)) lines.set(agent, { agent, main: agent === "", calls: [], drops: [] });
+    const session = String(a["session.id"] ?? a["gen_ai.conversation.id"] ?? "");
+    lines.get(agent).calls.push({ spanId: s.spanId, name: s.name, startNs: s.startNs, firstNs, endNs, input, output: Math.max(0, output), session });
   }
+  for (const l of lines.values())
+    l.drops = dropsOf(
+      l.calls,
+      (summaries.get(l.agent) ?? []).sort((a, b) => a - b)
+    );
   return [...lines.values()].sort((a, b) => Number(b.main) - Number(a.main));
 }
 function contextCorners(line, fromNs, toNs) {
   let size = line.calls[0]?.input ?? 0;
-  const out = [[fromNs, size]];
-  for (const c of line.calls) {
-    out.push([c.startNs, size], [c.startNs, c.input], [c.firstNs, c.input], [c.endNs, c.input + c.output]);
+  let at = fromNs;
+  const out = [];
+  const to = (ns, tokens) => {
+    at = Math.max(at, ns);
+    out.push([at, tokens]);
+  };
+  to(fromNs, size);
+  line.calls.forEach((c, i) => {
+    const drop = i ? line.drops.find((d) => d.at === i) : void 0;
+    if (drop && drop.atNs < c.startNs) {
+      to(drop.atNs, size);
+      to(drop.atNs, c.input);
+      size = c.input;
+    }
+    to(c.startNs, size);
+    to(c.startNs, c.input);
+    to(c.firstNs, c.input);
+    to(c.endNs, c.input + c.output);
     size = c.input + c.output;
-  }
-  out.push([Math.max(toNs, out[out.length - 1][0]), size]);
+  });
+  to(toNs, size);
   return out;
 }
+function dropSpot(line, d) {
+  const prev = line.calls[d.at - 1];
+  const next = line.calls[d.at];
+  const ns = Math.max(prev ? prev.endNs : -Infinity, next ? Math.min(d.atNs, next.startNs) : d.atNs);
+  return { ns, from: d.before ?? d.after, to: d.after ?? d.before };
+}
 function contextAt(line, ns) {
-  let size = line.calls[0]?.input ?? 0;
-  for (const c of line.calls) {
-    if (ns < c.startNs) break;
-    if (ns <= c.firstNs || c.endNs <= c.firstNs) size = ns >= c.endNs ? c.input + c.output : c.input;
-    else size = c.input + c.output * Math.min(1, (ns - c.firstNs) / (c.endNs - c.firstNs));
+  const pts = contextCorners(line, Math.min(ns, line.calls[0]?.startNs ?? ns), ns);
+  let size = pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [x, y] = pts[i];
+    const [px, py] = pts[i - 1];
+    if (x <= ns) size = y;
+    else {
+      if (x > px) size = py + (y - py) * (ns - px) / (x - px);
+      break;
+    }
   }
   return size;
 }
@@ -4297,14 +4361,54 @@ function fmtContext(tokens, unit) {
   if (tokens >= 1e6) return `${(tokens / 1e6).toFixed(2)}M`;
   return `${(tokens / 1e3).toFixed(tokens >= 1e5 ? 0 : 1)}k`;
 }
-function ContextLayer({ lines, scale }) {
+function dropLabel(d, unit, short) {
+  const word = d.reason === "compaction" ? "compacted" : "context shrank";
+  if (short || d.before == null || d.after == null) return word;
+  return `${word} ${fmtContext(d.before, unit)} \u2192 ${fmtContext(d.after, unit)}`;
+}
+var dropTitle = (d, unit, atMs) => `${dropLabel(d, unit)} at ${fmtDurationMs(atMs)}. ` + (d.reason === "shrank" ? "The next model call was sent less than the one before it; the trace does not say why." : d.summaries ? `${d.summaries} summary call${d.summaries === 1 ? "" : "s"} rewrote the conversation; the line steps when the last one finished.` : "The session id changed between two model calls, which a compaction does; the line steps at the next call.");
+function ContextLayer({
+  lines,
+  scale,
+  unit,
+  short,
+  marks
+}) {
   const range = contextRange(lines);
   if (!range) return null;
   const endNs = scale.t0 + scale.totalNs;
   const x = (ns) => Math.max(0, Math.min(100, (ns - scale.t0) / scale.totalNs * 100));
   const y = (tokens) => (tokens - range.low) / (range.high - range.low) * 94 + 3;
   const d = (l) => contextCorners(l, l.main ? scale.t0 : l.calls[0]?.startNs ?? scale.t0, l.main ? endNs : l.calls[l.calls.length - 1]?.endNs ?? endNs).map(([ns, tokens], i) => `${i ? "L" : "M"}${x(ns).toFixed(3)} ${y(tokens).toFixed(3)}`).join(" ");
-  return /* @__PURE__ */ React19.createElement("div", { className: "ho-ctx-layer", "aria-hidden": "true" }, /* @__PURE__ */ React19.createElement("span", null), /* @__PURE__ */ React19.createElement("span", { className: "ho-ctx-plot" }, /* @__PURE__ */ React19.createElement("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none" }, lines.map((l) => /* @__PURE__ */ React19.createElement("path", { key: l.agent, className: cn10("ho-ctx-line", !l.main && "ho-ctx-line-sub"), d: d(l), vectorEffect: "non-scaling-stroke" })))));
+  const drops = lines.flatMap(
+    (l) => l.drops.map((drop) => {
+      const spot = dropSpot(l, drop);
+      const size = (v) => y(v ?? l.calls[0]?.input ?? range.low);
+      return { drop, key: `${l.agent}:${drop.at}`, left: x(spot.ns), from: size(spot.from), to: size(spot.to) };
+    })
+  );
+  if (marks && !drops.length) return null;
+  return /* @__PURE__ */ React19.createElement("div", { className: cn10("ho-ctx-layer", marks && "ho-ctx-layer-top"), "aria-hidden": "true" }, /* @__PURE__ */ React19.createElement("span", null), /* @__PURE__ */ React19.createElement("span", { className: "ho-ctx-plot" }, marks ? /* @__PURE__ */ React19.createElement(React19.Fragment, null, drops.map((m) => /* @__PURE__ */ React19.createElement(
+    "span",
+    {
+      key: m.key,
+      className: cn10("ho-ctx-mark", m.left > 62 && "ho-ctx-mark-left"),
+      "data-reason": m.drop.reason,
+      style: { left: `${m.left}%`, top: `${Math.min(m.from, m.to)}%` }
+    },
+    /* @__PURE__ */ React19.createElement("i", null),
+    dropLabel(m.drop, unit, short)
+  ))) : /* @__PURE__ */ React19.createElement("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none" }, lines.map((l) => /* @__PURE__ */ React19.createElement("path", { key: l.agent, className: cn10("ho-ctx-line", !l.main && "ho-ctx-line-sub"), d: d(l), vectorEffect: "non-scaling-stroke" })), drops.map(
+    (m) => m.from === m.to ? null : /* @__PURE__ */ React19.createElement(
+      "path",
+      {
+        key: m.key,
+        className: "ho-ctx-drop",
+        d: `M${m.left.toFixed(3)} ${m.from.toFixed(3)} L${m.left.toFixed(3)} ${m.to.toFixed(3)}`,
+        vectorEffect: "non-scaling-stroke"
+      }
+    )
+  ))));
 }
 function ContextAxis({
   lines,
@@ -4317,13 +4421,15 @@ function ContextAxis({
   if (!main || !contextRange(lines)) return null;
   const subs = lines.filter((l) => l !== main).length;
   const calls = lines.reduce((n, l) => n + l.calls.length, 0);
+  const pct = (ns) => Math.max(0, Math.min(100, (ns - scale.t0) / scale.totalNs * 100));
+  const drops = lines.flatMap((l) => l.drops.map((drop) => ({ drop, key: `${l.agent}:${drop.at}`, ns: dropSpot(l, drop).ns })));
   return /* @__PURE__ */ React19.createElement(
     "div",
     {
       className: "ho-wf-axis ho-ctx-axis",
       role: "group",
       "aria-label": "Context size over the turn",
-      title: `The context's size at each mark: the input of the latest model call plus what it had generated by then. ${calls} model call${calls === 1 ? "" : "s"}${subs ? `; ${subs} sub-agent${subs === 1 ? " has its" : "s have their"} own dashed line` : ""}.`
+      title: `The context's size at each mark: the input of the latest model call plus what it had generated by then. Helper calls (titles, image descriptions, compaction summaries) are sent their own prompt and are not on the line. ${calls} model call${calls === 1 ? "" : "s"}${subs ? `; ${subs} sub-agent${subs === 1 ? " has its" : "s have their"} own dashed line` : ""}.`
     },
     /* @__PURE__ */ React19.createElement("span", { className: "ho-wf-tree ho-ctx-label" }, /* @__PURE__ */ React19.createElement("i", { className: "ho-ctx-key" }), " ", short ? "context" : `context, ${unit === "tokens" ? "tokens" : "thousands of tokens"}`),
     /* @__PURE__ */ React19.createElement("span", { className: "ho-wf-time" }, ticks.map((t, i) => /* @__PURE__ */ React19.createElement(
@@ -4334,11 +4440,24 @@ function ContextAxis({
         style: { left: `${t.pct}%` }
       },
       fmtContext(contextAt(main, scale.t0 + scale.totalNs * t.pct / 100), unit)
+    )), drops.map((m) => /* @__PURE__ */ React19.createElement(
+      "span",
+      {
+        key: m.key,
+        className: "ho-ctx-tick",
+        "data-reason": m.drop.reason,
+        style: { left: `${pct(m.ns)}%` },
+        role: "img",
+        "aria-label": dropTitle(m.drop, unit, (m.ns - scale.t0) / 1e6),
+        title: dropTitle(m.drop, unit, (m.ns - scale.t0) / 1e6)
+      }
     )))
   );
 }
 
 // src/desktop/inspector/waterfall.tsx
+var DENSE_FROM = 12;
+var DUR_ROOM = 78;
 function Row({
   row,
   scale,
@@ -4354,6 +4473,9 @@ function Row({
   const error = isErrorSpan(span);
   const bar = barOf(span, scale);
   const label = bar.open ? "running" : fmtDurationMs(span.durationMs);
+  const end = bar.left + bar.width;
+  const dur = end <= DUR_ROOM ? "after" : bar.left >= 100 - DUR_ROOM ? "before" : "over";
+  const durStyle = dur === "after" ? { left: `${end}%` } : dur === "before" ? { right: `${100 - bar.left}%` } : { right: `${100 - end}%` };
   const phases = kind === "llm" || kind === "api" ? llmPhases(span) : null;
   const phaseTitle = phases ? [
     phases.waitMs == null ? null : `first chunk after ${fmtDurationMs(phases.waitMs)}`,
@@ -4390,14 +4512,7 @@ function Row({
         className: cn11("ho-wf-bar", error && "ho-wf-bar-error", bar.open && "ho-wf-bar-open"),
         style: { left: `${bar.left}%`, width: `${bar.width}%`, background: KIND_COLOR[kind] }
       }
-    ), /* @__PURE__ */ React20.createElement(
-      "span",
-      {
-        className: cn11("ho-wf-dur ho-num", bar.left + bar.width > 78 && "ho-wf-dur-over"),
-        style: bar.left + bar.width > 78 ? { right: `${100 - bar.left - bar.width}%` } : { left: `${bar.left + bar.width}%`, paddingLeft: 4 }
-      },
-      label
-    ))
+    ), /* @__PURE__ */ React20.createElement("span", { className: cn11("ho-wf-dur ho-num", `ho-wf-dur-${dur}`), style: durStyle }, label))
   );
 }
 var LIVE_TICK_MS = 250;
@@ -4454,7 +4569,8 @@ function Waterfall({
   const after = overrun(roots, all, scale);
   const errors = React20.useMemo(() => all.filter(isErrorSpan).length, [all]);
   const totals = React20.useMemo(() => phaseTotals(all), [all]);
-  const { contextChart = "k", contextFit = "rows" } = useValue7($prefs);
+  const { contextChart = "k", contextFit = "rows", rowDensity = "regular" } = useValue7($prefs);
+  const dense = rowDensity === "dense";
   const context = React20.useMemo(() => contextChart === "off" ? [] : contextLines(all), [all, contextChart]);
   const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
   const fold = (id, on) => setFolded((prev) => {
@@ -4488,7 +4604,7 @@ function Waterfall({
   return /* @__PURE__ */ React20.createElement(
     "section",
     {
-      className: cn11("ho-wf", height ? "ho-wf-sized" : null, compact && "ho-wf-compact", moving && "ho-wf-live"),
+      className: cn11("ho-wf", height ? "ho-wf-sized" : null, compact && "ho-wf-compact", moving && "ho-wf-live", dense && "ho-wf-dense"),
       "aria-label": "Spans",
       ref: rootRef,
       style: height || width ? { "--ho-wf-h": height ? `${height}px` : void 0, "--ho-wf-w": width ? `${width}px` : void 0 } : void 0
@@ -4520,6 +4636,17 @@ function Waterfall({
       /* @__PURE__ */ React20.createElement("span", { className: "ho-wf-key ho-wf-phase-out" }),
       " answer ",
       /* @__PURE__ */ React20.createElement("b", { className: "ho-num" }, fmtDurationMs(totals.outMs))
+    ) : null, dense || all.length > DENSE_FROM ? /* @__PURE__ */ React20.createElement(
+      SegmentedControl5,
+      {
+        options: [
+          { id: "regular", label: "Regular" },
+          { id: "dense", label: "Dense" }
+        ],
+        value: rowDensity,
+        onChange: (id) => setPref("rowDensity", id),
+        sizing: "content"
+      }
     ) : null, /* @__PURE__ */ React20.createElement(IconButton, { codicon: "expand-all", label: "Expand all", onClick: () => setFolded(/* @__PURE__ */ new Set()) }), /* @__PURE__ */ React20.createElement(
       IconButton,
       {
@@ -4543,7 +4670,7 @@ function Waterfall({
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }
       },
-      /* @__PURE__ */ React20.createElement("div", { className: cn11("ho-wf-rows-inner", contextFit === "panel" && "ho-wf-rows-tall") }, context.length ? /* @__PURE__ */ React20.createElement(ContextLayer, { lines: context, scale }) : null, rows.length === 0 ? /* @__PURE__ */ React20.createElement("p", { className: "ho-wf-empty ho-muted" }, errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter.") : rows.map((r) => /* @__PURE__ */ React20.createElement(
+      /* @__PURE__ */ React20.createElement("div", { className: cn11("ho-wf-rows-inner", contextFit === "panel" && "ho-wf-rows-tall") }, context.length ? /* @__PURE__ */ React20.createElement(ContextLayer, { lines: context, scale, unit: contextChart, short: compact }) : null, rows.length === 0 ? /* @__PURE__ */ React20.createElement("p", { className: "ho-wf-empty ho-muted" }, errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter.") : rows.map((r) => /* @__PURE__ */ React20.createElement(
         Row,
         {
           key: r.span.spanId,
@@ -4556,7 +4683,7 @@ function Waterfall({
           onSelect: () => onSelect(r.span.spanId),
           onFold: () => fold(r.span.spanId)
         }
-      )), moving ? /* @__PURE__ */ React20.createElement(
+      )), context.length ? /* @__PURE__ */ React20.createElement(ContextLayer, { lines: context, scale, unit: contextChart, short: compact, marks: true }) : null, moving ? /* @__PURE__ */ React20.createElement(
         "div",
         {
           className: "ho-row ho-wf-row ho-wf-tail",
@@ -7936,16 +8063,58 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   white-space: nowrap;
 }
 
-/* A bar that reaches the right edge has no room after it: the label sits over its end,
-   raised so the bottom 2px of the bar still runs under it to the bar's end. */
+.ho-wf-dur-after {
+  padding-left: 4px;
+}
+
+/* A bar that ends at the right edge has no room after it: the duration reads before the bar. */
+.ho-wf-dur-before {
+  padding-right: 4px;
+}
+
+/* A bar with room on neither side carries the duration as a chip. It sits short
+   of the bar's end, so the end still shows past it, and lets the bar's colour
+   through, so the bar reads as running on underneath. */
 .ho-wf-dur-over {
-  top: calc(50% - 10px);
-  margin-right: 3px;
-  padding: 0 4px;
-  border-radius: var(--ho-radius);
-  background: var(--dt-background);
+  top: calc(50% - 6px);
+  margin-right: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dt-background) 62%, transparent);
+  box-shadow:
+    0 0 0 0.5px var(--ho-line-strong),
+    0 1px 2px color-mix(in srgb, black 28%, transparent);
   color: var(--ho-text-2);
+  font-size: 9.5px;
   line-height: 12px;
+}
+
+/* Shorter rows, for a trace with more spans than fit: chosen above the rows or in Settings. */
+.ho-wf-dense {
+  --ho-wf-row-h: 15px;
+}
+
+.ho-wf-dense .ho-wf-row {
+  font-size: 10.5px;
+}
+
+.ho-wf-dense .ho-wf-bar {
+  height: 6px;
+  margin-top: -3px;
+}
+
+.ho-wf-dense .ho-wf-dur {
+  font-size: 9px;
+}
+
+.ho-wf-dense .ho-wf-dur-over {
+  top: calc(50% - 5px);
+  line-height: 10px;
+}
+
+.ho-wf-dense .ho-wf-tree .ho-kind-dot,
+.ho-wf-dense .ho-wf-tree .ho-state-dot {
+  transform: scale(0.8);
 }
 
 .ho-insp-session {
@@ -8628,6 +8797,74 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   flex: 0 0 14px;
   border-top: 1.5px solid var(--ho-text);
   opacity: 0.45;
+}
+
+/* Where the context was rebuilt smaller: the riser back toward the top, with what it stepped between. */
+.ho-ctx-drop {
+  fill: none;
+  stroke: var(--ho-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+  opacity: 0.85;
+}
+
+/* The words sit over the rows, on a plate, so a duration under them does not run through them. */
+.ho-ctx-layer-top {
+  z-index: 1;
+}
+
+.ho-ctx-mark {
+  display: flex;
+  position: absolute;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 0 -3px;
+  padding-right: 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dt-background) 86%, transparent);
+  color: var(--ho-accent);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+.ho-ctx-mark i,
+.ho-ctx-tick {
+  width: 6px;
+  height: 6px;
+  background: var(--ho-accent);
+  transform: rotate(45deg);
+}
+
+.ho-ctx-mark i {
+  flex: 0 0 6px;
+}
+
+/* Near the right edge the words go to the left of the riser. */
+.ho-ctx-mark-left {
+  flex-direction: row-reverse;
+  margin-left: 3px;
+  padding: 0 0 0 4px;
+  transform: translateX(-100%);
+}
+
+.ho-ctx-mark[data-reason="shrank"],
+.ho-ctx-mark[data-reason="shrank"] i,
+.ho-ctx-tick[data-reason="shrank"] {
+  color: var(--ho-text-3);
+}
+
+.ho-ctx-mark[data-reason="shrank"] i,
+.ho-ctx-tick[data-reason="shrank"] {
+  background: var(--ho-text-3);
+}
+
+/* The same moment on the axis under the rows, with the details on hover. */
+.ho-ctx-tick {
+  position: absolute;
+  top: -4px;
+  margin-left: -3px;
 }
 `;
 
@@ -9935,6 +10172,24 @@ function Preferences() {
       title: "Open on",
       description: "The view the page shows when it opens.",
       action: /* @__PURE__ */ React53.createElement(Pick, { value: prefs.startView, onChange: (v) => setPref("startView", v), options: START_OPTIONS, label: "Open on", width: 180 })
+    }
+  ), /* @__PURE__ */ React53.createElement(
+    ListRow,
+    {
+      title: "Span rows",
+      description: "Dense rows are shorter, so more of a long trace fits without scrolling. A trace with many spans also offers this above its rows.",
+      action: /* @__PURE__ */ React53.createElement(
+        SegmentedControl13,
+        {
+          options: [
+            { id: "regular", label: "Regular" },
+            { id: "dense", label: "Dense" }
+          ],
+          value: prefs.rowDensity ?? "regular",
+          onChange: (id) => setPref("rowDensity", id),
+          sizing: "content"
+        }
+      )
     }
   ), /* @__PURE__ */ React53.createElement(
     ListRow,

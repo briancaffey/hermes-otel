@@ -442,16 +442,58 @@
   white-space: nowrap;
 }
 
-/* A bar that reaches the right edge has no room after it: the label sits over its end,
-   raised so the bottom 2px of the bar still runs under it to the bar's end. */
+.ho-wf-dur-after {
+  padding-left: 4px;
+}
+
+/* A bar that ends at the right edge has no room after it: the duration reads before the bar. */
+.ho-wf-dur-before {
+  padding-right: 4px;
+}
+
+/* A bar with room on neither side carries the duration as a chip. It sits short
+   of the bar's end, so the end still shows past it, and lets the bar's colour
+   through, so the bar reads as running on underneath. */
 .ho-wf-dur-over {
-  top: calc(50% - 10px);
-  margin-right: 3px;
-  padding: 0 4px;
-  border-radius: var(--ho-radius);
-  background: var(--dt-background);
+  top: calc(50% - 6px);
+  margin-right: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dt-background) 62%, transparent);
+  box-shadow:
+    0 0 0 0.5px var(--ho-line-strong),
+    0 1px 2px color-mix(in srgb, black 28%, transparent);
   color: var(--ho-text-2);
+  font-size: 9.5px;
   line-height: 12px;
+}
+
+/* Shorter rows, for a trace with more spans than fit: chosen above the rows or in Settings. */
+.ho-wf-dense {
+  --ho-wf-row-h: 15px;
+}
+
+.ho-wf-dense .ho-wf-row {
+  font-size: 10.5px;
+}
+
+.ho-wf-dense .ho-wf-bar {
+  height: 6px;
+  margin-top: -3px;
+}
+
+.ho-wf-dense .ho-wf-dur {
+  font-size: 9px;
+}
+
+.ho-wf-dense .ho-wf-dur-over {
+  top: calc(50% - 5px);
+  line-height: 10px;
+}
+
+.ho-wf-dense .ho-wf-tree .ho-kind-dot,
+.ho-wf-dense .ho-wf-tree .ho-state-dot {
+  transform: scale(0.8);
 }
 
 .ho-insp-session {
@@ -1134,4 +1176,72 @@
   flex: 0 0 14px;
   border-top: 1.5px solid var(--ho-text);
   opacity: 0.45;
+}
+
+/* Where the context was rebuilt smaller: the riser back toward the top, with what it stepped between. */
+.ho-ctx-drop {
+  fill: none;
+  stroke: var(--ho-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+  opacity: 0.85;
+}
+
+/* The words sit over the rows, on a plate, so a duration under them does not run through them. */
+.ho-ctx-layer-top {
+  z-index: 1;
+}
+
+.ho-ctx-mark {
+  display: flex;
+  position: absolute;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 0 -3px;
+  padding-right: 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dt-background) 86%, transparent);
+  color: var(--ho-accent);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+.ho-ctx-mark i,
+.ho-ctx-tick {
+  width: 6px;
+  height: 6px;
+  background: var(--ho-accent);
+  transform: rotate(45deg);
+}
+
+.ho-ctx-mark i {
+  flex: 0 0 6px;
+}
+
+/* Near the right edge the words go to the left of the riser. */
+.ho-ctx-mark-left {
+  flex-direction: row-reverse;
+  margin-left: 3px;
+  padding: 0 0 0 4px;
+  transform: translateX(-100%);
+}
+
+.ho-ctx-mark[data-reason="shrank"],
+.ho-ctx-mark[data-reason="shrank"] i,
+.ho-ctx-tick[data-reason="shrank"] {
+  color: var(--ho-text-3);
+}
+
+.ho-ctx-mark[data-reason="shrank"] i,
+.ho-ctx-tick[data-reason="shrank"] {
+  background: var(--ho-text-3);
+}
+
+/* The same moment on the axis under the rows, with the details on hover. */
+.ho-ctx-tick {
+  position: absolute;
+  top: -4px;
+  margin-left: -3px;
 }

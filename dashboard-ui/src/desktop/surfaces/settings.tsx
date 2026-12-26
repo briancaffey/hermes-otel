@@ -85,6 +85,21 @@ function Preferences() {
           }
         />
         <ListRow
+          title="Span rows"
+          description="Dense rows are shorter, so more of a long trace fits without scrolling. A trace with many spans also offers this above its rows."
+          action={
+            <SegmentedControl
+              options={[
+                { id: "regular", label: "Regular" },
+                { id: "dense", label: "Dense" },
+              ]}
+              value={prefs.rowDensity ?? "regular"}
+              onChange={(id: string) => setPref("rowDensity", id as Prefs["rowDensity"])}
+              sizing="content"
+            />
+          }
+        />
+        <ListRow
           title="Context chart"
           description="A light line over a trace's spans that shows the context growing through the turn, with its size along the bottom."
           action={

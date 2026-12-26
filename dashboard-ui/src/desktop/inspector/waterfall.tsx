@@ -8,10 +8,16 @@ import { SearchField, SegmentedControl, cn, useValue } from "@hermes/plugin-sdk"
 import { axisTicks } from "../../core/charts";
 import { KIND_COLOR, collapseSingleAttempts, flatten, fmtDurationMs, kindOf, type TreeSpan } from "../../core/lib";
 
-import { $prefs } from "../state";
+import { $prefs, setPref, type Prefs } from "../state";
 import { IconButton } from "../ui";
 import { ContextAxis, ContextLayer } from "./context-chart";
 import { barOf, contextLines, isErrorSpan, llmPhases, overrun, phaseTotals, timeScale, visibleRows, type Scale, type WfRow } from "./tree";
+
+/** A trace with more spans than this offers the dense rows in its toolbar. */
+const DENSE_FROM = 12;
+
+/** The share of the time axis a bar may reach and still leave room for its duration beside it. */
+const DUR_ROOM = 78;
 
 function Row({
   row,
@@ -38,6 +44,11 @@ function Row({
   const error = isErrorSpan(span);
   const bar = barOf(span, scale);
   const label = bar.open ? "running" : fmtDurationMs(span.durationMs);
+  // The duration goes after the bar where there is room, before it where the
+  // bar ends at the right edge, and only over a bar that leaves room on neither side.
+  const end = bar.left + bar.width;
+  const dur = end <= DUR_ROOM ? "after" : bar.left >= 100 - DUR_ROOM ? "before" : "over";
+  const durStyle = dur === "after" ? { left: `${end}%` } : dur === "before" ? { right: `${100 - bar.left}%` } : { right: `${100 - end}%` };
   const phases = kind === "llm" || kind === "api" ? llmPhases(span) : null;
   const phaseTitle = phases
     ? [
@@ -90,10 +101,7 @@ function Row({
             style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: KIND_COLOR[kind] }}
           />
         )}
-        <span
-          className={cn("ho-wf-dur ho-num", bar.left + bar.width > 78 && "ho-wf-dur-over")}
-          style={bar.left + bar.width > 78 ? { right: `${100 - bar.left - bar.width}%` } : { left: `${bar.left + bar.width}%`, paddingLeft: 4 }}
-        >
+        <span className={cn("ho-wf-dur ho-num", `ho-wf-dur-${dur}`)} style={durStyle}>
           {label}
         </span>
       </span>
@@ -187,7 +195,8 @@ export function Waterfall({
   const after = overrun(roots, all, scale);
   const errors = React.useMemo(() => all.filter(isErrorSpan).length, [all]);
   const totals = React.useMemo(() => phaseTotals(all), [all]);
-  const { contextChart = "k", contextFit = "rows" } = useValue($prefs);
+  const { contextChart = "k", contextFit = "rows", rowDensity = "regular" } = useValue($prefs);
+  const dense = rowDensity === "dense";
   const context = React.useMemo(() => (contextChart === "off" ? [] : contextLines(all)), [all, contextChart]);
   // Tab lands on the selected row, or on the first one while the selection is filtered out.
   const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
@@ -227,7 +236,7 @@ export function Waterfall({
 
   return (
     <section
-      className={cn("ho-wf", height ? "ho-wf-sized" : null, compact && "ho-wf-compact", moving && "ho-wf-live")}
+      className={cn("ho-wf", height ? "ho-wf-sized" : null, compact && "ho-wf-compact", moving && "ho-wf-live", dense && "ho-wf-dense")}
       aria-label="Spans"
       ref={rootRef}
       style={
@@ -260,6 +269,17 @@ export function Waterfall({
               <span className="ho-wf-key ho-wf-phase-out" /> answer <b className="ho-num">{fmtDurationMs(totals.outMs)}</b>
             </span>
           ) : null}
+          {dense || all.length > DENSE_FROM ? (
+            <SegmentedControl
+              options={[
+                { id: "regular", label: "Regular" },
+                { id: "dense", label: "Dense" },
+              ]}
+              value={rowDensity}
+              onChange={(id: string) => setPref("rowDensity", id as Prefs["rowDensity"])}
+              sizing="content"
+            />
+          ) : null}
           <IconButton codicon="expand-all" label="Expand all" onClick={() => setFolded(new Set())} />
           <IconButton
             codicon="collapse-all"
@@ -289,7 +309,7 @@ export function Waterfall({
         }}
       >
         <div className={cn("ho-wf-rows-inner", contextFit === "panel" && "ho-wf-rows-tall")}>
-          {context.length ? <ContextLayer lines={context} scale={scale} /> : null}
+          {context.length ? <ContextLayer lines={context} scale={scale} unit={contextChart} short={compact} /> : null}
           {rows.length === 0 ? (
             <p className="ho-wf-empty ho-muted">{errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter."}</p>
           ) : (
@@ -307,6 +327,7 @@ export function Waterfall({
               />
             ))
           )}
+          {context.length ? <ContextLayer lines={context} scale={scale} unit={contextChart} short={compact} marks /> : null}
           {moving ? (
             <div
               className="ho-row ho-wf-row ho-wf-tail"

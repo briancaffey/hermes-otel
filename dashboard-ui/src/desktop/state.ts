@@ -46,6 +46,8 @@ export type Prefs = {
   contextChart: "k" | "tokens" | "off";
   /** How far down the context line reaches: the last span row, or the bottom of the panel. */
   contextFit: "rows" | "panel";
+  /** How tall a waterfall's span rows are: the usual height, or shorter rows that fit more of a long trace. */
+  rowDensity: "regular" | "dense";
 };
 export const DEFAULT_PREFS: Prefs = {
   pollSeconds: 3,
@@ -59,6 +61,7 @@ export const DEFAULT_PREFS: Prefs = {
   chatLinks: true,
   contextChart: "k",
   contextFit: "rows",
+  rowDensity: "regular",
 };
 export const POLL_CHOICES = [2, 3, 5, 10, 30];
 

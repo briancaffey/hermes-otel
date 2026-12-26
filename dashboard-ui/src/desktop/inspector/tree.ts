@@ -142,28 +142,82 @@ export function phaseTotals(all: TreeSpan[]): PhaseTotals | null {
  * sets the context to its input (the prompt, read in while the call waits for
  * its first chunk), then adds its output as it is generated, at an even rate
  * from the first chunk to the end of the call. Between calls the size holds.
+ *
  * One line per agent, the turn's own first, because a sub-agent has a context
- * of its own.
+ * of its own. A helper call (a title, an image description, the summary a
+ * compaction writes) is on no line: it is sent a prompt of its own, not the
+ * agent's context.
+ *
+ * A line only ever moves forward in time. Where the context was rebuilt
+ * smaller it steps back toward the top, and the step is kept as a
+ * `ContextDrop` so it can be marked.
  */
-export type ContextCall = { spanId: string; name: string; startNs: number; firstNs: number; endNs: number; input: number; output: number };
-export type ContextLine = { agent: string; main: boolean; calls: ContextCall[] };
+export type ContextCall = { spanId: string; name: string; startNs: number; firstNs: number; endNs: number; input: number; output: number; session: string };
+/**
+ * The context rebuilt between two calls. `compaction` when the trace shows
+ * one (its summary call, or the session id it retired); `shrank` when the
+ * next call was simply sent less than the one before it and nothing says why.
+ * `at` is the index of the call that follows (the number of calls when none
+ * does); `before` and `after` are null where no call measured them.
+ */
+export type ContextDrop = { at: number; atNs: number; before: number | null; after: number | null; reason: "compaction" | "shrank"; summaries: number };
+export type ContextLine = { agent: string; main: boolean; calls: ContextCall[]; drops: ContextDrop[] };
+
+const isAuxiliary = (a: Record<string, any>) =>
+  a["hermes.query_source"] === "auxiliary" || a["hermes.auxiliary.task"] != null || String(a["hermes.call_role"] ?? "").startsWith("auxiliary");
+
+function dropsOf(calls: ContextCall[], summaries: number[]): ContextDrop[] {
+  const out: ContextDrop[] = [];
+  let si = 0;
+  for (let i = 0; i <= calls.length; i++) {
+    const prev = calls[i - 1];
+    const next = calls[i];
+    // The summaries that finished before the next call was sent.
+    let last: number | null = null;
+    let count = 0;
+    for (; si < summaries.length && (!next || summaries[si] <= next.startNs); si++, count++) last = summaries[si];
+    const before = prev ? prev.input + prev.output : null;
+    const after = next ? next.input : null;
+    if (last != null) out.push({ at: i, atNs: prev ? Math.max(last, prev.endNs) : last, before, after, reason: "compaction", summaries: count });
+    else if (prev && next && prev.session && next.session && prev.session !== next.session)
+      out.push({ at: i, atNs: next.startNs, before, after, reason: "compaction", summaries: 0 });
+    // Less than the last call was *sent*: its output alone leaving (reasoning is not sent back) is not a rebuild.
+    else if (prev && next && next.input < prev.input) out.push({ at: i, atNs: next.startNs, before, after, reason: "shrank", summaries: 0 });
+  }
+  return out;
+}
 
 export function contextLines(all: TreeSpan[]): ContextLine[] {
   const byId = new Map(all.map((s) => [s.spanId, s]));
-  // The nearest sub-agent a span runs under, or "" for the turn's own agent.
+  const up = (s: TreeSpan) => (s.parentSpanId ? byId.get(s.parentSpanId) : undefined);
+  const agentKind = (s: TreeSpan) => kindOf(s.name, s._attrs) === "agent";
+  // The sub-agent a span runs under, or "" for the turn's own agent: the
+  // nearest sub-agent span above it, or the nearest turn that is itself
+  // inside another turn (a delegated task runs a whole turn of its own).
   const agentOf = (s: TreeSpan): string => {
-    for (let p = s.parentSpanId ? byId.get(s.parentSpanId) : undefined, i = 0; p && i < 64; p = p.parentSpanId ? byId.get(p.parentSpanId) : undefined, i++) {
+    for (let p = up(s), i = 0; p && i < 64; p = up(p), i++) {
       if (kindOf(p.name, p._attrs) === "subagent") return p.spanId;
+      if (!agentKind(p)) continue;
+      for (let q = up(p), j = 0; q && j < 64; q = up(q), j++) if (agentKind(q)) return p.spanId;
     }
     return "";
   };
   const lines = new Map<string, ContextLine>();
+  const summaries = new Map<string, number[]>();
   for (const s of [...all].sort((a, b) => a.startNs - b.startNs)) {
     if (kindOf(s.name, s._attrs) !== "api") continue;
     const a = s._attrs || {};
+    const open = isOpenSpan(s);
+    if (isAuxiliary(a)) {
+      // A summary that was written is a compaction of its agent's context.
+      if (a["hermes.auxiliary.task"] === "compression" && !open && !isErrorSpan(s)) {
+        const agent = agentOf(s);
+        summaries.set(agent, [...(summaries.get(agent) ?? []), s.endNs]);
+      }
+      continue;
+    }
     const input = num(a["gen_ai.usage.input_tokens"]) ?? num(a["llm.token_count.prompt"]);
     if (input == null || input <= 0) continue;
-    const open = isOpenSpan(s);
     const endNs = open ? s.startNs : s.endNs;
     const ttfcS = num(a["gen_ai.response.time_to_first_chunk"]);
     const waitMs = num(a["hermes.api.ttfc_ms"]) ?? (ttfcS == null ? null : ttfcS * 1000);
@@ -171,35 +225,71 @@ export function contextLines(all: TreeSpan[]): ContextLine[] {
     const firstNs = Math.min(endNs, s.startNs + Math.max(0, waitMs ?? 0) * 1e6);
     const output = open ? 0 : (num(a["gen_ai.usage.output_tokens"]) ?? num(a["llm.token_count.completion"]) ?? 0);
     const agent = agentOf(s);
-    if (!lines.has(agent)) lines.set(agent, { agent, main: agent === "", calls: [] });
-    lines.get(agent)!.calls.push({ spanId: s.spanId, name: s.name, startNs: s.startNs, firstNs, endNs, input, output: Math.max(0, output) });
+    if (!lines.has(agent)) lines.set(agent, { agent, main: agent === "", calls: [], drops: [] });
+    const session = String(a["session.id"] ?? a["gen_ai.conversation.id"] ?? "");
+    lines.get(agent)!.calls.push({ spanId: s.spanId, name: s.name, startNs: s.startNs, firstNs, endNs, input, output: Math.max(0, output), session });
   }
+  for (const l of lines.values())
+    l.drops = dropsOf(
+      l.calls,
+      (summaries.get(l.agent) ?? []).sort((a, b) => a - b)
+    );
   return [...lines.values()].sort((a, b) => Number(b.main) - Number(a.main));
 }
 
 /**
  * The line as [time, tokens] corners, from `fromNs` to its last size at `toNs`.
  * It starts at the size the first call was sent: the context was already that
- * large when the turn began (the conversation so far), not empty.
+ * large when the turn began (the conversation so far), not empty. After a
+ * rebuild the line is at the next call's input from the moment of the rebuild,
+ * not from that call's start. No corner is earlier than the one before it.
  */
 export function contextCorners(line: ContextLine, fromNs: number, toNs: number): [number, number][] {
   let size = line.calls[0]?.input ?? 0;
-  const out: [number, number][] = [[fromNs, size]];
-  for (const c of line.calls) {
-    out.push([c.startNs, size], [c.startNs, c.input], [c.firstNs, c.input], [c.endNs, c.input + c.output]);
+  let at = fromNs;
+  const out: [number, number][] = [];
+  const to = (ns: number, tokens: number) => {
+    at = Math.max(at, ns);
+    out.push([at, tokens]);
+  };
+  to(fromNs, size);
+  line.calls.forEach((c, i) => {
+    const drop = i ? line.drops.find((d) => d.at === i) : undefined;
+    if (drop && drop.atNs < c.startNs) {
+      to(drop.atNs, size);
+      to(drop.atNs, c.input);
+      size = c.input;
+    }
+    to(c.startNs, size);
+    to(c.startNs, c.input);
+    to(c.firstNs, c.input);
+    to(c.endNs, c.input + c.output);
     size = c.input + c.output;
-  }
-  out.push([Math.max(toNs, out[out.length - 1][0]), size]);
+  });
+  to(toNs, size);
   return out;
 }
 
-/** The context's size at one moment, read off the line. */
+/** Where a rebuild sits on its line: the moment, and the sizes it stepped between (null: not measured). */
+export function dropSpot(line: ContextLine, d: ContextDrop): { ns: number; from: number | null; to: number | null } {
+  const prev = line.calls[d.at - 1];
+  const next = line.calls[d.at];
+  const ns = Math.max(prev ? prev.endNs : -Infinity, next ? Math.min(d.atNs, next.startNs) : d.atNs);
+  return { ns, from: d.before ?? d.after, to: d.after ?? d.before };
+}
+
+/** The context's size at one moment, read off the line (the later size where it steps). */
 export function contextAt(line: ContextLine, ns: number): number {
-  let size = line.calls[0]?.input ?? 0;
-  for (const c of line.calls) {
-    if (ns < c.startNs) break;
-    if (ns <= c.firstNs || c.endNs <= c.firstNs) size = ns >= c.endNs ? c.input + c.output : c.input;
-    else size = c.input + c.output * Math.min(1, (ns - c.firstNs) / (c.endNs - c.firstNs));
+  const pts = contextCorners(line, Math.min(ns, line.calls[0]?.startNs ?? ns), ns);
+  let size = pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [x, y] = pts[i];
+    const [px, py] = pts[i - 1];
+    if (x <= ns) size = y;
+    else {
+      if (x > px) size = py + ((y - py) * (ns - px)) / (x - px);
+      break;
+    }
   }
   return size;
 }
