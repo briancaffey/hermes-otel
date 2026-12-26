@@ -446,6 +446,11 @@ describe("TraceInspector context line", () => {
     // At 0, 2, 4, 6, 8 and 10 s. The first call starts at 0 s, so the context is already its input there.
     expect(ticks()).toEqual(["12.0k", "13.0k", "13.0k", "13.0k", "16.0k", "18.0k"]);
     expect(view!.el.querySelector(".ho-ctx-label")?.textContent?.trim()).toBe("context, thousands of tokens");
+    // The line ends at the last span row unless the setting gives it the whole panel.
+    expect(view!.el.querySelector(".ho-wf-rows-tall")).toBeNull();
+    $prefs.set({ ...$prefs.get(), contextFit: "panel" });
+    await act(async () => {});
+    expect(view!.el.querySelector(".ho-wf-rows-inner")?.className).toContain("ho-wf-rows-tall");
     $prefs.set({ ...$prefs.get(), contextChart: "tokens" });
     await act(async () => {});
     expect(ticks()).toEqual(["12,000", "13,000", "13,000", "13,000", "16,000", "18,000"]);

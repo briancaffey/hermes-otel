@@ -111,6 +111,7 @@ A turn's root span counts only the parent agent's own calls. Each sub-agent's se
 | Refresh every | 3 s | How often the views read new data. Metrics refresh every 30 seconds. |
 | Open on | the last view | The view the page opens on. |
 | Context chart | Thousands | The unit of the context line over a trace's spans: thousands of tokens, exact tokens, or off. |
+| Context line ends at | The last span | Where the line's bottom right corner sits when a trace has fewer spans than the panel has room for: the last span row, or the bottom of the panel. |
 | MCP connection traffic | hidden | Whether the requests Hermes sends its MCP servers between turns (pings, the handshake on every reconnect, tool listings) are listed as turns. A failed one is always listed. |
 | Buttons in chat | on | Draw the buttons the agent puts in its answers. Off: the text the agent wrote stays. |
 | Telemetry pane | on | Show the pane beside a chat. |

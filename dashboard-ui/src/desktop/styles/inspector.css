@@ -1022,6 +1022,10 @@
    every row, zero at the top and the largest context at the bottom. */
 .ho-wf-rows-inner {
   position: relative;
+}
+
+/* The line may reach the bottom of the panel instead of the last row. */
+.ho-wf-rows-tall {
   min-height: 100%;
 }
 
@@ -1034,7 +1038,15 @@
   pointer-events: none;
 }
 
+/* The drawing takes the rows' height, never its own square shape. */
+.ho-ctx-plot {
+  position: relative;
+  min-height: 0;
+}
+
 .ho-ctx-layer svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;

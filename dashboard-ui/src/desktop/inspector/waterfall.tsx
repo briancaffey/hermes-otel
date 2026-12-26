@@ -153,7 +153,7 @@ export function Waterfall({
   const after = overrun(roots, all, scale);
   const errors = React.useMemo(() => all.filter(isErrorSpan).length, [all]);
   const totals = React.useMemo(() => phaseTotals(all), [all]);
-  const { contextChart = "k" } = useValue($prefs);
+  const { contextChart = "k", contextFit = "rows" } = useValue($prefs);
   const context = React.useMemo(() => (contextChart === "off" ? [] : contextLines(all)), [all, contextChart]);
   // Tab lands on the selected row, or on the first one while the selection is filtered out.
   const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
@@ -238,7 +238,7 @@ export function Waterfall({
       ) : null}
       <Axis scale={scale} />
       <div className="ho-wf-rows" role="tree" aria-label="Span tree" ref={listRef} onKeyDown={onKeyDown}>
-        <div className="ho-wf-rows-inner">
+        <div className={cn("ho-wf-rows-inner", contextFit === "panel" && "ho-wf-rows-tall")}>
           {context.length ? <ContextLayer lines={context} scale={scale} /> : null}
           {rows.length === 0 ? (
             <p className="ho-wf-empty ho-muted">{errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter."}</p>

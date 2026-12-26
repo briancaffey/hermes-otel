@@ -111,6 +111,7 @@ Desktop 部分随插件一起提供（`hermes_otel/desktop/plugin.js`），无�
 | Refresh every | 3 s | 视图读取新数据的频率。Metrics 每 30 秒刷新一次。 |
 | Open on | 上次的视图 | 页面打开时显示的视图。 |
 | Context chart | Thousands | trace 的 span 之上上下文线的单位：千 token、精确 token，或关闭。 |
+| Context line ends at | The last span | 当 trace 的 span 少于面板可容纳的数量时，这条线的右下角位于何处：最后一个 span 行，或面板底部。 |
 | MCP connection traffic | 隐藏 | 是否将 Hermes 在轮次之间发给 MCP 服务器的请求（ping、每次重连时的握手、工具列表）列为轮次。失败的请求始终列出。 |
 | Buttons in chat | 开 | 绘制智能体放在回答中的按钮。关闭时保留智能体写下的文字。 |
 | Telemetry pane | 开 | 在聊天旁显示面板。 |

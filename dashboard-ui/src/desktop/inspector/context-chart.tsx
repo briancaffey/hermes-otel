@@ -34,11 +34,13 @@ export function ContextLayer({ lines, scale }: { lines: ContextLine[]; scale: Sc
   return (
     <div className="ho-ctx-layer" aria-hidden="true">
       <span />
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-        {lines.map((l) => (
-          <path key={l.agent} className={cn("ho-ctx-line", !l.main && "ho-ctx-line-sub")} d={d(l)} vectorEffect="non-scaling-stroke" />
-        ))}
-      </svg>
+      <span className="ho-ctx-plot">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          {lines.map((l) => (
+            <path key={l.agent} className={cn("ho-ctx-line", !l.main && "ho-ctx-line-sub")} d={d(l)} vectorEffect="non-scaling-stroke" />
+          ))}
+        </svg>
+      </span>
     </div>
   );
 }

@@ -42,6 +42,8 @@ export type Prefs = {
   chatLinks: boolean;
   /** The context line under a trace's waterfall: in thousands of tokens, in exact tokens, or not drawn. */
   contextChart: "k" | "tokens" | "off";
+  /** How far down the context line reaches: the last span row, or the bottom of the panel. */
+  contextFit: "rows" | "panel";
 };
 export const DEFAULT_PREFS: Prefs = {
   pollSeconds: 3,
@@ -53,6 +55,7 @@ export const DEFAULT_PREFS: Prefs = {
   chatPane: true,
   chatLinks: true,
   contextChart: "k",
+  contextFit: "rows",
 };
 export const POLL_CHOICES = [2, 3, 5, 10, 30];
 

@@ -914,7 +914,7 @@
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  margin: 2px 0;
+  margin: 10px 0 2px;
   padding: 3px 9px;
   border: 1px solid var(--ho-line);
   border-radius: 999px;

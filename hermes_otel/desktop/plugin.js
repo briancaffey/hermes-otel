@@ -2215,7 +2215,8 @@ var DEFAULT_PREFS = {
   agentLabel: "icon",
   chatPane: true,
   chatLinks: true,
-  contextChart: "k"
+  contextChart: "k",
+  contextFit: "rows"
 };
 var POLL_CHOICES = [2, 3, 5, 10, 30];
 var $prefs = persisted("prefs", DEFAULT_PREFS);
@@ -4301,7 +4302,7 @@ function ContextLayer({ lines, scale }) {
   const x = (ns) => Math.max(0, Math.min(100, (ns - scale.t0) / scale.totalNs * 100));
   const y = (tokens) => (tokens - range.low) / (range.high - range.low) * 94 + 3;
   const d = (l) => contextCorners(l, l.main ? scale.t0 : l.calls[0]?.startNs ?? scale.t0, l.main ? endNs : l.calls[l.calls.length - 1]?.endNs ?? endNs).map(([ns, tokens], i) => `${i ? "L" : "M"}${x(ns).toFixed(3)} ${y(tokens).toFixed(3)}`).join(" ");
-  return /* @__PURE__ */ React19.createElement("div", { className: "ho-ctx-layer", "aria-hidden": "true" }, /* @__PURE__ */ React19.createElement("span", null), /* @__PURE__ */ React19.createElement("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none" }, lines.map((l) => /* @__PURE__ */ React19.createElement("path", { key: l.agent, className: cn10("ho-ctx-line", !l.main && "ho-ctx-line-sub"), d: d(l), vectorEffect: "non-scaling-stroke" }))));
+  return /* @__PURE__ */ React19.createElement("div", { className: "ho-ctx-layer", "aria-hidden": "true" }, /* @__PURE__ */ React19.createElement("span", null), /* @__PURE__ */ React19.createElement("span", { className: "ho-ctx-plot" }, /* @__PURE__ */ React19.createElement("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none" }, lines.map((l) => /* @__PURE__ */ React19.createElement("path", { key: l.agent, className: cn10("ho-ctx-line", !l.main && "ho-ctx-line-sub"), d: d(l), vectorEffect: "non-scaling-stroke" })))));
 }
 function ContextAxis({ lines, scale, unit, ticks }) {
   const main = lines.find((l) => l.main) ?? lines[0];
@@ -4423,7 +4424,7 @@ function Waterfall({
   const after = overrun(roots, all, scale);
   const errors = React20.useMemo(() => all.filter(isErrorSpan).length, [all]);
   const totals = React20.useMemo(() => phaseTotals(all), [all]);
-  const { contextChart = "k" } = useValue7($prefs);
+  const { contextChart = "k", contextFit = "rows" } = useValue7($prefs);
   const context = React20.useMemo(() => contextChart === "off" ? [] : contextLines(all), [all, contextChart]);
   const focusId = rows.some((r) => r.span.spanId === selectedId) ? selectedId : rows[0]?.span.spanId;
   const fold = (id, on) => setFolded((prev) => {
@@ -4492,7 +4493,7 @@ function Waterfall({
     ) : null, /* @__PURE__ */ React20.createElement(IconButton, { codicon: "expand-all", label: "Expand all", onClick: () => setFolded(/* @__PURE__ */ new Set()) }), /* @__PURE__ */ React20.createElement(IconButton, { codicon: "collapse-all", label: "Collapse all", onClick: () => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId))) })),
     after ? /* @__PURE__ */ React20.createElement("p", { className: "ho-wf-after" }, /* @__PURE__ */ React20.createElement("span", { className: "ho-wf-mark-key", "aria-hidden": "true" }), "The turn ended at ", fmtDurationMs(after.turnMs), ".", " ", after.subagent ? "A sub-agent it started in the background" : `${after.spans} span${after.spans === 1 ? "" : "s"}`, " ran on for", " ", fmtDurationMs(after.afterMs), " more.") : null,
     /* @__PURE__ */ React20.createElement(Axis, { scale }),
-    /* @__PURE__ */ React20.createElement("div", { className: "ho-wf-rows", role: "tree", "aria-label": "Span tree", ref: listRef, onKeyDown }, /* @__PURE__ */ React20.createElement("div", { className: "ho-wf-rows-inner" }, context.length ? /* @__PURE__ */ React20.createElement(ContextLayer, { lines: context, scale }) : null, rows.length === 0 ? /* @__PURE__ */ React20.createElement("p", { className: "ho-wf-empty ho-muted" }, errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter.") : rows.map((r) => /* @__PURE__ */ React20.createElement(
+    /* @__PURE__ */ React20.createElement("div", { className: "ho-wf-rows", role: "tree", "aria-label": "Span tree", ref: listRef, onKeyDown }, /* @__PURE__ */ React20.createElement("div", { className: cn11("ho-wf-rows-inner", contextFit === "panel" && "ho-wf-rows-tall") }, context.length ? /* @__PURE__ */ React20.createElement(ContextLayer, { lines: context, scale }) : null, rows.length === 0 ? /* @__PURE__ */ React20.createElement("p", { className: "ho-wf-empty ho-muted" }, errorsOnly && !text ? "No span in this trace failed." : "No span name matches the filter.") : rows.map((r) => /* @__PURE__ */ React20.createElement(
       Row,
       {
         key: r.span.spanId,
@@ -7399,7 +7400,7 @@ var base_default = `/*
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  margin: 2px 0;
+  margin: 10px 0 2px;
   padding: 3px 9px;
   border: 1px solid var(--ho-line);
   border-radius: 999px;
@@ -8455,6 +8456,10 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
    every row, zero at the top and the largest context at the bottom. */
 .ho-wf-rows-inner {
   position: relative;
+}
+
+/* The line may reach the bottom of the panel instead of the last row. */
+.ho-wf-rows-tall {
   min-height: 100%;
 }
 
@@ -8467,7 +8472,15 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   pointer-events: none;
 }
 
+/* The drawing takes the rows' height, never its own square shape. */
+.ho-ctx-plot {
+  position: relative;
+  min-height: 0;
+}
+
 .ho-ctx-layer svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -9737,7 +9750,25 @@ function Preferences() {
         }
       )
     }
-  ), /* @__PURE__ */ React52.createElement(
+  ), prefs.contextChart !== "off" ? /* @__PURE__ */ React52.createElement(
+    ListRow,
+    {
+      title: "Context line ends at",
+      description: "Where the line's bottom right corner sits when a trace has fewer spans than the panel has room for.",
+      action: /* @__PURE__ */ React52.createElement(
+        SegmentedControl12,
+        {
+          options: [
+            { id: "rows", label: "The last span" },
+            { id: "panel", label: "The bottom of the panel" }
+          ],
+          value: prefs.contextFit,
+          onChange: (id) => setPref("contextFit", id),
+          sizing: "content"
+        }
+      )
+    }
+  ) : null, /* @__PURE__ */ React52.createElement(
     ToggleRow,
     {
       label: "Show MCP connection traffic",
