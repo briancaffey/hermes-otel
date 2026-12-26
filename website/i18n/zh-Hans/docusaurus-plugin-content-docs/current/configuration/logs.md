@@ -184,6 +184,7 @@ Hermes 只在智能体的轮次线程上设置会话标签。工具执行、平�
 - 日志在轮次结束和退出时与 span 和指标一起刷新。
 - `hermes -z` 会为整个进程禁用 Python logging。采集开启时，插件把该阈值降到刚好低于 `level`，因此一次性运行也会导出日志。移除处理器时恢复该阈值。
 - 在 `opentelemetry-sdk` 1.46 及以后，插件使用 `opentelemetry-instrumentation-logging` 处理器（已声明的依赖）代替 SDK 中已移除的 `LoggingHandler`。其他不变。
+- 一个 Hermes 进程可以同时服务多个 profile（桌面应用的后端服务全部 profile）。每个 profile 的插件副本有自己的日志处理器，只接收 Hermes 在该 profile 的主目录下记录的日志，因此各 profile 的日志进入它自己的后端和本地存储。
 
 ## 验证 {#verifying}
 
