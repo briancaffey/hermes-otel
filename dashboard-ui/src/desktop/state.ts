@@ -38,6 +38,8 @@ export type Prefs = {
   agentLabel: "name" | "icon" | "words";
   /** Show the Telemetry pane beside a chat. */
   chatPane: boolean;
+  /** What the chat pane shows: the chat's totals and turns, or its newest turn drawn as it runs. */
+  paneView: "summary" | "live";
   /** Draw the buttons the agent puts in a chat message to open this page. */
   chatLinks: boolean;
   /** The context line under a trace's waterfall: in thousands of tokens, in exact tokens, or not drawn. */
@@ -53,6 +55,7 @@ export const DEFAULT_PREFS: Prefs = {
   agentPicker: false,
   agentLabel: "icon",
   chatPane: true,
+  paneView: "summary",
   chatLinks: true,
   contextChart: "k",
   contextFit: "rows",

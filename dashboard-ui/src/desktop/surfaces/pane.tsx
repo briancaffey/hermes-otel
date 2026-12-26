@@ -8,7 +8,7 @@
 // carries a new id; turns from before it stay under the earlier one, which the
 // pane does not try to resolve.
 import * as React from "react";
-import { atom, host, useQuery, useValue } from "@hermes/plugin-sdk";
+import { atom, host, SegmentedControl, useQuery, useValue } from "@hermes/plugin-sdk";
 
 import { isMcpTraffic, rowFromLive, type SessionRow, type TraceRow } from "../../core/lib";
 import { DEFAULT_FILTERS, LOCAL } from "../../core/params";
@@ -16,9 +16,10 @@ import { DEFAULT_FILTERS, LOCAL } from "../../core/params";
 import { fault, useLiveStatus, usePollMs, useScope } from "../data";
 import { client } from "../host";
 import { TurnRow } from "../rows";
-import { $prefs, revealTrace } from "../state";
+import { $prefs, revealTrace, setPref, type Prefs } from "../state";
 import { Blank, Busy, Fault } from "../ui";
 import { TurnChart } from "./session/chart";
+import { LiveTurn } from "./session/live";
 import { PaneHeader, SessionTotals } from "./session/summary";
 
 /** How far back the pane looks for the chat's turns: a week, the store's usual reach. */
@@ -69,13 +70,30 @@ function useSessionRow(session: string | null, enabled: boolean) {
   return rows.find((r) => r.session === session) || null;
 }
 
+/**
+ * The live view's turn: the one that is running. Once it ends it stays up (a
+ * short follow-up trace, such as naming the chat, does not take its place)
+ * until the next turn runs. With none watched yet, the newest.
+ */
+export function pickLiveRow(rows: TraceRow[], watchedId: string | null): TraceRow {
+  return rows.find((r) => r.partial) || rows.find((r) => r.traceId === watchedId) || rows[0];
+}
+
 export function SessionPane() {
   const session = useFocusedSession();
   const status = useLiveStatus();
   const storeOn = status.data?.live === true;
   const turns = useSessionTurns(session, storeOn);
   const sessionRow = useSessionRow(session, storeOn);
-  const { showPings } = useValue($prefs);
+  const { showPings, paneView = "summary" } = useValue($prefs);
+
+  const watched = React.useRef<{ session: string | null; traceId: string | null }>({ session: null, traceId: null });
+  const liveRow = (rows: TraceRow[]): TraceRow => {
+    if (watched.current.session !== session) watched.current = { session, traceId: null };
+    const row = pickLiveRow(rows, watched.current.traceId);
+    if (row.partial) watched.current.traceId = row.traceId;
+    return row;
+  };
 
   return <div className="ho-pane">{body()}</div>;
 
@@ -105,11 +123,25 @@ export function SessionPane() {
     return (
       <>
         <PaneHeader session={session} rows={rows} />
+        <div className="ho-pane-switch">
+          <SegmentedControl
+            options={[
+              { id: "summary", label: "Summary" },
+              { id: "live", label: "Live trace" },
+            ]}
+            value={paneView}
+            onChange={(id: string) => setPref("paneView", id as Prefs["paneView"])}
+            sizing="content"
+            aria-label="What the pane shows"
+          />
+        </div>
         {error ? <Fault error={error} onRetry={() => void turns.refetch()} /> : null}
         {rows.length === 0 ? (
           error ? null : (
             <Blank title="No turns yet">Send a message: this chat's turns will appear here.</Blank>
           )
+        ) : paneView === "live" ? (
+          <LiveTurn key={liveRow(rows).traceId} row={liveRow(rows)} />
         ) : (
           <>
             <SessionTotals rows={rows} session={sessionRow} />

@@ -86,6 +86,7 @@ The page follows the app's light theme too.
 ## Beside the chat
 
 - **Telemetry pane.** While a chat is open, the pane shows that chat's session: turns, tokens, cost, tool calls, errors, time, and its turns. If you close it, the command **OpenTelemetry: Show the Telemetry pane beside the chat** brings it back.
+  - **Live trace.** The pane's **Live trace** tab draws the chat's running turn as a waterfall while it runs. A span appears when it finishes, the time axis stretches with the clock, and a striped bar marks the step still running, which has no span until it ends. The spans are asked for once a second. When the turn ends it stays on screen until the next one runs. A new turn shows once its first span has finished. Select a span to open the turn on the page.
 - **Status-bar item.** Counts the turns of the last hour and the failed ones, and shows a running turn. Clicking it opens the page.
 - **Buttons in chat.** The agent can end an answer with a button that opens the page on what it found: a view, a time range, trace or log filters, one session, or one trace (full screen if asked). The plugin's bundled skill tells the agent how; you can ask for one ("give me a button to the failed turns this week"). The agent writes `::otel{view="traces" status="error" range="7d"}` as its own paragraph and Desktop draws the button in its place. Other surfaces show that text as written.
 - **Command palette.** Opens the page or a view, shows the current chat's session, pauses or resumes updates, refreshes, and opens the settings.

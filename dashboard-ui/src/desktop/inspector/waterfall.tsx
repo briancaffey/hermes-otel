@@ -101,8 +101,22 @@ function Row({
   );
 }
 
-function Axis({ scale }: { scale: Scale }) {
-  const ticks = axisTicks(scale.totalNs / 1e6);
+/** How often a live waterfall redraws against the clock. */
+const LIVE_TICK_MS = 250;
+
+/** The time now in unix ns, read again every `everyMs` (never again when 0). */
+function useNowNs(everyMs: number): number {
+  const [, tick] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    if (!everyMs) return;
+    const id = setInterval(tick, everyMs);
+    return () => clearInterval(id);
+  }, [everyMs]);
+  return Date.now() * 1e6;
+}
+
+function Axis({ scale, marks }: { scale: Scale; marks: number }) {
+  const ticks = axisTicks(scale.totalNs / 1e6, marks);
   return (
     <div className="ho-wf-axis" aria-hidden="true">
       <span className="ho-wf-tree" />
@@ -130,6 +144,8 @@ export function Waterfall({
   rootRef,
   height,
   width,
+  compact,
+  live,
 }: {
   roots: TreeSpan[];
   all: TreeSpan[];
@@ -142,6 +158,10 @@ export function Waterfall({
   height?: number | null;
   /** A width in px, when the waterfall sits beside the span rather than above it. */
   width?: number | null;
+  /** No filter bar: the rows and their axes only, for a narrow place. */
+  compact?: boolean;
+  /** Drawn as the turn runs: the time axis moves with the clock, new rows slide in and the list keeps to its end. */
+  live?: boolean;
 }) {
   const [folded, setFolded] = React.useState<Set<string>>(() => new Set());
   const [text, setText] = React.useState("");
@@ -149,7 +169,21 @@ export function Waterfall({
   const listRef = React.useRef<HTMLDivElement>(null);
   const flat = React.useMemo(() => flatten(collapseSingleAttempts(roots)), [roots]);
   const rows = React.useMemo(() => visibleRows(flat, folded, { text, errorsOnly }), [flat, folded, text, errorsOnly]);
-  const scale = timeScale(all, running, Date.now() * 1e6);
+  // A narrow place has room for fewer marks along the axes.
+  const marks = compact ? 3 : 5;
+  const moving = !!live && running;
+  const nowNs = useNowNs(moving ? LIVE_TICK_MS : 0);
+  const scale = timeScale(all, running, nowNs);
+  // Spans are stored when they finish, so the work in flight has no span yet:
+  // it is the stretch from the last finished span to now.
+  const lastEndNs = moving ? Math.max(scale.t0, ...all.map((s) => s.endNs || s.startNs)) : 0;
+  const tailLeft = moving ? Math.max(0, Math.min(100, ((lastEndNs - scale.t0) / scale.totalNs) * 100)) : 0;
+  // While it runs the list keeps to its newest row, until the reader scrolls away from the end.
+  const pinned = React.useRef(true);
+  React.useEffect(() => {
+    const el = listRef.current;
+    if (moving && el && pinned.current) el.scrollTop = el.scrollHeight;
+  }, [moving, rows.length]);
   const after = overrun(roots, all, scale);
   const errors = React.useMemo(() => all.filter(isErrorSpan).length, [all]);
   const totals = React.useMemo(() => phaseTotals(all), [all]);
@@ -193,7 +227,7 @@ export function Waterfall({
 
   return (
     <section
-      className={cn("ho-wf", height ? "ho-wf-sized" : null)}
+      className={cn("ho-wf", height ? "ho-wf-sized" : null, compact && "ho-wf-compact", moving && "ho-wf-live")}
       aria-label="Spans"
       ref={rootRef}
       style={
@@ -202,32 +236,38 @@ export function Waterfall({
           : undefined
       }
     >
-      <div className="ho-wf-bar-tools">
-        <SearchField placeholder="Filter spans" value={text} onChange={setText} onClear={() => setText("")} aria-label="Filter spans" />
-        <SegmentedControl
-          options={[
-            { id: "all", label: `All ${all.length}` },
-            { id: "errors", label: `Errors ${errors}` },
-          ]}
-          value={errorsOnly ? "errors" : "all"}
-          onChange={(id: string) => setErrorsOnly(id === "errors")}
-          sizing="content"
-        />
-        <span className="ho-spacer" />
-        {totals ? (
-          <span
-            className="ho-wf-legend ho-muted"
-            aria-label="How a model call's bar divides, with the time in each state"
-            title={`Over ${totals.calls} model call${totals.calls === 1 ? "" : "s"} that reported reasoning tokens. The wait is measured; thinking and answer are the rest of each call, divided by its tokens.`}
-          >
-            <span className="ho-wf-key ho-wf-phase-wait" /> wait <b className="ho-num">{fmtDurationMs(totals.waitMs)}</b>
-            <span className="ho-wf-key ho-wf-phase-think" /> thinking <b className="ho-num">{fmtDurationMs(totals.thinkMs)}</b>
-            <span className="ho-wf-key ho-wf-phase-out" /> answer <b className="ho-num">{fmtDurationMs(totals.outMs)}</b>
-          </span>
-        ) : null}
-        <IconButton codicon="expand-all" label="Expand all" onClick={() => setFolded(new Set())} />
-        <IconButton codicon="collapse-all" label="Collapse all" onClick={() => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId)))} />
-      </div>
+      {compact ? null : (
+        <div className="ho-wf-bar-tools">
+          <SearchField placeholder="Filter spans" value={text} onChange={setText} onClear={() => setText("")} aria-label="Filter spans" />
+          <SegmentedControl
+            options={[
+              { id: "all", label: `All ${all.length}` },
+              { id: "errors", label: `Errors ${errors}` },
+            ]}
+            value={errorsOnly ? "errors" : "all"}
+            onChange={(id: string) => setErrorsOnly(id === "errors")}
+            sizing="content"
+          />
+          <span className="ho-spacer" />
+          {totals ? (
+            <span
+              className="ho-wf-legend ho-muted"
+              aria-label="How a model call's bar divides, with the time in each state"
+              title={`Over ${totals.calls} model call${totals.calls === 1 ? "" : "s"} that reported reasoning tokens. The wait is measured; thinking and answer are the rest of each call, divided by its tokens.`}
+            >
+              <span className="ho-wf-key ho-wf-phase-wait" /> wait <b className="ho-num">{fmtDurationMs(totals.waitMs)}</b>
+              <span className="ho-wf-key ho-wf-phase-think" /> thinking <b className="ho-num">{fmtDurationMs(totals.thinkMs)}</b>
+              <span className="ho-wf-key ho-wf-phase-out" /> answer <b className="ho-num">{fmtDurationMs(totals.outMs)}</b>
+            </span>
+          ) : null}
+          <IconButton codicon="expand-all" label="Expand all" onClick={() => setFolded(new Set())} />
+          <IconButton
+            codicon="collapse-all"
+            label="Collapse all"
+            onClick={() => setFolded(new Set(all.filter((s) => s.children.length).map((s) => s.spanId)))}
+          />
+        </div>
+      )}
       {after ? (
         <p className="ho-wf-after">
           <span className="ho-wf-mark-key" aria-hidden="true" />
@@ -236,8 +276,18 @@ export function Waterfall({
           {fmtDurationMs(after.afterMs)} more.
         </p>
       ) : null}
-      <Axis scale={scale} />
-      <div className="ho-wf-rows" role="tree" aria-label="Span tree" ref={listRef} onKeyDown={onKeyDown}>
+      <Axis scale={scale} marks={marks} />
+      <div
+        className="ho-wf-rows"
+        role="tree"
+        aria-label="Span tree"
+        ref={listRef}
+        onKeyDown={onKeyDown}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        }}
+      >
         <div className={cn("ho-wf-rows-inner", contextFit === "panel" && "ho-wf-rows-tall")}>
           {context.length ? <ContextLayer lines={context} scale={scale} /> : null}
           {rows.length === 0 ? (
@@ -257,9 +307,28 @@ export function Waterfall({
               />
             ))
           )}
+          {moving ? (
+            <div
+              className="ho-row ho-wf-row ho-wf-tail"
+              role="status"
+              title="A span is stored when it finishes, so the step that is running now has no row yet. This is the time since the last one finished."
+            >
+              <span className="ho-wf-tree">
+                <span className="ho-wf-twisty" aria-hidden="true" />
+                <span className="ho-state-dot ho-state-running" aria-hidden="true" />
+                <span className="ho-wf-name">working</span>
+              </span>
+              <span className="ho-wf-time">
+                <span className="ho-wf-bar ho-wf-bar-open ho-wf-bar-tail" style={{ left: `${tailLeft}%`, width: `${100 - tailLeft}%` }} />
+                <span className="ho-wf-dur ho-wf-dur-over ho-num" style={{ right: 0 }}>
+                  {fmtDurationMs(Math.max(0, (nowNs - lastEndNs) / 1e6))}
+                </span>
+              </span>
+            </div>
+          ) : null}
         </div>
       </div>
-      {context.length ? <ContextAxis lines={context} scale={scale} unit={contextChart} ticks={axisTicks(scale.totalNs / 1e6)} /> : null}
+      {context.length ? <ContextAxis lines={context} scale={scale} unit={contextChart} ticks={axisTicks(scale.totalNs / 1e6, marks)} short={compact} /> : null}
     </section>
   );
 }

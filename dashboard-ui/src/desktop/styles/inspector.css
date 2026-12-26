@@ -380,8 +380,55 @@
   animation: ho-pulse 1.4s ease-in-out infinite;
 }
 
+/* A turn drawn as it runs: bars glide as the time axis stretches, a new row slides in. */
+.ho-wf-live .ho-wf-bar,
+.ho-wf-live .ho-wf-dur,
+.ho-wf-live .ho-wf-tick {
+  transition:
+    left 250ms linear,
+    right 250ms linear,
+    width 250ms linear;
+}
+
+.ho-wf-live .ho-wf-row {
+  animation: ho-wf-enter 320ms ease-out;
+}
+
+@keyframes ho-wf-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The step in flight: no span of its own until it finishes. */
+.ho-wf-tail {
+  cursor: default;
+  animation: none;
+}
+
+.ho-wf-tail .ho-wf-name {
+  color: var(--ho-text-3);
+  font-style: italic;
+}
+
+.ho-wf-bar-tail {
+  background: repeating-linear-gradient(-45deg, var(--ho-accent) 0 4px, transparent 4px 8px);
+  opacity: 0.7;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ho-wf-bar-open {
+    animation: none;
+  }
+
+  .ho-wf-live .ho-wf-bar,
+  .ho-wf-live .ho-wf-dur,
+  .ho-wf-live .ho-wf-tick {
+    transition: none;
+  }
+
+  .ho-wf-live .ho-wf-row {
     animation: none;
   }
 }

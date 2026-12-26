@@ -173,7 +173,7 @@ export function useSourceInfo(): SourceInfo {
 }
 
 /** One trace ready to draw, from the local store or a backend. Refreshes while the turn is still running. */
-export function useTraceDetail(source: string, traceId: string | null, row: TraceRow | null) {
+export function useTraceDetail(source: string, traceId: string | null, row: TraceRow | null, fastMs?: number) {
   const scope = useScope();
   const pollMs = usePollMs();
   const isLocal = source === LOCAL;
@@ -185,7 +185,8 @@ export function useTraceDetail(source: string, traceId: string | null, row: Trac
     enabled: !!traceId,
     staleTime: 0,
     retry: 1,
-    refetchInterval: (query) => (unfinished(query.state.data) ? pollMs : false),
+    // A view that draws the turn as it runs asks more often than the lists do.
+    refetchInterval: (query) => (unfinished(query.state.data) && pollMs ? Math.min(pollMs, fastMs ?? pollMs) : false),
   });
   let detail: TraceDetail | null = null;
   if (traceId) {
