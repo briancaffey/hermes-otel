@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.2.0...hermes-otel-v2.3.0) (2026-12-26)
+
+
+### Features
+
+* hide all MCP connection traffic, failed requests included ([#839](https://github.com/briancaffey/hermes-otel/issues/839)) ([4e1d322](https://github.com/briancaffey/hermes-otel/commit/4e1d3227f7d2ea0ba0b47b47c214963c151f0892))
+
 ## [2.2.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.1.1...hermes-otel-v2.2.0) (2026-12-26)
 
 
