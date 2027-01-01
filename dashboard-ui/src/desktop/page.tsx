@@ -12,8 +12,9 @@ import { AgentPicker } from "./agent-picker";
 import { refreshAll, useLiveStatus, useScope } from "./data";
 import { PLUGIN_ID } from "./host";
 import { RangePicker } from "./range-picker";
-import { $fullScreen, $heldAgent, $openTrace, $pageOpen, $paused, $prefs, showView, $view, VIEWS, type ViewId } from "./state";
+import { $fullScreen, $heldAgent, $openTrace, $pageOpen, $paused, $prefs, showView, $view, $watch, VIEWS, type ViewId } from "./state";
 import { IconButton, SourcePicker, StateDot } from "./ui";
+import { Theater } from "./theater";
 import { AboutView } from "./views/about";
 import { LiveView } from "./views/live";
 import { LogsView } from "./views/logs";
@@ -27,6 +28,7 @@ const RANGED: ViewId[] = ["live", "traces", "sessions", "metrics", "logs"];
 
 const VIEW: Record<ViewId, () => React.ReactNode> = {
   live: () => <LiveView />,
+  theater: () => <Theater />,
   traces: () => <TracesView />,
   sessions: () => <SessionsView />,
   metrics: () => <MetricsView />,
@@ -89,7 +91,7 @@ export function Page() {
   // A trace open full screen takes the page: the header and the tabs come back when it closes.
   const fullScreen = useValue($fullScreen);
   const openTrace = useValue($openTrace);
-  const full = fullScreen && !!openTrace;
+  const full = (fullScreen && !!openTrace) || view === "theater";
   // Another agent is another store: its views start empty instead of keeping the
   // last agent's rows on screen while they load, and a trace open from the last one closes.
   const scope = useScope().join("\u0000");
@@ -98,6 +100,7 @@ export function Page() {
     if (lastScope.current === scope) return;
     lastScope.current = scope;
     $openTrace.set(null);
+    $watch.set({ traceId: null, pinned: false, replay: false });
   }, [scope]);
 
   return (

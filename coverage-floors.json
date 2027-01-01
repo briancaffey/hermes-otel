@@ -39,6 +39,7 @@
   "hermes_otel/log_handler.py": 92,
   "hermes_otel/mcp_config.py": 100,
   "hermes_otel/modes.py": 98,
+  "hermes_otel/open_spans.py": 95,
   "hermes_otel/otlp_transport.py": 100,
   "hermes_otel/pipeline.py": 93,
   "hermes_otel/pipeline_env.py": 100,

@@ -67,6 +67,72 @@
   display: none;
 }
 
+/* ── running now ────────────────────────────────────────────────────────── */
+
+.ho-now {
+  display: grid;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--ho-line);
+}
+.ho-now-row {
+  --ho-now-tone: var(--ho-accent);
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-width: 0;
+  padding: 10px 16px;
+  border: 0;
+  background: color-mix(in oklab, var(--ho-now-tone) 9%, transparent);
+  color: var(--ho-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 400ms;
+}
+.ho-now-row:hover {
+  background: color-mix(in oklab, var(--ho-now-tone) 18%, transparent);
+}
+.ho-now-row[data-tone="tool"] {
+  --ho-now-tone: var(--otel-kind-tool);
+}
+.ho-now-row[data-tone="wait"] {
+  --ho-now-tone: var(--otel-kind-approval);
+}
+.ho-now-row[data-tone="agent"] {
+  --ho-now-tone: var(--otel-kind-subagent);
+}
+.ho-now-time {
+  min-width: 3.4em;
+  color: color-mix(in oklab, var(--ho-now-tone) 70%, var(--ho-text));
+  font-size: 14px;
+}
+.ho-now-main {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+.ho-now-doing {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 540;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ho-now-prompt {
+  overflow: hidden;
+  color: var(--ho-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ho-now-watch {
+  align-self: center;
+  padding: 3px 11px;
+  border: 1px solid var(--ho-line-strong);
+  border-radius: 999px;
+  font-size: 11px;
+}
+
 /* ── Live overview ──────────────────────────────────────────────────────── */
 
 .ho-live-top {

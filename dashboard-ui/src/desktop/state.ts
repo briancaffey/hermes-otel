@@ -13,6 +13,7 @@ import { holdAgent, openPage, persisted } from "./host";
 
 export const VIEWS = [
   { id: "live", label: "Live", codicon: "pulse" },
+  { id: "theater", label: "Theater", codicon: "play-circle" },
   { id: "traces", label: "Traces", codicon: "list-tree" },
   { id: "sessions", label: "Sessions", codicon: "comment-discussion" },
   { id: "metrics", label: "Metrics", codicon: "graph-line" },
@@ -142,10 +143,25 @@ $traceFilters.listen((f: TraceFilters) => setRange(f.lookback));
 $logFilters.listen((f: LogFilters) => setRange(f.lookback));
 $explorer.listen((e: ExplorerState) => setRange(e.range.hours));
 
+/**
+ * What the theater shows. Without a turn it finds one: the newest that runs,
+ * else the last that ran. `pinned` keeps it on that turn's chat; otherwise it
+ * goes on to whichever turn runs next. `replay` plays the turn from its start.
+ */
+export type Watch = { traceId: string | null; pinned: boolean; replay: boolean };
+export const $watch = atom<Watch>({ traceId: null, pinned: false, replay: false });
+
 // ── actions ────────────────────────────────────────────────────────────────
+
+/** The view the theater was opened from, which closing it goes back to. */
+let beforeTheater: ViewId = "live";
 
 export function showView(view: ViewId): void {
   if ($view.get() !== view) $openTrace.set(null);
+  if (view === "theater" && $view.get() !== "theater") {
+    beforeTheater = $view.get();
+    $watch.set({ traceId: null, pinned: false, replay: false });
+  }
   $view.set(view);
 }
 
@@ -153,6 +169,17 @@ export function showView(view: ViewId): void {
 export function goTo(view: ViewId): void {
   showView(view);
   openPage();
+}
+
+/** Put a turn on stage: a running one as it runs, a finished one from its start with `replay`. */
+export function watch(traceId: string, replay = false): void {
+  showView("theater");
+  $watch.set({ traceId, pinned: true, replay });
+}
+
+export function leaveTheater(): void {
+  if (document.fullscreenElement) void document.exitFullscreen();
+  showView(beforeTheater);
 }
 
 /** Open a trace in the inspector of the current view (Live and Traces both have one). */

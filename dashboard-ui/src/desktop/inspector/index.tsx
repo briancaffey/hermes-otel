@@ -17,8 +17,10 @@ import { cn, useValue } from "@hermes/plugin-sdk";
 
 import { flatten, type TraceRow, type TreeSpan } from "../../core/lib";
 
+import { LOCAL } from "../../core/params";
+
 import { useSourceInfo, useTraceDetail } from "../data";
-import { $fullScreen, $layout, setLayout } from "../state";
+import { $fullScreen, $layout, setLayout, watch } from "../state";
 import { Blank, Busy, Fault, IconButton, Resizer, useAtLeast, useNarrow } from "../ui";
 import { InspectorHeader } from "./header";
 import { SpanPanel } from "./span-panel";
@@ -120,7 +122,12 @@ export function TraceInspector({ traceId, row, source, onClose }: { traceId: str
 
   return (
     <div className={cn("ho-insp", narrow && "ho-insp-narrow", beside && "ho-insp-beside")} aria-label={`Trace ${detail.title}`} role="region" ref={rootRef}>
-      <InspectorHeader detail={detail} uiLabel={backend ? backend.name : null} onClose={onClose} />
+      <InspectorHeader
+        detail={detail}
+        uiLabel={backend ? backend.name : null}
+        onClose={onClose}
+        onWatch={source === LOCAL ? () => watch(traceId, !detail.partial) : undefined}
+      />
       {error ? <Fault error={error} onRetry={() => void refetch()} /> : null}
       {detail.all.length === 0 ? (
         loading ? (

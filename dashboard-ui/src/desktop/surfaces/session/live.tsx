@@ -9,7 +9,8 @@ import { LOCAL } from "../../../core/params";
 import { useTraceDetail } from "../../data";
 import { Waterfall } from "../../inspector/waterfall";
 import { turnState } from "../../rows";
-import { revealTrace } from "../../state";
+import { revealTrace, watch } from "../../state";
+import { openPage } from "../../host";
 import { Blank, Busy, Fault, IconButton, StateDot } from "../../ui";
 
 /** How often a running turn's spans are asked for. */
@@ -33,6 +34,10 @@ export function LiveTurn({ row }: { row: TraceRow }) {
   const running = loading ? row.partial : q.running;
   const elapsedMs = useElapsedMs(row.startNs, running);
   const open = () => revealTrace(row.traceId, LOCAL);
+  const stage = () => {
+    watch(row.traceId, !running);
+    openPage();
+  };
   const state = running ? "running" : turnState(row);
   const spans = detail?.all.length ?? 0;
   return (
@@ -45,6 +50,7 @@ export function LiveTurn({ row }: { row: TraceRow }) {
           {fmtInt(spans)} span{spans === 1 ? "" : "s"}
         </span>
         <span className="ho-spacer" />
+        <IconButton codicon="play-circle" label={running ? "Watch this turn in the theater" : "Replay this turn in the theater"} onClick={stage} />
         <IconButton codicon="link-external" label="Open this turn on the OpenTelemetry page" onClick={open} />
       </div>
       {error ? <Fault error={error} onRetry={() => void refetch()} /> : null}

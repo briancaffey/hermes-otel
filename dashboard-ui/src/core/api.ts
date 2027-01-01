@@ -13,6 +13,7 @@ import { backendParams, LOCAL, liveParams, LogFilters, logParams, TraceFilters, 
 import type { SourceStatus } from "./sources";
 import type { SettingsReport } from "./settings-lib";
 import type { AboutReport } from "./about";
+import type { StageSpan } from "./theater";
 
 export type ApiParams = URLSearchParams | Record<string, string | number | boolean | null | undefined>;
 /** A host's transport: GET a plugin route, answer the parsed JSON, throw on a failure. */
@@ -91,6 +92,11 @@ export function createClient(api: ApiFn) {
     },
     /** One live trace: `{trace, spans}`. */
     liveTrace: (traceId: string): Promise<any> => api(`/local/traces/${encodeURIComponent(traceId)}`),
+    /** Every span running at this moment: `{live, open, now_ns}` (the theater's list of running turns). */
+    localNow: (): Promise<{ live: boolean; open: StageSpan[]; now_ns: number }> => api("/local/now"),
+    /** One trace as it runs: what finished after `since`, what is running, and the cursor for the next call. */
+    theater: (traceId: string, since: number): Promise<{ live: boolean; spans: StageSpan[]; open: StageSpan[]; cursor: number; now_ns: number }> =>
+      api(`/local/theater/${encodeURIComponent(traceId)}`, { since }),
     /** Session aggregates from the local store: `{sessions, has_more}`. */
     liveSessions: (lookbackHours: number, limit: number): Promise<any> => api("/local/sessions", { lookback_hours: lookbackHours, limit }),
 

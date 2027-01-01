@@ -165,6 +165,35 @@ def _redact_attrs(attrs: Any, omit: frozenset = frozenset()) -> Optional[Dict[st
     return out
 
 
+def _span_id(span: Any) -> str:
+    return format(span.get_span_context().span_id, "016x")
+
+
+#: The conversation a model call was sent. It is on the finished span; a
+#: running one is described without it, because it can be megabytes that would
+#: be redacted and written again for every call while nobody reads them.
+_CONVERSATION_ATTRIBUTES = frozenset(
+    {
+        "input.value",
+        "gen_ai.input.messages",
+        "gen_ai.system_instructions",
+        "gen_ai.tool.definitions",
+    }
+)
+
+
+def serialize_open_span(span: Any, omit: frozenset = frozenset()) -> Dict[str, Any]:
+    """A span that has not ended, as the local store keeps it, redacted like a
+    finished one. Never cached: its attributes are still being set."""
+    out = _serialize_span(span)
+    if out["name"].startswith("chat "):
+        omit = omit | _CONVERSATION_ATTRIBUTES
+    attrs = _redact_attrs(out["attributes"], omit)
+    if attrs is not None:
+        out["attributes"] = attrs
+    return out
+
+
 def _redact_status(status: Any, omit: frozenset) -> Any:
     """*status* with its description redacted, or emptied when error text is
     omitted (the description is the same text as ``error.message``)."""
@@ -409,14 +438,28 @@ if _OTEL_AVAILABLE:
             return self._inner.export(strip_root_usage(spans))
 
     class _LocalStoreSpanProcessor(SpanProcessor):
-        """SpanProcessor that mirrors finished spans into the in-process LocalStore."""
+        """SpanProcessor that mirrors spans into the in-process LocalStore: what
+        is running now when they start, the finished span when they end."""
 
         def __init__(self, store: Any, omit: frozenset = frozenset()) -> None:
             self._store = store
             self._omit = omit
 
         def on_start(self, span: Any, parent_context: Any = None) -> None:  # noqa: D401
-            pass
+            try:
+                self._store.span_started(_span_id(span), functools.partial(self._build_open, span))
+            except Exception:  # pragma: no cover — never break span creation
+                pass
+
+        def on_drop(self, span: Any) -> None:
+            """The span ended and a filter kept it out: it is only no longer running."""
+            try:
+                self._store.span_ended(_span_id(span))
+            except Exception:  # pragma: no cover
+                pass
+
+        def _build_open(self, span: Any) -> Dict[str, Any]:
+            return serialize_open_span(span, self._omit)
 
         def _build(self, span: Any) -> Optional[Dict[str, Any]]:
             redacted = redact_span(span, self._omit)
@@ -429,6 +472,7 @@ if _OTEL_AVAILABLE:
                 # finished span is read-only, so building it later sees the
                 # same values.
                 self._store.add_span_deferred(functools.partial(self._build, span))
+                self._store.span_ended(_span_id(span))
                 if getattr(span, "parent", None) is None:
                     # A root span ending is the end of a turn. Commit now rather
                     # than on the writer thread's next tick: a one-shot process
@@ -474,9 +518,12 @@ if _OTEL_AVAILABLE:
             self._inner.on_start(span, parent_context=parent_context)
 
         def on_end(self, span: Any) -> None:
-            if self._pings and is_mcp_keepalive_ping(span):
-                return
-            if self._traffic and is_mcp_connection_traffic(span):
+            if (self._pings and is_mcp_keepalive_ping(span)) or (
+                self._traffic and is_mcp_connection_traffic(span)
+            ):
+                drop = getattr(self._inner, "on_drop", None)
+                if drop is not None:
+                    drop(span)
                 return
             self._inner.on_end(span)
 

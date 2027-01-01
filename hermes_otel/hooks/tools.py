@@ -18,6 +18,7 @@ from ._common import (
     _emit_event,
     _fail_open,
     _mark_truncated,
+    _preview_for,
     _preview_limit,
     _preview_marked,
     _resolve_session_id,
@@ -558,10 +559,15 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
         "gen_ai.tool.type": "function",
         **_call_id_attribute(tool_call_id, kwargs),
     }
-    preview, original = _preview_marked(tracer, "tool_input", serialize_full(args) or "{}")
+    # input.value is a display preview on one line; gen_ai.tool.call.arguments
+    # keeps the spaces inside its strings, which are the indentation of a patch.
+    arguments = serialize_full(args) or "{}"
+    preview, original = _preview_marked(tracer, "tool_input", arguments)
     if preview is not None:
         attributes["input.value"] = preview
-        attributes["gen_ai.tool.call.arguments"] = preview
+        attributes["gen_ai.tool.call.arguments"] = _preview_for(
+            tracer, "tool_input", arguments, layout=True
+        )
         _mark_truncated(attributes, "input", original)
     if tool_name.startswith("mcp_") and tracer.config.captures_full_prompts():
         serialized_args = serialize_full(args)
@@ -606,7 +612,7 @@ def on_pre_tool_call(tool_name: str, args: dict, task_id: str, **kwargs):
 
 
 def _result_json_preview(
-    tracer, result: Any, preview: str, original: Optional[int]
+    tracer, result: Any, original: Optional[int]
 ) -> Tuple[Optional[str], Optional[int]]:
     """``gen_ai.tool.call.result``: ``(json_text, original_chars when clipped)``.
 
@@ -618,14 +624,14 @@ def _result_json_preview(
     if isinstance(result, str) and not is_json(result):
         # The quotes and escapes count towards the limit too.
         limit = _preview_limit(tracer, "tool_output")
-        text: Optional[str] = preview
+        text: Optional[str] = _preview_for(tracer, "tool_output", result, layout=True)
         encoded = json.dumps(text, ensure_ascii=False)
         while text and len(encoded) > limit:
-            text = clip_redacted(text, len(text) * limit // len(encoded))
+            text = clip_redacted(text, len(text) * limit // len(encoded), layout=True)
             encoded = json.dumps(text, ensure_ascii=False)
             original = len(result)
         return (encoded if text else None), original
-    return _preview_marked(tracer, "tool_output", result_to_json(result))
+    return _preview_marked(tracer, "tool_output", result_to_json(result), layout=True)
 
 
 @_fail_open
@@ -740,7 +746,7 @@ def on_post_tool_call(tool_name: str, args: dict, result: str, task_id: str, **k
     if serialized_result is not None:
         attributes["gen_ai.tool.call.result"] = serialized_result
     elif preview is not None:
-        result_preview, result_original = _result_json_preview(tracer, result, preview, original)
+        result_preview, result_original = _result_json_preview(tracer, result, original)
         if result_preview is not None:
             attributes["gen_ai.tool.call.result"] = result_preview
             _mark_truncated(attributes, "result", result_original)

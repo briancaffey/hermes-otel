@@ -5,6 +5,7 @@
 import * as React from "react";
 import { SearchField, SegmentedControl, cn, useValue } from "@hermes/plugin-sdk";
 
+import { spanLabel } from "../../core/activity";
 import { axisTicks } from "../../core/charts";
 import { KIND_COLOR, collapseSingleAttempts, flatten, fmtDurationMs, kindOf, type TreeSpan } from "../../core/lib";
 
@@ -42,6 +43,8 @@ function Row({
   const { span, depth, hasKids, match } = row;
   const kind = kindOf(span.name, span._attrs);
   const error = isErrorSpan(span);
+  // A tool's row says what it was run on; that it is a tool is the dot's colour.
+  const said = React.useMemo(() => spanLabel({ name: span.name, attributes: span._attrs, status: isErrorSpan(span) ? "ERROR" : "OK" }), [span]);
   const bar = barOf(span, scale);
   const label = bar.open ? "running" : fmtDurationMs(span.durationMs);
   // The duration goes after the bar where there is room, before it where the
@@ -79,7 +82,10 @@ function Row({
           {hasKids ? <span className={cn("ho-twisty", !folded && "ho-twisty-open")} /> : null}
         </span>
         <span className="ho-kind-dot" style={{ background: KIND_COLOR[kind] }} aria-hidden="true" />
-        <span className="ho-wf-name ho-mono">{span.name}</span>
+        <span className="ho-wf-name ho-mono" title={said ? `${span.name}: ${said}` : span.name}>
+          {said ? span.name.replace(/^execute_tool /, "") : span.name}
+          {said ? <span className="ho-wf-said">{said}</span> : null}
+        </span>
         {span.note ? <span className="ho-muted ho-mono ho-wf-note">{span.note}</span> : null}
         {error ? <span className="ho-state-dot ho-state-error" role="img" aria-label="error" /> : null}
       </span>

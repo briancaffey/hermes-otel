@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 title: "Hermes Desktop"
-description: "The OpenTelemetry page in Hermes Desktop: live turns, trace search with a waterfall inspector, sessions, metrics, logs, setup and versions, plus a telemetry pane beside each chat."
+description: "The OpenTelemetry page in Hermes Desktop: live turns, a theater for watching a turn as it runs, trace search with a waterfall inspector, sessions, metrics, logs, setup and versions, plus a telemetry pane beside each chat."
 ---
 
 # Hermes Desktop
@@ -35,7 +35,8 @@ The header holds the source picker, a pause button that stops all refreshing, a 
 
 | View | What it shows |
 |---|---|
-| **Live** | The last hour: cost, tokens, turns, spans, errors, activity over time, spans by kind, and the newest turns, including a turn still running. |
+| **Live** | The last hour: cost, tokens, turns, spans, errors, activity over time, spans by kind, and the newest turns. Turns running now are listed at the top with what each is doing. |
+| **Theater** | One turn on the whole page, as it runs or replayed. See [The theater](#the-theater). |
 | **Traces** | One row per turn with model, span count, tokens and age. Filters: status, kind, tool, model, session, minimum duration, free text; on a backend also its query language, service and roots only. Filters apply as you type. A new turn never shifts the page you are reading. |
 | **Sessions** | One row per session with turns, tool calls, tokens, cost, wall time and errors. A session opens to its turns, oldest first. |
 | **Metrics** | A dashboard of the plugin's instruments from 15 minutes to 30 days, and an explorer for one instrument grouped by any attribute. |
@@ -54,6 +55,41 @@ The header holds the source picker, a pause button that stops all refreshing, a 
 ![The Setup view](/img/desktop/setup.png)
 
 ![The About view](/img/desktop/about.png)
+
+## The theater
+
+The theater shows one turn large enough to read from across a room: what the agent is doing now, what it is working on, and how the turn has gone so far. It is meant for watching a turn together, live or afterwards.
+
+![A turn in the theater: the edit the agent just made, the steps before it and the time line](/img/desktop/theater.png)
+
+- **The sentence** says what is happening in words: `Running python3 test_stats.py`, then `Ran python3 test_stats.py exit 1`. While the model thinks, the last result stays on screen. The agent's own words about the step stand under it.
+- **The screen** shows the thing itself: a command with its output, an edit as a diff, a file with line numbers, search results, a plan with its ticks, a question to a person, or the answer.
+- **The steps** list everything done so far. Press one to go back to it.
+- **The figures** count time, model calls, tool calls, errors, tokens, context and cost, and show where the time went.
+- **The time line** has a lane for the model, the tools, the person who was asked, and each subagent. Press it to go to that moment.
+
+Open it from the **Theater** tab, with **Watch** on a running turn in Live, from the play button of an open trace, or from the Telemetry pane beside a chat.
+
+**Which turn.** Opened from the tab, the theater follows the agent: it stays with a turn while it runs, leaves the ending up for a few seconds, and goes to the next one. When several turns run at once they are listed at the top; press one to watch it. A turn you chose yourself pins the theater to its chat (**This chat only**); press that label to follow all turns again.
+
+**Replay.** Every recorded turn in the local store can be played again at 1, 2, 4 or 8 times speed. What you see at a moment of a replay is what was known at that moment.
+
+| Key | Does |
+|---|---|
+| <kbd>Space</kbd> | Play or pause |
+| <kbd>←</kbd> <kbd>→</kbd> | The step before or after |
+| <kbd>L</kbd> | Back to now |
+| <kbd>F</kbd> | Full screen |
+| <kbd>Esc</kbd> | Close the theater |
+
+Good to know:
+
+- It reads the [local store](/configuration/local-store) only, because a backend receives a span when it ends and cannot say what is running.
+- It runs about a second behind, so that short steps are seen to start and end.
+- A running command shows its output when it returns, not line by line.
+- It shows what [content capture](/configuration/conversation-capture) recorded. Long tool results are cut at `tool_output_preview_max_chars` (or `preview_max_chars`); raise it to see more of them. A count is left out when the value it would come from was cut. With content capture off, the steps are named and nothing more.
+- If the process that runs a turn goes away, the theater says **Stopped reporting** within about 20 seconds.
+- Everyone who can see the screen sees the prompts, files and commands. Redaction applies as everywhere else.
 
 ## The trace inspector
 
@@ -86,7 +122,7 @@ The page follows the app's light theme too.
 ## Beside the chat
 
 - **Telemetry pane.** While a chat is open, the pane shows that chat's session: turns, tokens, cost, tool calls, errors, time, and its turns. If you close it, the command **OpenTelemetry: Show the Telemetry pane beside the chat** brings it back.
-  - **Live trace.** The pane's **Live trace** tab draws the chat's running turn as a waterfall while it runs. A span appears when it finishes, the time axis stretches with the clock, and a striped bar marks the step still running, which has no span until it ends. The spans are asked for once a second. When the turn ends it stays on screen until the next one runs. A new turn shows once its first span has finished. Select a span to open the turn on the page.
+  - **Live trace.** The pane's **Live trace** tab draws the chat's running turn as a waterfall while it runs. A span appears when it finishes ([the theater](#the-theater), which the button above the tab opens, also shows running ones), the time axis stretches with the clock, and a striped bar marks the step still running, which has no span until it ends. The spans are asked for once a second. When the turn ends it stays on screen until the next one runs. A new turn shows once its first span has finished. Select a span to open the turn on the page.
 - **Status-bar item.** Counts the turns of the last hour and the failed ones, and shows a running turn. Clicking it opens the page.
 - **Buttons in chat.** The agent can end an answer with a button that opens the page on what it found: a view, a time range, trace or log filters, one session, or one trace (full screen if asked). The plugin's bundled skill tells the agent how; you can ask for one ("give me a button to the failed turns this week"). The agent writes `::otel{view="traces" status="error" range="7d"}` as its own paragraph and Desktop draws the button in its place. Other surfaces show that text as written.
 - **Command palette.** Opens the page or a view, shows the current chat's session, pauses or resumes updates, refreshes, and opens the settings.
