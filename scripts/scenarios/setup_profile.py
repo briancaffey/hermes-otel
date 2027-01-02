@@ -128,7 +128,10 @@ def install_inbox(home: Path) -> None:
 
 
 def hermes_config(
-    home: Path, model: Dict[str, Any], approvals_timeout: int, vision: Optional[Dict[str, Any]]
+    home: Path,
+    model: Dict[str, Any],
+    approvals_timeout: int,
+    vision: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     cfg = read_yaml(home / "config.yaml")
     cfg["model"] = model
