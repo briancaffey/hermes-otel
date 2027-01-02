@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.4.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.3.0...hermes-otel-v2.4.0) (2027-01-02)
+
+
+### Features
+
+* **desktop:** add the theater, a full-screen view of a running turn ([#848](https://github.com/briancaffey/hermes-otel/issues/848)) ([aea268f](https://github.com/briancaffey/hermes-otel/commit/aea268f7b499b44df6b476cdec41ea19156c560f)), refs [#847](https://github.com/briancaffey/hermes-otel/issues/847)
+
+
+### Bug Fixes
+
+* **deps:** take every open dependency update and clear the security findings ([#849](https://github.com/briancaffey/hermes-otel/issues/849)) ([ac87565](https://github.com/briancaffey/hermes-otel/commit/ac875651d776a40f85f3f5cbc8e00e562e9cf32f))
+* **vision:** keep image calls inside the turn they belong to ([#852](https://github.com/briancaffey/hermes-otel/issues/852)) ([d533353](https://github.com/briancaffey/hermes-otel/commit/d53335399c0205ad84825351859ba572345ea77a))
+
 ## [2.3.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.2.0...hermes-otel-v2.3.0) (2026-12-26)
 
 
