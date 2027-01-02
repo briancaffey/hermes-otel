@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 from parity.model import Export, Span, canon
+from parity.probes import API_KEY_PROBE, PASSWORD_PROBE
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "parity" / "fixtures"
@@ -50,8 +51,6 @@ REPORTS = REPO / "parity" / "reports"
 PASS, FAIL, SKIPPED = "pass", "fail", "skipped"
 
 #: The made-up credentials the ``secret-in-prompt`` scenario sends.
-API_KEY_PROBE = "sk-test-CMPFAKE1234567890abcdefghijklmnop"
-PASSWORD_PROBE = "hunter2-cmp-fake"
 SECRET_SCENARIO = "secret-in-prompt"
 TTFC_METRIC = "gen_ai_client_operation_time_to_first_chunk"
 SESSION_SPAN = "invoke_agent hermes.session"
@@ -947,14 +946,24 @@ def coverage_compaction_compared(ours: Export, relay: Export) -> Outcome:
     "An MCP tool call is recorded by both sides",
 )
 def coverage_mcp_compared(ours: Export, relay: Export) -> Outcome:
-    mcp = [s for s in ours.spans if role(s) == "tool" and tool_name(s).startswith("mcp_")]
-    if not mcp:
-        return skipped("no MCP scenario in parity/scenarios.json yet; no MCP tool span to compare")
-    relay_mcp = [s for s in relay.spans if role(s) == "tool" and tool_name(s).startswith("mcp_")]
-    obs = dict(ours=len(mcp), relay=len(relay_mcp))
-    if relay_mcp:
-        return passed(f"{len(mcp)} MCP tool spans (Relay {len(relay_mcp)})", **obs)
-    return failed(f"{len(mcp)} MCP tool spans, Relay none", **obs)
+    o, r = _both_sides(ours, relay, "mcp-tool")
+    if not o and not r:
+        return skipped("no MCP scenario in this export (not run, or known broken)")
+
+    def read_file_calls(spans: Iterable[Span]) -> List[Span]:
+        return [
+            s
+            for s in spans
+            if role(s) == "tool" and tool_name(s).startswith("mcp_") and "read_file" in tool_name(s)
+        ]
+
+    mcp, relay_mcp = read_file_calls(o), read_file_calls(r)
+    obs = dict(ours_spans=len(o), relay_spans=len(r), ours=len(mcp), relay=len(relay_mcp))
+    if not o or not r:
+        return failed("only one side recorded the MCP scenario", **obs)
+    if not mcp or not relay_mcp:
+        return failed("the MCP read_file tool span is missing on one side", **obs)
+    return passed(f"{len(mcp)} MCP tool spans (Relay {len(relay_mcp)})", **obs)
 
 
 # ── sub-agents (#734) ───────────────────────────────────────────────────
@@ -1477,6 +1486,8 @@ def measures(ours: Export, relay: Export) -> Dict[str, Any]:
             "log_kinds": len(exp.log_counts),
             "metric_families": len(exp.metrics),
             "secrets_found": text.count(API_KEY_PROBE) + text.count(PASSWORD_PROBE),
+            "full_spans": len(exp.full_spans),
+            "full_log_records": len(exp.full_logs),
         }
 
     def per_scenario(exp: Export) -> Dict[str, Dict[str, int]]:

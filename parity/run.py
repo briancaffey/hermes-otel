@@ -5,7 +5,7 @@
 
 X defaults to ``$PARITY_DIR`` or ``.parity/`` (home in X/home, turns run in
 X/work). ``--quick`` runs the eight scenarios listed under ``quick`` in
-``parity/scenarios.json``; the default is all 28. Every prompt gets
+``parity/scenarios.json``; the default is all 30. Every prompt gets
 `` [CMP-<id>-<token>]`` appended (``-t<n>`` for multi-turn scenarios, ``-s<n>``
 for concurrent gateway sessions) so both instrumentations' records of a turn
 can be paired. One record per turn is appended to X/manifest.json; scenarios
@@ -18,7 +18,8 @@ Modes, adapted from scripts/scenarios/run.py to a HERMES_HOME instead of a
 profile: cli (``chat -Q --yolo -q``), oneshot (``-z``), resume (``chat -r``),
 gateway (a foreground ``gateway run`` with the API server on a private
 loopback port and a throwaway key; ``POST /v1/runs``), cron (``cron create``
-/ ``cron run`` / ``cron rm``). A scenario's ``config_overlay`` is appended to
+/ ``cron run`` / ``cron rm``), kanban (one card on a scenario-private board).
+A scenario's ``config_overlay`` is appended to
 config.yaml and the file is restored byte for byte afterwards; the home's
 gateway is stopped around any config change so the next turn starts fresh.
 
@@ -107,15 +108,20 @@ class Exp:
         self.work = self.x / "work"
         self.runs = self.x / "runs"
         self.manifest_path = self.x / "manifest.json"
-        self.env = dict(os.environ, HERMES_HOME=str(self.home))
-        for var in (
-            "HERMES_KANBAN_TASK",
-            "VIRTUAL_ENV",
-            "PYTHONHOME",
-            "PYTHONPATH",
-            "UV_PROJECT_ENVIRONMENT",
-        ):
-            self.env.pop(var, None)
+        self.env = dict(
+            os.environ,
+            HERMES_HOME=str(self.home),
+            TERMINAL_CWD=str(self.work),
+            MESSAGING_CWD=str(self.work),
+        )
+        for var in list(self.env):
+            if var.startswith("HERMES_KANBAN_") or var in (
+                "VIRTUAL_ENV",
+                "PYTHONHOME",
+                "PYTHONPATH",
+                "UV_PROJECT_ENVIRONMENT",
+            ):
+                self.env.pop(var, None)
         tok_file = self.x / "run_token"
         if args.fresh and tok_file.exists():
             old = tok_file.read_text(encoding="utf-8").strip()
@@ -438,7 +444,11 @@ def marker(exp: Exp, sid: str, suffix: str = "") -> str:
 
 
 def tagged(text: str, mark: str, big: str) -> str:
-    return text.replace("{{BIG_TEXT}}", big) + f" [{mark}]"
+    from parity.probes import API_KEY_PROBE
+
+    return (
+        text.replace("{{BIG_TEXT}}", big).replace("{{API_KEY_PROBE}}", API_KEY_PROBE) + f" [{mark}]"
+    )
 
 
 def base_rec(exp: Exp, s: Dict[str, Any], mark: str, prompt: str, attempt: int) -> Dict[str, Any]:
@@ -642,6 +652,156 @@ def run_cron(exp: Exp, s: Dict[str, Any], out: Path, big: str, attempt: int) -> 
     return [finish(rec, t0, time.time())]
 
 
+KANBAN_TERMINAL = {"done", "blocked", "archived"}
+
+
+def kanban_status(db: Path, ids: set) -> Dict[str, str]:
+    """Read only the requested cards from a scratch kanban database."""
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            rows = con.execute("select id, status from tasks").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return {}
+    return {row[0]: row[1] for row in rows if row[0] in ids}
+
+
+def _kanban_card(proc: subprocess.CompletedProcess) -> Dict[str, Any]:
+    start = proc.stdout.find("{")
+    if start < 0:
+        return {}
+    try:
+        card, _ = json.JSONDecoder().raw_decode(proc.stdout[start:])
+    except ValueError:
+        return {}
+    return card if isinstance(card, dict) else {}
+
+
+def run_kanban(exp: Exp, s: Dict[str, Any], out: Path, big: str, attempt: int) -> List[Dict]:
+    """Dispatch one card on a board private to this scenario (#754)."""
+    mark = marker(exp, s["id"])
+    prompt = tagged(s["prompt"], mark, big)
+    rec = base_rec(exp, s, mark, prompt, attempt)
+    rec["turn"] = 1
+    board = out / f"kanban-{mark}-{secrets.token_hex(3)}.board"
+    workspaces = board / "ws"
+    kanban_home = board / "home"
+    attachments = board / "attachments"
+    for directory in (workspaces, kanban_home, attachments):
+        directory.mkdir(parents=True, exist_ok=True)
+    db = board / "kanban.db"
+    env = {k: v for k, v in exp.env.items() if not k.startswith("HERMES_KANBAN_")}
+    env.update(
+        HERMES_KANBAN_DB=str(db),
+        HERMES_KANBAN_WORKSPACES_ROOT=str(workspaces),
+        HERMES_KANBAN_HOME=str(kanban_home),
+        HERMES_KANBAN_ATTACHMENTS_ROOT=str(attachments),
+        TERMINAL_CWD=str(exp.work),
+        MESSAGING_CWD=str(exp.work),
+    )
+
+    def hermes(args: List[str], timeout: float = 120) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["hermes", *args],
+            env=env,
+            cwd=str(exp.work),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=timeout,
+        )
+
+    t0 = time.time()
+    init = hermes(["kanban", "init"])
+    (out / "kanban_init.txt").write_text(
+        init.stdout + "\n--- stderr ---\n" + init.stderr, encoding="utf-8"
+    )
+    if init.returncode:
+        rec.update(exit_code=init.returncode, timed_out=False, error="kanban init failed")
+        return [finish(rec, t0, time.time())]
+
+    timeout = float(s.get("turn_timeout") or TURN_TIMEOUT)
+    create = hermes(
+        [
+            "kanban",
+            "create",
+            "--assignee",
+            "default",
+            "--max-retries",
+            "1",
+            "--max-runtime",
+            f"{max(1, int(timeout))}s",
+            "--json",
+            "--body",
+            prompt,
+            f"scenario {mark}",
+        ]
+    )
+    (out / "kanban_create.txt").write_text(
+        create.stdout + "\n--- stderr ---\n" + create.stderr, encoding="utf-8"
+    )
+    card = _kanban_card(create)
+    task = card.get("id")
+    rec["kanban_task"] = task
+    if create.returncode or not task:
+        rec.update(
+            exit_code=create.returncode or 1,
+            timed_out=False,
+            error="kanban create returned no task id",
+        )
+        return [finish(rec, t0, time.time())]
+
+    deadline = t0 + timeout
+    status: Dict[str, str] = {}
+    passes = 0
+    dispatch: Optional[subprocess.CompletedProcess] = None
+    while time.time() < deadline:
+        passes += 1
+        try:
+            dispatch = hermes(
+                ["kanban", "dispatch", "--json"], timeout=max(1, deadline - time.time())
+            )
+        except subprocess.TimeoutExpired:
+            break
+        with (out / "kanban_dispatch.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"stdout": dispatch.stdout, "stderr": dispatch.stderr}) + "\n")
+        status = kanban_status(db, {task})
+        if status.get(task) in KANBAN_TERMINAL:
+            break
+        time.sleep(2)
+    state = status.get(task, "missing")
+    timed_out = state not in KANBAN_TERMINAL
+    if timed_out:
+        # The card's max-runtime makes the dispatcher terminate its worker. Release
+        # the claim and block the card too, so a late status cannot re-dispatch it.
+        for args in (
+            ["kanban", "reclaim", task, "--reason", "parity scenario timeout"],
+            ["kanban", "block", task, "parity scenario timeout"],
+        ):
+            try:
+                hermes(args, timeout=30)
+            except subprocess.TimeoutExpired:
+                pass
+        status = kanban_status(db, {task})
+        state = status.get(task, state)
+    session_for = getattr(exp, "session_for", None)
+    info = session_for(mark) if session_for else {}
+    rec.update(
+        session_id=(info or {}).get("id"),
+        final_answer=(info or {}).get("answer") or "",
+        kanban_status=state,
+        exit_code=0 if state == "done" else (dispatch.returncode if dispatch else 1) or 1,
+        timed_out=timed_out or state not in KANBAN_TERMINAL,
+        dispatch_passes=passes,
+    )
+    if state != "done" and not rec.get("error"):
+        rec["error"] = f"kanban card ended {state}"
+    return [finish(rec, t0, time.time())]
+
+
 class ConfigOverlay:
     """Append a YAML block to config.yaml; put the file back byte for byte after."""
 
@@ -698,6 +858,7 @@ def run_scenario(exp: Exp, s: Dict[str, Any], big: str) -> None:
         "resume": run_cli_like,
         "gateway": run_gateway,
         "cron": run_cron,
+        "kanban": run_kanban,
     }[s["mode"]]
     # ``fallback_overlay``: a second config to try when the first one did not
     # produce what ``expect_compaction`` asks for.

@@ -170,11 +170,11 @@ The `session` variant's two failures (`tree.depth_match`, `tree.span_count_per_t
 How to read the failures:
 
 - `live.turn_cards_match_backend`: one OpenObserve row named no model where the local store named one. The row was a session span opened by an auxiliary call with no turn open. Commit `f100fa8` now gives such spans the call's model; the run was recorded before it. `ui.compat_table_all_pass` fails because it includes that row.
-- `skipped`: the run could not evaluate the check. The Observed column gives the reason (no MCP scenario yet, or the check needs a variant).
+- `skipped`: the run could not evaluate the check. The Observed column gives the reason (no MCP tool span in the recorded export, or the check needs a variant).
 
 ### Measured
 
-Per side, over every scored scenario of the full run. The 1.35 columns come from an earlier recording with fewer scenarios: compare columns within a run, not across runs. `secrets_found` counts the test API key and password from the `secret-in-prompt` scenario anywhere in the export.
+Per side, over every scored scenario of the full run. The 1.35 columns come from an earlier recording with fewer scenarios: compare columns within a run, not across runs. `secrets_found` counts the test API key and password from the `secret-in-prompt` scenario anywhere in the export, including Relay's separate `full` projection. New reports also record `full_spans` and `full_log_records` for that projection. The committed table and scenario list predate those measurements and the MCP/kanban scenarios.
 
 [//]: # (generated:parity-measures:start)
 
@@ -266,7 +266,7 @@ Where the two exports differ on purpose, or because one side cannot see what the
 - **Metrics.** Relay sends one metric family, `gen_ai.client.operation.time_to_first_chunk`. hermes-otel sends it with the same labels. It defines 38 instruments in all, 34 of them recorded by default, plus 5 opt-in host metrics. See the [metrics reference](/reference/metrics) for the groups and how to turn them off.
 - **Logs.** Hermes's own Python log lines, each with its turn's trace id, and structured events (`logs.events: true`). See [Logs and events](/configuration/logs).
 - **A sub-agent's model calls.** Relay records the child's session and turn only. hermes-otel records the child's whole subtree and sums it on the child's session span (`hermes.subagent.usage.*`).
-- **Redaction by default.** Span attributes, log bodies and the local store pass through Hermes's redactor and a pass for `password=` pairs. Relay's `pii_redaction` component was not configured in the harness, so this compares defaults. See [Privacy](/configuration/privacy).
+- **Redaction by default.** Span attributes, log bodies and the local store pass through Hermes's redactor and a pass for `password=` pairs. Relay's `pii_redaction` component was not configured in the recorded run, so the table compares defaults. The current harness enables export-only Relay redaction for the fake API-key and password canaries, but no committed live report has measured that configuration yet. See [Privacy](/configuration/privacy).
 - **Approval and skill spans:** `hermes.approval <pattern>` and `hermes.skill <name>`. Relay records these as attributes or a mark.
 - **A status on every span.** Relay leaves session, turn and logical-call spans `UNSET`.
 - **Roll-ups.** The turn and session spans carry the turn's token and cost totals.
@@ -512,7 +512,7 @@ Limits:
 You need the local Phoenix and OpenObserve compose stacks, `hermes` on the `PATH` and an NVIDIA API key (see [parity harness](/development/parity)):
 
 ```bash
-make parity-run                 # all 28 scenarios through one Hermes, both instrumentations on
+make parity-run                 # all 30 scenarios through one Hermes, both instrumentations on
 make parity-report              # score the export; writes parity/reports/<date>-<sha>.json and .md
 make parity-run VARIANT=session && make parity-report VARIANT=session   # trace_scope: session
 make parity-run VARIANT=chunks  && make parity-report VARIANT=chunks    # logs.events.stream_chunks
@@ -524,7 +524,7 @@ A run takes about fifteen minutes of model calls. Each scenario runs once, so nu
 
 ## Not covered
 
-- No scenario uses an MCP tool or the kanban board.
-- Relay's `full` endpoint type, its `pii_redaction` component and its ATOF and ATIF outputs were not run.
+- No committed live report yet covers the new MCP and kanban scenarios or Relay's `full` endpoint and `pii_redaction` configuration. Unit tests cover their wiring, not live model or backend behavior.
+- Relay's ATIF output remains unrun.
 - One model on one provider.
 - The first comparison, made with hermes-otel 1.34 and 1.35, is in [`experiments/nemo-relay`](https://github.com/briancaffey/hermes-otel/tree/main/experiments/nemo-relay).

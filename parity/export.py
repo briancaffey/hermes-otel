@@ -16,8 +16,10 @@ last turn, so the export waits until ``--settle`` seconds (default 90) have
 passed since the last turn ended. Phoenix
 projects keep every earlier run, so its spans are filtered to that window too.
 Writes ``data/oo_traces_<arm>.json``, ``oo_logs_<arm>.json``,
-``oo_metrics_<arm>.json``, ``phoenix_<arm>.json``, ``export_summary.json`` and a
-copy of ``parity_meta.json``. Credentials come from the scratch home's ``.env``.
+``oo_metrics_<arm>.json``, ``phoenix_<arm>.json``, Relay's separate
+``oo_traces_nemorelay_full.json`` / ``oo_logs_nemorelay_full.json`` (#754),
+``export_summary.json`` and a copy of ``parity_meta.json``. Credentials come
+from the scratch home's ``.env``.
 
 Changes from ``experiments/nemo-relay/export_data.py``: the window filter on
 Phoenix (that script took a project's whole history), metrics by the configured
@@ -45,7 +47,11 @@ REPO = Path(__file__).resolve().parents[1]
 OO = "http://localhost:5080"
 PHOENIX = "http://localhost:6006"
 DEFAULT_PROJECTS = {"hermesotel": "parity-hermes-otel", "nemorelay": "parity-nemo-relay"}
-DEFAULT_STREAMS = {"hermesotel": "parity_hermesotel", "nemorelay": "parity_nemorelay"}
+DEFAULT_STREAMS = {
+    "hermesotel": "parity_hermesotel",
+    "nemorelay": "parity_nemorelay",
+    "nemorelay_full": "parity_nemorelay_full",
+}
 WINDOW_MARGIN_S = 15
 
 
@@ -172,6 +178,19 @@ def main() -> int:
         px = phoenix_spans(projects[arm], start_us)
         (data / f"phoenix_{arm}.json").write_text(json.dumps(px), encoding="utf-8")
         summary[arm] = {"oo_spans": len(traces), "oo_logs": len(logs), "phoenix_spans": len(px)}
+
+    # Relay's `full` projection has its own stream and service (#754). Older
+    # experiment metadata has no full stream, so those exports remain readable.
+    full_stream = streams.get("nemorelay_full")
+    if full_stream:
+        full_traces = oo_search("traces", f'SELECT * FROM "{full_stream}"', start_us, end_us, auth)
+        full_logs = oo_search("logs", f'SELECT * FROM "{full_stream}"', start_us, end_us, auth)
+        (data / "oo_traces_nemorelay_full.json").write_text(
+            json.dumps(full_traces), encoding="utf-8"
+        )
+        (data / "oo_logs_nemorelay_full.json").write_text(json.dumps(full_logs), encoding="utf-8")
+        summary["nemorelay"]["full_oo_spans"] = len(full_traces)
+        summary["nemorelay"]["full_oo_logs"] = len(full_logs)
 
     # Metrics: OpenObserve keeps one stream per metric; split by service.name.
     ours_services = [

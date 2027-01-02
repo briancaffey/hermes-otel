@@ -66,7 +66,7 @@ scenarios-full:
 # the scenarios through one Hermes with an NVIDIA-hosted model (the key is read
 # from PARITY_ENV, the NVIDIA_API_KEY line only), and exports both sides from
 # the local Phoenix (:6006) and OpenObserve (:5080) compose stacks. QUICK=1 runs
-# the eight-scenario subset (a few minutes); the default is all 28 (~15 min).
+# the eight-scenario subset (a few minutes); the default is all 30 (~15 min).
 # VARIANT=session (trace_scope: session) or VARIANT=chunks (stream-chunk log
 # events) runs the four `variant_scenarios` in their own directory,
 # .parity-<variant>/, so the [session] / [opt-in] checks are scored; pass the

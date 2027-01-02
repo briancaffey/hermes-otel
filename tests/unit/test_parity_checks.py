@@ -68,7 +68,7 @@ BASELINE = {
     "tokens.per_scenario_ge_relay": ("pass", "tokens >= Relay's in all 13 scenarios (11 equal)"),
     "coverage.approval_compared": ("skipped", "no approval scenario in this export"),
     "coverage.compaction_compared": ("skipped", "no compaction scenario in this export"),
-    "coverage.mcp_compared": ("skipped", "no MCP scenario in parity/scenarios.json yet"),
+    "coverage.mcp_compared": ("skipped", "no MCP scenario in this export"),
     "subagent.child_session_span": ("fail", "0 child session spans against Relay's 4"),
     "subagent.model_calls_complete": ("pass", "7 model calls under 3 sub-agents (Relay 0)"),
     "subagent.tokens_ge_relay": ("pass", "101578 tokens (Relay 50720)"),
@@ -216,8 +216,9 @@ def test_known_broken_scenarios_come_from_scenarios_json():
     assert all(reason for reason in broken.values())
     assert set(load_fixture(FIXTURE)[0].meta["known_broken"]) == set(BROKEN)
     data = json.loads((REPO / "parity" / "scenarios.json").read_text(encoding="utf-8"))
-    assert len(data["scenarios"]) == 28
+    assert len(data["scenarios"]) == 30
     ids = {s["id"] for s in data["scenarios"]}
+    assert {"mcp-tool", "kanban"} <= ids
     assert set(data["quick"]) <= ids and len(data["quick"]) == 8
 
 
@@ -379,6 +380,43 @@ def test_load_live_needs_an_export(tmp_path):
         load_live(tmp_path)
 
 
+def test_load_live_includes_relay_full_projection_and_pii_probe_counts(tmp_path):
+    exp = _write_live(tmp_path)
+    data = exp / "data"
+    rows = json.loads((FIXTURE / "nemorelay.oo_traces.json").read_text(encoding="utf-8"))
+    row = dict(next(r for r in rows if r.get("_scenario") == "plain-chat"))
+    row.pop("_scenario", None)
+    row.update(trace_id="a" * 32, span_id="b" * 16, operation_name="hermes.session")
+    row["nemo_relay_model_name"] = "test-model"
+    (data / "oo_traces_nemorelay_full.json").write_text(json.dumps([row]), encoding="utf-8")
+    (data / "oo_logs_nemorelay_full.json").write_text(
+        json.dumps(
+            [
+                {
+                    "event_name": "skill.load",
+                    "trace_id": row["trace_id"],
+                    "body": checks.API_KEY_PROBE + " " + checks.PASSWORD_PROBE,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    ours, relay = load_live(exp)
+    assert hasattr(relay, "full_spans")
+    assert len(relay.full_spans) == 1
+    assert relay.full_spans[0].scenario == "plain-chat"
+    assert len(relay.full_logs) == 1
+    measured = checks.measures(ours, relay)
+    assert measured["relay"]["full_spans"] == 1
+    assert measured["relay"]["full_log_records"] == 1
+    relay.full_spans.clear()
+    relay.full_logs.clear()
+    without_full = checks.measures(ours, relay)
+    assert measured["relay"]["secrets_found"] - without_full["relay"]["secrets_found"] == 2
+    assert "pii_secrets_found" not in measured["relay"]
+
+
 def test_from_sdk_spans_with_plugin_spans(inmemory_otel_setup):
     from hermes_otel.hooks import (
         on_post_api_request,
@@ -522,7 +560,7 @@ def _scenarios(relay: bool, session_scope: bool = False) -> dict:
         "approval-deny": [_session(r, "api_server", [_turn(r, [_logical(r)] + ([] if r else [_approval("deny")]) + [_logical(r)])])],
         "approval-once": [_session(r, "api_server", [_turn(r, [_logical(r)] + ([] if r else [_approval("once")]) + [_tool("terminal"), _logical(r)])])],
         "compaction": [_session(r, "cli", [_turn(r, [_logical(r), _tool("terminal"), _logical(r, "auxiliary:compression"), _logical(r)])])],
-        "mcp-tool": [_session(r, "cli", [_turn(r, [_logical(r), _tool("mcp_files_read"), _logical(r)])])],
+        "mcp-tool": [_session(r, "cli", [_turn(r, [_logical(r), _tool("mcp__parity__read_file"), _logical(r)])])],
     }  # fmt: skip
 
 
@@ -746,3 +784,44 @@ def test_edges_of_a_rotated_session_relay_split_off_are_not_wanted():
     got = checks.run_check("tree.names_match", ours, relay)
     assert got.status == checks.PASS, got.reason
     assert got.observed["relay_turnless_traces"] == 1
+
+
+def _mcp_export(side, spans):
+    from parity.model import Export
+
+    return Export(side=side, source="memory", spans=spans)
+
+
+def _mcp_span(span_id, scenario, tool=True):
+    from parity.model import Span
+
+    return Span(
+        span_id=span_id,
+        trace_id="trace-" + span_id,
+        name="execute_tool mcp__parity__read_file" if tool else "hermes.turn",
+        scenario=scenario,
+    )
+
+
+def test_mcp_check_passes_only_when_both_sides_record_the_scenario_tool():
+    ours = _mcp_export("hermes-otel", [_mcp_span("o", "mcp-tool")])
+    relay = _mcp_export("relay", [_mcp_span("r", "mcp-tool")])
+    result = checks.run_check("coverage.mcp_compared", ours, relay)
+    assert result.status == checks.PASS, result.reason
+
+
+def test_mcp_check_fails_when_the_scenario_has_no_tool_span():
+    ours = _mcp_export("hermes-otel", [_mcp_span("o", "mcp-tool", tool=False)])
+    relay = _mcp_export("relay", [_mcp_span("r", "mcp-tool")])
+    result = checks.run_check("coverage.mcp_compared", ours, relay)
+    assert result.status == checks.FAIL, result.reason
+
+
+def test_mcp_check_ignores_tool_spans_from_other_scenarios():
+    ours = _mcp_export(
+        "hermes-otel",
+        [_mcp_span("o", "mcp-tool", tool=False), _mcp_span("other", "plain-chat")],
+    )
+    relay = _mcp_export("relay", [_mcp_span("r", "mcp-tool")])
+    result = checks.run_check("coverage.mcp_compared", ours, relay)
+    assert result.status == checks.FAIL, result.reason
