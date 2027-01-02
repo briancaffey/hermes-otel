@@ -28,7 +28,9 @@ def register(ctx):
     tracer.init()
     on_unload = getattr(ctx, "on_unload", None)
     if callable(on_unload):
-        on_unload(tracer.shutdown)
+        # release(), not shutdown(): a reload that finds a turn running keeps
+        # the tracer for the registration that follows.
+        on_unload(tracer.release)
 
     if not tracer.is_enabled:
         # Nothing is written (2.0 ``mode: read_only`` everywhere, or no

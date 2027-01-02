@@ -258,7 +258,7 @@ class TestStreamHookRegistration:
             def init(self):
                 return True
 
-            def shutdown(self):
+            def release(self):
                 pass
 
         monkeypatch.setattr("hermes_otel.tracer.tracer_for_home", lambda: _T())
