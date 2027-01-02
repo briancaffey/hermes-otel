@@ -54,7 +54,7 @@ hermes plugins install briancaffey/hermes-otel/hermes_otel --enable
 |---|---|
 | 插件目录 | `hermes plugins update hermes_otel`。只有插件目录固定的版本变化时才会更新。 |
 | 仓库 | `hermes plugins install briancaffey/hermes-otel/hermes_otel --force`，然后 `hermes plugins enable hermes_otel`（`--force` 重装后插件处于禁用状态）。`hermes plugins update` 不支持从仓库安装的插件。 |
-| pip | 修改归档 URL 中的发布版本，然后重新构建镜像。 |
+| pip | 修改固定的版本（或归档 URL 中的发布版本），然后重新构建镜像。 |
 
 :::warning 重装会替换插件目录
 你放在 `~/.hermes/plugins/hermes_otel/` 中的任何文件都会被删除。插件本身只在其中写入 `debug.log`（开启 `HERMES_OTEL_DEBUG` 时），因此重新安装也会删除调试日志。配置文件是 `$HERMES_HOME/hermes_otel.yaml`，本地存储是 `$HERMES_HOME/hermes_otel_local.db`。如果插件目录中还有旧的 `config.yaml`，请先移出：
@@ -78,15 +78,36 @@ git clone https://github.com/briancaffey/hermes-otel.git ~/git/hermes-otel
 ln -s ~/git/hermes-otel/hermes_otel ~/.hermes/plugins/hermes_otel
 ```
 
-## 通过 pip 安装（容器镜像） {#pip}
+## 通过 pip 安装（PyPI、容器镜像） {#pip}
 
-该包会注册到 Hermes 的 `hermes_agent.plugins` entry point 组。只要安装到 Hermes 的 Python 中，Hermes 就能找到它。这适用于根文件系统只读的镜像。该包未发布到 PyPI；请安装发布归档。官方镜像的 venv 中没有 pip 或 uv，因此需要复制 uv：
+该包会注册到 Hermes 的 `hermes_agent.plugins` entry point 组。只要安装到 Hermes 的 Python 中，Hermes 就能找到它。这适用于根文件系统只读的镜像和内部 PyPI 镜像源。
+
+从 PyPI 安装（装入 Hermes venv）：
+
+```bash
+<hermes venv>/bin/pip install "hermes-otel==2.4.0"
+```
+
+在镜像或 `requirements.txt` 中固定确切版本；如需按哈希固定，先解析一次哈希，再把该文件提交到你的仓库：
+
+```bash
+pip download --no-deps "hermes-otel==2.4.0" -d wheelhouse
+pip hash wheelhouse/hermes_otel-2.4.0-*.whl   # 然后用 --require-hashes 和这些哈希行安装
+```
+
+官方 Hermes 镜像的 venv 中没有 pip 或 uv，因此需要复制 uv：
 
 ```dockerfile
 FROM nousresearch/hermes-agent:v0.22.5
 COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /usr/local/bin/uv
+RUN uv pip install --no-cache --python /opt/hermes/.venv/bin/python "hermes-otel==2.4.0"
+```
+
+从 2.4.0 起，每个发布版本都会通过 trusted publishing 以 sdist 和 wheel 的形式发布到 PyPI，并附带 PEP 740 attestation（[发布](/development/releasing#pypi)）。更早的版本请改为安装其 GitHub 发布归档：
+
+```dockerfile
 RUN uv pip install --no-cache --python /opt/hermes/.venv/bin/python \
-      https://github.com/briancaffey/hermes-otel/archive/refs/tags/hermes-otel-v1.32.4.tar.gz
+      https://github.com/briancaffey/hermes-otel/archive/refs/tags/hermes-otel-v2.3.0.tar.gz
 ```
 
 然后在 Hermes 的 `config.yaml` 中将 `hermes_otel` 加入 `plugins.enabled`，或运行一次 `hermes plugins enable hermes_otel`。`hermes plugins list` 显示来源为 `entrypoint`。

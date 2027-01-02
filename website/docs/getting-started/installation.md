@@ -54,7 +54,7 @@ Hermes does not touch the venv when you install with `--no-deps`, when `security
 |---|---|
 | Catalog | `hermes plugins update hermes_otel`. It moves only when the catalog pin moves. |
 | Repository | `hermes plugins install briancaffey/hermes-otel/hermes_otel --force`, then `hermes plugins enable hermes_otel` (a `--force` reinstall leaves it disabled). `hermes plugins update` refuses a repository install. |
-| pip | Change the release in the archive URL and rebuild the image. |
+| pip | Change the pinned version (or the release in the archive URL) and rebuild the image. |
 
 :::warning A reinstall replaces the plugin directory
 Anything you keep inside `~/.hermes/plugins/hermes_otel/` is deleted. The plugin itself writes only `debug.log` there (with `HERMES_OTEL_DEBUG` on), so a reinstall also deletes the debug log. The config is `$HERMES_HOME/hermes_otel.yaml` and the local store is `$HERMES_HOME/hermes_otel_local.db`. If an old `config.yaml` is still inside the plugin directory, move it out first:
@@ -85,14 +85,14 @@ The package registers itself in Hermes's `hermes_agent.plugins` entry-point grou
 From PyPI (into the Hermes venv):
 
 ```bash
-<hermes venv>/bin/pip install "hermes-otel==2.0.1"
+<hermes venv>/bin/pip install "hermes-otel==2.4.0"
 ```
 
 Pin the exact version in an image or a `requirements.txt`; for a hash-pinned install, resolve the hashes once and check that file into your repository:
 
 ```bash
-pip download --no-deps "hermes-otel==2.0.1" -d wheelhouse
-pip hash wheelhouse/hermes_otel-2.0.1-*.whl   # then install with --require-hashes and the hash lines
+pip download --no-deps "hermes-otel==2.4.0" -d wheelhouse
+pip hash wheelhouse/hermes_otel-2.4.0-*.whl   # then install with --require-hashes and the hash lines
 ```
 
 The official Hermes image has no pip or uv in its venv, so copy uv in:
@@ -100,14 +100,14 @@ The official Hermes image has no pip or uv in its venv, so copy uv in:
 ```dockerfile
 FROM nousresearch/hermes-agent:v0.22.5
 COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /usr/local/bin/uv
-RUN uv pip install --no-cache --python /opt/hermes/.venv/bin/python "hermes-otel==2.0.1"
+RUN uv pip install --no-cache --python /opt/hermes/.venv/bin/python "hermes-otel==2.4.0"
 ```
 
-Every release publishes the sdist and wheel to PyPI through trusted publishing, with PEP 740 attestations ([Releasing](/development/releasing#pypi)). A version that is not on PyPI yet (a release from before the first PyPI publish, or a commit on `main`) installs from the GitHub release archive instead:
+Releases from 2.4.0 on are published to PyPI as an sdist and a wheel through trusted publishing, with PEP 740 attestations ([Releasing](/development/releasing#pypi)). An earlier release installs from its GitHub release archive instead:
 
 ```dockerfile
 RUN uv pip install --no-cache --python /opt/hermes/.venv/bin/python \
-      https://github.com/briancaffey/hermes-otel/archive/refs/tags/hermes-otel-v2.0.1.tar.gz
+      https://github.com/briancaffey/hermes-otel/archive/refs/tags/hermes-otel-v2.3.0.tar.gz
 ```
 
 Then add `hermes_otel` to `plugins.enabled` in the Hermes `config.yaml`, or run `hermes plugins enable hermes_otel` once. `hermes plugins list` shows the source `entrypoint`.
