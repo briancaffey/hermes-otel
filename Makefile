@@ -71,6 +71,7 @@ scenarios-full:
 # events) runs the four `variant_scenarios` in their own directory,
 # .parity-<variant>/, so the [session] / [opt-in] checks are scored; pass the
 # same VARIANT to parity-report (the report's name ends in -<variant>).
+# VARIANT=redaction turns on Relay's pii_redaction and runs `redaction_scenarios`.
 # FRESH=1 starts a new measurement token. `make parity-report` scores the live
 # export, or FIXTURE=parity/fixtures/2026-12-13 for the committed recording, and
 # writes parity/reports/<date>-<sha>.json and .md. STRICT=1 fails on a failed check.
@@ -84,7 +85,7 @@ PARITY_RUN_DIR = $(or $(PARITY_DIR),$(if $(VARIANT),.parity-$(VARIANT),.parity))
 .PHONY: parity parity-run parity-report parity-docs
 parity-run:
 	python3 parity/setup_home.py --dir "$(PARITY_RUN_DIR)" --env-file "$(PARITY_ENV)" $(if $(VARIANT),--variant $(VARIANT))
-	python3 parity/run.py --dir "$(PARITY_RUN_DIR)" $(if $(VARIANT),--subset variant_scenarios,$(if $(QUICK),--quick)) $(if $(FRESH),--fresh)
+	python3 parity/run.py --dir "$(PARITY_RUN_DIR)" $(if $(VARIANT),--subset $(if $(filter redaction,$(VARIANT)),redaction_scenarios,variant_scenarios),$(if $(QUICK),--quick)) $(if $(FRESH),--fresh)
 	python3 parity/export.py --dir "$(PARITY_RUN_DIR)"
 
 parity-report:

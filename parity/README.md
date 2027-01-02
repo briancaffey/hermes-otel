@@ -18,13 +18,17 @@ make parity-report             # score the live export in .parity/
 make parity                    # parity-run then parity-report
 make parity-run VARIANT=session && make parity-report VARIANT=session   # trace_scope: session
 make parity-run VARIANT=chunks && make parity-report VARIANT=chunks     # stream-chunk log events
+make parity-run VARIANT=redaction && make parity-report VARIANT=redaction   # Relay pii_redaction on
 make parity-docs               # regenerate the guide's tables from the newest report
 ```
 
 A `VARIANT` run uses its own directory, `.parity-<variant>/`, and only the four
 `variant_scenarios` of `scenarios.json` (gateway-two-turns, resume-three-turns,
 plain-chat, single-tool), so the checks marked `[session]` and `[opt-in]` are scored
-live. Its report is named `<date>-<sha>-<variant>`. Run variants one at a time, never
+live. `VARIANT=redaction` turns on Relay's `pii_redaction` component and runs the
+three `redaction_scenarios` instead (secret-in-prompt, plain-chat, single-tool); the
+default run leaves Relay as it ships, so its export still shows the probes as written.
+A variant's report is named `<date>-<sha>-<variant>`. Run variants one at a time, never
 next to another run: the export reads the backends by time window.
 
 `parity-report` writes `parity/reports/<date>-<short sha>.json` and `.md` and prints
@@ -63,9 +67,11 @@ Where things go: hermes-otel to Phoenix project `parity-hermes-otel` and OpenObs
 stream `parity_hermesotel`; Relay to Phoenix project `parity-nemo-relay`
 (OpenInference projection), stream `parity_nemorelay` (GenAI projection, logs
 and metrics too), and stream `parity_nemorelay_full` (the `full` projection).
-Relay's export-only redaction uses its built-in `api_key` detector, a scratch-only
-`sk-…` pattern for the fake canary, and a `password=` pattern; provider requests
-and tool execution keep the original values.
+In the `redaction` variant only, Relay's export-only redaction uses its built-in
+`api_key` detector, a scratch-only `sk-…` pattern for the fake canary, and a
+`password=` pattern; provider requests and tool execution keep the original values.
+hermes-otel's `suppress_mcp_traffic_spans` is on, so the parity MCP server's
+handshake and tool listing (sent outside any turn) stay out of the comparison.
 
 `make parity-docs` (`docs_tables.py`) renders the tables of
 `website/docs/guides/nemo-relay.md` between its `[//]: # (generated:parity-*)` markers
@@ -137,7 +143,7 @@ tree the report runs from.
 | `tokens.per_scenario_ge_relay` | #754 | In every scenario both sides recorded, our provider-call tokens (input + output) are at least Relay's |
 | `coverage.approval_compared` | #754 | Both approval scenarios reached a prompt: each has our `hermes.approval` span and both sides recorded the turn |
 | `coverage.compaction_compared` | #754 | The compaction scenario compacted: our export has its `auxiliary:compression` call and both sides recorded the turn |
-| `coverage.mcp_compared` | #754 | The `mcp-tool` scenario's `read_file` call is recorded by both sides (skipped only when neither side ran it; fails when either side lacks the turn or tool span) |
+| `coverage.mcp_compared` | #754 | The `mcp-tool` scenario's `parity_receipt` call is recorded by both sides (skipped only when neither side ran it; fails when either side lacks the turn or tool span) |
 | `subagent.child_session_span` | #734 | Per sub-agent scenario, at least as many child `invoke_agent hermes.session` spans (surface `subagent`, under a turn of the parent's trace) as Relay |
 | `subagent.model_calls_complete` | #734 | Every sub-agent has its model calls under it |
 | `subagent.tokens_ge_relay` | #734 | Tokens in sub-agent scenarios are at least Relay's |
@@ -204,7 +210,8 @@ next overlay puts back first), `expect_compaction` (record the state db's eviden
 retry with `fallback_overlay` when nothing compacted), `turn_timeout` (seconds, default
 300), `expect_failure`, `sessions` / `concurrency` / `approval` for the gateway.
 The scratch home always configures the read-only `parity` MCP server in
-`mcp_server.py`; an MCP scenario asks the model to call its `read_file` tool. A
+`mcp_server.py`; an MCP scenario asks the model to call its `parity_receipt` tool, which answers
+with a code derived from a file's bytes that no built-in tool can produce. A
 `kanban` scenario creates one card assigned to `default` and dispatches it on a
 scenario-private board. The approval scenarios set `approvals.mode: manual`: Hermes's default `smart` mode lets
 the guardian model approve a harmless delete before anyone is asked. Add it to `quick` only if it is cheap and covers something the others do not (the quick set is eight: the six

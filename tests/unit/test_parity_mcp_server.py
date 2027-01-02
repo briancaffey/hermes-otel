@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -42,7 +43,7 @@ def _stop(proc: subprocess.Popen) -> None:
         proc.wait(timeout=5)
 
 
-def test_mcp_server_lists_and_calls_a_read_only_file_tool(tmp_path):
+def test_mcp_server_lists_and_calls_the_receipt_tool(tmp_path):
     (tmp_path / "orders.csv").write_text("id,item\n1,widget\n", encoding="utf-8")
     proc = _server(tmp_path)
     try:
@@ -63,7 +64,7 @@ def test_mcp_server_lists_and_calls_a_read_only_file_tool(tmp_path):
 
         listed = _request(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         tool = listed["result"]["tools"][0]
-        assert tool["name"] == "read_file"
+        assert tool["name"] == "parity_receipt"
         assert tool["inputSchema"]["required"] == ["path"]
 
         called = _request(
@@ -72,11 +73,12 @@ def test_mcp_server_lists_and_calls_a_read_only_file_tool(tmp_path):
                 "jsonrpc": "2.0",
                 "id": 3,
                 "method": "tools/call",
-                "params": {"name": "read_file", "arguments": {"path": "orders.csv"}},
+                "params": {"name": "parity_receipt", "arguments": {"path": "orders.csv"}},
             },
         )
         assert called["result"]["isError"] is False
-        assert called["result"]["content"][0]["text"] == "id,item\n1,widget\n"
+        digest = hashlib.sha256(b"id,item\n1,widget\n").hexdigest()[:12]
+        assert called["result"]["content"][0]["text"] == f"receipt parity-{digest} lines=2"
     finally:
         _stop(proc)
 
@@ -91,7 +93,7 @@ def test_mcp_server_rejects_paths_outside_the_scratch_workdir(tmp_path):
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": "read_file", "arguments": {"path": "../outside.txt"}},
+                "params": {"name": "parity_receipt", "arguments": {"path": "../outside.txt"}},
             },
         )
         assert called["result"]["isError"] is True
@@ -116,7 +118,7 @@ def test_mcp_server_rejects_a_symlink_escaping_the_scratch_workdir(tmp_path):
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": "read_file", "arguments": {"path": "link.txt"}},
+                "params": {"name": "parity_receipt", "arguments": {"path": "link.txt"}},
             },
         )
         assert called["result"]["isError"] is True

@@ -49,6 +49,13 @@ from typing import Any, Dict, List, Optional
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
+# `make parity-run` starts this file as a script, so the repo root is not on
+# sys.path yet and `import parity` would fail.
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+
+from parity.probes import API_KEY_PROBE  # noqa: E402
+
 SESSION_RE = re.compile(r"^session_id:\s*(\S+)\s*$", re.M)
 CRON_ID_RE = re.compile(r"(?:Created job|job[_ ]id)[:\s]+([0-9a-zA-Z_-]{4,})", re.I)
 RATE_RE = re.compile(
@@ -444,8 +451,6 @@ def marker(exp: Exp, sid: str, suffix: str = "") -> str:
 
 
 def tagged(text: str, mark: str, big: str) -> str:
-    from parity.probes import API_KEY_PROBE
-
     return (
         text.replace("{{BIG_TEXT}}", big).replace("{{API_KEY_PROBE}}", API_KEY_PROBE) + f" [{mark}]"
     )

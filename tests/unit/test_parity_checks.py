@@ -560,7 +560,7 @@ def _scenarios(relay: bool, session_scope: bool = False) -> dict:
         "approval-deny": [_session(r, "api_server", [_turn(r, [_logical(r)] + ([] if r else [_approval("deny")]) + [_logical(r)])])],
         "approval-once": [_session(r, "api_server", [_turn(r, [_logical(r)] + ([] if r else [_approval("once")]) + [_tool("terminal"), _logical(r)])])],
         "compaction": [_session(r, "cli", [_turn(r, [_logical(r), _tool("terminal"), _logical(r, "auxiliary:compression"), _logical(r)])])],
-        "mcp-tool": [_session(r, "cli", [_turn(r, [_logical(r), _tool("mcp__parity__read_file"), _logical(r)])])],
+        "mcp-tool": [_session(r, "cli", [_turn(r, [_logical(r), _tool("mcp__parity__parity_receipt"), _logical(r)])])],
     }  # fmt: skip
 
 
@@ -798,7 +798,7 @@ def _mcp_span(span_id, scenario, tool=True):
     return Span(
         span_id=span_id,
         trace_id="trace-" + span_id,
-        name="execute_tool mcp__parity__read_file" if tool else "hermes.turn",
+        name="execute_tool mcp__parity__parity_receipt" if tool else "hermes.turn",
         scenario=scenario,
     )
 

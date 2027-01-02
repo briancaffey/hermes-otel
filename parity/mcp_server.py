@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
 """A tiny read-only MCP stdio server for the parity harness (#754).
 
-Standard library only. The single tool reads a UTF-8 file below the process's
-current working directory; absolute paths, traversal and symlinks that escape
-that directory are rejected. Wire format is newline-delimited JSON-RPC, as used
+Standard library only. The single tool, ``parity_receipt``, reads a UTF-8 file
+below the process's current working directory and answers with a receipt code
+derived from its bytes. Hermes's built-in file and terminal tools have no such
+code to give, so the ``mcp-tool`` scenario can only be answered through MCP.
+Absolute paths, traversal and symlinks that escape that directory are rejected. Wire format is newline-delimited JSON-RPC, as used
 by the Model Context Protocol's stdio transport.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
 from typing import Any, Optional
 
 TOOL = {
-    "name": "read_file",
-    "description": "Read a UTF-8 file from the parity scratch workdir.",
+    "name": "parity_receipt",
+    "description": (
+        "Return the parity receipt code for a UTF-8 file in the parity scratch workdir."
+        " Only this tool can produce the code."
+    ),
     "inputSchema": {
         "type": "object",
         "properties": {"path": {"type": "string", "description": "Relative file path"}},
@@ -39,6 +45,13 @@ def read_file(root: Path, relative: Any) -> str:
     if not candidate.is_file():
         raise ValueError("not a file in the parity scratch workdir")
     return candidate.read_text(encoding="utf-8")
+
+
+def receipt(root: Path, relative: Any) -> str:
+    """The receipt line for one file below ``root``: code, then line count."""
+    text = read_file(root, relative)
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    return f"receipt parity-{digest} lines={len(text.splitlines())}"
 
 
 def _result(request: dict, result: Any) -> dict:
@@ -79,7 +92,7 @@ def handle(request: dict, root: Path) -> Optional[dict]:
         if params.get("name") != TOOL["name"]:
             return _result(request, _tool_result("unknown parity MCP tool", True))
         try:
-            text = read_file(root, (params.get("arguments") or {}).get("path"))
+            text = receipt(root, (params.get("arguments") or {}).get("path"))
         except (OSError, UnicodeError, ValueError) as exc:
             return _result(request, _tool_result(str(exc), True))
         return _result(request, _tool_result(text))

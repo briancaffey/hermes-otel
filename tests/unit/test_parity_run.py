@@ -256,3 +256,24 @@ def test_secret_scenario_preserves_the_existing_redaction_probes():
     prompt = run.tagged(scenario["prompt"], "CMP-secret-abc123", "")
     assert checks.API_KEY_PROBE in prompt
     assert checks.PASSWORD_PROBE in prompt
+
+
+def test_run_py_starts_as_a_script_outside_the_repo(tmp_path):
+    """`make parity-run` runs `python3 parity/run.py`: no repo root on sys.path."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "parity" / "run.py"
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    proc = subprocess.run(
+        [sys.executable, str(script), "--help"],
+        cwd=str(tmp_path),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "--only" in proc.stdout

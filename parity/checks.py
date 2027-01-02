@@ -52,6 +52,8 @@ PASS, FAIL, SKIPPED = "pass", "fail", "skipped"
 
 #: The made-up credentials the ``secret-in-prompt`` scenario sends.
 SECRET_SCENARIO = "secret-in-prompt"
+#: The tool ``parity/mcp_server.py`` serves; Hermes names it ``mcp__parity__<tool>``.
+MCP_TOOL = "parity_receipt"
 TTFC_METRIC = "gen_ai_client_operation_time_to_first_chunk"
 SESSION_SPAN = "invoke_agent hermes.session"
 
@@ -950,19 +952,19 @@ def coverage_mcp_compared(ours: Export, relay: Export) -> Outcome:
     if not o and not r:
         return skipped("no MCP scenario in this export (not run, or known broken)")
 
-    def read_file_calls(spans: Iterable[Span]) -> List[Span]:
+    def receipt_calls(spans: Iterable[Span]) -> List[Span]:
         return [
             s
             for s in spans
-            if role(s) == "tool" and tool_name(s).startswith("mcp_") and "read_file" in tool_name(s)
+            if role(s) == "tool" and tool_name(s).startswith("mcp_") and MCP_TOOL in tool_name(s)
         ]
 
-    mcp, relay_mcp = read_file_calls(o), read_file_calls(r)
+    mcp, relay_mcp = receipt_calls(o), receipt_calls(r)
     obs = dict(ours_spans=len(o), relay_spans=len(r), ours=len(mcp), relay=len(relay_mcp))
     if not o or not r:
         return failed("only one side recorded the MCP scenario", **obs)
     if not mcp or not relay_mcp:
-        return failed("the MCP read_file tool span is missing on one side", **obs)
+        return failed(f"the MCP {MCP_TOOL} tool span is missing on one side", **obs)
     return passed(f"{len(mcp)} MCP tool spans (Relay {len(relay_mcp)})", **obs)
 
 
