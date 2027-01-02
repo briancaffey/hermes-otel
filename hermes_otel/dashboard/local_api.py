@@ -7,12 +7,14 @@ URLs are unchanged.
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
 from hermes_otel.dashboard.backends.paging import LOG_PAGE_SLACK, log_page
 from hermes_otel.dashboard.route_helpers import check_bucket_count, plugin_module, window_ns
+from hermes_otel.dashboard.theater import slim_all
 
 router = APIRouter()
 
@@ -196,6 +198,47 @@ def local_trace(trace_id: str) -> Dict[str, Any]:
     if out["trace"] is None:
         raise HTTPException(status_code=404, detail="Trace not in the local store")
     return {"live": True, **out}
+
+
+# ── local store: what is running now ──────────────────────────────────────
+
+
+@router.get("/local/now")
+def local_now() -> Dict[str, Any]:
+    """Every span running at this moment, oldest first, in every process that
+    writes this store. ``now_ns`` is the server's clock: a browser on another
+    machine times a running span against it, not against its own."""
+    store = _get_local_store()
+    if store is None:
+        return {"live": False, "open": [], "now_ns": time.time_ns()}
+    return {"live": True, "open": slim_all(store.running()), "now_ns": time.time_ns()}
+
+
+@router.get("/local/theater/{trace_id}")
+def local_theater(
+    trace_id: str,
+    since: int = Query(0, ge=0, description="Only spans that finished after this cursor"),
+    limit: int = Query(600, ge=1, le=2000),
+) -> Dict[str, Any]:
+    """One trace as it runs: the spans that finished since the last call, the
+    ones running now, and the ``cursor`` for the next call. Long text is
+    shortened and the conversation left out (``dashboard/theater.py``)."""
+    if not trace_id or not trace_id.replace("-", "").isalnum():
+        raise HTTPException(status_code=400, detail="Invalid trace id")
+    store = _get_local_store()
+    if store is None:
+        return {"live": False, "spans": [], "open": [], "cursor": since, "now_ns": time.time_ns()}
+    # The running ones first: a span that ends between the two reads is then in
+    # both answers, and the reader keeps the finished one.
+    running = store.running(trace_id)
+    spans = store.trace_since(trace_id, since=since, limit=limit)
+    return {
+        "live": True,
+        "spans": slim_all(spans),
+        "open": slim_all(running),
+        "cursor": max([since, *(int(s["seq"]) for s in spans)]),
+        "now_ns": time.time_ns(),
+    }
 
 
 @router.get("/local/sessions")

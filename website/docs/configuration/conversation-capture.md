@@ -76,7 +76,7 @@ The list comes from Hermes's shortened copy of the request (`request["body"]["to
 
 ## Previews
 
-Outside `chat` spans, content is a preview: ANSI codes removed, whitespace collapsed, clipped at `preview_max_chars`. Per-category caps override it: `tool_input_preview_max_chars`, `tool_output_preview_max_chars`, `llm_input_preview_max_chars`, `llm_output_preview_max_chars`. A clipped preview carries `hermes.preview.input.truncated: true` and `hermes.preview.input.original_chars` (or `output`).
+Outside `chat` spans, content is a preview: ANSI codes removed, whitespace collapsed, clipped at `preview_max_chars`. Per-category caps override it: `tool_input_preview_max_chars`, `tool_output_preview_max_chars`, `llm_input_preview_max_chars`, `llm_output_preview_max_chars`. The arguments and result of a tool call (`gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`) keep their line breaks and indentation, so code, diffs and command output stay readable; `input.value` and `output.value` on the same span stay on one line. A clipped preview carries `hermes.preview.input.truncated: true` and `hermes.preview.input.original_chars` (or `output`).
 
 ## The conversation on the turn span {#the-turn-on-the-llm-span}
 

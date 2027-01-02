@@ -1215,6 +1215,10 @@
       },
       /** One live trace: `{trace, spans}`. */
       liveTrace: (traceId) => api2(`/local/traces/${encodeURIComponent(traceId)}`),
+      /** Every span running at this moment: `{live, open, now_ns}` (the theater's list of running turns). */
+      localNow: () => api2("/local/now"),
+      /** One trace as it runs: what finished after `since`, what is running, and the cursor for the next call. */
+      theater: (traceId, since) => api2(`/local/theater/${encodeURIComponent(traceId)}`, { since }),
       /** Session aggregates from the local store: `{sessions, has_more}`. */
       liveSessions: (lookbackHours, limit) => api2("/local/sessions", { lookback_hours: lookbackHours, limit }),
       // ── backend adapters ──────────────────────────────────────────────────

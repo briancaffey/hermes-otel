@@ -44,8 +44,8 @@ def truncate_string(value: Any, max_len: int = 1000) -> str:
     return text
 
 
-def flatten_text(text: Any) -> Optional[str]:
-    """*text* without ANSI escapes and with whitespace collapsed.
+def strip_ansi(text: Any) -> Optional[str]:
+    """*text* without ANSI escapes, its line breaks and indentation kept.
 
     Returns None for None / empty / whitespace-only / ANSI-only input.
     """
@@ -55,9 +55,18 @@ def flatten_text(text: Any) -> Optional[str]:
         s = text if isinstance(text, str) else str(text)
     except Exception:
         return None
-    if not s:
-        return None
     s = _ANSI_RE.sub("", s)
+    return s if s.strip() else None
+
+
+def flatten_text(text: Any) -> Optional[str]:
+    """*text* without ANSI escapes and with whitespace collapsed.
+
+    Returns None for None / empty / whitespace-only / ANSI-only input.
+    """
+    s = strip_ansi(text)
+    if s is None:
+        return None
     s = s.replace("\n", " ").replace("\r", " ").replace("\t", " ")
     return _WHITESPACE_RE.sub(" ", s).strip() or None
 

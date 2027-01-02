@@ -33,7 +33,7 @@ import sys
 import threading
 from typing import Any, Callable, List, Mapping, MutableMapping, Optional
 
-from .helpers import clip_joined, clip_preview, flatten_text, truncate_string
+from .helpers import clip_joined, clip_preview, flatten_text, strip_ansi, truncate_string
 
 _MASK = "***"
 # What the settings report shows in place of a secret value (whole, never partial).
@@ -403,15 +403,16 @@ def _masked_prefix(text: str, keep: int) -> str:
     return masked[: max(0, min(keep, safe))]
 
 
-def clip_redacted(value: Any, max_chars: int) -> Optional[str]:
+def clip_redacted(value: Any, max_chars: int, layout: bool = False) -> Optional[str]:
     """:func:`helpers.clip_preview` for content: secrets are masked before the cut.
 
     Text that fits is returned as :func:`clip_preview` returns it; the export
-    pass redacts it.
+    pass redacts it. ``layout`` keeps the line breaks and the indentation, for
+    a value that is read as code or as a document rather than on one line.
     """
-    text = flatten_text(value)
+    text = strip_ansi(value) if layout else flatten_text(value)
     if text is None or max_chars <= 3 or len(text) <= max_chars:
-        return clip_preview(text, max_chars)
+        return text if layout and text and max_chars > 3 else clip_preview(text, max_chars)
     return f"{_masked_prefix(text, max_chars - 3)}..."
 
 

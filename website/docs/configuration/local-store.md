@@ -35,6 +35,15 @@ The default is `$HERMES_HOME/hermes_otel_local.db`, one file per Hermes home. Ea
 
 The gateway writes the file. The process that serves the plugin API opens the same file to read it.
 
+## What is running now
+
+A span is normally known only when it ends. The store also keeps one row per span that is running, in a table of its own (`open_spans`), so that [the theater](/desktop#the-theater) and **Running now** in Live can show a step while it happens.
+
+- A row is written with the next commit after the span starts and removed when the span ends. A span shorter than one commit interval never gets a row.
+- Rows are redacted like finished ones. The conversation sent to a model is left out until the call ends.
+- The process refreshes its rows every 5 seconds. Rows not refreshed for 20 seconds are ignored, so a crashed turn is not shown as running.
+- Backends are not affected: each span is exported once, when it ends.
+
 ## Limits
 
 | Limit | Value |

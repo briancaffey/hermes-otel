@@ -185,27 +185,28 @@ def _preview_limit(tracer, kind: Optional[str]) -> int:
     return limit or cfg.preview_max_chars
 
 
-def _preview_for(tracer, kind: Optional[str], value: Any) -> Optional[str]:
+def _preview_for(tracer, kind: Optional[str], value: Any, layout: bool = False) -> Optional[str]:
     """Clip ``value`` with the limit configured for ``kind`` (see ``_PREVIEW_LIMITS``),
     its secrets masked before the cut.
 
     ``kind=None`` uses the global ``preview_max_chars``. Honors
     ``content_capture`` (None when off) so callers omit the attribute.
+    ``layout`` keeps line breaks and indentation (``clip_redacted``).
     """
     if not tracer.config.captures_content():
         return None
-    return clip_redacted(value, _preview_limit(tracer, kind))
+    return clip_redacted(value, _preview_limit(tracer, kind), layout)
 
 
 def _preview_marked(
-    tracer, kind: Optional[str], value: Any
+    tracer, kind: Optional[str], value: Any, layout: bool = False
 ) -> "Tuple[Optional[str], Optional[int]]":
     """``_preview_for`` plus the original length when the preview was clipped.
 
     Returns ``(preview, original_chars)``; ``original_chars`` is None when
     nothing was cut, so a short-looking value can be told from a clipped one.
     """
-    preview = _preview_for(tracer, kind, value)
+    preview = _preview_for(tracer, kind, value, layout)
     if preview is None or not preview.endswith("..."):
         return preview, None
     try:

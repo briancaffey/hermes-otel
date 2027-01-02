@@ -259,6 +259,11 @@
   white-space: nowrap;
 }
 
+.ho-wf-said {
+  margin-left: 0.9em;
+  color: var(--ho-text-3);
+}
+
 .ho-wf-note {
   flex-shrink: 0;
   margin-left: 6px;

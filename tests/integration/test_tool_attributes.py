@@ -348,7 +348,7 @@ class TestToolResultIsStructured:
         attrs = self._result_attrs(exporter, "note", text)
         value = attrs["gen_ai.tool.call.result"]
         assert len(value) <= 50  # quotes and escapes count towards the limit
-        assert json.loads(value).startswith('say "hi" say') and json.loads(value).endswith("...")
+        assert json.loads(value).startswith('say "hi"\nsay') and json.loads(value).endswith("...")
         assert attrs["hermes.preview.result.truncated"] is True
         assert attrs["hermes.preview.result.original_chars"] == len(text)
 
@@ -379,7 +379,16 @@ class TestToolResultIsStructured:
     def test_ansi_escapes_are_stripped_from_plain_text(self, inmemory_otel_setup):
         exporter, _ = inmemory_otel_setup
         attrs = self._result_attrs(exporter, "note", "\x1b[31mred\x1b[0m\nok")
-        assert json.loads(attrs["gen_ai.tool.call.result"]) == "red ok"
+        assert json.loads(attrs["gen_ai.tool.call.result"]) == "red\nok"
+        assert attrs["output.value"] == "red ok"  # the preview is one line
+
+    def test_indentation_survives_in_arguments_and_result(self, inmemory_otel_setup):
+        """A patch or a file read through the span is still code (theater mode)."""
+        exporter, _ = inmemory_otel_setup
+        code = "def f(x):\n    if x:\n        return 1"
+        attrs = self._result_attrs(exporter, "read_file", json.dumps({"content": code}))
+        assert json.loads(attrs["gen_ai.tool.call.result"])["content"] == code
+        assert "    if x" not in attrs["output.value"]
 
     def test_a_full_mcp_result_is_not_marked_truncated(self, inmemory_otel_setup):
         exporter, plugin = inmemory_otel_setup

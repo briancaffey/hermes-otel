@@ -475,6 +475,8 @@ export type TraceRow = {
   partial: boolean;
   /** a turn Hermes ran on its own (live rows only) */
   background?: boolean;
+  /** its root never came and nothing reports it as running: its process went away (Live only) */
+  lost?: boolean;
   toolName: string | null;
   inPreview: string | null;
   outPreview: string | null;

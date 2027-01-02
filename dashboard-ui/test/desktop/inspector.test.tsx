@@ -174,7 +174,7 @@ describe("TraceInspector header", () => {
 describe("TraceInspector waterfall", () => {
   it("draws one row per span in tree order with the root selected", async () => {
     await open();
-    expect(rows()).toEqual(["hermes.turn", "chat gpt-4o-mini", "execute_tool terminal", "subprocess"]);
+    expect(rows()).toEqual(["hermes.turn", "chat gpt-4o-mini", "terminalls /root", "subprocess"]);
     expect(selectedRow()).toBe("hermes.turn");
     expect(panelName()).toBe("hermes.turn");
     expect(view!.el.querySelectorAll(".ho-wf-bar-error")).toHaveLength(1);
@@ -184,11 +184,11 @@ describe("TraceInspector waterfall", () => {
   it("filters by name and to errors, keeping ancestors for context", async () => {
     await open();
     await type("Filter spans", "subproc");
-    expect(rows()).toEqual(["hermes.turn", "execute_tool terminal", "subprocess"]);
+    expect(rows()).toEqual(["hermes.turn", "terminalls /root", "subprocess"]);
     expect(view!.el.querySelectorAll(".ho-wf-context")).toHaveLength(2);
     await type("Filter spans", "");
     await click(view!, "Errors 1");
-    expect(rows()).toEqual(["hermes.turn", "execute_tool terminal"]);
+    expect(rows()).toEqual(["hermes.turn", "terminalls /root"]);
   });
 
   it("folds a subtree from the keyboard and moves the selection with the arrows", async () => {
@@ -196,10 +196,10 @@ describe("TraceInspector waterfall", () => {
     await key("ArrowDown");
     expect(selectedRow()).toBe("chat gpt-4o-mini");
     await key("ArrowDown");
-    expect(selectedRow()).toBe("execute_tool terminal");
+    expect(selectedRow()).toBe("terminalls /root");
     expect(panelName()).toBe("execute_tool terminal");
     await key("ArrowLeft");
-    expect(rows()).toEqual(["hermes.turn", "chat gpt-4o-mini", "execute_tool terminal"]);
+    expect(rows()).toEqual(["hermes.turn", "chat gpt-4o-mini", "terminalls /root"]);
     await key("ArrowRight");
     expect(rows()).toContain("subprocess");
     await click(view!, "Collapse all");
@@ -322,7 +322,7 @@ describe("TraceInspector span tabs", () => {
     await open();
     expect(view!.text()).toContain("user message");
     expect(view!.text()).toContain("list the files");
-    await click(view!, /execute_tool terminal/);
+    await click(view!, /^terminal/);
     expect(view!.text()).toContain("permission denied");
     expect(view!.text()).toContain("arguments");
     await click(view!, /chat gpt-4o-mini/);
@@ -343,7 +343,7 @@ describe("TraceInspector span tabs", () => {
 
   it("shows the trace's log lines narrowed to the selected span", async () => {
     const calls = await open();
-    await click(view!, /execute_tool terminal/);
+    await click(view!, /^terminal/);
     await click(view!, "Logs");
     expect(calls.some((c) => c.startsWith("/local/logs/search") && c.includes("trace_id=t1"))).toBe(true);
     expect(view!.text()).toContain("terminal failed");
