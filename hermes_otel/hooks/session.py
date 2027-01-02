@@ -15,7 +15,7 @@ from ..flush import flush_turn_end
 from ..helpers import truncate_string
 from ..instruments import COMPAT_SESSION_LABEL
 from ..session_state import PerSession
-from ..span_tracker import turn_key
+from ..span_tracker import session_scope_key, turn_key
 from ._common import _emit_event, _fail_open, get_tracer, set_span_attributes, span_context_of
 from .attributes import (
     _ID_MAX,
@@ -35,8 +35,7 @@ from .attributes import (
     session_env,
     turn_trigger_attributes,
 )
-from .kanban import kanban_remote_parent
-from .propagation import remote_parent
+from .early_turn import take_early_turn, turn_parent
 from .usage import _record_genai_token_usage, genai_metric_dims, usage_attributes
 
 try:
@@ -176,8 +175,12 @@ def _start_session_span(
     hermes fires on_session_start only on turn 1 but on_session_end
     fires per turn). When ``synthesized=True`` we tag the turn so the
     origin is visible in the backend UI.
+
+    A turn that an image call opened before it started (``early_turn``) is
+    taken as it is and described here, with the same attributes.
     """
     tracer = get_tracer()
+    early = take_early_turn(tracer, session_id)
     kind = detect_session_kind(platform, extra_kwargs)
     key = turn_key(session_id)
     # Any new root supersedes a "swept" mark left by the TTL sweep.
@@ -260,16 +263,10 @@ def _start_session_span(
     attributes.update(turn_trigger_attributes(platform, is_subagent=bool(record)))
 
     if scope is None:
-        # Kanban worker (#388): the dispatcher put its claim span in TRACEPARENT
-        # before spawning this process, so the run is one trace.
         parent_override = None
         if not links:
-            parent_override = kanban_remote_parent()
-        # Any other launcher (#474): HERMES_OTEL_TRACEPARENT names the outer span.
-        if parent_override is None and not links and tracer.config.remote_parent:
-            parent_override = remote_parent()
-            if parent_override is not None:
-                attributes["hermes.trace.remote_parent"] = True
+            parent_override, about_parent = turn_parent(tracer)
+            attributes.update(about_parent)
 
         # Session chaining (#29): a session that replaced another (``/new``,
         # ``/reset``, expiry) names it and links to its last turn.
@@ -281,12 +278,24 @@ def _start_session_span(
                 links = list(links or []) + [
                     Link(prev_ctx, attributes={"hermes.link": "previous_session"})
                 ]
-        scope = tracer.start_session_scope(
-            session_id,
-            _session_scope_attributes(tracer, session_id, platform, surface, kind, attributes),
-            parent=parent_override,
-            links=links,
+        scope_attributes = _session_scope_attributes(
+            tracer, session_id, platform, surface, kind, attributes
         )
+        if early:
+            scope = tracer.spans.get_span(session_scope_key(session_id))
+            set_span_attributes(scope, scope_attributes)
+            for link in links or ():
+                with contextlib.suppress(Exception):  # add_link came in OTel 1.23
+                    scope.add_link(link.context, link.attributes)
+        else:
+            scope = tracer.start_session_scope(
+                session_id, scope_attributes, parent=parent_override, links=links
+            )
+
+    if early:
+        set_span_attributes(tracer.spans.get_span(key), attributes)
+        debug_log(f"  early turn adopted: key={key}, synthesized={synthesized}")
+        return
 
     span = tracer.start_span(
         name=SN.TURN,
@@ -451,6 +460,8 @@ def _turn_end_attributes(
     # Auxiliary calls (#389) are reported beside, never inside, the turn
     # totals: see PerSession.add_auxiliary for why.
     attributes.update(ps.auxiliary_rollup())
+    if ps.images:
+        attributes["hermes.turn.image_count"] = len(ps.images)
     # Surface the last API error's type on the root so a failed turn shows why.
     if ps.last_error_type:
         attributes["error.type"] = ps.last_error_type

@@ -42,6 +42,10 @@ Open spans are held in memory. If Hermes crashes, spans that were open, or queue
 
 Hermes runs delegated children in the same process, so a child's session span nests under the parent's turn. If a child ran in another process, its root would get a span link to the delegation span and `hermes.subagent.parent_session_id`, and become a separate trace. Trace context is not propagated across processes.
 
+## An image passed to a CLI that uses the gateway {#an-image-passed-to-a-cli-that-uses-the-gateway}
+
+Newer Hermes versions run the turns of `hermes chat` in the gateway process. With `hermes chat --image` and a chat model that cannot read images, the CLI process describes the image and the gateway process runs the turn. Hermes passes nothing between them that names the turn, so the description is a trace of its own with no session id. Images sent through Hermes Desktop or a messaging platform, images the chat model reads itself and images opened by a tool are in the turn's trace. Seen with Hermes 1.1.3.
+
 ## Delegation spans can outlive their turn
 
 Hermes fires `subagent_stop` for a background `delegate_task` after the parent's turn has ended. The sub-agent span then ends after its parent turn; this is its real duration. A delegation with no stop is closed after `subagent_span_ttl_ms` (24 hours) with `hermes.subagent.swept=true`. On a timeout, `subagent_stop` does not carry Hermes's `timeout_phase` or `last_event_age`, so the span has only `hermes.subagent.status=timeout`.

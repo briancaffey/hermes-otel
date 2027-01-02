@@ -708,6 +708,14 @@ class SpanTracker:
                 if now - self._turn_active_at.get(sid, started) > ttl_seconds
             ]
 
+    def turn_idle_seconds(self, session_id: str) -> Optional[float]:
+        """Seconds since the session's open turn last did anything; None without one."""
+        with self._lock:
+            started = self._turn_started_at.get(session_id)
+            if started is None:
+                return None
+            return time.perf_counter() - self._turn_active_at.get(session_id, started)
+
     # ── Session spans kept open between turns (trace_scope: session, #735) ──
 
     def mark_scope_idle(self, session_id: str, since: Optional[float] = None) -> None:

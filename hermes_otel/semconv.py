@@ -180,7 +180,7 @@ ROWS: Tuple[Row, ...] = (
         "Every span",
         "turn",
         "string",
-        "On a child span (`execute_tool <tool>` / `chat <model>` / `hermes.logical_llm_call` / `hermes.approval` / `hermes.skill`) the plugin ended on the operation's behalf because the operation's own end hook never came: `ended_by` is `sweep` and `sweep_reason` says why, `turn_end` (still open at `on_session_end`) · `session_end` (at finalize / reset) · `turn_failed` (every API attempt of the turn failed and the next turn closed it) · `ttl` (the [orphan sweep](/architecture/orphan-sweep), `root_span_ttl_ms`) · `shutdown`. `ended_by` is `superseded`, with no `sweep_reason` and no status, on a `chat <model>` span whose request Hermes retried without firing `post_api_request` or `api_request_error` for it: the span ends when the retry starts (#701). Absent on a normally ended span (#477)",
+        "On a child span (`execute_tool <tool>` / `chat <model>` / `hermes.logical_llm_call` / `hermes.approval` / `hermes.skill`) the plugin ended on the operation's behalf because the operation's own end hook never came: `ended_by` is `sweep` and `sweep_reason` says why, `turn_end` (still open at `on_session_end`) · `session_end` (at finalize / reset) · `turn_failed` (every API attempt of the turn failed and the next turn closed it) · `ttl` (the [orphan sweep](/architecture/orphan-sweep), `root_span_ttl_ms`) · `shutdown` · `turn_not_started` (the turn the operation was made for never began). `ended_by` is `superseded`, with no `sweep_reason` and no status, on a `chat <model>` span whose request Hermes retried without firing `post_api_request` or `api_request_error` for it: the span ends when the retry starts (#701). Absent on a normally ended span (#477)",
     ),
     Row(
         ("user.id", "hermes.sender.id"),
@@ -523,7 +523,7 @@ ROWS: Tuple[Row, ...] = (
         "hermes.turn: end",
         "turn",
         "string",
-        "Hermes' `turn_exit_reason` (`interrupted_by_user`, `guardrail_halt`, `context_compression_timeout`, `max_iterations_reached(n/m)` …), when reported. The plugin's own `swept_idle` on a root the [orphan sweep](/architecture/orphan-sweep) closed as `timed_out`: the turn was idle for the TTL, and may still resume in a new root. On a `hermes.turn.fork` root, where Hermes reports none, the plugin's own `fork_final_reply` · `fork_no_reply` · `fork_superseded` (how the root was closed, not why the fork's loop stopped)",
+        "Hermes' `turn_exit_reason` (`interrupted_by_user`, `guardrail_halt`, `context_compression_timeout`, `max_iterations_reached(n/m)` …), when reported. The plugin's own `swept_idle` on a root the [orphan sweep](/architecture/orphan-sweep) closed as `timed_out`: the turn was idle for the TTL, and may still resume in a new root. The plugin's own `turn_not_started` when an image was described for a message whose turn never began. On a `hermes.turn.fork` root, where Hermes reports none, the plugin's own `fork_final_reply` · `fork_no_reply` · `fork_superseded` (how the root was closed, not why the fork's loop stopped)",
     ),
     Row(
         ("hermes.turn.tool_count", "hermes.turn.tools"),
@@ -559,6 +559,13 @@ ROWS: Tuple[Row, ...] = (
         "turn",
         "int",
         "`pre_api_request` hooks fired",
+    ),
+    Row(
+        ("hermes.turn.image_count",),
+        "hermes.turn: end",
+        "turn",
+        "int",
+        "Different images a model looked at for this turn: sent with the prompt or opened by a tool, by the main model or by the `vision` helper. An image the history only carries along is not counted; one sent again at another size is another image (optional; absent when there were none)",
     ),
     Row(
         ("hermes.turn.auxiliary.api_call_count", "hermes.turn.auxiliary.error_count"),
@@ -726,6 +733,20 @@ ROWS: Tuple[Row, ...] = (
         "turn",
         "bool",
         "`true` on an auxiliary call that started after its session's turn had ended (title generation can fire after `on_session_end`): the call nests under an `invoke_agent hermes.session` span of its own, which carries a span link (`hermes.link=turn_root`) to the turn it followed rather than a parent that ended first. Set on that session span and on the `chat <model>` span (optional; auxiliary calls only)",
+    ),
+    Row(
+        ("hermes.span.before_turn",),
+        "chat: start",
+        "turn",
+        "bool",
+        "`true` on an auxiliary call Hermes made for a message before its turn started: an image described for a model that cannot read images. The call opens the turn it is made for, so the turn's duration includes it (optional; `vision` calls only)",
+    ),
+    Row(
+        ("hermes.request.image_count",),
+        "chat: start",
+        "model",
+        "int",
+        "Images in the request, those carried along in the conversation history and in tool results included. A count, so it is set at every `content_capture` setting (optional; absent when the request has none)",
     ),
     Row(
         ("llm.api_mode",),
@@ -1681,6 +1702,7 @@ TURN_DESCRIBING_KEYS: Tuple[str, ...] = (
     "hermes.provider",
     "input.value",
     "output.value",
+    "hermes.turn.image_count",
 )
 
 

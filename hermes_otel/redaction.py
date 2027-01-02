@@ -248,7 +248,28 @@ def _redaction_enabled() -> bool:
         return _fallback_enabled()
 
 
+# A picture written as base64: in a ``data:`` URL anywhere, or as the whole text
+# (Anthropic's ``source.data``). The first characters are the file's own magic
+# number (PNG, JPEG, GIF, WebP), so nothing else passes for one.
+_PICTURE_BYTES = r"(?:iVBORw0KGgo|/9j/|R0lGOD|UklGR)[A-Za-z0-9+/]+={0,2}"
+_PICTURE_URL = re.compile(rf"(data:image/[\w.+*-]+;base64,{_PICTURE_BYTES})(?![\w+/=-])", re.ASCII)
+_PICTURE = re.compile(_PICTURE_BYTES)
+
+
 def redact_text(text: Any) -> Any:
+    """:func:`_redact_plain` around the pictures in *text*.
+
+    A picture's bytes are noise that now and then spells a credential
+    (``eyJ…``), and one masked stretch leaves a picture nothing can open.
+    """
+    if not isinstance(text, str) or "data:image/" not in text:
+        return text if isinstance(text, str) and _PICTURE.fullmatch(text) else _redact_plain(text)
+    parts = _PICTURE_URL.split(text)
+    parts[::2] = [_redact_plain(part) for part in parts[::2]]
+    return "".join(parts)
+
+
+def _redact_plain(text: Any) -> Any:
     """Redact secrets from *text*; non-strings and empty strings pass through unchanged.
 
     Hermes's redactor (or the built-in fallback), then the ``Bearer`` / ``Basic``

@@ -57,7 +57,7 @@ TTL 应设得比轮次中最长的单个步骤更长，而不是比最长的轮�
 | 属性 | 值 |
 |---|---|
 | `hermes.span.ended_by` | `sweep` |
-| `hermes.span.sweep_reason` | `turn_end`（在 `on_session_end` 时仍打开）· `session_end`（在 finalize 或 reset 时仍打开）· `turn_failed`（所有 API 尝试都失败，由下一个轮次关闭）· `ttl`（孤儿清理）· `shutdown`（进程退出） |
+| `hermes.span.sweep_reason` | `turn_end`（在 `on_session_end` 时仍打开）· `session_end`（在 finalize 或 reset 时仍打开）· `turn_failed`（所有 API 尝试都失败，由下一个轮次关闭）· `ttl`（孤儿清理）· `shutdown`（进程退出）· `turn_not_started`（为一条消息描述了图像，但其轮次从未开始） |
 
 每个这样的 span 都会使 `hermes.span.swept.count{span_kind, reason}` 加一，因此仪表盘可以在轮次留下未完成的工作时告警。`span_kind` 对 `execute_tool` span 是工具名，对 `chat` 是 `api`，对 `hermes.logical_llm_call` 是 `llm`，对辅助调用的 span 是 `aux`，其余为 `approval`、`skill` 等。
 

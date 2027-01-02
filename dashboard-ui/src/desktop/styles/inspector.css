@@ -264,6 +264,14 @@
   color: var(--ho-text-3);
 }
 
+/* A model call that looks at an image: the one mark a row can carry before its name. */
+.ho-wf-image {
+  flex-shrink: 0;
+  margin-right: 5px;
+  color: var(--otel-image);
+  font-size: 12px;
+}
+
 .ho-wf-note {
   flex-shrink: 0;
   margin-left: 6px;
@@ -1238,4 +1246,22 @@
 
 .ho-ctx-mark[data-reason="shrank"] i {
   background: var(--ho-text-3);
+}
+
+/* ── an image in a message ── */
+.ho-v-image {
+  margin: 0;
+}
+
+.ho-v-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 280px;
+  margin-bottom: 4px;
+  border-radius: 4px;
+}
+
+.ho-v-image figcaption {
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }

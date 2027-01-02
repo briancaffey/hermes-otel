@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -20,7 +21,7 @@ from _common import profile_home  # noqa: E402
 
 DEFAULT_SCENARIOS = HERE / "scenarios.yaml"
 DEFAULT_PROFILE = "scenarios"
-MODES = ("cli", "resume", "gateway", "cron", "kanban")
+MODES = ("cli", "resume", "gateway", "inbox", "cron", "kanban")
 MARKER_PREFIX = "scenario marker"
 
 
@@ -91,11 +92,27 @@ def default_token() -> str:
     return "S" + dt.datetime.now().strftime("%y%m%d-%H%M%S")
 
 
+IMAGES = Path(__file__).resolve().parent / "images"
+
+
+def image_names(text: str) -> List[str]:
+    """The ``{image:<name>}`` pictures a prompt names."""
+    return re.findall(r"\{image:([\w-]+)\}", text)
+
+
+def image_path(name: str, workdir: Path) -> Path:
+    """Where a picture of ``images/`` is for a run: a copy in its workdir."""
+    return workdir / f"{name}.png"
+
+
 def render(text: str, *, token: str, marker: str, workdir: Path) -> str:
+    for name in image_names(text):
+        text = text.replace(f"{{image:{name}}}", str(image_path(name, workdir)))
     return (
         text.replace("{marker}", marker)
         .replace("{token}", token)
         .replace("{workdir}", str(workdir))
+        .replace("{images}", str(IMAGES))
     )
 
 
@@ -126,6 +143,18 @@ def merge(base: Dict[str, Any], over: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def vision_as_main(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """``auxiliary.vision`` as a ``model:`` block, marked able to read images."""
+    vision = (cfg.get("auxiliary") or {}).get("vision") or {}
+    if not vision.get("model"):
+        sys.exit("this scenario needs a vision model: setup_profile.py --vision-from <profile>")
+    model = {"default": vision["model"], "provider": vision.get("provider") or "custom"}
+    for key in ("base_url", "api_key", "api_mode"):
+        if vision.get(key):
+            model[key] = vision[key]
+    return {**model, "supports_vision": True}
+
+
 class Overlay:
     """A scenario's ``config:`` (Hermes ``config.yaml``), ``enable_toolsets:``
     and ``otel:`` (the plugin's ``hermes_otel.yaml``) applied to a profile for
@@ -137,6 +166,10 @@ class Overlay:
         self.config = scenario.get("config") or {}
         self.enable = list(scenario.get("enable_toolsets") or [])
         self.otel = scenario.get("otel") or {}
+        if scenario.get("mode") == "inbox":
+            self.config = merge({"platforms": {"scenario_inbox": {"enabled": True}}}, self.config)
+        #: Run the turns on the profile's vision model, so it is sent the image itself.
+        self.on_vision_model = bool(scenario.get("on_vision_model"))
         self._saved: Dict[Path, Optional[str]] = {}
 
     def _apply(self, path: Path, change) -> None:
@@ -147,10 +180,12 @@ class Overlay:
         path.write_text(yaml.safe_dump(change(cfg), sort_keys=False), encoding="utf-8")
 
     def __enter__(self) -> "Overlay":
-        if self.config or self.enable:
+        if self.config or self.enable or self.on_vision_model:
 
             def hermes_cfg(cfg: Dict[str, Any]) -> Dict[str, Any]:
                 cfg = merge(cfg, copy.deepcopy(self.config))
+                if self.on_vision_model:
+                    cfg["model"] = vision_as_main(cfg)
                 if self.enable:
                     toolsets = list(cfg.get("toolsets") or [])
                     cfg["toolsets"] = toolsets + [t for t in self.enable if t not in toolsets]

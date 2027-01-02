@@ -39,6 +39,7 @@ from .api_call import (
     apply_usage,
     ensure_span,
     full_response_attributes,
+    image_attributes,
     query_source_for,
     record_first_chunk,
     record_operation_duration,
@@ -60,6 +61,7 @@ from .attributes import (
     _turn_attributes,
     correlation_attributes,
 )
+from .early_turn import early_turn_of
 from .session import (
     _start_session_span,
     end_fork_turn,
@@ -139,7 +141,10 @@ def on_pre_llm_call(
     # on_session_end fires per turn. On continuation turns (2+) we arrive
     # here with no open turn → the turn's spans would have no root.
     # Synthesize the session span and turn so every turn has both.
-    if session_id and not tracer.spans.has_span(turn_key(session_id)):
+    # So does a turn an image call opened before it started: it is described here.
+    if session_id and (
+        early_turn_of(tracer, session_id) or not tracer.spans.has_span(turn_key(session_id))
+    ):
         _start_session_span(session_id, model, platform, kwargs, synthesized=True)
 
     # One pre_llm_call per user prompt (Hermes fires it before the tool loop),
@@ -341,6 +346,7 @@ def on_pre_api_request(
     )
     attributes["llm.api_mode"] = api_mode
     attributes["hermes.query_source"] = _query_source(tracer, session_id)
+    attributes.update(image_attributes(tracer, session_id, kwargs))
     attributes["hermes.call_role"] = CALL_ROLE_PRIMARY
 
     # Not pushed as a parent: tools run after the step, under the turn.

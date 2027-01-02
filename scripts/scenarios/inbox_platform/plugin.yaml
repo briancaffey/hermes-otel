@@ -1,0 +1,7 @@
+name: scenario_inbox
+label: Scenario inbox
+kind: platform
+version: 1.0.0
+description: >
+  The scenario harness's chat platform. A message is a JSON file in a folder,
+  the answer a line in another: a messaging platform with no account.

@@ -15,6 +15,8 @@ import { TracesPage } from "../src/traces";
 import { MetricsPage } from "../src/metrics";
 import { LogsPage } from "../src/logs";
 import { SettingsPage } from "../src/settings";
+import { SpanTreeView } from "../src/spantree";
+import { liveTreeFromSpans } from "../src/core/lib";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -253,5 +255,25 @@ describe("pages mount against fixture payloads", () => {
     });
     const el = await mount(TracesPage);
     expect(el.textContent).toContain("boom");
+  });
+
+  it("a trace tells a model call that carries an image from the others", async () => {
+    const at = (id: string, from: number, name: string, attributes = {}) =>
+      span({
+        span_id: id,
+        parent_span_id: id === "s1" ? null : "s1",
+        name,
+        start_time_unix_nano: NOW + from * 1e9,
+        end_time_unix_nano: NOW + (from + 2) * 1e9,
+        attributes,
+      });
+    const spans = [
+      at("s1", 0, "hermes.turn"),
+      at("v", 0, "chat vl", { "hermes.auxiliary.task": "vision", "hermes.request.image_count": 1 }),
+      at("m", 2, "chat m"),
+    ];
+    const el = await mount(() => <SpanTreeView roots={liveTreeFromSpans(spans as any).roots} />);
+    expect([...el.querySelectorAll(".otel-c-image")].map((e) => e.textContent)).toEqual(["looks at an image"]);
+    expect(el.innerHTML.match(/var\(--otel-image\)/g)).toHaveLength(1);
   });
 });

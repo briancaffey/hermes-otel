@@ -5,7 +5,7 @@
 // so both are one code path: at time t a span that had not ended yet is
 // running, and nothing it only learned at its end (a result, a token count)
 // is shown. That also makes every state of the theater a plain test.
-import { approvalActivity, humanInputActivity, saidBy, toolActivity, toolOf, type Activity, type Screen } from "./activity";
+import { approvalActivity, humanInputActivity, imageCall, saidBy, toolActivity, toolOf, type Activity, type Screen } from "./activity";
 import { attrNum, clip, firstAttr, kindOf, liveModel, SPAN_TURN, type Kind, type LiveSpan } from "./lib";
 import { COST_KEYS, TOTAL_TOKEN_KEYS } from "./semconv.generated";
 
@@ -57,7 +57,16 @@ export const unmarked = (text: string | null): string | null =>
         .replace(/`([^`\n]+)`/g, "$1")
         .trim();
 
-export type Bar = { id: string; start: number; end: number | null; tone: Tone; bad: boolean; label: string | null; level: number };
+export type Bar = {
+  id: string;
+  start: number;
+  end: number | null;
+  tone: Tone;
+  bad: boolean;
+  label: string | null;
+  level: number;
+  /** a model call that carries an image */ image?: boolean;
+};
 export type Lane = { id: string; label: string; tone: Tone; bars: Bar[]; levels: number };
 export type CrewMember = {
   id: string;
@@ -255,9 +264,9 @@ export function stageAt(all: StageSpan[], now: number): Stage {
     const running = to == null;
     const bad = s.status === "ERROR";
     const span = s as LiveSpan;
-    const put = (lane: Lane, tone: Tone, label: string | null, isBad = bad) => {
+    const put = (lane: Lane, tone: Tone, label: string | null, isBad = bad, image = false) => {
       const home = member ? (crewLanes.get(member) ?? lane) : lane;
-      home.bars.push({ id: s.span_id, start: from, end: to, tone, bad: isBad, label, level: 0 });
+      home.bars.push({ id: s.span_id, start: from, end: to, tone, bad: isBad, label, level: 0, ...(image ? { image } : null) });
       if (!member) own.push({ start: from, end: to, tone });
     };
     const step = (kindOfStep: Step["kind"], tone: Tone, patch: Partial<Step>) =>
@@ -306,16 +315,25 @@ export function stageAt(all: StageSpan[], now: number): Stage {
       });
     } else if (k === "api" || (k === "llm" && !mine.some((c) => c.parent_span_id === s.span_id))) {
       const aux = s.attributes["hermes.query_source"] === "auxiliary" || s.attributes["hermes.call_role"] === "auxiliary";
-      put(model, "model", null);
+      const image = imageCall(s.attributes);
+      put(model, "model", image ? (image.helper ? "looks at an image" : "image") : null, bad, !!image);
       figures.calls++;
       const tokens = attrNum(s.attributes, ...TOTAL_TOKEN_KEYS);
       if (tokens != null) figures.tokens = (figures.tokens ?? 0) + tokens;
       const cost = attrNum(s.attributes, ...COST_KEYS);
       if (cost != null) figures.cost = (figures.cost ?? 0) + cost;
+      // A tool that opens an image has a step of its own; this look comes before any tool.
+      const look = !member && image?.helper && image.before;
+      if (look && !bad)
+        step("tool", "model", {
+          verb: running ? "Looking at" : "Looked at",
+          object: image.object,
+          screen: saidBy(span).text ? { t: "prose", text: saidBy(span).text as string } : null,
+        });
       if (bad) {
         figures.errors++;
         step("error", "bad", {
-          verb: "The model call failed",
+          verb: look ? "Could not look at the image" : "The model call failed",
           object: null,
           outcome: clip(str(firstAttr(s.attributes, ["error.message", "exception.message"])), 220),
           text: str(s.attributes["error.message"]),

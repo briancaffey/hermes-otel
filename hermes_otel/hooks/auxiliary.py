@@ -26,10 +26,15 @@ links to the ended turn (``hermes.link=turn_root``), the attempt is tagged
 ``hermes.span.after_turn=true``, and its usage is not accounted on any turn:
 that turn's roll-up is already exported, and the next turn's must not absorb
 it (#588).
+
+An image a person sent is described before their turn starts, by a call that
+names no session. It opens the turn it is made for (``early_turn``) and is
+tagged ``hermes.span.before_turn=true``.
 """
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, Optional
 
 from .. import log_events as EV
@@ -47,6 +52,7 @@ from .api_call import (
     duration_seconds,
     ensure_span,
     full_response_attributes,
+    image_attributes,
     record_operation_duration,
     request_attributes,
     response_attributes,
@@ -64,6 +70,8 @@ from .attributes import (
     agent_name,
     execution_surface,
 )
+from .early_turn import early_owner, open_early_turn, span_session
+from .session import end_fork_turn
 from .usage import genai_metric_dims
 
 try:
@@ -119,6 +127,7 @@ def _open_scopes(
     provider: Any,
     platform: Any,
     links: Optional[list],
+    start_time: Optional[int] = None,
 ) -> Any:
     """Open the attempt's ``hermes.logical_llm_call`` (and, with no open turn,
     the session span it nests under); return the logical call span."""
@@ -154,15 +163,16 @@ def _open_scopes(
             session_id=owner,
             links=links,
             sweep_with_turn=False,
+            start_time=start_time,
         )
     attrs = {
         "hermes.call_role": f"{CALL_ROLE_AUXILIARY_PREFIX}{task}",
         "hermes.query_source": QUERY_SOURCE_AUXILIARY,
         "hermes.auxiliary.task": task,
     }
-    attrs.update(_session_identity_attributes(owner))
+    attrs.update(_session_identity_attributes(span_session(owner)))
     attrs.update(_model_attributes(model, provider))
-    attrs.update(_gen_ai_attributes(owner, "chat"))
+    attrs.update(_gen_ai_attributes(span_session(owner), "chat"))
     return tracer.start_span(
         name=SN.LOGICAL_LLM_CALL,
         key=logical_key,
@@ -171,6 +181,7 @@ def _open_scopes(
         session_id=owner,
         parent=parent,
         family="auxiliary",
+        start_time=start_time,
     )
 
 
@@ -228,12 +239,19 @@ def on_pre_auxiliary_call(
     tracer.sweep_expired_turns()
 
     owner = _owning_session(tracer, session_id)
+    if owner is None:
+        owner = early_owner(tracer, task)
+        if owner is not None:
+            # What the session's next turn would close first, it closes here.
+            tracer.close_failed_turn(owner)
+            end_fork_turn(tracer, owner, completed=False, exit_reason="fork_superseded")
+            open_early_turn(tracer, owner)
     key = auxiliary_span_key(api_request_id, task, started_at)
 
     attributes = request_attributes(
         tracer,
         HookPayload(kwargs),
-        session_id=owner,
+        session_id=span_session(owner),
         model=model,
         provider=provider,
         message_count=message_count,
@@ -249,6 +267,9 @@ def on_pre_auxiliary_call(
     if streaming:
         attributes["gen_ai.request.stream"] = True
     attributes["hermes.call_role"] = f"{CALL_ROLE_AUXILIARY_PREFIX}{task}"
+    attributes.update(image_attributes(tracer, owner, kwargs))
+    if owner and tracer.sessions.is_early(owner):
+        attributes["hermes.span.before_turn"] = True
     links = after_turn_links(tracer, owner, kwargs.get("turn_id"))
     if links:
         attributes["hermes.span.after_turn"] = True
@@ -299,7 +320,7 @@ def on_post_auxiliary_call(
     if not tracer.is_enabled:
         return
 
-    owner = _owning_session(tracer, session_id)
+    owner = _owning_session(tracer, session_id) or early_owner(tracer, task)
     key = auxiliary_span_key(api_request_id, task, started_at)
     failed = error is not None or bool(error_type)
     err_type = truncate_string(error_type, _ID_MAX) if error_type else ("error" if failed else "")
@@ -310,7 +331,7 @@ def on_post_auxiliary_call(
         "hermes.auxiliary.task": task,
         "hermes.call_role": f"{CALL_ROLE_AUXILIARY_PREFIX}{task}",
     }
-    attributes.update(_gen_ai_attributes(owner, "chat"))
+    attributes.update(_gen_ai_attributes(span_session(owner), "chat"))
     attributes.update(_provider_attributes(provider))
     attributes.update(_response_model_attributes(response_model))
     if err_type:
@@ -319,7 +340,8 @@ def on_post_auxiliary_call(
     model_labels = {
         **_metric_model_labels(model, provider),
         "query_source": QUERY_SOURCE_AUXILIARY,
-        COMPAT_SESSION_LABEL: owner,  # kept only on the opt-in claude_code.* instruments (#485)
+        # Kept only on the opt-in claude_code.* instruments (#485).
+        COMPAT_SESSION_LABEL: span_session(owner),
     }
     totals, cost = apply_usage(
         tracer,
@@ -370,12 +392,15 @@ def on_post_auxiliary_call(
     )
 
     # The in-flight span, or (post without pre: the pre fired before the plugin
-    # loaded, or the attempt outlived the orphan sweep) a fresh one so the
-    # spend is still visible with the identity the pre hook would have set.
+    # loaded, the attempt outlived the orphan sweep, or Hermes skipped it, as it
+    # does for a hook still running for another call: two images opened at once)
+    # a fresh one so the spend is still visible with the identity the pre hook
+    # would have set. It starts when the call did, by Hermes's own measure.
     logical = None
+    began = time.time_ns() - int(duration * 1e9) if duration else None
     if tracer.spans.get_span(key) is None:
         logical = _open_scopes(
-            tracer, key, owner, task, model, provider, kwargs.get("platform"), links
+            tracer, key, owner, task, model, provider, kwargs.get("platform"), links, began
         )
     span, created = ensure_span(
         tracer,
@@ -386,6 +411,7 @@ def on_post_auxiliary_call(
         provider=provider,
         parent=logical,
         family="auxiliary",
+        start_time=began,
     )
     if not created and failed:
         add_exception_event(span, err_type or "error", err_message, keep_empty_message=True)
@@ -397,7 +423,7 @@ def on_post_auxiliary_call(
         + (f": {err_type}" if err_type else ""),
         {**attributes, **_model_attributes(model, provider)},
         severity="ERROR" if failed else "INFO",
-        session_id=owner,
+        session_id=span_session(owner),
         span=tracer.spans.get_span(key),
         content=False,
     )

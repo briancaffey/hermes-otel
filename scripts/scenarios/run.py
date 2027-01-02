@@ -18,6 +18,8 @@ gateway    a ``hermes gateway run`` of the profile with the API server on a
            ``POST /v1/runs`` (``concurrency`` at a time); ``approval:``
            answers the run's approval over ``/v1/runs/{id}/approval``
 cron       a one-shot job (``cron create``), fired with ``cron run``, then removed
+inbox      a gateway with the harness's own chat platform (``inbox_platform/``);
+           ``sessions`` chats × ``turns`` messages, each with its ``images:``
 kanban     one card per profile on a scratch board, worked by
            ``hermes kanban dispatch`` passes until every card is terminal
 =========  ===============================================================
@@ -59,8 +61,11 @@ from _common import profile_home  # noqa: E402
 from common import (  # noqa: E402
     DEFAULT_PROFILE,
     DEFAULT_SCENARIOS,
+    IMAGES,
     Overlay,
     default_token,
+    image_names,
+    image_path,
     load_scenarios,
     render,
     runs_dir,
@@ -133,10 +138,14 @@ def run_cli_turn(
 
 
 def turns_of(scenario: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """``turns:`` as ``[{prompt, expect?}]``; a lone ``prompt:`` is one turn."""
+    """``turns:`` as ``[{prompt, images?, expect?}]``; a lone ``prompt:`` (with
+    its ``images:``) is one turn."""
     raw = scenario.get("turns")
     if raw is None:
-        raw = [scenario.get("prompt", "")]
+        lone = {"prompt": str(scenario.get("prompt", ""))}
+        if scenario.get("images"):
+            lone["images"] = scenario["images"]
+        raw = [lone]
     out = []
     for t in raw:
         out.append(dict(t) if isinstance(t, dict) else {"prompt": str(t)})
@@ -158,6 +167,13 @@ class Runner:
     def prompt(self, text: str, marker: str) -> str:
         return tag(render(text, token=self.token, marker=marker, workdir=self.workdir), marker)
 
+    def images(self, turn: Dict[str, Any]) -> List[str]:
+        """Copy the pictures a turn sends or names into the workdir; the paths of those it sends."""
+        sent = [str(n) for n in turn.get("images") or []]
+        for name in {*sent, *image_names(turn["prompt"])}:
+            shutil.copyfile(IMAGES / f"{name}.png", image_path(name, self.workdir))
+        return [str(image_path(n, self.workdir)) for n in sent]
+
     def extra_args(self, s: Dict[str, Any]) -> List[str]:
         return [str(a) for a in (s.get("hermes_args") or [])] + list(self.args.hermes_args)
 
@@ -176,13 +192,14 @@ class Runner:
                 entry.update(exit_code=None, timed_out=False, skipped="no session id to resume")
                 out.append(entry)
                 continue
+            attached = [a for path in self.images(t) for a in ("--image", path)]
             res = run_cli_turn(
                 self.profile,
                 self.prompt(t["prompt"], marker),
                 out_dir=self.out_dir,
                 label=marker.removeprefix(f"{self.token}-"),
                 timeout=self.args.timeout,
-                extra_args=self.extra_args(s),
+                extra_args=attached + self.extra_args(s),
                 resume=session if (s["mode"] == "resume" and j > 0) else None,
             )
             entry.update(res)
@@ -190,9 +207,13 @@ class Runner:
             out.append(entry)
         return out
 
+    # inbox: the gateway's other door, a chat platform whose messages are files.
+    def run_inbox(self, s: Dict[str, Any]) -> List[Dict[str, Any]]:
+        return self.run_gateway(s, kind=InboxGateway)
+
     # gateway: own gateway process per scenario, so overlays and shutdown are scoped to it.
-    def run_gateway(self, s: Dict[str, Any]) -> List[Dict[str, Any]]:
-        gw = Gateway(
+    def run_gateway(self, s: Dict[str, Any], kind: Optional[type] = None) -> List[Dict[str, Any]]:
+        gw = (kind or Gateway)(
             self.profile,
             self.out_dir / f"{s['id']}.gateway.log",
             self.args.gateway_port,
@@ -239,6 +260,7 @@ class Runner:
                         sid,
                         approval=approval,
                         timeout=self.args.timeout,
+                        images=self.images(t),
                     )
                 )
                 rows.append(entry)
@@ -466,10 +488,13 @@ class Gateway:
             API_SERVER_KEY=self.key,
             API_SERVER_PORT=str(self.port),
             API_SERVER_HOST="127.0.0.1",
+            **self.extra_env(),
         )
         self._log = self.log_path.open("wb")
         self.proc = subprocess.Popen(
-            ["hermes", "-p", self.profile, "gateway", "run"],
+            # Newer Hermes: a cli scenario before this one leaves the gateway that
+            # ran its turn behind until it idles out, and it holds the profile.
+            ["hermes", "-p", self.profile, "gateway", "run", "--replace"],
             cwd=str(self.cwd),
             stdin=subprocess.DEVNULL,
             stdout=self._log,
@@ -486,6 +511,9 @@ class Gateway:
             except (OSError, urllib.error.URLError):
                 time.sleep(1)
         return False
+
+    def extra_env(self) -> Dict[str, str]:
+        return {}
 
     def stop(self) -> None:
         if self.proc and self.proc.poll() is None:
@@ -512,13 +540,22 @@ class Gateway:
             return json.loads(resp.read().decode() or "{}")
 
     def run(
-        self, prompt: str, session_id: str, *, approval: Optional[str], timeout: float
+        self,
+        prompt: str,
+        session_id: str,
+        *,
+        approval: Optional[str],
+        timeout: float,
+        images: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Submit one turn and wait for it; answer its approval if asked to.
         ``approval``: ``once`` / ``session`` / ``always`` / ``deny`` answer the
         first approval request, ``timeout`` leaves it unanswered."""
         started = time.time()
         out: Dict[str, Any] = {"started_at": now_iso(), "started_unix": started}
+        if images:
+            out.update(exit_code=None, timed_out=False, skipped="images: needs mode inbox or cli")
+            return out
         try:
             r = self.request("POST", "/v1/runs", {"input": prompt, "session_id": session_id})
         except (OSError, urllib.error.URLError, ValueError) as exc:
@@ -556,6 +593,81 @@ class Gateway:
         output = str(status.get("output") or "")
         out["stdout_tail"] = output.strip().splitlines()[-3:]
         return out
+
+
+class InboxGateway(Gateway):
+    """The same gateway, reached through the harness's chat platform."""
+
+    @property
+    def box(self) -> Path:
+        return self.log_path.with_suffix(".inbox")
+
+    def extra_env(self) -> Dict[str, str]:
+        return {"SCENARIO_INBOX": str(self.box), "SCENARIO_INBOX_ALLOW_ALL": "true"}
+
+    def start(self, timeout: float) -> bool:
+        started = time.time()
+        if not super().start(timeout):
+            return False
+        while not (self.box / "in").is_dir():
+            if time.time() - started > timeout:
+                return False
+            time.sleep(0.5)
+        return True
+
+    def run(
+        self,
+        prompt: str,
+        session_id: str,
+        *,
+        approval: Optional[str],
+        timeout: float,
+        images: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """Send one message to the chat ``session_id`` and wait for its turn to end.
+        Hermes names the session itself, so the row carries no session id."""
+        started = time.time()
+        out: Dict[str, Any] = {"started_at": now_iso(), "started_unix": started, "session_id": None}
+        message = f"{int(started * 1000)}-{secrets.token_hex(4)}"
+        draft = self.box / "in" / f"{message}.part"
+        draft.write_text(
+            json.dumps({"chat": session_id, "text": prompt, "images": images or []}),
+            encoding="utf-8",
+        )
+        draft.rename(draft.with_suffix(".json"))
+        answers = self.box / "out" / f"{session_id}.jsonl"
+        before = len(read_rows(answers))
+        rows: List[Dict[str, Any]] = []
+        done: Optional[Dict[str, Any]] = None
+        while done is None and time.time() - started < timeout:
+            time.sleep(0.5)
+            rows = read_rows(answers)[before:]
+            done = finished(rows, message)
+        out["ended_unix"] = time.time()
+        out["duration_s"] = round(out["ended_unix"] - started, 1)
+        out["timed_out"] = done is None
+        out["exit_code"] = None if done is None else 0 if done.get("outcome") == "success" else 1
+        said = "\n".join(str(r["text"]) for r in rows if r.get("text"))
+        out["stdout_tail"] = said.strip().splitlines()[-3:]
+        return out
+
+
+def finished(rows: List[Dict[str, Any]], message: str) -> Optional[Dict[str, Any]]:
+    """The row that ends ``message``'s turn. A gateway that is still starting
+    queues a message, reports it processed with no answer, and runs it later:
+    a success counts only once something was said."""
+    said = False
+    for row in rows:
+        said = said or bool(row.get("text"))
+        if row.get("done") == message and (said or row.get("outcome") != "success"):
+            return row
+    return None
+
+
+def read_rows(path: Path) -> List[Dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
 # ── Main ─────────────────────────────────────────────────────────────────
@@ -626,6 +738,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "cli": runner.run_cli,
                 "resume": runner.run_cli,
                 "gateway": runner.run_gateway,
+                "inbox": runner.run_inbox,
                 "cron": runner.run_cron,
                 "kanban": runner.run_kanban,
             }[s["mode"]]

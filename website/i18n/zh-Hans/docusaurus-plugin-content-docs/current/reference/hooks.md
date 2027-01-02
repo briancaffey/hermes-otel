@@ -80,7 +80,7 @@ span 名称及其组成的树见 [span 层级](/architecture/span-hierarchy)。�
 
 辅助调用的每次提供方尝试各一次：Hermes 为智能体发起的调用，例如标题、压缩、Mixture-of-Agents、视觉、审批分类、看板分解器和 `/goal` 评判。主循环的请求钩子看不到这些调用。
 
-- **span：** 在所属轮次下的一个带 `hermes.call_role=auxiliary:<task>` 的 `hermes.logical_llm_call`，其下是该次尝试的 `chat <model>`。没有打开的轮次时，它有自己的会话 span。在其轮次结束之后才开始的尝试（标题生成可能如此）有自己的会话 span，带有 `hermes.span.after_turn=true` 以及一个指向已结束 trace 的链接。
+- **span：** 在所属轮次下的一个带 `hermes.call_role=auxiliary:<task>` 的 `hermes.logical_llm_call`，其下是该次尝试的 `chat <model>`。没有打开的轮次时，它有自己的会话 span。在轮次开始之前为一条消息发起的 `vision` 调用会打开该轮次，并带有 `hermes.span.before_turn=true`（[图像](/architecture/span-hierarchy#images)）。在其轮次结束之后才开始的尝试（标题生成可能如此）有自己的会话 span，带有 `hermes.span.after_turn=true` 以及一个指向已结束 trace 的链接。
 - **属性：** `hermes.query_source=auxiliary`、`hermes.auxiliary.task`，然后是与主循环 `chat` span 相同的模型、token、费用和时长属性。失败为 `ERROR` 并带 `error.type`。流式尝试没有用量。
 - **轮次汇总：** 轮次上的 `hermes.turn.auxiliary.*`，与轮次总计并列，从不计入其中。主循环的 `moa` 调用已经携带了外层调用的用量，因此加上各次尝试会重复计算。
 - **指标：** `hermes.auxiliary.count`，以及带 `query_source=auxiliary` 的 token、费用和模型用量。

@@ -38,6 +38,8 @@
   --otel-kind-subagent: var(--ui-purple);
   --otel-kind-cron: color-mix(in oklab, var(--ui-purple) 55%, var(--ui-blue));
   --otel-kind-other: var(--ui-text-quaternary);
+  /* Magenta, pulled towards the text: darker than the other model calls on a light page, lighter on a dark one. */
+  --otel-image: color-mix(in oklab, color-mix(in oklab, var(--ui-blue) 27%, var(--ui-red)) 76%, var(--ho-text));
   --ho-series-1: var(--ui-blue);
   --ho-series-2: var(--ui-orange);
   --ho-series-3: var(--ui-green);

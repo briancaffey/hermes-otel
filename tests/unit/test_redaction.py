@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import types
 
@@ -294,3 +295,41 @@ class TestBareBearerInsideHermes:
     def test_the_switch_turns_it_off(self, monkeypatch):
         monkeypatch.setattr(r, "_redaction_enabled", lambda: False)
         assert r.redact_text(f"use Bearer {OPAQUE}") == f"use Bearer {OPAQUE}"
+
+
+class TestPictures:
+    """A picture's bytes are never masked; what is written around it still is."""
+
+    TOKEN = "".join(
+        ("AKIA", "IOSFODNN7EXAMPLE")
+    )  # AWS's documentation key: letters base64 can spell
+    PNG = f"iVBORw0KGgoAAAA+{TOKEN}/AAAA=="
+
+    @pytest.fixture(autouse=True)
+    def _eager(self, monkeypatch):
+        """A redactor that masks the token wherever it is, as Hermes's does with ``eyJ…``."""
+        monkeypatch.setattr(
+            r,
+            "_resolve_hermes_redactor",
+            lambda: lambda t: t.replace(self.TOKEN, "AKIA..."),
+        )
+
+    def test_bytes_stay_and_the_text_around_is_masked(self):
+        url = f"data:image/png;base64,{self.PNG}"
+        out = r.redact_text(f"{self.TOKEN} {url} {self.TOKEN}")
+        assert out == f"AKIA... {url} AKIA..."
+
+    def test_inside_messages(self):
+        url = f"data:image/png;base64,{self.PNG}"
+        text = json.dumps([{"content": [{"image_url": {"url": url}}, {"text": self.TOKEN}]}])
+        for value in (text, text[:-3]):  # whole, and cut so it no longer parses
+            out = r.redact_content(value)
+            assert url in out and out.count(self.TOKEN) == 1
+
+    def test_bytes_without_a_url(self):
+        text = json.dumps({"source": {"type": "base64", "data": self.PNG}})
+        assert r.redact_content(text) == text
+
+    def test_only_a_picture_passes(self):
+        for text in (f"data:image/png;base64,{self.TOKEN}", f"data:text/plain;base64,{self.PNG}"):
+            assert self.TOKEN not in r.redact_text(text)

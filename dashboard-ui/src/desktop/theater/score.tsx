@@ -20,7 +20,7 @@ const MAX_LEVELS = 3;
 const MAX_LANES = 8;
 
 const TONES: Tone[] = ["model", "tool", "wait", "agent", "bad", "done", "idle"];
-type Ink = Record<Tone, string> & { text: string; dim: string; line: string; page: string };
+type Ink = Record<Tone, string> & { image: string; text: string; dim: string; line: string; page: string };
 
 /** The theme's colours as the browser resolved them: a canvas cannot read a CSS variable. */
 function readInk(probe: HTMLElement): Ink {
@@ -155,8 +155,8 @@ export function Score({
         const right = Math.min(W, x(open ? now : (b.end as number)));
         if (right < gutter || left > W) return;
         const w = Math.max(2, right - left);
-        c.globalAlpha = open ? 1 : b.tone === "model" ? 0.5 : 0.82;
-        c.fillStyle = ink[b.bad ? "bad" : b.tone];
+        c.globalAlpha = open ? 1 : b.tone === "model" && !b.image ? 0.5 : 0.82;
+        c.fillStyle = ink[b.bad ? "bad" : b.image ? "image" : b.tone];
         c.beginPath();
         c.roundRect(left, top, w, h, Math.min(4, w / 2));
         c.fill();
@@ -255,7 +255,7 @@ export function Score({
   return (
     <div className="ho-th-score">
       <span ref={probe} className="ho-th-probe" aria-hidden="true">
-        {[...TONES, "text", "dim", "line", "page"].map((t) => (
+        {[...TONES, "image", "text", "dim", "line", "page"].map((t) => (
           <span key={t} data-ink={t} />
         ))}
       </span>

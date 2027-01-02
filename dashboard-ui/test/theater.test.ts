@@ -290,3 +290,34 @@ describe("which turn is on stage", () => {
     expect(nextWatch(shown(80), [ch("b", "s2", 85), ch("c", "s1", 90)], now, true)).toBe("c");
   });
 });
+
+describe("an image sent with the message", () => {
+  const look = (at: [number, number | null], a = {}, status = "OK") => [
+    ...root(6),
+    span("v", "chat vl", {
+      at,
+      status,
+      a: { "hermes.query_source": "auxiliary", "hermes.auxiliary.task": "vision", "hermes.request.image_count": 1, "hermes.span.before_turn": true, ...a },
+    }),
+    span("c", "chat m", { at: [3, 6], a: { "gen_ai.output.messages": say("Thursday.") } }),
+  ];
+
+  it("is the turn's first step, with what was seen on the screen", () => {
+    expect(at(1, look([0, null]).slice(0, 3)).act).toMatchObject({ verb: "Looking at", object: "an image sent with the message" });
+    const seen = at(4, look([0, 3], { "gen_ai.output.messages": say("A bar chart.") }));
+    expect(seen.steps[0]).toMatchObject({ verb: "Looked at", screen: { t: "prose", text: "A bar chart." } });
+  });
+
+  it("is marked among the bars of the model", () => {
+    const bars = at(5, look([0, 3]))
+      .lanes.flatMap((l) => l.bars)
+      .filter((b) => b.tone === "model");
+    expect(bars.filter((b) => b.image).map((b) => b.id)).toEqual(["v"]);
+    expect(bars.length).toBeGreaterThan(1);
+  });
+
+  it("says so when the image could not be looked at", () => {
+    const st = at(4, look([0, 3], { "error.message": "503" }, "ERROR"));
+    expect(st.steps.filter((s) => s.start === T0)).toMatchObject([{ kind: "error", verb: "Could not look at the image" }]);
+  });
+});

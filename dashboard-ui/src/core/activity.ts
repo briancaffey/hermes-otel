@@ -6,7 +6,7 @@
 //
 // Everything here comes from what was recorded. A tool this file does not know
 // is named as it is; nothing is guessed about what it did.
-import { clip, kindOf, type LiveSpan } from "./lib";
+import { IMAGE_COLOR, KIND_COLOR, clip, kindOf, type LiveSpan } from "./lib";
 import { isCutJson, parseJsonish, parseLoose, textView, type DiffLine } from "./values";
 
 export type CheckState = "pending" | "in_progress" | "completed" | "cancelled";
@@ -574,11 +574,38 @@ export function humanInputActivity(span: Pick<LiveSpan, "name" | "attributes">):
   };
 }
 
+/**
+ * What a model call does with images, or null when it carries none. The helper
+ * that describes an image for a model that cannot read one is told from a chat
+ * call that was sent the image itself.
+ */
+export function imageCall(attributes: Record<string, any>): { object: string; helper: boolean; before: boolean } | null {
+  const n = Number(attributes["hermes.request.image_count"]);
+  const helper = attributes["hermes.auxiliary.task"] === "vision";
+  if (!helper && !(n > 0)) return null;
+  const count = n > 1 ? `${n} images` : "an image";
+  const before = attributes["hermes.span.before_turn"] === true || attributes["hermes.span.before_turn"] === "true";
+  return { object: before ? `${count} sent with the message` : count, helper, before };
+}
+
+/**
+ * The colour of a span's bar. A model call that carries an image has one of its
+ * own; its kind is still that of every model call, so its dot keeps that colour.
+ */
+export function spanColor(name: string, attributes: Record<string, any>): string {
+  const kind = kindOf(name, attributes);
+  return (kind === "api" || kind === "llm") && imageCall(attributes) ? IMAGE_COLOR : KIND_COLOR[kind];
+}
+
 /** One line for a list or a waterfall row: the object of a step, or null when the name already says it. */
 export function spanLabel(span: Pick<LiveSpan, "name" | "attributes" | "status">): string | null {
   const kind = kindOf(span.name, span.attributes);
   const act = kind === "tool" ? toolActivity(span) : kind === "approval" ? approvalActivity(span) : kind === "human_input" ? humanInputActivity(span) : null;
   if (act) return act.object;
+  if (kind === "api" || kind === "llm") {
+    const image = imageCall(span.attributes);
+    if (image) return image.helper ? `looks at ${image.object}` : `sent ${image.object}`;
+  }
   if (kind === "subagent") return clip(s(span.attributes["hermes.subagent.goal"]) ?? s(span.attributes["input.value"]), 160);
   return null;
 }

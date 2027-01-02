@@ -4,7 +4,10 @@
 // the per-key display rules the trace detail applies.
 
 export type MessagePart =
-  { type: "text"; text: string } | { type: "tool_call"; id: string | null; name: string; args: any } | { type: "other"; label: string; value: any };
+  | { type: "text"; text: string }
+  | { type: "tool_call"; id: string | null; name: string; args: any }
+  | { type: "image"; src: string }
+  | { type: "other"; label: string; value: any };
 
 export type Message = {
   role: string; // system | user | assistant | tool | developer | ...
@@ -202,6 +205,33 @@ export function parseToolCalls(raw: any): ToolCall[] | null {
   return calls.every((c) => c !== null) ? (calls as ToolCall[]) : null;
 }
 
+/** The address of an image part, in the GenAI, OpenAI or Anthropic shape; null when it is none. */
+function imageSrc(p: any): string | null {
+  if (!p || typeof p !== "object") return null;
+  let src: unknown = null;
+  if (p.type === "uri" && p.modality === "image") src = p.uri;
+  else if (p.type === "image_url" || p.type === "input_image") src = typeof p.image_url === "string" ? p.image_url : p.image_url?.url;
+  else if (p.type === "image" && p.source) src = p.source.data ? `data:${p.source.media_type || "image/png"};base64,${p.source.data}` : p.source.url;
+  return typeof src === "string" && src ? src : null;
+}
+
+export type ImageView = { src: string | null; note: string };
+
+/**
+ * How an image in a message is shown. Only bytes recorded with the message are
+ * drawn: opening a trace must not fetch anything from the address a prompt
+ * named, so a web image is its address. Bytes cut short draw nothing either.
+ */
+export function imageView(src: string): ImageView {
+  const m = /^data:image\/([a-z0-9.+*-]+);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(src);
+  if (m) {
+    const bytes = Math.floor((m[2].length * 3) / 4);
+    const size = bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    return { src, note: `${m[1] === "*" ? "" : `${m[1].replace(/\+.*/, "").toUpperCase()} `}image, ${size}` };
+  }
+  return src.startsWith("data:") ? { src: null, note: "An image, not recorded in full" } : { src: null, note: `Image at ${src}` };
+}
+
 function partsOfContent(c: any): MessagePart[] {
   if (c == null || c === "") return [];
   if (typeof c === "string") return [{ type: "text", text: c }];
@@ -218,7 +248,8 @@ function partsOfContent(c: any): MessagePart[] {
       else if (p && typeof p === "object" && (p.type === "tool_use" || p.type === "tool_call")) {
         const tc = toolCallOf(p);
         if (tc) out.push({ type: "tool_call", ...tc });
-      } else out.push({ type: "other", label: (p && p.type) || "part", value: p });
+      } else if (imageSrc(p)) out.push({ type: "image", src: imageSrc(p) as string });
+      else out.push({ type: "other", label: (p && p.type) || "part", value: p });
     }
     return out;
   }

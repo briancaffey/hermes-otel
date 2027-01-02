@@ -445,8 +445,11 @@ def _turn_attributes(tracer, session_id: Optional[str]) -> Dict[str, int]:
     """Return ``hermes.turn.number`` for the session's current user turn.
 
     Empty until ``pre_llm_call`` has numbered the turn, so spans that can fire
-    before it (the session root on ``on_session_start``) simply omit it.
+    before it (the session root on ``on_session_start``) simply omit it, and so
+    does a turn opened early: the number still held is the previous turn's.
     """
+    if session_id and tracer.sessions.is_early(session_id):
+        return {}
     turn = tracer.sessions.turn_number(session_id) if session_id else 0
     return {"hermes.turn.number": turn} if turn else {}
 
