@@ -11,6 +11,10 @@ on:
     branches:
       - main
 
+# Every write goes through GH_PAT (see above); the workflow's own token only reads.
+permissions:
+  contents: read
+
 jobs:
   release-please:
     runs-on: ubuntu-latest
