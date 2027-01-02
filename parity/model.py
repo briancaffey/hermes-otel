@@ -25,6 +25,9 @@ Sources and their quirks:
 - Phoenix rows (``*.phoenix.json``) are the OpenInference view
   (:attr:`Export.oi_spans`). For hermes-otel they are the same spans; for Relay
   they are its separate OpenInference projection (other names, other ids).
+- Relay's ``full`` OpenObserve projection is kept separately as
+  :attr:`Export.full_spans` and :attr:`Export.full_logs` (#754), and included in
+  the secret probes without changing the primary GenAI comparison.
 - Log records may be a sample (the fixture keeps three per kind); then
   :attr:`Export.log_counts` holds the full count per kind and ``meta`` says
   ``logs_sampled``.
@@ -317,6 +320,9 @@ class Export:
     #: The OpenInference view (Phoenix), when the source has one.
     oi_spans: List[Span] = field(default_factory=list)
     logs: List[LogRecord] = field(default_factory=list)
+    #: Relay's separate `full` projection (#754), when the source has one.
+    full_spans: List[Span] = field(default_factory=list)
+    full_logs: List[LogRecord] = field(default_factory=list)
     #: Records per kind (event / mark name, else logger), complete even when ``logs`` is a sample.
     log_counts: Dict[str, int] = field(default_factory=dict)
     #: Keyed by :func:`canon` of the base metric name.
@@ -335,6 +341,7 @@ class Export:
             self,
             spans=[s for s in self.spans if s.scenario not in drop],
             oi_spans=[s for s in self.oi_spans if s.scenario not in drop],
+            full_spans=[s for s in self.full_spans if s.scenario not in drop],
         )
 
     def text(self) -> str:
@@ -342,7 +349,14 @@ class Export:
         parts = [json.dumps(s.attributes, default=str, ensure_ascii=False) for s in self.spans]
         parts += [json.dumps(s.attributes, default=str, ensure_ascii=False) for s in self.oi_spans]
         parts += [
+            json.dumps(s.attributes, default=str, ensure_ascii=False) for s in self.full_spans
+        ]
+        parts += [
             json.dumps([r.body, r.attributes], default=str, ensure_ascii=False) for r in self.logs
+        ]
+        parts += [
+            json.dumps([r.body, r.attributes], default=str, ensure_ascii=False)
+            for r in self.full_logs
         ]
         return "\n".join(parts)
 
@@ -618,7 +632,10 @@ def load_live(directory: Union[str, Path]) -> Tuple[Export, Export]:
     meta["path"] = str(d)
     meta["token"] = manifest.get("token")
     phoenix = {side: _read(data / f"phoenix_{arm}.json", []) for side, arm in ARMS.items()}
-    vocab = _vocabulary(_phoenix_vocab(*phoenix.values()))
+    full_rows = _read(data / "oo_traces_nemorelay_full.json", [])
+    full_log_rows = _read(data / "oo_logs_nemorelay_full.json", [])
+    full_keys = sorted({key for row in [*full_rows, *full_log_rows] for key in row})
+    vocab = _vocabulary([*_phoenix_vocab(*phoenix.values()), *full_keys])
     out = []
     for side, arm in ARMS.items():
         oo_rows = _read(data / f"oo_traces_{arm}.json", [])
@@ -629,6 +646,19 @@ def load_live(directory: Union[str, Path]) -> Tuple[Export, Export]:
         exact = _exact_index(phoenix[side]) if side == OURS else {}
         reference = _exact_index(phoenix[side])
         logs = [log_from_oo(r, vocab) for r in _read(data / f"oo_logs_{arm}.json", [])]
+        full_spans: List[Span] = []
+        full_logs: List[LogRecord] = []
+        if side == RELAY:
+            full_tags = _tag_by_marker(full_rows, lambda r: r.get("trace_id"), markers)
+            full_spans = [
+                span_from_oo(
+                    r,
+                    vocab,
+                    scenario=full_tags.get(r.get("trace_id")) or "",
+                )
+                for r in full_rows
+            ]
+            full_logs = [log_from_oo(r, vocab) for r in full_log_rows]
         out.append(
             Export(
                 side=side,
@@ -650,13 +680,15 @@ def load_live(directory: Union[str, Path]) -> Tuple[Export, Export]:
                     for r in phoenix[side]
                 ],
                 logs=logs,
+                full_spans=full_spans,
+                full_logs=full_logs,
                 log_counts=_count_kinds(logs),
                 metrics=metrics_from_oo(_read(data / f"oo_metrics_{arm}.json", {})),
                 meta=dict(meta, log_records=len(logs)),
             )
         )
     for exp in out:  # "" (no marker) is stored as None
-        for s in exp.spans + exp.oi_spans:
+        for s in exp.spans + exp.oi_spans + exp.full_spans:
             s.scenario = s.scenario or None
     return out[0], out[1]
 

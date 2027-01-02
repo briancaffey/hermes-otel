@@ -75,8 +75,8 @@
     },
     {
       "id": "secrets-in-export",
-      "what": "The secret-in-prompt probes: 0 found in our export, 12 in Relay's (the API key 6 times, the password 6 times).",
-      "why": "The plugin redacts span attributes and log bodies with Hermes's redactor before export; Relay exports the prompt as given.",
+      "what": "The recorded run's secret-in-prompt probes, before Relay pii_redaction was enabled: 0 found in our export, 12 in Relay's (the API key 6 times, the password 6 times).",
+      "why": "The plugin redacts span attributes and log bodies with Hermes's redactor before export; that recorded Relay run exported the prompt as given. The harness's `redaction` variant enables export-only Relay redaction for the same probes; the default run leaves Relay as it ships.",
       "more": "relay"
     },
     {

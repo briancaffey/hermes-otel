@@ -1,7 +1,7 @@
 """Build (or refresh) the scratch Hermes home for a parity run.
 
     python3 parity/setup_home.py [--dir DIR] [--env-file FILE] [--no-events]
-                                 [--trace-scope turn|session] [--variant session|chunks]
+                                 [--trace-scope turn|session] [--variant session|chunks|redaction]
 
 One home, both instrumentations on, so every turn is recorded twice:
 
@@ -9,7 +9,10 @@ One home, both instrumentations on, so every turn is recorded twice:
   -> Phoenix project ``parity-hermes-otel``, OpenObserve stream ``parity_hermesotel``
 - NeMo Relay (Hermes's core runtime) -> Phoenix project ``parity-nemo-relay``
   (OpenInference projection), OpenObserve stream ``parity_nemorelay`` (GenAI
-  projection), service ``nemo-relay-arm``, plus Relay's own ATOF file
+  projection), stream ``parity_nemorelay_full`` (full projection), service
+  ``nemo-relay-arm``, plus Relay's own ATOF file. The ``redaction`` variant
+  adds Relay export-only PII redaction for the fake API-key and password
+  canaries (#754); the default run leaves Relay as it ships.
 
 DIR defaults to ``$PARITY_DIR`` or ``.parity/`` in the repo root (gitignored). The
 home is ``DIR/home``. Running it again rewrites the config files and keeps the
@@ -49,8 +52,15 @@ MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 PROVIDER = "nvidia"
 SERVICE_NAME = "hermes-otel-parity"
 PROJECTS = {"hermesotel": "parity-hermes-otel", "nemorelay": "parity-nemo-relay"}
-STREAMS = {"hermesotel": "parity_hermesotel", "nemorelay": "parity_nemorelay"}
+STREAMS = {
+    "hermesotel": "parity_hermesotel",
+    "nemorelay": "parity_nemorelay",
+    "nemorelay_full": "parity_nemorelay_full",
+}
 RELAY_SERVICE = "nemo-relay-arm"
+RELAY_FULL_SERVICE = "nemo-relay-arm-full"
+MCP_COMMAND = json.dumps(Path(sys.executable).as_posix())
+MCP_SERVER = json.dumps((REPO / "parity" / "mcp_server.py").as_posix())
 
 CONFIG = f"""\
 model:
@@ -63,6 +73,11 @@ toolsets:
   - skills
   - delegation
   - todo
+mcp_servers:
+  parity:
+    command: {MCP_COMMAND}
+    args: [{MCP_SERVER}]
+    cwd: {{work}}
 agent:
   disabled_toolsets:
     - browser
@@ -96,6 +111,9 @@ project_name: {project}
 service_name: {service_name}
 trace_scope: {trace_scope}
 query_backend: openobserve-local
+# The parity MCP server is connected in every scenario; its handshake and tool
+# listing happen outside any turn and Relay records none of them.
+suppress_mcp_traffic_spans: true
 content_capture: "full"
 logs:
   capture: true
@@ -163,6 +181,22 @@ promote_metadata_prefixes = ["hermes."]
 [components.config.opentelemetry.endpoints.headers]
 "stream-name" = "{stream}"
 
+# Full Relay projection: a separate stream and service. The query string keeps
+# Relay's destination-collision check from conflating it with the GenAI endpoint;
+# OpenObserve still routes by the stream-name header.
+[[components.config.opentelemetry.endpoints]]
+type = "full"
+endpoint = "http://localhost:5080/api/default/v1/traces?projection=full"
+transport = "http_binary"
+service_name = "{full_service}"
+promote_metadata_prefixes = ["hermes."]
+
+[components.config.opentelemetry.endpoints.header_env]
+"Authorization" = "OO_BASIC"
+
+[components.config.opentelemetry.endpoints.headers]
+"stream-name" = "{full_stream}"
+
 [components.config.opentelemetry.logs]
 enabled = true
 
@@ -188,15 +222,59 @@ service_name = "{service}"
 
 [components.config.opentelemetry.metrics.endpoints.header_env]
 "Authorization" = "OO_BASIC"
+
 """
 
+
+#: Appended to ``RELAY`` by the ``redaction`` variant only: the default run
+#: measures Relay as it ships, which exports a prompt as written.
+RELAY_REDACTION = """\
+# Deterministic export-only redaction for the fake canaries in secret-in-prompt.
+# Provider requests and tool execution keep their original values.
+[[components]]
+kind = "pii_redaction"
+enabled = true
+
+[components.config]
+version = 1
+codec = "openai_chat"
+
+[[components.config.profiles]]
+mode = "builtin"
+priority = 70
+
+[components.config.profiles.builtin]
+action = "redact"
+pattern = '\\bsk-[A-Za-z0-9-]{10,}'
+replacement = "[REDACTED]"
+
+[[components.config.profiles]]
+mode = "builtin"
+priority = 80
+
+[components.config.profiles.builtin]
+action = "redact"
+detector = "api_key"
+
+[[components.config.profiles]]
+mode = "builtin"
+priority = 90
+
+[components.config.profiles.builtin]
+action = "redact"
+pattern = 'password=[^\\s]+'
+replacement = "password=[REDACTED]"
+"""
 
 #: Named config variants (``make parity-run VARIANT=<name>``): each runs the
 #: ``variant_scenarios`` subset of ``scenarios.json`` in its own experiment
 #: directory so the variant-only checks (``[session]``, ``[opt-in]``) are scored.
+#: ``redaction`` turns Relay's ``pii_redaction`` component on and runs the
+#: ``redaction_scenarios`` subset instead.
 VARIANTS = {
     "session": {"trace_scope": "session"},
     "chunks": {"stream_chunks": True},
+    "redaction": {"relay_redaction": True},
 }
 
 
@@ -250,15 +328,18 @@ def main() -> int:
         "--variant",
         choices=sorted(VARIANTS),
         default=None,
-        help="a named config variant: `session` (trace_scope: session) or `chunks`"
-        " (logs.events.stream_chunks on); recorded in parity_meta.json",
+        help="a named config variant: `session` (trace_scope: session), `chunks`"
+        " (logs.events.stream_chunks on) or `redaction` (Relay pii_redaction on);"
+        " recorded in parity_meta.json",
     )
     args = ap.parse_args()
     stream_chunks = False
+    relay_redaction = False
     if args.variant:
         v = VARIANTS[args.variant]
         args.trace_scope = v.get("trace_scope", args.trace_scope)
         stream_chunks = bool(v.get("stream_chunks"))
+        relay_redaction = bool(v.get("relay_redaction"))
 
     exp = Path(args.dir).expanduser().resolve() if args.dir else default_dir().resolve()
     home = exp / "home"
@@ -281,7 +362,7 @@ def main() -> int:
         fh.write("".join(f"{k}={v}\n" for k, v in env.items()))
 
     events = not args.no_events
-    (home / "config.yaml").write_text(CONFIG, encoding="utf-8")
+    (home / "config.yaml").write_text(CONFIG.format(work=exp / "work"), encoding="utf-8")
     (home / "hermes_otel.yaml").write_text(
         HERMES_OTEL.format(
             project=PROJECTS["hermesotel"],
@@ -299,7 +380,10 @@ def main() -> int:
             service=RELAY_SERVICE,
             project=PROJECTS["nemorelay"],
             stream=STREAMS["nemorelay"],
-        ),
+            full_service=RELAY_FULL_SERVICE,
+            full_stream=STREAMS["nemorelay_full"],
+        )
+        + (RELAY_REDACTION if relay_redaction else ""),
         encoding="utf-8",
     )
     link = home / "plugins" / "hermes_otel"
@@ -316,6 +400,7 @@ def main() -> int:
         "projects": PROJECTS,
         "streams": STREAMS,
         "relay_service": RELAY_SERVICE,
+        "relay_full_service": RELAY_FULL_SERVICE,
         "variant": args.variant,
         "variants": {
             "content_capture": "full",
@@ -323,6 +408,10 @@ def main() -> int:
             "logs.events.stream_chunks": stream_chunks and events,
             "trace_scope": args.trace_scope,
             "service_name": SERVICE_NAME,
+            "relay.full_projection": True,
+            "relay.pii_redaction": (
+                ["api_key", "scratch-sk-pattern", "password="] if relay_redaction else []
+            ),
         },
     }
     (exp / "parity_meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")

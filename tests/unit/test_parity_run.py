@@ -4,9 +4,10 @@ compaction evidence, and a config overlay that survives a killed run."""
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
-from parity import run
+from parity import checks, run
 
 
 def test_approval_reply_for_a_session_authority_run():
@@ -131,3 +132,148 @@ def test_openobserve_usage_on_a_span_sent_without_usage_is_dropped():
     sent = span_from_oo(row, vocab, reference={"s1": {"llm.token_count.prompt": 5585}})
     assert sent.attr("gen_ai.usage.input_tokens") == 5585
     assert span_from_oo(row, vocab).attr("gen_ai.usage.input_tokens") == 5585
+
+
+def test_kanban_status_reads_only_the_requested_cards(tmp_path):
+    import sqlite3
+
+    assert hasattr(run, "kanban_status")
+    db = tmp_path / "kanban.db"
+    con = sqlite3.connect(db)
+    con.execute("create table tasks (id text, status text)")
+    con.executemany("insert into tasks values (?, ?)", [("t1", "done"), ("t2", "ready")])
+    con.commit()
+    con.close()
+    assert run.kanban_status(db, {"t1", "missing"}) == {"t1": "done"}
+
+
+def test_kanban_scenario_uses_a_scratch_board_and_the_default_assignee(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    assert hasattr(run, "run_kanban")
+    exp = SimpleNamespace(
+        work=tmp_path,
+        home=tmp_path / "home",
+        env=dict(
+            os.environ,
+            HERMES_KANBAN_TASK="outer-task",
+            HERMES_KANBAN_HOME="outer-home",
+            HERMES_KANBAN_ATTACHMENTS_ROOT="outer-attachments",
+            TERMINAL_CWD="outer-cwd",
+        ),
+        token="abc123",
+        stop_gateways=lambda: [],
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    commands = []
+
+    def fake_run(cmd, **kwargs):
+        commands.append((cmd, kwargs))
+        creating = "create" in cmd
+        return subprocess.CompletedProcess(
+            cmd,
+            0,
+            stdout='{"id": "t1"}\n' if creating else "{}\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(run.subprocess, "run", fake_run)
+    monkeypatch.setattr(run, "kanban_status", lambda db, ids: {"t1": "done"})
+    scenario = {
+        "id": "kanban",
+        "mode": "kanban",
+        "covers": "one scratch-board card",
+        "prompt": "Complete the card",
+        "turn_timeout": 1,
+    }
+    records = run.run_kanban(exp, scenario, out, "", 1)
+
+    assert records[0]["exit_code"] == 0
+    assert records[0]["kanban_task"] == "t1"
+    create_cmd, create_kwargs = next((c, kw) for c, kw in commands if "create" in c)
+    assert create_cmd[create_cmd.index("--assignee") + 1] == "default"
+    assert "CMP-kanban-abc123" in create_cmd[create_cmd.index("--body") + 1]
+    env = create_kwargs["env"]
+    assert env["HERMES_KANBAN_DB"].endswith("kanban.db")
+    assert "CMP-kanban-" in env["HERMES_KANBAN_DB"]
+    assert env["HERMES_KANBAN_WORKSPACES_ROOT"]
+    assert env["HERMES_KANBAN_HOME"] != "outer-home"
+    assert env["HERMES_KANBAN_ATTACHMENTS_ROOT"] != "outer-attachments"
+    assert env["TERMINAL_CWD"] == str(tmp_path)
+    assert "HERMES_KANBAN_TASK" not in env
+
+
+def test_exp_scrubs_outer_kanban_and_terminal_cwd(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERMES_KANBAN_HOME", "outer-home")
+    monkeypatch.setenv("HERMES_KANBAN_ATTACHMENTS_ROOT", "outer-attachments")
+    monkeypatch.setenv("TERMINAL_CWD", "outer-cwd")
+    args = SimpleNamespace(exp=str(tmp_path / "exp"), fresh=False, token="abc123")
+    (tmp_path / "exp").mkdir()
+    exp = run.Exp(args)
+    assert exp.env["TERMINAL_CWD"] == str(exp.work)
+    assert not any(key.startswith("HERMES_KANBAN_") for key in exp.env)
+
+
+def test_kanban_timeout_reclaims_and_blocks_the_card(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    exp = SimpleNamespace(
+        work=tmp_path,
+        home=tmp_path / "home",
+        env=dict(os.environ),
+        token="abc123",
+        stop_gateways=lambda: [],
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    commands = []
+
+    def fake_run(cmd, **kwargs):
+        commands.append(cmd)
+        creating = "create" in cmd
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout='{"id": "t1"}\n' if creating else "{}\n", stderr=""
+        )
+
+    monkeypatch.setattr(run.subprocess, "run", fake_run)
+    monkeypatch.setattr(run, "kanban_status", lambda db, ids: {"t1": "running"})
+    scenario = {"id": "kanban", "mode": "kanban", "prompt": "Complete", "turn_timeout": 0.001}
+    records = run.run_kanban(exp, scenario, out, "", 1)
+    verbs = [cmd[2] for cmd in commands if len(cmd) > 2]
+    assert "reclaim" in verbs
+    assert "block" in verbs
+    assert records[0]["timed_out"] is True
+
+
+def test_secret_scenario_preserves_the_existing_redaction_probes():
+    data = json.loads(
+        (Path(__file__).resolve().parents[2] / "parity" / "scenarios.json").read_text()
+    )
+    scenario = next(s for s in data["scenarios"] if s["id"] == "secret-in-prompt")
+    prompt = run.tagged(scenario["prompt"], "CMP-secret-abc123", "")
+    assert checks.API_KEY_PROBE in prompt
+    assert checks.PASSWORD_PROBE in prompt
+
+
+def test_run_py_starts_as_a_script_outside_the_repo(tmp_path):
+    """`make parity-run` runs `python3 parity/run.py`: no repo root on sys.path."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "parity" / "run.py"
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    proc = subprocess.run(
+        [sys.executable, str(script), "--help"],
+        cwd=str(tmp_path),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "--only" in proc.stdout

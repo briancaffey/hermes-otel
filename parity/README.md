@@ -13,26 +13,30 @@ Development material only: nothing here is installed with the plugin.
 ```bash
 make parity-report FIXTURE=parity/fixtures/2026-12-13   # score the committed recording, no model
 make parity-run QUICK=1        # eight scenarios through a live Hermes, a few minutes
-make parity-run                # all 28 scenarios, about 15 minutes of model calls
+make parity-run                # all 30 scenarios, about 15 minutes of model calls
 make parity-report             # score the live export in .parity/
 make parity                    # parity-run then parity-report
 make parity-run VARIANT=session && make parity-report VARIANT=session   # trace_scope: session
 make parity-run VARIANT=chunks && make parity-report VARIANT=chunks     # stream-chunk log events
+make parity-run VARIANT=redaction && make parity-report VARIANT=redaction   # Relay pii_redaction on
 make parity-docs               # regenerate the guide's tables from the newest report
 ```
 
 A `VARIANT` run uses its own directory, `.parity-<variant>/`, and only the four
 `variant_scenarios` of `scenarios.json` (gateway-two-turns, resume-three-turns,
 plain-chat, single-tool), so the checks marked `[session]` and `[opt-in]` are scored
-live. Its report is named `<date>-<sha>-<variant>`. Run variants one at a time, never
+live. `VARIANT=redaction` turns on Relay's `pii_redaction` component and runs the
+three `redaction_scenarios` instead (secret-in-prompt, plain-chat, single-tool); the
+default run leaves Relay as it ships, so its export still shows the probes as written.
+A variant's report is named `<date>-<sha>-<variant>`. Run variants one at a time, never
 next to another run: the export reads the backends by time window.
 
 `parity-report` writes `parity/reports/<date>-<short sha>.json` and `.md` and prints
 the Markdown table, then a "Measured" section (spans, traces, deepest tree, span names,
-OpenInference kinds, provider calls, tokens, log records, metric families and secrets
-found per side, and spans / depth / tokens per scenario) and the "Documented
-differences" listed in `differences.json`. `STRICT=1` makes it exit 1 when a check that ran failed. Without
-`make`: `uv run --extra dev python -m parity.report [--fixture DIR | --exp DIR]
+OpenInference kinds, provider calls, tokens, log records, metric families, Relay's
+`full` projection counts, and secret-canary counts per side, plus spans / depth /
+tokens per scenario) and the "Documented differences" listed in `differences.json`.
+`STRICT=1` makes it exit 1 when a check that ran failed. Without `make`: `uv run --extra dev python -m parity.report [--fixture DIR | --exp DIR]
 [--name STEM] [--out DIR] [--no-write] [--strict]`.
 
 Two hand-written files sit beside the generated ones: `reports/CONSISTENCY.md`, the audit
@@ -55,14 +59,19 @@ The experiment directory is `$PARITY_DIR`, default `.parity/` in the repo root
 
 | Script | What it does |
 |---|---|
-| `setup_home.py` | Builds or refreshes `DIR/home`: model `nvidia/nemotron-3.5-lightning-30b-a3b` on provider `nvidia`, this checkout's `hermes_otel/` symlinked in, NeMo Relay's `relay-plugins.toml`, and `DIR/parity_meta.json` (the config variants of the run). |
-| `run.py` | Runs the scenarios in series (`--quick`, `--only a,b`, `--subset NAME`, `--force`, `--fresh`). Each prompt gets a marker `[CMP-<id>-<token>]`; one record per turn goes to `DIR/manifest.json`. Scenarios already recorded under the current token are skipped, so an interrupted run resumes. `--fresh` (make: `FRESH=1`) starts a new token. |
-| `export.py` | Pulls both sides' traces, logs and metrics from OpenObserve and Phoenix for the run's time window into `DIR/data/`. |
+| `setup_home.py` | Builds or refreshes `DIR/home`: model `nvidia/nemotron-3.5-lightning-30b-a3b` on provider `nvidia`, this checkout's `hermes_otel/` symlinked in, the standard-library `parity/mcp_server.py` MCP server, NeMo Relay's `relay-plugins.toml` (GenAI, OpenInference and `full` projections plus export-only PII redaction), and `DIR/parity_meta.json` (the config variants of the run). |
+| `run.py` | Runs the scenarios in series (`--quick`, `--only a,b`, `--subset NAME`, `--force`, `--fresh`). Each prompt gets a marker `[CMP-<id>-<token>]`; one record per turn goes to `DIR/manifest.json`. Scenarios already recorded under the current token are skipped, so an interrupted run resumes. `--fresh` (make: `FRESH=1`) starts a new token. The kanban scenario uses a board and workspace private to that scenario. |
+| `export.py` | Pulls both sides' traces, logs and metrics from OpenObserve and Phoenix for the run's time window into `DIR/data/`, including Relay's separate `parity_nemorelay_full` trace and log streams. |
 
 Where things go: hermes-otel to Phoenix project `parity-hermes-otel` and OpenObserve
 stream `parity_hermesotel`; Relay to Phoenix project `parity-nemo-relay`
-(OpenInference projection) and stream `parity_nemorelay` (GenAI projection, logs
-and metrics too).
+(OpenInference projection), stream `parity_nemorelay` (GenAI projection, logs
+and metrics too), and stream `parity_nemorelay_full` (the `full` projection).
+In the `redaction` variant only, Relay's export-only redaction uses its built-in
+`api_key` detector, a scratch-only `sk-…` pattern for the fake canary, and a
+`password=` pattern; provider requests and tool execution keep the original values.
+hermes-otel's `suppress_mcp_traffic_spans` is on, so the parity MCP server's
+handshake and tool listing (sent outside any turn) stay out of the comparison.
 
 `make parity-docs` (`docs_tables.py`) renders the tables of
 `website/docs/guides/nemo-relay.md` between its `[//]: # (generated:parity-*)` markers
@@ -74,10 +83,11 @@ fails when the page has drifted. Re-run it after committing a new report.
 
 1. `model.py` loads both sides into one shape, `Export`: spans (name, parent, OTel
    kind, status, attributes with dotted keys, scenario, trace id), the OpenInference
-   view (`oi_spans`, from Phoenix), log records, metric names with label keys and
-   `meta`. Three loaders: a fixture directory, a live export directory, and finished
-   OTel SDK spans (for unit tests). Traces are tied to a scenario by the marker in
-   the prompt; a trace with no marker (an orphan) is kept with no scenario.
+   view (`oi_spans`, from Phoenix), Relay's separate `full` projection (`full_spans`
+   and `full_logs`), log records, metric names with label keys and `meta`. Three
+   loaders: a fixture directory, a live export directory, and finished OTel SDK spans
+   (for unit tests). Traces are tied to a scenario by the marker in the prompt; a
+   trace with no marker (an orphan) is kept with no scenario.
 2. Scenarios marked `known_broken` in `scenarios.json` are dropped from both sides (a
    fixture is scored against the list in its own `meta.json`, as it was when recorded).
 3. Every check in `checks.py` runs on `(ours, relay)`.
@@ -133,7 +143,7 @@ tree the report runs from.
 | `tokens.per_scenario_ge_relay` | #754 | In every scenario both sides recorded, our provider-call tokens (input + output) are at least Relay's |
 | `coverage.approval_compared` | #754 | Both approval scenarios reached a prompt: each has our `hermes.approval` span and both sides recorded the turn |
 | `coverage.compaction_compared` | #754 | The compaction scenario compacted: our export has its `auxiliary:compression` call and both sides recorded the turn |
-| `coverage.mcp_compared` | #754 | An MCP tool call is recorded by both sides (skipped: no MCP scenario yet) |
+| `coverage.mcp_compared` | #754 | The `mcp-tool` scenario's `parity_receipt` call is recorded by both sides (skipped only when neither side ran it; fails when either side lacks the turn or tool span) |
 | `subagent.child_session_span` | #734 | Per sub-agent scenario, at least as many child `invoke_agent hermes.session` spans (surface `subagent`, under a turn of the parent's trace) as Relay |
 | `subagent.model_calls_complete` | #734 | Every sub-agent has its model calls under it |
 | `subagent.tokens_ge_relay` | #734 | Tokens in sub-agent scenarios are at least Relay's |
@@ -193,13 +203,17 @@ scope, no `service_name`.
 ## Adding a scenario
 
 Add an entry to `scenarios.json`: `id`, `mode` (`cli`, `oneshot`, `resume`,
-`gateway`, `cron`), `covers`, and `prompt` (or `prompts` for several turns). Optional:
+`gateway`, `cron`, `kanban`), `covers`, and `prompt` (or `prompts` for several turns). Optional:
 `extra_args` (passed to `hermes chat`), `config_overlay` (appended to `config.yaml`
 for that scenario; a run killed inside one leaves `config.yaml.parity-orig`, which the
 next overlay puts back first), `expect_compaction` (record the state db's evidence and
 retry with `fallback_overlay` when nothing compacted), `turn_timeout` (seconds, default
 300), `expect_failure`, `sessions` / `concurrency` / `approval` for the gateway.
-The approval scenarios set `approvals.mode: manual`: Hermes's default `smart` mode lets
+The scratch home always configures the read-only `parity` MCP server in
+`mcp_server.py`; an MCP scenario asks the model to call its `parity_receipt` tool, which answers
+with a code derived from a file's bytes that no built-in tool can produce. A
+`kanban` scenario creates one card assigned to `default` and dispatches it on a
+scenario-private board. The approval scenarios set `approvals.mode: manual`: Hermes's default `smart` mode lets
 the guardian model approve a harmless delete before anyone is asked. Add it to `quick` only if it is cheap and covers something the others do not (the quick set is eight: the six
 single-turn basics, `gateway-two-turns` for the gateway, a second turn and an
 auxiliary call, and `secret-in-prompt` for redaction).

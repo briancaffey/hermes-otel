@@ -50,6 +50,7 @@ GROUPS = {
     "skills": ["skill-use"],
     "approvals": ["approval-deny", "approval-once"],
     "compaction": ["compaction"],
+    "MCP and kanban": ["mcp-tool", "kanban"],
 }
 
 
