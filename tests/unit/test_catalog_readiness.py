@@ -119,7 +119,7 @@ def enabled_tracer(monkeypatch):
         def init(self):
             return True
 
-        def shutdown(self):
+        def release(self):
             pass
 
     tracer = _T()
@@ -140,10 +140,10 @@ def _fake_hermes_cli(monkeypatch, valid_hooks):
 
 
 class TestRegisteredHooksMatchManifest:
-    def test_registers_tracer_shutdown_for_plugin_unload(self, enabled_tracer):
+    def test_registers_tracer_release_for_plugin_unload(self, enabled_tracer):
         ctx = _Ctx()
         hermes_otel.register(ctx)
-        assert ctx.unload_callbacks == [enabled_tracer.shutdown]
+        assert ctx.unload_callbacks == [enabled_tracer.release]
 
     def test_registry_not_importable_registers_exactly_the_declared_hooks(
         self, monkeypatch, enabled_tracer

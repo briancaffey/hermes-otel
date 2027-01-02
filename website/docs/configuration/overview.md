@@ -67,7 +67,7 @@ The plugin reads its configuration when Hermes loads it: at the start of every `
 
 On a reload, the plugin compares a **fingerprint** of the resolved configuration: a SHA-256 over the file, the `HERMES_OTEL_*` overrides and the defaults, with key order ignored and secrets hashed.
 
-- Same fingerprint: nothing changes. Exporters keep running.
+- Same fingerprint: nothing changes. Exporters keep running, and a turn that is running stays one trace.
 - Different fingerprint: the plugin flushes and shuts down the old pipeline, then builds a new one. It logs both short fingerprints, for example `config changed (0a1b2c3d4e5f → 9f8e7d6c5b4a)`. Spans still open are ended with `hermes.span.ended_by=sweep` and exported by the old pipeline.
 
 The About view in Hermes Desktop shows the short fingerprint, so you can check which configuration the gateway runs. A credential read through a `<field>_env` variable is not part of the fingerprint; the variable's name is.

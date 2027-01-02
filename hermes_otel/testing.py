@@ -60,6 +60,13 @@ def reset_state() -> None:
                 pass
     _tr._tracers.clear()
     _tr._tracer = None
+    with _tr._parked_lock():
+        parked = list(_tr._parked().values())
+        _tr._parked().clear()
+    for current in parked:
+        timer, current._release_timer = getattr(current, "_release_timer", None), None
+        if timer is not None:
+            timer.cancel()
     _st._PARENT_STACK.set(None)
     store = _ls._LOCAL_STORE
     if store is not None:

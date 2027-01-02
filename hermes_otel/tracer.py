@@ -33,6 +33,7 @@ import os
 import sys
 import threading
 import time
+import types
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -174,6 +175,10 @@ class HermesOTelPlugin:
         # Guards against double-registering the atexit flush handler when
         # init() is called multiple times (e.g. in tests / plugin reload).
         self._atexit_registered: bool = False
+        # The plugin's source as this instance was built from it, and the
+        # timer that ends a deferred unload (``release``).
+        self.code_signature: str = _code_signature()
+        self._release_timer: Optional[threading.Timer] = None
 
     # ── Initialization entry point ───────────────────────────────────────
 
@@ -270,6 +275,7 @@ class HermesOTelPlugin:
         """
         # End whatever is still open first so it reaches the exporters, then
         # flush, then stop the workers.
+        self._unpark()
         debug_log(f"shutdown: begin (flush pending={self.flusher.pending.is_set()})")
         pipeline = self.pipeline
         with contextlib.suppress(Exception):
@@ -308,6 +314,76 @@ class HermesOTelPlugin:
         self.config_fingerprint = None
         remove_sdk_log_forwarding()
         close_debug_log()
+
+    # ── Unload (plugin reload) ───────────────────────────────────────────
+
+    def release(self) -> None:
+        """The plugin's unload callback. Never raises.
+
+        Hermes unloads every plugin and registers it again whenever any plugin
+        is installed, enabled or updated in the process (a forced discovery),
+        and it imports the package afresh for the new registration. With
+        nothing open this is ``shutdown()``: the pipeline is flushed and the
+        local store released, as an uninstall needs. With spans open (a turn
+        is running) the tracer is parked instead, pipeline and spans intact,
+        for the registration that follows to take over
+        (:func:`tracer_for_home`): shutting down here would end the turn's
+        spans mid-flight and lose its tokens, time to first chunk and status.
+        A parked tracer nobody claims within :data:`RELOAD_GRACE_S` (the
+        plugin was disabled or removed) shuts down then.
+        """
+        try:
+            open_spans = self.spans.active_count() if self.pipeline is not None else 0
+            if open_spans:
+                key = _home_key(self.hermes_home)
+                timer = threading.Timer(RELOAD_GRACE_S, self._release_expired)
+                timer.daemon = True
+                with _parked_lock():
+                    previous, self._release_timer = self._release_timer, timer
+                    _parked()[key] = self
+                if previous is not None:
+                    previous.cancel()
+                timer.start()
+                debug_log(
+                    f"unload: {open_spans} span(s) open; parked for a reload "
+                    f"(shutdown in {RELOAD_GRACE_S:.0f} s if none follows)"
+                )
+                return
+        except Exception as e:
+            debug_log(f"unload: could not park ({e!r}); shutting down")
+        self.shutdown()
+
+    def _release_expired(self) -> None:
+        """The grace period ran out with the tracer still parked: shut down."""
+        with _parked_lock():
+            if _parked().get(_home_key(self.hermes_home)) is not self:
+                return  # claimed by a reload, or already shut down
+        debug_log("unload: no reload followed; shutting down")
+        self.shutdown()
+
+    def _unpark(self) -> bool:
+        """Leave the parked table and stop the grace timer; True when parked."""
+        with _parked_lock():
+            timer, self._release_timer = self._release_timer, None
+            table = _parked()
+            keys = [k for k, parked in table.items() if parked is self]
+            for key in keys:
+                del table[key]
+        if timer is not None:
+            timer.cancel()
+        return bool(keys)
+
+    def same_build_as_now(self) -> bool:
+        """True when the plugin's source and the home's configuration are what
+        this tracer's pipeline was built from: a reload has nothing new to load."""
+        try:
+            return (
+                self.pipeline is not None
+                and self.code_signature == _code_signature()
+                and self.config_fingerprint == load_config().fingerprint()
+            )
+        except Exception:
+            return False
 
     def _resolve_backends(self, endpoint: str = None) -> Optional[List[_ResolvedBackend]]:
         """The backends to build the pipeline for, or ``None`` when there is
@@ -1179,6 +1255,69 @@ _bound_tracer: ContextVar[Optional["HermesOTelPlugin"]] = ContextVar(
 )
 
 
+#: How long an unloaded tracer with open spans waits for its home to register
+#: again before it shuts down. A reload registers within the same discovery
+#: pass (0.3 s measured on Hermes 1.1.3); this only bounds a real unload.
+RELOAD_GRACE_S = 30.0
+
+# Tracers unloaded with spans open, by home (``HermesOTelPlugin.release``).
+# Hermes drops this package from ``sys.modules`` and imports it again on a
+# reload, so the table cannot be a global of this module: it lives in a module
+# of its own that no plugin loader owns.
+_PARKED_MODULE = "_hermes_otel_parked"
+
+
+def _parked_state() -> dict:
+    module = sys.modules.get(_PARKED_MODULE)
+    if module is None:
+        module = sys.modules.setdefault(_PARKED_MODULE, types.ModuleType(_PARKED_MODULE))
+    return module.__dict__
+
+
+def _parked() -> Dict[str, Any]:
+    """home key -> the tracer parked for it (of any import of this package)."""
+    return _parked_state().setdefault("tracers", {})
+
+
+def _parked_lock() -> Any:
+    return _parked_state().setdefault("lock", threading.RLock())
+
+
+def _code_signature() -> str:
+    """The plugin's source as it is on disk now: the package directory, how
+    many modules it has and the newest one's mtime. Two tracers with the same
+    signature run the same code, whichever import of the package made them."""
+    root = Path(__file__).resolve().parent
+    count = newest = 0
+    try:
+        for path in root.rglob("*.py"):
+            count += 1
+            newest = max(newest, path.stat().st_mtime_ns)
+    except OSError:
+        return f"{root}:?"
+    return f"{root}:{count}:{newest}"
+
+
+def _claim_parked(key: str) -> Optional[Any]:
+    """The tracer parked for ``key`` if a reload can keep it, else ``None``.
+
+    A parked tracer of another build (the plugin was updated, or the home's
+    configuration changed) is shut down here, its open spans ended with the
+    ``shutdown`` sweep marker, and the caller builds a new one.
+    """
+    with _parked_lock():
+        parked = _parked().get(key)
+    if parked is None:
+        return None
+    parked._unpark()
+    if parked.same_build_as_now():
+        debug_log(f"reload: keeping the live tracer ({parked.spans.active_count()} span(s) open)")
+        return parked
+    debug_log("reload: the plugin or its configuration changed; rebuilding")
+    parked.shutdown()
+    return None
+
+
 def get_tracer() -> HermesOTelPlugin:
     """The tracer for the caller: the one the running hook is bound to, else
     the process's first (created on first use)."""
@@ -1202,23 +1341,28 @@ def tracer_for_home() -> HermesOTelPlugin:
     The first home takes the process's ``_tracer``; any other home gets a
     tracer of its own, created here inside that home's scope so its config,
     profile name and files resolve to that home. Registering a home again
-    (a plugin reload) returns the tracer it already has.
+    (a plugin reload) returns the tracer it already has: from this module's
+    table, or, when Hermes imported the package afresh for the reload, the
+    one the previous import parked with a turn still running
+    (``HermesOTelPlugin.release``), so that turn's spans stay open and end
+    where their own hooks end them.
     """
     global _tracer
     key = _home_key(resolve_hermes_home())
     with _tracers_lock:
+        parked = _claim_parked(key)
         if _tracer is None or all(t is not _tracer for t in _tracers.values()):
             # No tracer yet, or one this table has not seen (installed by a
             # test, or made by ``get_tracer()`` first): it serves this home,
             # and whatever the table held belonged to a tracer since replaced.
             _tracers.clear()
             if _tracer is None:
-                _tracer = HermesOTelPlugin()
+                _tracer = parked if parked is not None else HermesOTelPlugin()
             _tracers[key] = _tracer
             return _tracer
         tracer = _tracers.get(key)
         if tracer is None:
-            tracer = _tracers[key] = HermesOTelPlugin()
+            tracer = _tracers[key] = parked if parked is not None else HermesOTelPlugin()
         return tracer
 
 
