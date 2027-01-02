@@ -92,7 +92,7 @@ Each release publishes the sdist and the wheel to PyPI from the same workflow, u
 
 - The `publish-pypi` job in `.github/workflows/release-please.yml` runs only when release-please created a release, checks out the release's sha, runs `uv build` and `twine check dist/*`, then uploads with [`pypa/gh-action-pypi-publish`](https://github.com/pypa/gh-action-pypi-publish). That action signs a PEP 740 attestation for each file and uploads it with the file.
 - The job runs in a GitHub environment named `pypi`. Add required reviewers there to make the upload a manual approval step; nothing else in the workflow needs changing.
-- PyPI's trusted publisher for `hermes-otel` must name: owner `briancaffey`, repository `hermes-otel`, workflow `release-please.yml`, environment `pypi`. Register it once at <https://pypi.org/manage/account/publishing/>; the TestPyPI twin at <https://test.pypi.org/manage/account/publishing/> uses the same values with the environment `testpypi`.
+- PyPI's trusted publisher for `hermes-otel` must name: owner `briancaffey`, repository `hermes-otel`, workflow `release-please.yml`, environment `pypi`. Register it once at [pypi.org/manage/account/publishing](https://pypi.org/manage/account/publishing/); the TestPyPI twin at [test.pypi.org/manage/account/publishing](https://test.pypi.org/manage/account/publishing/) uses the same values with the environment `testpypi`.
 
 ### TestPyPI dry run
 
