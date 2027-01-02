@@ -80,7 +80,7 @@ Only API failures are `ERROR`. Tool timeouts and blocks stay `OK`.
 
 Once per provider attempt of an auxiliary call: calls Hermes makes for the agent, such as titles, compression, Mixture-of-Agents, vision, approval classification, the kanban decomposer and the `/goal` judge. The main-loop request hooks never see these calls.
 
-- **Span:** a `hermes.logical_llm_call` with `hermes.call_role=auxiliary:<task>` under the owning turn, and the attempt's `chat <model>` under it. With no turn open, it gets its own session span. An attempt that starts after its turn ended (title generation can) gets its own session span with `hermes.span.after_turn=true` and a link to the ended trace.
+- **Span:** a `hermes.logical_llm_call` with `hermes.call_role=auxiliary:<task>` under the owning turn, and the attempt's `chat <model>` under it. With no turn open, it gets its own session span. A `vision` call made for a message before its turn starts opens that turn and has `hermes.span.before_turn=true` ([Images](/architecture/span-hierarchy#images)). An attempt that starts after its turn ended (title generation can) gets its own session span with `hermes.span.after_turn=true` and a link to the ended trace.
 - **Attributes:** `hermes.query_source=auxiliary`, `hermes.auxiliary.task`, then the same model, token, cost and duration attributes as a main-loop `chat` span. A failure is `ERROR` with `error.type`. A streamed attempt has no usage.
 - **Turn roll-up:** `hermes.turn.auxiliary.*` on the turn, beside the turn totals, never inside them. The main loop's `moa` call already carries the facade's usage, so adding the attempts would count it twice.
 - **Metrics:** `hermes.auxiliary.count`, and token, cost and model usage with `query_source=auxiliary`.

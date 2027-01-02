@@ -7,8 +7,13 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
+import threading
+import time
+import zlib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -160,6 +165,8 @@ class TestMarkers:
 
     def test_turns_of(self):
         assert run.turns_of({"prompt": "a"}) == [{"prompt": "a"}]
+        alone = {"prompt": "a", "images": ["weekly-orders"]}
+        assert run.turns_of(alone) == [alone]
         got = run.turns_of({"turns": ["a", {"prompt": "b", "expect": {"status": "ok"}}]})
         assert got == [{"prompt": "a"}, {"prompt": "b", "expect": {"status": "ok"}}]
 
@@ -519,3 +526,80 @@ def test_dry_run_prints_every_turn_and_writes_nothing(tmp_path, monkeypatch, cap
     assert "(scenario marker:" in out and "resume-three-turns" in out
     assert not (tmp_path / "profiles").exists()
     json.dumps(out)  # printable
+
+
+# ── images and the inbox ─────────────────────────────────────────────────
+
+
+class TestImages:
+    def test_every_picture_a_scenario_uses_exists(self):
+        for s in common.load_scenarios(common.DEFAULT_SCENARIOS)["scenarios"]:
+            for turn in [s, *run.turns_of(s)]:
+                names = list(turn.get("images") or []) + common.image_names(turn.get("prompt", ""))
+                for name in names:
+                    assert (common.IMAGES / f"{name}.png").is_file(), (s["id"], name)
+
+    def test_sent_and_named_pictures_are_copied_to_the_workdir(self, tmp_path):
+        runner = run.Runner(SimpleNamespace(profile="p", hermes_args=[]), "T", tmp_path)
+        runner.workdir.mkdir()
+        turn = {"prompt": "open {image:weekly-returns}", "images": ["weekly-orders"]}
+        assert runner.images(turn) == [str(runner.workdir / "weekly-orders.png")]
+        assert str(runner.workdir / "weekly-returns.png") in runner.prompt(turn["prompt"], "m")
+        assert (runner.workdir / "weekly-returns.png").is_file()
+
+    def test_the_drawing_script_writes_a_png(self, tmp_path):
+        out = tmp_path / "s.png"
+        script = common.render("{images}/draw_square.py", token="", marker="", workdir=tmp_path)
+        subprocess.run([sys.executable, script, str(out)], check=True, capture_output=True)
+        data = out.read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[16:24] == b"\0\0\0\xa0" * 2
+        at, kinds = 8, []
+        while at < len(data):
+            size = int.from_bytes(data[at : at + 4], "big")
+            body = data[at + 4 : at + 8 + size]
+            assert zlib.crc32(body) == int.from_bytes(data[at + 8 + size : at + 12 + size], "big")
+            kinds.append(body[:4])
+            at += 12 + size
+        assert kinds == [b"IHDR", b"IDAT", b"IEND"]
+
+    def test_vision_model_becomes_the_chat_model(self):
+        cfg = {"auxiliary": {"vision": {"provider": "custom", "model": "vl", "base_url": "u"}}}
+        assert common.vision_as_main(cfg) == {
+            "default": "vl",
+            "provider": "custom",
+            "base_url": "u",
+            "supports_vision": True,
+        }
+        with pytest.raises(SystemExit):
+            common.vision_as_main({})
+
+    def test_a_message_queued_at_gateway_start_is_not_a_finished_turn(self):
+        queued, answer = {"done": "m", "outcome": "success"}, {"text": "Thursday"}
+        assert run.finished([queued], "m") is None
+        assert run.finished([queued, answer], "m") is None
+        assert run.finished([queued, answer, queued], "m") == queued
+        failed = {"done": "m", "outcome": "failure"}
+        assert run.finished([failed], "m") == failed
+
+    @pytest.mark.parametrize("outcome, code", [("success", 0), ("failure", 1)])
+    def test_an_inbox_turn_ends_when_the_platform_says_so(self, tmp_path, outcome, code):
+        gateway = run.InboxGateway("p", tmp_path / "g.log", 0, tmp_path)
+        (gateway.box / "in").mkdir(parents=True)
+        (gateway.box / "out").mkdir()
+
+        def platform():
+            while not (found := list((gateway.box / "in").glob("*.json"))):
+                time.sleep(0.01)
+            sent = json.loads(found[0].read_text(encoding="utf-8"))
+            assert sent == {"chat": "c", "text": "hi", "images": ["a.png"]}
+            rows = [{"text": "Thursday"}, {"done": found[0].stem, "outcome": outcome}]
+            (gateway.box / "out" / "c.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8"
+            )
+
+        thread = threading.Thread(target=platform)
+        thread.start()
+        turn = gateway.run("hi", "c", approval=None, timeout=10, images=["a.png"])
+        thread.join()
+        assert (turn["exit_code"], turn["timed_out"]) == (code, False)
+        assert turn["stdout_tail"] == ["Thursday"]

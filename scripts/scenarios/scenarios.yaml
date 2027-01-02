@@ -5,7 +5,7 @@
 # every source, `expect_run:` what must hold across its turns. README.md has
 # the full key reference and the hook coverage table.
 #
-#   mode      cli (default) | resume | gateway | cron | kanban
+#   mode      cli (default) | resume | gateway | inbox | cron | kanban
 #   suite     quick (default; `make scenarios`) | full (`make scenarios-full`
 #             adds these) | extra (only by --only or --suite extra/all)
 #   prompt    one turn; `turns:` a list for resume/gateway (a string, or
@@ -13,13 +13,16 @@
 #   config    deep-merged into the profile's config.yaml for this scenario
 #   otel      deep-merged into the profile's hermes_otel.yaml for this scenario
 #   enable_toolsets / hermes_args    as in the old turn batch
-#   sessions, concurrency, approval  gateway only
+#   images    pictures of images/ sent with the prompt (cli, resume, inbox)
+#   on_vision_model   run on the profile's auxiliary.vision model
+#   sessions, concurrency  gateway and inbox; approval  gateway only
 #   cron: {model, provider}          cron only (pins the job's model)
 #   kanban: {profiles: [a, b]}       kanban only (one card per profile)
 #
 # Placeholders: {marker} (the turn's marker, also appended to every prompt as
 # "(scenario marker: …)"), {token} (the run token), {workdir} (a scratch
-# directory; cli turns run with it as their CWD).
+# directory; cli turns run with it as their CWD), {image:<name>} (the path of
+# a copy of images/<name>.png), {images} (that folder).
 
 profile: scenarios
 
@@ -308,6 +311,95 @@ scenarios:
       status: ok
       span_names_any: [hermes.approval]
       span_attrs_any: {hermes.approval.timed_out: "True"}
+
+  # ── Images: needs a vision model (setup_profile.py --vision-from) ───────
+  - id: image-before-turn
+    mode: inbox
+    suite: full
+    why: a picture sent to a chat model that cannot read one; the vision model describes it before the turn starts, and that call, its wait and its tokens are in the turn's trace. The follow-up is a turn with no image
+    config: {agent: {image_input_mode: text}}
+    turns:
+      - prompt: "Which day had the most orders in this chart? Answer with the day and the text {marker}-seen. Do not use any tool."
+        images: [weekly-orders]
+        expect:
+          llm_calls_min: 2
+          output_contains: "{marker}-seen"
+          root_attrs: {hermes.turn.image_count: 1}
+          span_attrs_any: {hermes.auxiliary.task: vision, hermes.span.before_turn: "True", hermes.request.image_count: "1"}
+          attrs_absent: [hermes.span.after_turn]
+      - prompt: "Thanks. Reply with only the text {marker}-bye."
+        expect:
+          attrs_absent: [hermes.turn.image_count, hermes.span.before_turn]
+    expect: {status: ok}
+    expect_run:
+      traces_distinct: true
+      turn_numbers: [1, 2]
+
+  - id: image-two-chats
+    mode: inbox
+    suite: full
+    why: two chats send pictures to one gateway at the same moment, two each; every description joins the turn of its own chat
+    sessions: 2
+    concurrency: 2
+    config: {agent: {image_input_mode: text}}
+    turns:
+      - prompt: "Compare these two charts in one sentence, then add the text {marker}-both. Do not use any tool."
+        images: [weekly-orders, weekly-returns]
+    expect:
+      status: ok
+      root_attrs: {hermes.turn.image_count: 2}
+      attr_values_min: {hermes.auxiliary.task: {vision: 2}}
+    expect_run:
+      sessions_distinct: 2
+      traces_distinct: true
+      no_cross_session_logs: true
+
+  - id: image-native
+    mode: inbox
+    suite: full
+    why: the chat model reads images itself; no helper call, the picture is in the request of the turn's own model call
+    on_vision_model: true
+    config: {agent: {image_input_mode: native}}
+    prompt: "Which day had the most orders in this chart? Answer with the day and the text {marker}-seen. Do not use any tool."
+    images: [weekly-orders]
+    expect:
+      status: ok
+      root_attrs: {hermes.turn.image_count: 1}
+      span_attrs_any: {hermes.request.image_count: "1"}
+      attrs_absent: [hermes.span.before_turn]
+
+  - id: image-in-the-middle
+    suite: full
+    why: the agent opens a picture with vision_analyze between two shell commands; the vision call is a step of the turn like the others
+    enable_toolsets: [vision]
+    prompt: "Do these three steps in order, one tool call each. 1: run 'echo {marker}-one' in the terminal. 2: call vision_analyze on {image:weekly-returns} and ask which day is highest. 3: run 'echo {marker}-two' in the terminal. Then reply with the day."
+    expect:
+      status: ok
+      tools_min: 3
+      tool_names_any: [vision]
+      root_attrs: {hermes.turn.image_count: 1}
+      attrs_absent: [hermes.span.before_turn]
+
+  - id: image-self-made
+    mode: inbox
+    suite: full
+    why: in the middle of a longer chat the agent draws a picture, then looks at what it drew; the turn before and the turn after carry no image
+    enable_toolsets: [vision]
+    turns:
+      - prompt: "Run exactly this shell command and reply with only its output: echo {marker}-start"
+        expect: {attrs_absent: [hermes.turn.image_count]}
+      - prompt: "Draw a picture, then check it. 1: run exactly this shell command: python3 {images}/draw_square.py {workdir}/{token}-square.png red. 2: call vision_analyze on {workdir}/{token}-square.png and ask what it shows. Then say in one sentence what you drew."
+        expect:
+          tools_min: 2
+          tool_names_any: [vision]
+          root_attrs: {hermes.turn.image_count: 1}
+      - prompt: "What colour was the square? Answer in one word, without any tool, then add the text {marker}-end."
+        expect: {attrs_absent: [hermes.turn.image_count]}
+    config: {approvals: {mode: "off"}}
+    expect: {status: ok}
+    expect_run:
+      traces_distinct: true
+      turn_numbers: [1, 2, 3]
 
   # ── Cron and kanban (#452) ─────────────────────────────────────────────
   - id: cron-job

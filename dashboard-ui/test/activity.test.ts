@@ -2,7 +2,7 @@
 // Hermes v1.1.3 recorded in real turns.
 import { describe, expect, it } from "vitest";
 
-import { approvalActivity, describeTool, saidBy, shortCommand, shortenPaths, shortPath, spanLabel, toolActivity } from "../src/core/activity";
+import { approvalActivity, describeTool, saidBy, shortCommand, shortenPaths, shortPath, spanColor, spanLabel, toolActivity } from "../src/core/activity";
 
 const call = (name: string, args: any, result: any = null) => describeTool(name, JSON.stringify(args), result == null ? null : JSON.stringify(result));
 const line = (a: ReturnType<typeof call>, running = false) => [running ? a.doing : a.did, a.object, a.outcome].filter(Boolean).join(" | ");
@@ -157,6 +157,25 @@ describe("spans in words", () => {
   it("labels a waterfall row only where the name does not say it", () => {
     expect(spanLabel({ name: "execute_tool terminal", status: "OK", attributes: { "gen_ai.tool.call.arguments": '{"command":"ls /root"}' } })).toBe("ls /root");
     expect(spanLabel({ name: "chat gpt", status: "OK", attributes: {} })).toBeNull();
+  });
+
+  it("tells a model call that looks at an image from one that only talks", () => {
+    const label = (attributes: Record<string, any>) => spanLabel({ name: "chat m", status: "OK", attributes });
+    expect(label({ "hermes.auxiliary.task": "vision", "hermes.request.image_count": 1, "hermes.span.before_turn": true })).toBe(
+      "looks at an image sent with the message"
+    );
+    expect(label({ "hermes.auxiliary.task": "vision" })).toBe("looks at an image");
+    expect(label({ "hermes.request.image_count": 2 })).toBe("sent 2 images");
+    expect(label({ "hermes.auxiliary.task": "title_generation" })).toBeNull();
+  });
+
+  it("gives a model call that carries an image a colour of its own", () => {
+    const text = spanColor("chat m", {});
+    expect(spanColor("chat m", { "hermes.request.image_count": 1 })).not.toBe(text);
+    expect(spanColor("chat m", { "hermes.auxiliary.task": "vision" })).not.toBe(text);
+    expect(spanColor("chat m", { "hermes.auxiliary.task": "title_generation" })).toBe(text);
+    // The tool that opens the image is still a tool.
+    expect(spanColor("execute_tool vision_analyze", { "hermes.request.image_count": 1 })).toBe(spanColor("execute_tool terminal", {}));
   });
 
   it("separates what the model said, thought and called", () => {

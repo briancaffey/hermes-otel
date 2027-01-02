@@ -12,13 +12,15 @@ validate against the schema (Phoenix converts ``gen_ai.*`` to OpenInference
 at ingest) cannot read that shape, so the attributes are rewritten here.
 ``input.value`` / ``output.value`` keep the provider-native shape.
 
-Pure functions over plain data: no tracer, no config, no package imports.
+Pure functions over plain data: no tracer, no config, no package imports but ``images``.
 """
 
 from __future__ import annotations
 
 import json
 from typing import Any, Dict, List, Optional
+
+from .images import IMAGE_KINDS, image_ref
 
 
 def _get(obj: Any, name: str) -> Any:
@@ -58,11 +60,10 @@ def _content_parts(content: Any) -> List[Dict[str, Any]]:
             parts.append(_text_part(item))
         elif kind in ("text", "input_text", "output_text"):
             parts.append(_text_part(_get(item, "text") or _get(item, "content") or ""))
-        elif kind in ("image_url", "input_image"):
-            image = _get(item, "image_url")
-            uri = _get(image, "url") if image is not None and not isinstance(image, str) else image
+        elif kind in IMAGE_KINDS:
+            uri = image_ref(item)
             if uri:
-                parts.append({"type": "uri", "modality": "image", "uri": str(uri)})
+                parts.append({"type": "uri", "modality": "image", "uri": uri})
         elif kind in ("thinking", "reasoning"):
             text = _get(item, "thinking") or _get(item, "text") or _get(item, "content")
             if text:

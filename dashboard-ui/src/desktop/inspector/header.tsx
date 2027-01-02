@@ -134,6 +134,7 @@ export function InspectorHeader({
               value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? <span className="ho-muted">no pricing data</span> : null,
             },
             { label: "tools", value: f.tools.length ? f.tools.join(", ") : null },
+            { label: "images", value: f.images ? fmtInt(f.images) : null },
             { label: "outcome", value: outcomeText(f) },
             {
               label: "session",

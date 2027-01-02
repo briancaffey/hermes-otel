@@ -3,9 +3,9 @@
 // the right. One row per span; arrow keys move the selection, left and right
 // fold and unfold, and a filter narrows the rows to matching spans.
 import * as React from "react";
-import { SearchField, SegmentedControl, cn, useValue } from "@hermes/plugin-sdk";
+import { Codicon, SearchField, SegmentedControl, cn, useValue } from "@hermes/plugin-sdk";
 
-import { spanLabel } from "../../core/activity";
+import { imageCall, spanColor, spanLabel } from "../../core/activity";
 import { axisTicks } from "../../core/charts";
 import { KIND_COLOR, collapseSingleAttempts, flatten, fmtDurationMs, kindOf, type TreeSpan } from "../../core/lib";
 
@@ -42,6 +42,7 @@ function Row({
 }) {
   const { span, depth, hasKids, match } = row;
   const kind = kindOf(span.name, span._attrs);
+  const color = spanColor(span.name, span._attrs);
   const error = isErrorSpan(span);
   // A tool's row says what it was run on; that it is a tool is the dot's colour.
   const said = React.useMemo(() => spanLabel({ name: span.name, attributes: span._attrs, status: isErrorSpan(span) ? "ERROR" : "OK" }), [span]);
@@ -82,6 +83,7 @@ function Row({
           {hasKids ? <span className={cn("ho-twisty", !folded && "ho-twisty-open")} /> : null}
         </span>
         <span className="ho-kind-dot" style={{ background: KIND_COLOR[kind] }} aria-hidden="true" />
+        {(kind === "api" || kind === "llm") && imageCall(span._attrs) ? <Codicon name="file-media" className="ho-wf-image" /> : null}
         <span className="ho-wf-name ho-mono" title={said ? `${span.name}: ${said}` : span.name}>
           {said ? span.name.replace(/^execute_tool /, "") : span.name}
           {said ? <span className="ho-wf-said">{said}</span> : null}
@@ -94,7 +96,7 @@ function Row({
         {phases ? (
           <span
             className={cn("ho-wf-bar ho-wf-bar-phased", error && "ho-wf-bar-error")}
-            style={{ left: `${bar.left}%`, width: `${bar.width}%`, color: KIND_COLOR[kind] }}
+            style={{ left: `${bar.left}%`, width: `${bar.width}%`, color }}
             title={phaseTitle}
           >
             <span className="ho-wf-phase ho-wf-phase-wait" style={{ width: `${phases.wait}%` }} />
@@ -104,7 +106,7 @@ function Row({
         ) : (
           <span
             className={cn("ho-wf-bar", error && "ho-wf-bar-error", bar.open && "ho-wf-bar-open")}
-            style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: KIND_COLOR[kind] }}
+            style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: color }}
           />
         )}
         <span className={cn("ho-wf-dur ho-num", `ho-wf-dur-${dur}`)} style={durStyle}>

@@ -774,6 +774,9 @@
 .ho-th-probe [data-ink="model"] {
   color: var(--ho-t-model);
 }
+.ho-th-probe [data-ink="image"] {
+  color: var(--otel-image);
+}
 .ho-th-probe [data-ink="tool"] {
   color: var(--ho-t-tool);
 }

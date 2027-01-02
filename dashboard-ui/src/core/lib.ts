@@ -156,6 +156,9 @@ export const KIND_COLOR: Record<Kind, string> = {
   other: "var(--otel-kind-other)",
 };
 
+/** A model call that carries an image: apart from the others by hue and by brightness, so also to a colour-blind reader. */
+export const IMAGE_COLOR = "var(--otel-image)";
+
 // ── trace-level attribute merge (backend: TraceQL select across spanSet) ──
 export function traceAttrs(trace: any): Record<string, any> {
   const out: Record<string, any> = {};
@@ -802,6 +805,8 @@ export type HeaderFacts = {
   session: string | null;
   turn: number | null;
   platform: string | null;
+  /** images a model looked at for this turn; null when there were none */
+  images: number | null;
 };
 
 // Facts for the trace header, read from the ROOT span's attributes (the
@@ -868,6 +873,7 @@ export function headerFacts(root: Record<string, any>, spans: NamedAttrs[] = [])
     session: a["hermes.session_id"] || a["session.id"] || a["session_id"] || null,
     turn: num("hermes.turn.number"),
     platform: a["hermes.platform"] || null,
+    images: num("hermes.turn.image_count"),
   };
 }
 

@@ -29,6 +29,8 @@ uv run --extra dev python scripts/scenarios/check.py --manifest <profile home>/s
 | `run.py` | drives Hermes; writes `runs.json`, every turn's stdout/stderr and each gateway's log under `<profile home>/scenario_runs/<token>/` |
 | `check.py` | reads every source back through the plugin's own query CLI (`otel.py`), writes `report.md` / `report.json`, exits 1 on a hard failure |
 | `common.py` | the scenario file, markers, overlays |
+| `inbox_platform/` | the chat platform of `mode: inbox`: messages and answers are files |
+| `images/` | the pictures a scenario can send (`images:`) or name (`{image:<name>}`) |
 
 ## Why a dedicated profile
 
@@ -56,6 +58,7 @@ Delete it with `hermes profile delete scenarios` (and `scenarios-b`).
 | `cli` | `hermes -p scenarios chat -Q --yolo -q "<prompt>"`, CWD a scratch `workdir/` | one turn: session → turn → logical call → `chat`, `execute_tool` spans, logs, events |
 | `resume` | turn 1 as `cli`, every later turn `chat -r <session>` in a new process | turn numbering across processes, one trace per turn, the same session id |
 | `gateway` | one gateway process per scenario, `sessions` × `turns` sent over `POST /v1/runs` (`concurrency` sessions at a time); `approval:` answers `/v1/runs/{id}/approval` with `once` / `deny`, or `timeout` leaves it unanswered | many sessions in one long-lived process, approvals over HTTP, `hermes.platform=api_server` |
+| `inbox` | the same gateway, reached through the harness's own chat platform (`inbox_platform/`, installed in the profile and off in every other mode); a message is a file with the prompt and its `images:` | what only a messaging platform does: a picture is described before the turn starts |
 | `cron` | `cron create` a one-shot job (prompt carries the marker), `cron run`, `cron rm` | a cron turn (`hermes.span_kind=cron`), `hermes.turn.trigger=cron`, `hermes.cron.job_id` |
 | `kanban` | one card per profile in `kanban.profiles` on a scratch board (`HERMES_KANBAN_DB`), `kanban dispatch` passes until every card is terminal | `kanban.*` spans, one trace per run, workers in different profiles |
 
@@ -71,7 +74,7 @@ earliest turn root that carries the marker.
 | suite | scenarios | needs |
 |---|---|---|
 | `quick` (`make scenarios`) | the cli and resume scenarios | a model the profile can call |
-| `full` (`make scenarios-full`) | quick + gateway, approvals, cron, kanban, `delegate-one`, `api-error-fatal` | the second profile for kanban (`--second-profile`) |
+| `full` (`make scenarios-full`) | quick + gateway, approvals, cron, kanban, `delegate-one`, `api-error-fatal`, the five `image-*` scenarios | the second profile for kanban (`--second-profile`); a vision model for images (`--vision-from <profile>`, default the model profile's `auxiliary.vision`) |
 | `extra` | `delegation-batch`, `delegation-nested`, `moa-turn` | more tokens; `moa-turn` needs `NVIDIA_API_KEY` |
 
 ## Expectations
@@ -136,7 +139,7 @@ a scenario's expectations fail if the hook stops producing its telemetry;
 | `pre_tool_call` / `post_tool_call` | `shell-echo` and every tool scenario | asserted: `execute_tool` spans, names, call ids, outcomes; `cli-git-commit`: `hermes.tool.git_commit`, `hermes.commit.count`, the `commit` event |
 | `transform_terminal_output` | every terminal scenario | asserted in `shell-echo`: `hermes.terminal.output.chars` on the tool span |
 | `transform_llm_output` | every scenario | asserted in `shell-echo`: `hermes.llm.output.chars` on the root |
-| `pre_auxiliary_call` / `post_auxiliary_call` | every first turn (title generation); `moa-turn` | asserted in `moa-turn` (`hermes.auxiliary.task`) |
+| `pre_auxiliary_call` / `post_auxiliary_call` | every first turn (title generation); `moa-turn`, `image-*` | asserted in `moa-turn` (`hermes.auxiliary.task`) and `image-*` (the call is in the turn's trace, `hermes.span.before_turn`, image counts) |
 | `subagent_start` / `subagent_stop` | `delegate-one`, `delegation-*` | asserted: sub-agent session span, child turn under it, depth |
 | `pre_approval_request` / `post_approval_response` | `approval-granted`, `-denied`, `-timeout` | asserted: `hermes.approval` span, `hermes.approval.choice` / `timed_out` |
 | `on_skill_lifecycle` | none asserted | only a metric (`skill_lifecycle_count`) when a skill is created, patched or used; the `hermes.skill` span `skill-load` asserts comes from the tool hooks |

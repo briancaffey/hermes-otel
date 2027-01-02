@@ -42,6 +42,10 @@ Basic Auth 请求头需要公钥和私钥。只有其中一个的 `backends:` �
 
 Hermes 在同一进程中运行委派的子智能体，因此子智能体的会话 span 嵌套在父轮次之下。如果子智能体在另一个进程中运行，它的根 span 会得到一个指向委派 span 的 span link 以及 `hermes.subagent.parent_session_id`，并成为单独的 trace。trace context 不跨进程传播。
 
+## 向使用网关的 CLI 传入图像 {#an-image-passed-to-a-cli-that-uses-the-gateway}
+
+较新的 Hermes 版本在网关进程中运行 `hermes chat` 的轮次。使用 `hermes chat --image` 且聊天模型不能读取图像时，由 CLI 进程描述图像，由网关进程运行轮次。Hermes 在两者之间不传递任何能指明轮次的信息，因此该描述是一个没有会话 id 的独立 trace。通过 Hermes Desktop 或消息平台发送的图像、聊天模型自己读取的图像以及工具打开的图像都在轮次的 trace 中。在 Hermes 1.1.3 上观察到。
+
 ## 委派 span 可能比其轮次存活更久 {#delegation-spans-can-outlive-their-turn}
 
 对于后台 `delegate_task`，Hermes 在父轮次结束之后才触发 `subagent_stop`。子智能体 span 因此在父轮次之后结束；这是它的真实时长。没有 stop 的委派会在 `subagent_span_ttl_ms`（24 小时）后以 `hermes.subagent.swept=true` 关闭。超时时，`subagent_stop` 不携带 Hermes 的 `timeout_phase` 或 `last_event_age`，因此 span 上只有 `hermes.subagent.status=timeout`。

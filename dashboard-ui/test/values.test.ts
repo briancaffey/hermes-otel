@@ -1,6 +1,17 @@
 // What an attribute value is, and the per-key rules (src/values.ts).
 import { describe, expect, it } from "vitest";
-import { classify, fmtCount, looksLikeMarkdown, parseChat, parsePyRepr, parseToolCalls, splitList, splitToolResult, turnTools } from "../src/core/values";
+import {
+  classify,
+  fmtCount,
+  imageView,
+  looksLikeMarkdown,
+  parseChat,
+  parsePyRepr,
+  parseToolCalls,
+  splitList,
+  splitToolResult,
+  turnTools,
+} from "../src/core/values";
 
 const MESSAGES = JSON.stringify([
   { role: "system", content: "You are Hermes." },
@@ -12,6 +23,29 @@ const MESSAGES = JSON.stringify([
   },
   { role: "tool", tool_call_id: "call-1", content: '{"output": "a\\nb", "exit_code": 0}' },
 ]);
+
+describe("images in a message", () => {
+  const PNG = "data:image/png;base64,AAAA";
+  const partOf = (part: any) => parseChat([{ role: "user", parts: [part] }])![0].parts[0];
+
+  it("reads the GenAI, OpenAI and Anthropic shapes", () => {
+    for (const part of [
+      { type: "uri", modality: "image", uri: PNG },
+      { type: "image_url", image_url: { url: PNG } },
+      { type: "input_image", image_url: PNG },
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+    ])
+      expect(partOf(part)).toEqual({ type: "image", src: PNG });
+    expect(partOf({ type: "uri", modality: "audio", uri: "x" })).toMatchObject({ type: "other" });
+  });
+
+  it("draws recorded bytes, and never fetches the address a prompt named", () => {
+    expect(imageView(PNG)).toEqual({ src: PNG, note: "PNG image, 3 bytes" });
+    expect(imageView("https://example.test/a.png")).toEqual({ src: null, note: "Image at https://example.test/a.png" });
+    expect(imageView("data:image/png;base64,AAAA… 9,000 characters left out …AAAA")).toMatchObject({ src: null });
+    expect(imageView("data:text/html;base64,AAAA").src).toBeNull();
+  });
+});
 
 describe("parseChat", () => {
   it("reads the OTel GenAI parts schema (#647)", () => {
@@ -57,7 +91,7 @@ describe("parseChat", () => {
     ])!;
     expect(msgs[0].parts[0]).toMatchObject({ type: "tool_call", name: "read_file", args: { path: "/x" } });
     expect(msgs[1].parts[0]).toEqual({ type: "text", text: "hi" });
-    expect(msgs[1].parts[1]).toMatchObject({ type: "other", label: "image_url" });
+    expect(msgs[1].parts[1]).toMatchObject({ type: "image" });
   });
 
   it("is null for anything that is not a message list", () => {

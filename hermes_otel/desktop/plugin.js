@@ -282,6 +282,7 @@ var KIND_COLOR = {
   cron: "var(--otel-kind-cron)",
   other: "var(--otel-kind-other)"
 };
+var IMAGE_COLOR = "var(--otel-image)";
 function traceAttrs(trace) {
   const out = {};
   const spanSets = trace.spanSets || (trace.spanSet ? [trace.spanSet] : []);
@@ -686,7 +687,8 @@ function headerFacts(root, spans = []) {
     finalStatus: a["hermes.turn.final_status"] || null,
     session: a["hermes.session_id"] || a["session.id"] || a["session_id"] || null,
     turn: num2("hermes.turn.number"),
-    platform: a["hermes.platform"] || null
+    platform: a["hermes.platform"] || null,
+    images: num2("hermes.turn.image_count")
   };
 }
 function topLevelSubagents(spans) {
@@ -1370,6 +1372,23 @@ function parseToolCalls(raw) {
   const calls = v.map(toolCallOf);
   return calls.every((c) => c !== null) ? calls : null;
 }
+function imageSrc(p) {
+  if (!p || typeof p !== "object") return null;
+  let src = null;
+  if (p.type === "uri" && p.modality === "image") src = p.uri;
+  else if (p.type === "image_url" || p.type === "input_image") src = typeof p.image_url === "string" ? p.image_url : p.image_url?.url;
+  else if (p.type === "image" && p.source) src = p.source.data ? `data:${p.source.media_type || "image/png"};base64,${p.source.data}` : p.source.url;
+  return typeof src === "string" && src ? src : null;
+}
+function imageView(src) {
+  const m = /^data:image\/([a-z0-9.+*-]+);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(src);
+  if (m) {
+    const bytes = Math.floor(m[2].length * 3 / 4);
+    const size = bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    return { src, note: `${m[1] === "*" ? "" : `${m[1].replace(/\+.*/, "").toUpperCase()} `}image, ${size}` };
+  }
+  return src.startsWith("data:") ? { src: null, note: "An image, not recorded in full" } : { src: null, note: `Image at ${src}` };
+}
 function partsOfContent(c) {
   if (c == null || c === "") return [];
   if (typeof c === "string") return [{ type: "text", text: c }];
@@ -1385,7 +1404,8 @@ function partsOfContent(c) {
       else if (p && typeof p === "object" && (p.type === "tool_use" || p.type === "tool_call")) {
         const tc = toolCallOf(p);
         if (tc) out.push({ type: "tool_call", ...tc });
-      } else out.push({ type: "other", label: p && p.type || "part", value: p });
+      } else if (imageSrc(p)) out.push({ type: "image", src: imageSrc(p) });
+      else out.push({ type: "other", label: p && p.type || "part", value: p });
     }
     return out;
   }
@@ -2556,7 +2576,7 @@ function resetPane() {
 }
 
 // src/desktop/page.tsx
-import { Codicon as Codicon8, cn as cn23, pluginSettingsHref as pluginSettingsHref2, useValue as useValue20 } from "@hermes/plugin-sdk";
+import { Codicon as Codicon9, cn as cn23, pluginSettingsHref as pluginSettingsHref2, useValue as useValue20 } from "@hermes/plugin-sdk";
 import { host as host5 } from "@hermes/plugin-sdk";
 
 // src/desktop/agent-picker.tsx
@@ -3445,10 +3465,26 @@ function humanInputActivity(span) {
     screen: question ? { t: "ask", question, command: null, choices: [] } : null
   };
 }
+function imageCall(attributes) {
+  const n = Number(attributes["hermes.request.image_count"]);
+  const helper = attributes["hermes.auxiliary.task"] === "vision";
+  if (!helper && !(n > 0)) return null;
+  const count2 = n > 1 ? `${n} images` : "an image";
+  const before = attributes["hermes.span.before_turn"] === true || attributes["hermes.span.before_turn"] === "true";
+  return { object: before ? `${count2} sent with the message` : count2, helper, before };
+}
+function spanColor(name, attributes) {
+  const kind = kindOf(name, attributes);
+  return (kind === "api" || kind === "llm") && imageCall(attributes) ? IMAGE_COLOR : KIND_COLOR[kind];
+}
 function spanLabel(span) {
   const kind = kindOf(span.name, span.attributes);
   const act = kind === "tool" ? toolActivity(span) : kind === "approval" ? approvalActivity(span) : kind === "human_input" ? humanInputActivity(span) : null;
   if (act) return act.object;
+  if (kind === "api" || kind === "llm") {
+    const image = imageCall(span.attributes);
+    if (image) return image.helper ? `looks at ${image.object}` : `sent ${image.object}`;
+  }
   if (kind === "subagent") return clip(s(span.attributes["hermes.subagent.goal"]) ?? s(span.attributes["input.value"]), 160);
   return null;
 }
@@ -3603,9 +3639,9 @@ function stageAt(all, now) {
     const running2 = to == null;
     const bad = s2.status === "ERROR";
     const span = s2;
-    const put = (lane, tone2, label, isBad = bad) => {
+    const put = (lane, tone2, label, isBad = bad, image = false) => {
       const home = member ? crewLanes.get(member) ?? lane : lane;
-      home.bars.push({ id: s2.span_id, start: from, end: to, tone: tone2, bad: isBad, label, level: 0 });
+      home.bars.push({ id: s2.span_id, start: from, end: to, tone: tone2, bad: isBad, label, level: 0, ...image ? { image } : null });
       if (!member) own.push({ start: from, end: to, tone: tone2 });
     };
     const step = (kindOfStep, tone2, patch) => steps.push({
@@ -3652,16 +3688,24 @@ function stageAt(all, now) {
       });
     } else if (k === "api" || k === "llm" && !mine.some((c) => c.parent_span_id === s2.span_id)) {
       const aux = s2.attributes["hermes.query_source"] === "auxiliary" || s2.attributes["hermes.call_role"] === "auxiliary";
-      put(model, "model", null);
+      const image = imageCall(s2.attributes);
+      put(model, "model", image ? image.helper ? "looks at an image" : "image" : null, bad, !!image);
       figures.calls++;
       const tokens = attrNum(s2.attributes, ...TOTAL_TOKEN_KEYS);
       if (tokens != null) figures.tokens = (figures.tokens ?? 0) + tokens;
       const cost = attrNum(s2.attributes, ...COST_KEYS);
       if (cost != null) figures.cost = (figures.cost ?? 0) + cost;
+      const look = !member && image?.helper && image.before;
+      if (look && !bad)
+        step("tool", "model", {
+          verb: running2 ? "Looking at" : "Looked at",
+          object: image.object,
+          screen: saidBy(span).text ? { t: "prose", text: saidBy(span).text } : null
+        });
       if (bad) {
         figures.errors++;
         step("error", "bad", {
-          verb: "The model call failed",
+          verb: look ? "Could not look at the image" : "The model call failed",
           object: null,
           outcome: clip(str(firstAttr(s2.attributes, ["error.message", "exception.message"])), 220),
           text: str(s2.attributes["error.message"])
@@ -4223,8 +4267,8 @@ function Score({
         const right = Math.min(W, x(open ? now : b.end));
         if (right < gutter || left > W) return;
         const w = Math.max(2, right - left);
-        c.globalAlpha = open ? 1 : b.tone === "model" ? 0.5 : 0.82;
-        c.fillStyle = ink[b.bad ? "bad" : b.tone];
+        c.globalAlpha = open ? 1 : b.tone === "model" && !b.image ? 0.5 : 0.82;
+        c.fillStyle = ink[b.bad ? "bad" : b.image ? "image" : b.tone];
         c.beginPath();
         c.roundRect(left, top2, w, h, Math.min(4, w / 2));
         c.fill();
@@ -4312,7 +4356,7 @@ function Score({
     window.addEventListener("pointerup", stop);
     window.addEventListener("pointercancel", stop);
   };
-  return /* @__PURE__ */ React6.createElement("div", { className: "ho-th-score" }, /* @__PURE__ */ React6.createElement("span", { ref: probe, className: "ho-th-probe", "aria-hidden": "true" }, [...TONES, "text", "dim", "line", "page"].map((t) => /* @__PURE__ */ React6.createElement("span", { key: t, "data-ink": t }))), /* @__PURE__ */ React6.createElement(
+  return /* @__PURE__ */ React6.createElement("div", { className: "ho-th-score" }, /* @__PURE__ */ React6.createElement("span", { ref: probe, className: "ho-th-probe", "aria-hidden": "true" }, [...TONES, "image", "text", "dim", "line", "page"].map((t) => /* @__PURE__ */ React6.createElement("span", { key: t, "data-ink": t }))), /* @__PURE__ */ React6.createElement(
     "canvas",
     {
       ref: canvas,
@@ -5247,6 +5291,7 @@ function InspectorHeader({
           value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? /* @__PURE__ */ React12.createElement("span", { className: "ho-muted" }, "no pricing data") : null
         },
         { label: "tools", value: f.tools.length ? f.tools.join(", ") : null },
+        { label: "images", value: f.images ? fmtInt(f.images) : null },
         { label: "outcome", value: outcomeText(f) },
         {
           label: "session",
@@ -5400,6 +5445,11 @@ function ToolCallView({ call: call2 }) {
 function ToolCalls({ calls }) {
   return /* @__PURE__ */ React15.createElement("div", { className: "ho-v-stack" }, calls.map((c, i) => /* @__PURE__ */ React15.createElement(ToolCallView, { key: c.id || i, call: c })));
 }
+function ImagePart({ src }) {
+  const v = imageView(src);
+  const [broken, setBroken] = React15.useState(false);
+  return /* @__PURE__ */ React15.createElement("figure", { className: "ho-v-image" }, v.src && !broken ? /* @__PURE__ */ React15.createElement("img", { src: v.src, alt: "What the model was sent", onError: () => setBroken(true) }) : null, /* @__PURE__ */ React15.createElement("figcaption", { className: "ho-muted" }, broken ? "An image that cannot be drawn" : v.note));
+}
 function MessageView({ m }) {
   const role = m.role.toLowerCase();
   const text = messageText(m);
@@ -5413,6 +5463,7 @@ function MessageView({ m }) {
       return view === "markdown" ? /* @__PURE__ */ React15.createElement(Markdown, { key: j, text: body }) : /* @__PURE__ */ React15.createElement(LongText, { key: j, text: body });
     }
     if (p.type === "tool_call") return /* @__PURE__ */ React15.createElement(ToolCallView, { key: j, call: p });
+    if (p.type === "image") return /* @__PURE__ */ React15.createElement(ImagePart, { key: j, src: p.src });
     return /* @__PURE__ */ React15.createElement("div", { key: j, className: "ho-v-stack" }, /* @__PURE__ */ React15.createElement("span", { className: "ho-v-chip" }, p.label), /* @__PURE__ */ React15.createElement(JsonTree, { value: p.value }));
   }));
 }
@@ -5700,7 +5751,7 @@ function SpanPanel({ span, detail, source, tools }) {
 
 // src/desktop/inspector/waterfall.tsx
 import * as React25 from "react";
-import { SearchField as SearchField2, SegmentedControl as SegmentedControl5, cn as cn14, useValue as useValue8 } from "@hermes/plugin-sdk";
+import { Codicon as Codicon6, SearchField as SearchField2, SegmentedControl as SegmentedControl5, cn as cn14, useValue as useValue8 } from "@hermes/plugin-sdk";
 
 // src/core/charts.ts
 function yTicks(max, n = 3) {
@@ -6102,6 +6153,7 @@ function Row({
 }) {
   const { span, depth, hasKids, match } = row;
   const kind = kindOf(span.name, span._attrs);
+  const color = spanColor(span.name, span._attrs);
   const error = isErrorSpan(span);
   const said = React25.useMemo(() => spanLabel({ name: span.name, attributes: span._attrs, status: isErrorSpan(span) ? "ERROR" : "OK" }), [span]);
   const bar = barOf(span, scale);
@@ -6128,12 +6180,12 @@ function Row({
       className: cn14("ho-row ho-wf-row", !match && "ho-wf-context"),
       onClick: (e) => e.target.closest(".ho-wf-twisty") ? onFold() : onSelect()
     },
-    /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-tree" }, Array.from({ length: depth }, (_, i) => /* @__PURE__ */ React25.createElement("span", { key: i, className: "ho-wf-guide", "aria-hidden": "true" })), /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-twisty", "aria-hidden": "true" }, hasKids ? /* @__PURE__ */ React25.createElement("span", { className: cn14("ho-twisty", !folded && "ho-twisty-open") }) : null), /* @__PURE__ */ React25.createElement("span", { className: "ho-kind-dot", style: { background: KIND_COLOR[kind] }, "aria-hidden": "true" }), /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-name ho-mono", title: said ? `${span.name}: ${said}` : span.name }, said ? span.name.replace(/^execute_tool /, "") : span.name, said ? /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-said" }, said) : null), span.note ? /* @__PURE__ */ React25.createElement("span", { className: "ho-muted ho-mono ho-wf-note" }, span.note) : null, error ? /* @__PURE__ */ React25.createElement("span", { className: "ho-state-dot ho-state-error", role: "img", "aria-label": "error" }) : null),
+    /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-tree" }, Array.from({ length: depth }, (_, i) => /* @__PURE__ */ React25.createElement("span", { key: i, className: "ho-wf-guide", "aria-hidden": "true" })), /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-twisty", "aria-hidden": "true" }, hasKids ? /* @__PURE__ */ React25.createElement("span", { className: cn14("ho-twisty", !folded && "ho-twisty-open") }) : null), /* @__PURE__ */ React25.createElement("span", { className: "ho-kind-dot", style: { background: KIND_COLOR[kind] }, "aria-hidden": "true" }), (kind === "api" || kind === "llm") && imageCall(span._attrs) ? /* @__PURE__ */ React25.createElement(Codicon6, { name: "file-media", className: "ho-wf-image" }) : null, /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-name ho-mono", title: said ? `${span.name}: ${said}` : span.name }, said ? span.name.replace(/^execute_tool /, "") : span.name, said ? /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-said" }, said) : null), span.note ? /* @__PURE__ */ React25.createElement("span", { className: "ho-muted ho-mono ho-wf-note" }, span.note) : null, error ? /* @__PURE__ */ React25.createElement("span", { className: "ho-state-dot ho-state-error", role: "img", "aria-label": "error" }) : null),
     /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-time" }, turnEndPct != null ? /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-mark", style: { left: `${turnEndPct}%` }, "aria-hidden": "true" }) : null, phases ? /* @__PURE__ */ React25.createElement(
       "span",
       {
         className: cn14("ho-wf-bar ho-wf-bar-phased", error && "ho-wf-bar-error"),
-        style: { left: `${bar.left}%`, width: `${bar.width}%`, color: KIND_COLOR[kind] },
+        style: { left: `${bar.left}%`, width: `${bar.width}%`, color },
         title: phaseTitle
       },
       /* @__PURE__ */ React25.createElement("span", { className: "ho-wf-phase ho-wf-phase-wait", style: { width: `${phases.wait}%` } }),
@@ -6143,7 +6195,7 @@ function Row({
       "span",
       {
         className: cn14("ho-wf-bar", error && "ho-wf-bar-error", bar.open && "ho-wf-bar-open"),
-        style: { left: `${bar.left}%`, width: `${bar.width}%`, background: KIND_COLOR[kind] }
+        style: { left: `${bar.left}%`, width: `${bar.width}%`, background: color }
       }
     ), /* @__PURE__ */ React25.createElement("span", { className: cn14("ho-wf-dur ho-num", `ho-wf-dur-${dur}`), style: durStyle }, label))
   );
@@ -7552,7 +7604,7 @@ function useTraceSearch({
 
 // src/desktop/traces/session-detail.tsx
 import * as React40 from "react";
-import { Badge as Badge6, Button as Button7, Codicon as Codicon6, useValue as useValue16 } from "@hermes/plugin-sdk";
+import { Badge as Badge6, Button as Button7, Codicon as Codicon7, useValue as useValue16 } from "@hermes/plugin-sdk";
 
 // src/desktop/traces/session-row.tsx
 import * as React39 from "react";
@@ -7653,7 +7705,7 @@ function SessionDetail({ session, listRow, partial, info }) {
     closeTrace();
     $openSession.set(null);
   };
-  return /* @__PURE__ */ React40.createElement("div", { className: "ho-session-detail" }, /* @__PURE__ */ React40.createElement("header", { className: "ho-session-head" }, /* @__PURE__ */ React40.createElement(Codicon6, { name: "comment-discussion", className: "ho-muted" }), /* @__PURE__ */ React40.createElement(Id, { value: session, chars: 48, label: "Copy session id" }), row?.platform ? /* @__PURE__ */ React40.createElement(Badge6, { variant: "muted", size: "xs" }, row.platform) : null, pageOnly ? /* @__PURE__ */ React40.createElement(Badge6, { variant: "outline", size: "xs" }, "this page only") : null, /* @__PURE__ */ React40.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React40.createElement(Button7, { variant: "ghost", size: "xs", onClick: showTraces }, /* @__PURE__ */ React40.createElement(Codicon6, { name: "list-tree" }), "Show in Traces"), /* @__PURE__ */ React40.createElement(Button7, { variant: "ghost", size: "xs", onClick: showLogs }, /* @__PURE__ */ React40.createElement(Codicon6, { name: "output" }), "Show logs"), /* @__PURE__ */ React40.createElement(IconButton, { codicon: "close", label: "Close session", onClick: close })), openTurn ? /* @__PURE__ */ React40.createElement(React40.Fragment, null, /* @__PURE__ */ React40.createElement("div", { className: "ho-session-back" }, /* @__PURE__ */ React40.createElement("button", { type: "button", className: "ho-link", onClick: closeTrace }, /* @__PURE__ */ React40.createElement(Codicon6, { name: "arrow-left" }), " All turns of this session")), /* @__PURE__ */ React40.createElement(TraceInspector, { traceId: openTurn.traceId, row: openTurn.row, source: openTurn.source, onClose: closeTrace })) : /* @__PURE__ */ React40.createElement(React40.Fragment, null, row ? /* @__PURE__ */ React40.createElement(SessionFigures, { row }) : null, turns.error ? /* @__PURE__ */ React40.createElement(Fault, { error: turns.error, onRetry: () => void turns.refetch() }) : null, turns.data?.ignored.length ? /* @__PURE__ */ React40.createElement("div", { className: "ho-list-caption" }, info.backend?.name || "The backend", " ignored: ", turns.data.ignored.join(", "), ". The turns below are the results that carry this session id.") : null, /* @__PURE__ */ React40.createElement("div", { className: "ho-list-caption" }, /* @__PURE__ */ React40.createElement("span", null, "Turns, oldest first"), rows.length >= TURN_LIMIT ? /* @__PURE__ */ React40.createElement("span", null, "\xB7 showing the first ", TURN_LIMIT) : null), turns.loading ? /* @__PURE__ */ React40.createElement(Busy, null) : rows.length ? /* @__PURE__ */ React40.createElement("div", { className: "ho-rows" }, rows.map((r) => /* @__PURE__ */ React40.createElement(TurnRow, { key: r.traceId, row: r, onOpen: (t) => openTrace(t.traceId, t, info.source) }))) : turns.error ? null : /* @__PURE__ */ React40.createElement(Blank, { title: "No turns in this window" }, row ? null : `Session ${session} has no turns in the last ${REVEAL_LOOKBACK / 24} days on this source.`)));
+  return /* @__PURE__ */ React40.createElement("div", { className: "ho-session-detail" }, /* @__PURE__ */ React40.createElement("header", { className: "ho-session-head" }, /* @__PURE__ */ React40.createElement(Codicon7, { name: "comment-discussion", className: "ho-muted" }), /* @__PURE__ */ React40.createElement(Id, { value: session, chars: 48, label: "Copy session id" }), row?.platform ? /* @__PURE__ */ React40.createElement(Badge6, { variant: "muted", size: "xs" }, row.platform) : null, pageOnly ? /* @__PURE__ */ React40.createElement(Badge6, { variant: "outline", size: "xs" }, "this page only") : null, /* @__PURE__ */ React40.createElement("span", { className: "ho-spacer" }), /* @__PURE__ */ React40.createElement(Button7, { variant: "ghost", size: "xs", onClick: showTraces }, /* @__PURE__ */ React40.createElement(Codicon7, { name: "list-tree" }), "Show in Traces"), /* @__PURE__ */ React40.createElement(Button7, { variant: "ghost", size: "xs", onClick: showLogs }, /* @__PURE__ */ React40.createElement(Codicon7, { name: "output" }), "Show logs"), /* @__PURE__ */ React40.createElement(IconButton, { codicon: "close", label: "Close session", onClick: close })), openTurn ? /* @__PURE__ */ React40.createElement(React40.Fragment, null, /* @__PURE__ */ React40.createElement("div", { className: "ho-session-back" }, /* @__PURE__ */ React40.createElement("button", { type: "button", className: "ho-link", onClick: closeTrace }, /* @__PURE__ */ React40.createElement(Codicon7, { name: "arrow-left" }), " All turns of this session")), /* @__PURE__ */ React40.createElement(TraceInspector, { traceId: openTurn.traceId, row: openTurn.row, source: openTurn.source, onClose: closeTrace })) : /* @__PURE__ */ React40.createElement(React40.Fragment, null, row ? /* @__PURE__ */ React40.createElement(SessionFigures, { row }) : null, turns.error ? /* @__PURE__ */ React40.createElement(Fault, { error: turns.error, onRetry: () => void turns.refetch() }) : null, turns.data?.ignored.length ? /* @__PURE__ */ React40.createElement("div", { className: "ho-list-caption" }, info.backend?.name || "The backend", " ignored: ", turns.data.ignored.join(", "), ". The turns below are the results that carry this session id.") : null, /* @__PURE__ */ React40.createElement("div", { className: "ho-list-caption" }, /* @__PURE__ */ React40.createElement("span", null, "Turns, oldest first"), rows.length >= TURN_LIMIT ? /* @__PURE__ */ React40.createElement("span", null, "\xB7 showing the first ", TURN_LIMIT) : null), turns.loading ? /* @__PURE__ */ React40.createElement(Busy, null) : rows.length ? /* @__PURE__ */ React40.createElement("div", { className: "ho-rows" }, rows.map((r) => /* @__PURE__ */ React40.createElement(TurnRow, { key: r.traceId, row: r, onOpen: (t) => openTrace(t.traceId, t, info.source) }))) : turns.error ? null : /* @__PURE__ */ React40.createElement(Blank, { title: "No turns in this window" }, row ? null : `Session ${session} has no turns in the last ${REVEAL_LOOKBACK / 24} days on this source.`)));
 }
 
 // src/desktop/views/sessions.tsx
@@ -8031,7 +8083,7 @@ import * as React49 from "react";
 import {
   Badge as Badge8,
   Button as Button11,
-  Codicon as Codicon7,
+  Codicon as Codicon8,
   Input as Input5,
   Popover as Popover4,
   PopoverContent as PopoverContent4,
@@ -8211,7 +8263,7 @@ function FilterBar({ filters, onChange, info }) {
       disabled: sup("status") === "none",
       sizing: "content"
     }
-  ))), /* @__PURE__ */ React49.createElement(SupportTip, { support: sup("kind") }, /* @__PURE__ */ React49.createElement("span", null, /* @__PURE__ */ React49.createElement(Select2, { value: filters.kind || ANY2, onValueChange: (v) => set("kind", v === ANY2 ? "" : v), disabled: sup("kind") === "none" }, /* @__PURE__ */ React49.createElement(SelectTrigger2, { size: "xs", "aria-label": "Span kind", className: "ho-tf-kind" }, /* @__PURE__ */ React49.createElement(SelectValue2, { placeholder: "Kind" })), /* @__PURE__ */ React49.createElement(SelectContent2, null, /* @__PURE__ */ React49.createElement(SelectItem2, { value: ANY2 }, "Any kind"), KINDS.map((k) => /* @__PURE__ */ React49.createElement(SelectItem2, { key: k, value: k }, k.replace("_", " "))))))), /* @__PURE__ */ React49.createElement(Popover4, null, /* @__PURE__ */ React49.createElement(PopoverTrigger4, { asChild: true }, /* @__PURE__ */ React49.createElement(Button11, { variant: "ghost", size: "xs", "aria-label": inPopover ? `More filters, ${inPopover} set` : "More filters" }, /* @__PURE__ */ React49.createElement(Codicon7, { name: "filter" }), "Filters", inPopover ? /* @__PURE__ */ React49.createElement(Badge8, { variant: "default", size: "xs" }, inPopover) : null)), /* @__PURE__ */ React49.createElement(PopoverContent4, { align: "start", className: "ho-tf-popover" }, /* @__PURE__ */ React49.createElement(MoreFilters, { filters, set, info })))), active.length ? /* @__PURE__ */ React49.createElement("div", { className: "ho-tf-chips", "aria-label": "Active filters" }, active.map((a) => /* @__PURE__ */ React49.createElement("span", { key: a.key, className: cn22("ho-tf-chip", ignored(sup(a.key)) && "ho-tf-chip-off") }, /* @__PURE__ */ React49.createElement("span", { className: a.key === "session" || a.key === "traceId" || a.key === "q" ? "ho-mono" : void 0 }, a.label), sup(a.key) === "none" ? /* @__PURE__ */ React49.createElement("span", { className: "ho-tf-note" }, "ignored") : sup(a.key) === "client" ? /* @__PURE__ */ React49.createElement("span", { className: "ho-tf-note" }, "after fetch") : null, /* @__PURE__ */ React49.createElement("button", { type: "button", className: "ho-tf-chip-x", "aria-label": `Remove ${a.label}`, onClick: () => onChange(clearTraceFilter(filters, a.key)) }, /* @__PURE__ */ React49.createElement(Codicon7, { name: "close" })))), /* @__PURE__ */ React49.createElement(Button11, { variant: "text", size: "xs", onClick: () => onChange(clearedFilters(filters)) }, "Clear filters")) : null);
+  ))), /* @__PURE__ */ React49.createElement(SupportTip, { support: sup("kind") }, /* @__PURE__ */ React49.createElement("span", null, /* @__PURE__ */ React49.createElement(Select2, { value: filters.kind || ANY2, onValueChange: (v) => set("kind", v === ANY2 ? "" : v), disabled: sup("kind") === "none" }, /* @__PURE__ */ React49.createElement(SelectTrigger2, { size: "xs", "aria-label": "Span kind", className: "ho-tf-kind" }, /* @__PURE__ */ React49.createElement(SelectValue2, { placeholder: "Kind" })), /* @__PURE__ */ React49.createElement(SelectContent2, null, /* @__PURE__ */ React49.createElement(SelectItem2, { value: ANY2 }, "Any kind"), KINDS.map((k) => /* @__PURE__ */ React49.createElement(SelectItem2, { key: k, value: k }, k.replace("_", " "))))))), /* @__PURE__ */ React49.createElement(Popover4, null, /* @__PURE__ */ React49.createElement(PopoverTrigger4, { asChild: true }, /* @__PURE__ */ React49.createElement(Button11, { variant: "ghost", size: "xs", "aria-label": inPopover ? `More filters, ${inPopover} set` : "More filters" }, /* @__PURE__ */ React49.createElement(Codicon8, { name: "filter" }), "Filters", inPopover ? /* @__PURE__ */ React49.createElement(Badge8, { variant: "default", size: "xs" }, inPopover) : null)), /* @__PURE__ */ React49.createElement(PopoverContent4, { align: "start", className: "ho-tf-popover" }, /* @__PURE__ */ React49.createElement(MoreFilters, { filters, set, info })))), active.length ? /* @__PURE__ */ React49.createElement("div", { className: "ho-tf-chips", "aria-label": "Active filters" }, active.map((a) => /* @__PURE__ */ React49.createElement("span", { key: a.key, className: cn22("ho-tf-chip", ignored(sup(a.key)) && "ho-tf-chip-off") }, /* @__PURE__ */ React49.createElement("span", { className: a.key === "session" || a.key === "traceId" || a.key === "q" ? "ho-mono" : void 0 }, a.label), sup(a.key) === "none" ? /* @__PURE__ */ React49.createElement("span", { className: "ho-tf-note" }, "ignored") : sup(a.key) === "client" ? /* @__PURE__ */ React49.createElement("span", { className: "ho-tf-note" }, "after fetch") : null, /* @__PURE__ */ React49.createElement("button", { type: "button", className: "ho-tf-chip-x", "aria-label": `Remove ${a.label}`, onClick: () => onChange(clearTraceFilter(filters, a.key)) }, /* @__PURE__ */ React49.createElement(Codicon8, { name: "close" })))), /* @__PURE__ */ React49.createElement(Button11, { variant: "text", size: "xs", onClick: () => onChange(clearedFilters(filters)) }, "Clear filters")) : null);
 }
 
 // src/desktop/views/traces.tsx
@@ -8344,7 +8396,7 @@ function Page() {
       active: paused,
       onClick: () => $paused.set(!paused)
     }
-  ), /* @__PURE__ */ React51.createElement(IconButton, { codicon: "refresh", label: "Refresh", onClick: refreshAll }), /* @__PURE__ */ React51.createElement(IconButton, { codicon: "settings", label: "Plugin settings", onClick: () => host5.navigate(pluginSettingsHref2(PLUGIN_ID)) }))), /* @__PURE__ */ React51.createElement("nav", { className: "ho-tabs", role: "tablist", "aria-label": "OpenTelemetry views" }, VIEWS.map((v) => /* @__PURE__ */ React51.createElement("button", { key: v.id, type: "button", role: "tab", "aria-selected": view === v.id, className: cn23("ho-tab"), onClick: () => showView(v.id) }, /* @__PURE__ */ React51.createElement(Codicon8, { name: v.codicon }), v.label)), /* @__PURE__ */ React51.createElement("span", { className: "ho-spacer" }), RANGED.includes(view) ? /* @__PURE__ */ React51.createElement(RangePicker, null) : null), /* @__PURE__ */ React51.createElement("div", { key: scope, className: "ho-body", role: "tabpanel", "aria-label": VIEWS.find((v) => v.id === view)?.label }, VIEW[view]()));
+  ), /* @__PURE__ */ React51.createElement(IconButton, { codicon: "refresh", label: "Refresh", onClick: refreshAll }), /* @__PURE__ */ React51.createElement(IconButton, { codicon: "settings", label: "Plugin settings", onClick: () => host5.navigate(pluginSettingsHref2(PLUGIN_ID)) }))), /* @__PURE__ */ React51.createElement("nav", { className: "ho-tabs", role: "tablist", "aria-label": "OpenTelemetry views" }, VIEWS.map((v) => /* @__PURE__ */ React51.createElement("button", { key: v.id, type: "button", role: "tab", "aria-selected": view === v.id, className: cn23("ho-tab"), onClick: () => showView(v.id) }, /* @__PURE__ */ React51.createElement(Codicon9, { name: v.codicon }), v.label)), /* @__PURE__ */ React51.createElement("span", { className: "ho-spacer" }), RANGED.includes(view) ? /* @__PURE__ */ React51.createElement(RangePicker, null) : null), /* @__PURE__ */ React51.createElement("div", { key: scope, className: "ho-body", role: "tabpanel", "aria-label": VIEWS.find((v) => v.id === view)?.label }, VIEW[view]()));
 }
 
 // src/desktop/styles/base.css
@@ -8388,6 +8440,8 @@ var base_default = `/*
   --otel-kind-subagent: var(--ui-purple);
   --otel-kind-cron: color-mix(in oklab, var(--ui-purple) 55%, var(--ui-blue));
   --otel-kind-other: var(--ui-text-quaternary);
+  /* Magenta, pulled towards the text: darker than the other model calls on a light page, lighter on a dark one. */
+  --otel-image: color-mix(in oklab, color-mix(in oklab, var(--ui-blue) 27%, var(--ui-red)) 76%, var(--ho-text));
   --ho-series-1: var(--ui-blue);
   --ho-series-2: var(--ui-orange);
   --ho-series-3: var(--ui-green);
@@ -9562,6 +9616,14 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
   color: var(--ho-text-3);
 }
 
+/* A model call that looks at an image: the one mark a row can carry before its name. */
+.ho-wf-image {
+  flex-shrink: 0;
+  margin-right: 5px;
+  color: var(--otel-image);
+  font-size: 12px;
+}
+
 .ho-wf-note {
   flex-shrink: 0;
   margin-left: 6px;
@@ -10536,6 +10598,24 @@ var inspector_default = `/* inspector.css: the trace inspector (inspector/): hea
 
 .ho-ctx-mark[data-reason="shrank"] i {
   background: var(--ho-text-3);
+}
+
+/* \u2500\u2500 an image in a message \u2500\u2500 */
+.ho-v-image {
+  margin: 0;
+}
+
+.ho-v-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 280px;
+  margin-bottom: 4px;
+  border-radius: 4px;
+}
+
+.ho-v-image figcaption {
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 `;
 
@@ -12225,6 +12305,9 @@ var theater_default = `/*
 .ho-th-probe [data-ink="model"] {
   color: var(--ho-t-model);
 }
+.ho-th-probe [data-ink="image"] {
+  color: var(--otel-image);
+}
 .ho-th-probe [data-ink="tool"] {
   color: var(--ho-t-tool);
 }
@@ -12520,7 +12603,7 @@ function SessionPane() {
 
 // src/desktop/surfaces/chat-link.tsx
 import * as React56 from "react";
-import { Codicon as Codicon9, useValue as useValue22 } from "@hermes/plugin-sdk";
+import { Codicon as Codicon10, useValue as useValue22 } from "@hermes/plugin-sdk";
 var LINK_DIRECTIVE = "otel";
 var LINK_VIEWS = ["live", "traces", "sessions", "metrics", "logs"];
 var clean = (v, max = 160) => typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -12588,7 +12671,7 @@ function ChatLinkButton({ attrs, source }) {
   const link = parseLink(attrs || {});
   if (!chatLinks) return /* @__PURE__ */ React56.createElement("span", { className: "ho-chat-link-off" }, source);
   const what = describeLink(link);
-  return /* @__PURE__ */ React56.createElement("button", { type: "button", className: "ho-chat-link", title: `Open OpenTelemetry: ${what}`, onClick: () => openLink(link) }, /* @__PURE__ */ React56.createElement(Codicon9, { name: "broadcast" }), /* @__PURE__ */ React56.createElement("span", { className: "ho-chat-link-label" }, link.label || what), link.label ? /* @__PURE__ */ React56.createElement("span", { className: "ho-chat-link-what" }, what) : null, /* @__PURE__ */ React56.createElement(Codicon9, { name: "arrow-right" }));
+  return /* @__PURE__ */ React56.createElement("button", { type: "button", className: "ho-chat-link", title: `Open OpenTelemetry: ${what}`, onClick: () => openLink(link) }, /* @__PURE__ */ React56.createElement(Codicon10, { name: "broadcast" }), /* @__PURE__ */ React56.createElement("span", { className: "ho-chat-link-label" }, link.label || what), link.label ? /* @__PURE__ */ React56.createElement("span", { className: "ho-chat-link-what" }, what) : null, /* @__PURE__ */ React56.createElement(Codicon10, { name: "arrow-right" }));
 }
 
 // src/desktop/surfaces/settings.tsx
@@ -12597,7 +12680,7 @@ import { Button as Button13, KEYBINDS_AREA as KEYBINDS_AREA2, KbdGroup, ListRow,
 
 // src/desktop/surfaces/parts-map.tsx
 import * as React57 from "react";
-import { Codicon as Codicon10, Switch as Switch7, cn as cn25, useValue as useValue23 } from "@hermes/plugin-sdk";
+import { Codicon as Codicon11, Switch as Switch7, cn as cn25, useValue as useValue23 } from "@hermes/plugin-sdk";
 var PARTS = [
   { id: "nav", name: "Sidebar entry", what: "Opens the page. Desktop's own sidebar settings can hide or move it." },
   {
@@ -12641,7 +12724,7 @@ function PartsMap() {
     );
   };
   const sidebar = /* @__PURE__ */ React57.createElement("div", { className: "ho-map-side" }, /* @__PURE__ */ React57.createElement("i", null), /* @__PURE__ */ React57.createElement("i", null), /* @__PURE__ */ React57.createElement("i", null), part("nav", "ho-map-nav"));
-  return /* @__PURE__ */ React57.createElement("div", { className: "ho-map" }, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-windows", "aria-label": "Where the plugin's parts are in Hermes Desktop" }, /* @__PURE__ */ React57.createElement("figure", { className: "ho-map-window" }, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-frame" }, sidebar, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-main" }, /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line ho-map-user" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line ho-map-short" }), part("link", "ho-map-link", /* @__PURE__ */ React57.createElement(Codicon10, { name: "broadcast" }))), part("pane", "ho-map-pane"), /* @__PURE__ */ React57.createElement("div", { className: "ho-map-bar" }, part("status", "ho-map-status"))), /* @__PURE__ */ React57.createElement("figcaption", null, "In a chat")), /* @__PURE__ */ React57.createElement("figure", { className: "ho-map-window" }, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-frame" }, sidebar, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-main" }, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-head" }, /* @__PURE__ */ React57.createElement("i", { className: "ho-map-title" }), part("agent", "ho-map-agent")), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-tabs" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line ho-map-short" })), /* @__PURE__ */ React57.createElement("div", { className: "ho-map-bar" }, part("status", "ho-map-status"))), /* @__PURE__ */ React57.createElement("figcaption", null, "On the OpenTelemetry page"))), /* @__PURE__ */ React57.createElement("ul", { className: "ho-map-list" }, PARTS.map((p) => /* @__PURE__ */ React57.createElement(
+  return /* @__PURE__ */ React57.createElement("div", { className: "ho-map" }, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-windows", "aria-label": "Where the plugin's parts are in Hermes Desktop" }, /* @__PURE__ */ React57.createElement("figure", { className: "ho-map-window" }, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-frame" }, sidebar, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-main" }, /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line ho-map-user" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line ho-map-short" }), part("link", "ho-map-link", /* @__PURE__ */ React57.createElement(Codicon11, { name: "broadcast" }))), part("pane", "ho-map-pane"), /* @__PURE__ */ React57.createElement("div", { className: "ho-map-bar" }, part("status", "ho-map-status"))), /* @__PURE__ */ React57.createElement("figcaption", null, "In a chat")), /* @__PURE__ */ React57.createElement("figure", { className: "ho-map-window" }, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-frame" }, sidebar, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-main" }, /* @__PURE__ */ React57.createElement("div", { className: "ho-map-head" }, /* @__PURE__ */ React57.createElement("i", { className: "ho-map-title" }), part("agent", "ho-map-agent")), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-tabs" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line" }), /* @__PURE__ */ React57.createElement("i", { className: "ho-map-line ho-map-short" })), /* @__PURE__ */ React57.createElement("div", { className: "ho-map-bar" }, part("status", "ho-map-status"))), /* @__PURE__ */ React57.createElement("figcaption", null, "On the OpenTelemetry page"))), /* @__PURE__ */ React57.createElement("ul", { className: "ho-map-list" }, PARTS.map((p) => /* @__PURE__ */ React57.createElement(
     "li",
     {
       key: p.id,
