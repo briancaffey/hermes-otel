@@ -18,6 +18,10 @@ on:
     - cron: "41 6 * * 1" # Mondays, 06:41 UTC
   workflow_dispatch:
 
+# The jobs only read the repository; nothing here needs a write token.
+permissions:
+  contents: read
+
 jobs:
   catalog-admission:
     name: Catalog admission checks

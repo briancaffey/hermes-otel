@@ -253,6 +253,9 @@ def tls_context(tls: Tls = NO_TLS) -> ssl.SSLContext:
         context = ssl.create_default_context(cafile=bundle)
     else:
         context = ssl.create_default_context()
+    # Stated, not assumed: the default context's floor depends on the Python
+    # and OpenSSL build.
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     if client_cert:
         # A combined certificate + key PEM is accepted without a key file.
         context.load_cert_chain(client_cert, client_key or None)
