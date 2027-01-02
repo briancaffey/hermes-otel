@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from .. import tracer as _tracer_mod
 from ..debug_utils import debug_log, logger
-from ..helpers import clip_preview
+from ..redaction import clip_redacted
 
 
 def session_id_from_turn_id(turn_id: Any) -> str:
@@ -178,30 +178,35 @@ def _emit_event(
         debug_log(f"event {name} skipped: {type(exc).__name__}: {exc}")
 
 
-def _preview_for(tracer, kind: Optional[str], value: Any) -> Optional[str]:
-    """Clip ``value`` with the limit configured for ``kind`` (see ``_PREVIEW_LIMITS``).
+def _preview_limit(tracer, kind: Optional[str]) -> int:
+    """The character limit configured for ``kind``, else the global one."""
+    cfg = tracer.config
+    limit = getattr(cfg, _PREVIEW_LIMITS[kind], None) if kind is not None else None
+    return limit or cfg.preview_max_chars
+
+
+def _preview_for(tracer, kind: Optional[str], value: Any, layout: bool = False) -> Optional[str]:
+    """Clip ``value`` with the limit configured for ``kind`` (see ``_PREVIEW_LIMITS``),
+    its secrets masked before the cut.
 
     ``kind=None`` uses the global ``preview_max_chars``. Honors
     ``content_capture`` (None when off) so callers omit the attribute.
+    ``layout`` keeps line breaks and indentation (``clip_redacted``).
     """
-    cfg = tracer.config
-    if not cfg.captures_content():
+    if not tracer.config.captures_content():
         return None
-    limit = None
-    if kind is not None:
-        limit = getattr(cfg, _PREVIEW_LIMITS[kind], None)
-    return clip_preview(value, limit or cfg.preview_max_chars)
+    return clip_redacted(value, _preview_limit(tracer, kind), layout)
 
 
 def _preview_marked(
-    tracer, kind: Optional[str], value: Any
+    tracer, kind: Optional[str], value: Any, layout: bool = False
 ) -> "Tuple[Optional[str], Optional[int]]":
     """``_preview_for`` plus the original length when the preview was clipped.
 
     Returns ``(preview, original_chars)``; ``original_chars`` is None when
     nothing was cut, so a short-looking value can be told from a clipped one.
     """
-    preview = _preview_for(tracer, kind, value)
+    preview = _preview_for(tracer, kind, value, layout)
     if preview is None or not preview.endswith("..."):
         return preview, None
     try:
@@ -225,6 +230,7 @@ def _mark_truncated(
 _TRUNCATION_KEYS = {
     "input": ("hermes.preview.input.truncated", "hermes.preview.input.original_chars"),
     "output": ("hermes.preview.output.truncated", "hermes.preview.output.original_chars"),
+    "result": ("hermes.preview.result.truncated", "hermes.preview.result.original_chars"),
 }
 
 

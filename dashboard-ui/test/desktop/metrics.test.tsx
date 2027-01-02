@@ -3,7 +3,7 @@ import React, { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BarList, LineChart } from "../../src/desktop/charts";
-import { $explorer, $paused, $source } from "../../src/desktop/state";
+import { $explorer, $paused, $source, setRange } from "../../src/desktop/state";
 import { MetricsView } from "../../src/desktop/views/metrics";
 import { LOCAL, RANGES } from "../../src/core/params";
 import { serve } from "../desktop-harness";
@@ -12,6 +12,7 @@ import { click, mount, type Mounted } from "./mount";
 
 let view: Mounted | null = null;
 afterEach(() => {
+  setRange(1);
   view?.unmount();
   view = null;
   $source.set(LOCAL);
@@ -90,7 +91,9 @@ describe("Metrics view: dashboard", () => {
   it("queries the chosen range", async () => {
     const { calls } = serve(ROUTES);
     view = await mount(<MetricsView />);
-    await click(view, "6h");
+    // The range is the page's: chosen once at the end of the view tabs, read by every view.
+    await act(async () => setRange(6));
+    await view.settle();
     expect(calls.some((c) => c.startsWith("/local/metrics/names?lookback_hours=6"))).toBe(true);
     expect(calls.some((c) => c.includes("lookback_hours=6") && c.includes("bucket_s=300") && c.startsWith("/local/metrics/query"))).toBe(true);
   });

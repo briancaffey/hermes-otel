@@ -110,6 +110,8 @@ export function useQuery<T>(options: {
 export const host: any = {
   navigate: (_path: string) => undefined,
   notify: (_input: unknown) => undefined,
+  // Tests assign `host.agents` a roster; absent, the picker says Desktop lists none.
+  agents: undefined as undefined | (() => Promise<unknown>),
   state: {
     connectionId: atom<string | null>(null),
     profile: atom<string | null>("default"),
@@ -121,6 +123,7 @@ export const host: any = {
 export const ROUTES_AREA = "routes";
 export const SIDEBAR_NAV_AREA = "sidebar.nav";
 export const PANES_AREA = "panes";
+export const TRANSCRIPT_DIRECTIVE_AREA = "transcript.directives";
 export const PALETTE_AREA = "palette";
 export const KEYBINDS_AREA = "keybinds";
 export const STATUSBAR_AREAS = { left: "statusBar.left", right: "statusBar.right" };
@@ -177,6 +180,10 @@ export const ToggleRow = ({ label, description, checked, onChange, disabled }: a
   </label>
 );
 export const KbdGroup = ({ keys }: any) => <kbd>{(keys || []).join("+")}</kbd>;
+/** The agent avatar: the profile it was asked to draw, for the tests to read. */
+export const AgentOrb = ({ profile, connectionId }: any) => (
+  <span className="agent-orb" data-profile={profile} data-connection={connectionId ?? "local"} aria-hidden="true" />
+);
 export const Codicon = ({ name, className }: any) => <i className={cn("codicon", `codicon-${name}`, className)} aria-hidden="true" />;
 export const Loader = ({ label }: any) => <div role="status" aria-label={label || "Loading"} />;
 export const EmptyState = ({ title, description, action }: any) => (
@@ -231,8 +238,21 @@ export const SelectItem = ({ value, children, disabled }: any) => (
   </option>
 );
 
-export const Popover = ({ children }: any) => <>{children}</>;
-export const PopoverTrigger = ({ children }: any) => <>{children}</>;
+// The content is always rendered, so a test reads a menu without opening it; a
+// controlled popover still hears its trigger, for code that loads on open.
+const PopoverControl = React.createContext<{ open?: boolean; onOpenChange?: (open: boolean) => void }>({});
+export const Popover = ({ children, open, onOpenChange }: any) => <PopoverControl.Provider value={{ open, onOpenChange }}>{children}</PopoverControl.Provider>;
+export const PopoverTrigger = ({ children }: any) => {
+  const control = React.useContext(PopoverControl);
+  if (!control.onOpenChange || !React.isValidElement(children)) return <>{children}</>;
+  const child = children as React.ReactElement<any>;
+  return React.cloneElement(child, {
+    onClick: (e: unknown) => {
+      child.props.onClick?.(e);
+      control.onOpenChange?.(!control.open);
+    },
+  });
+};
 export const PopoverContent = plain("div");
 export const DropdownMenu = ({ children }: any) => <>{children}</>;
 export const DropdownMenuTrigger = ({ children }: any) => <>{children}</>;

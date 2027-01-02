@@ -1,0 +1,43 @@
+{
+ "env": {
+  "OTEL_DATADOG_API_KEY": "<secret>"
+ },
+ "env_notices": [],
+ "path": "env_only",
+ "resolved": {
+  "certificate_file": null,
+  "client_certificate_file": null,
+  "client_key_file": null,
+  "display_name": "Datadog",
+  "endpoint": "https://otlp.datadoghq.com/v1/traces",
+  "headers": {
+   "dd-api-key": "<secret>",
+   "dd-otlp-source": "llmobs"
+  },
+  "insecure": null,
+  "log_overrides": null,
+  "logs_endpoint": null,
+  "logs_headers": {
+   "dd-api-key": "<secret>"
+  },
+  "metrics_endpoint": null,
+  "metrics_headers": {
+   "dd-api-key": "<secret>"
+  },
+  "metrics_temporality": "delta",
+  "modes": {
+   "logs": "read_write",
+   "metrics": "read_write",
+   "traces": "read_write"
+  },
+  "protocol": "http/protobuf",
+  "resource_attributes": null,
+  "root_usage": true,
+  "supports_logs": true,
+  "supports_metrics": true,
+  "supports_traces": true,
+  "type": "datadog"
+ },
+ "selected": "datadog",
+ "type": "datadog"
+}

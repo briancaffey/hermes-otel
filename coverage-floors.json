@@ -39,6 +39,7 @@
   "hermes_otel/log_handler.py": 92,
   "hermes_otel/mcp_config.py": 100,
   "hermes_otel/modes.py": 98,
+  "hermes_otel/open_spans.py": 95,
   "hermes_otel/otlp_transport.py": 100,
   "hermes_otel/pipeline.py": 93,
   "hermes_otel/pipeline_env.py": 100,
@@ -56,5 +57,9 @@
   "hermes_otel/skills/observability/scripts/otel.py": 77,
   "hermes_otel/span_tracker.py": 94,
   "hermes_otel/testing.py": 92,
-  "hermes_otel/tracer.py": 91
+  "hermes_otel/tracer.py": 91,
+  "hermes_otel/hooks/early_turn.py": 89,
+  "hermes_otel/images.py": 98,
+  "hermes_otel/span_names.py": 100,
+  "hermes_otel/yaml_compat.py": 100
 }

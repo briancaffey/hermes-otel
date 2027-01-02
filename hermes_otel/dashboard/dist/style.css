@@ -21,6 +21,8 @@
   --otel-kind-subagent: #a78bfa;
   --otel-kind-cron: #c4b5fd;
   --otel-kind-other: #94a3b8;
+  /* a model call that carries an image */
+  --otel-image: #f0abfc;
   --otel-level-error: var(--color-destructive, #f87171);
   --otel-level-warn: #fbbf24;
   --otel-level-info: #38bdf8;
@@ -54,6 +56,7 @@
   --otel-kind-subagent: #6d28d9;
   --otel-kind-cron: #7c3aed;
   --otel-kind-other: #64748b;
+  --otel-image: #86198f;
   --otel-level-warn: #9a3412;
   --otel-level-info: #075985;
   --otel-cost: #065f46;
@@ -301,6 +304,9 @@
 }
 .otel-c-cron {
   color: var(--otel-kind-cron);
+}
+.otel-c-image {
+  color: var(--otel-image);
 }
 .otel-c-other {
   color: var(--otel-kind-other);

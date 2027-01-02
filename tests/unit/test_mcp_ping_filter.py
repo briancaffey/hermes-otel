@@ -203,3 +203,61 @@ class TestInitWiring:
             if ls._LOCAL_STORE is not None:
                 ls._LOCAL_STORE.close()
             ls._LOCAL_STORE = None
+
+
+class TestTrafficSuppression:
+    """``suppress_mcp_traffic_spans``: every connection request sent outside a turn goes."""
+
+    @pytest.fixture()
+    def pipeline(self):
+        exporter = InMemorySpanExporter()
+        provider = TracerProvider(resource=Resource.create({"service.name": "traffic-test"}))
+        provider.add_span_processor(
+            _MCPPingFilterProcessor(SimpleSpanProcessor(exporter), pings=True, traffic=True)
+        )
+        try:
+            yield exporter, provider.get_tracer("mcp-python-sdk")
+        finally:
+            provider.shutdown()
+
+    def test_handshakes_and_listings_go_failed_or_not(self, pipeline):
+        exporter, tracer = pipeline
+        for method in ("ping", "initialize", "server/discover", "tools/list"):
+            _emit_mcp_request(tracer, method)
+            _emit_mcp_request(tracer, method, error=True)
+        assert exporter.get_finished_spans() == ()
+
+    def test_a_tool_call_is_kept(self, pipeline):
+        exporter, tracer = pipeline
+        _emit_mcp_request(tracer, "tools/call")
+        assert [s.name for s in exporter.get_finished_spans()] == ["MCP send tools/call"]
+
+    def test_the_same_request_inside_a_turn_is_kept(self, pipeline):
+        exporter, tracer = pipeline
+        with tracer.start_as_current_span("hermes.turn"):
+            _emit_mcp_request(tracer, "tools/list")
+            _emit_mcp_request(tracer, "initialize", error=True)
+        names = [s.name for s in exporter.get_finished_spans()]
+        assert names == ["MCP send tools/list", "MCP send initialize", "hermes.turn"]
+
+    def test_name_is_the_fallback_when_the_attribute_is_missing(self):
+        from types import SimpleNamespace
+
+        from hermes_otel.pipeline import is_mcp_connection_traffic
+
+        span = SimpleNamespace(name="MCP send server/discover", attributes={}, parent=None)
+        assert is_mcp_connection_traffic(span) is True
+        assert is_mcp_connection_traffic(SimpleNamespace(name="chat m", attributes={})) is False
+
+    def test_off_by_default_and_settable(self, tmp_path, monkeypatch):
+        assert HermesOtelConfig().suppress_mcp_traffic_spans is False
+        p = tmp_path / "config.yaml"
+        p.write_text("suppress_mcp_traffic_spans: true\n", encoding="utf-8")
+        assert load_config(path=p).suppress_mcp_traffic_spans is True
+        monkeypatch.setenv("HERMES_OTEL_SUPPRESS_MCP_TRAFFIC_SPANS", "true")
+        assert load_config(path=tmp_path / "none.yaml").suppress_mcp_traffic_spans is True
+
+    def test_failed_handshake_is_kept_with_only_the_ping_option(self, filtered_pipeline):
+        exporter, tracer = filtered_pipeline
+        _emit_mcp_request(tracer, "server/discover", error=True)
+        assert len(exporter.get_finished_spans()) == 1

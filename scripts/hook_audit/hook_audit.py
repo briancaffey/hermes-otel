@@ -37,6 +37,12 @@ NOT_REGISTERED: Dict[str, str] = {
     "on_session_open": "a client created or reopened a session before any turn; on_session_start already opens the session's telemetry at its first turn",
     "on_session_delete": "a stored session was deleted or archived; housekeeping after the fact, no turn or span to attach it to",
     "post_curator_run": "a curator pass wrote its report; background maintenance outside any turn, not agent telemetry",
+    "on_tool_start": "pre_tool_call opens the tool span and post_tool_call closes it; candidate for the arguments after a plugin rewrote them",
+    "llm_http_response": "status and headers only, with no session or call id to match a span; candidate for retries inside the provider SDK, which no other hook reports",
+    "on_steer_drained": "user text added to a running turn; the next pre_api_request already carries it in its messages",
+    "on_session_prompt": "gateway copy of prompts the approval and on_human_input_* hooks already record; its params are prompt text",
+    "on_session_prompt_settled": "closes on_session_prompt; same reason",
+    "pre_background_review": "decision hook (its return can skip the skill review); it fires before the review's first request, so there is no outcome to record",
 }
 
 

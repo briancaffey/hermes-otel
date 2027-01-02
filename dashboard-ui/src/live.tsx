@@ -4,7 +4,7 @@
 // turn. Nothing is assembled from raw spans in the browser any more, so a
 // turn never renders from a partial span set and the first load is one page.
 import { React, useState, useEffect, useRef, useCallback, client, Button, Checkbox } from "./sdk";
-import { LiveSpan, LiveTrace, TraceRow, Kind, KIND_COLOR, liveTreeFromSpans, isMcpKeepalivePing, fmtCost, fmtInt, findRoot } from "./core/lib";
+import { LiveSpan, LiveTrace, TraceRow, Kind, KIND_COLOR, liveTreeFromSpans, isMcpTraffic, fmtCost, fmtInt, findRoot } from "./core/lib";
 import { Stat, Sparkline, Pulse, MiniLabel, ErrorBanner, Empty, Toggle } from "./atoms";
 import { IconPause, IconPlay } from "./icons";
 import { TraceCard, LiveTraceDetail } from "./spantree";
@@ -87,7 +87,7 @@ export function LivePage() {
   }, [selected, active]);
 
   const allRows = rows;
-  const shown = showPings ? allRows : allRows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const shown = showPings ? allRows : allRows.filter((t) => !isMcpTraffic(t.rootName, t.error));
   const hiddenPings = allRows.length - shown.length;
   const stats = deriveStats(shown);
   const buckets = activityBuckets(shown);
@@ -180,7 +180,7 @@ export function LivePage() {
           <Toggle
             checked={showPings}
             onChange={setShowPings}
-            label={`show MCP keepalive pings${hiddenPings ? ` (${hiddenPings} hidden)` : ""}`}
+            label={`show MCP pings and handshakes${hiddenPings ? ` (${hiddenPings} hidden)` : ""}`}
             Switch={Checkbox}
           />
           <span>open a turn to see its span waterfall</span>

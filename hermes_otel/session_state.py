@@ -181,6 +181,9 @@ class PerSession:
     # next turn finds the fork open with nothing in flight: the root ends
     # there, not at the next turn's start.
     fork_idle_at: Optional[Tuple[float, int]] = None
+    # Identities of the images this turn brought: sent with the prompt or opened
+    # by a tool, whichever model looked at them. Never exported, only counted.
+    images: Set[int] = field(default_factory=set)
     # Auxiliary LLM calls (#389): titling, compression, MoA references and
     # aggregator, vision, approval, the goal judge ... run under this turn.
     # Kept apart from ``usage`` / ``cost_usd``: the main loop's model call
@@ -275,6 +278,16 @@ class PerSession:
         self.cost_statuses.append(status)
         if usd is not None:
             self.cost_usd += usd
+
+    def take_early(self, held: "PerSession") -> None:
+        """Take what was recorded while the turn had no session id."""
+        self.aux_call_count += held.aux_call_count
+        self.aux_error_count += held.aux_error_count
+        for key, value in held.aux_usage.items():
+            self.aux_usage[key] = self.aux_usage.get(key, 0) + value
+        self.aux_cost_statuses.extend(held.aux_cost_statuses)
+        self.aux_cost_usd += held.aux_cost_usd
+        self.images |= held.images
 
     def add_auxiliary(
         self, totals: Optional[Dict[str, int]], cost: Optional[Dict[str, Any]], *, failed: bool
@@ -436,6 +449,8 @@ class SessionState:
         # The session most recently finalized; a reset that names no old
         # session (the CLI) is taken to replace it.
         self.last_finalized: Optional[str] = None
+        # Sessions whose open turn was opened by a call made before it started.
+        self._early: Set[str] = set()
         # Delegated children's running totals, child_session_id -> totals,
         # until subagent_stop reads them onto the delegation span (#390).
         self._delegations: Dict[str, DelegationTotals] = {}
@@ -579,6 +594,29 @@ class SessionState:
             if forget:
                 return self._last_root_context.pop(session_id, None)
             return self._last_root_context.get(session_id)
+
+    def seen(self, session_id: str) -> bool:
+        """Whether this process has run a turn of ``session_id``."""
+        with self._lock:
+            return session_id in self._turn_counters
+
+    def early_sessions(self) -> List[str]:
+        """The sessions whose open turn has not started in Hermes yet."""
+        with self._lock:
+            return sorted(self._early)
+
+    def mark_early(self, session_id: str) -> None:
+        """The session's open turn has not started in Hermes yet."""
+        with self._lock:
+            self._early.add(session_id)
+
+    def is_early(self, session_id: str) -> bool:
+        with self._lock:
+            return session_id in self._early
+
+    def clear_early(self, session_id: str) -> None:
+        with self._lock:
+            self._early.discard(session_id)
 
     def remember_turn_id(self, session_id: str, turn_id: Any) -> None:
         """Keep the Hermes ``turn_id`` of the session's latest turn. Bounded."""
@@ -737,6 +775,7 @@ class SessionState:
             self._last_root_context.clear()
             self._previous_session.clear()
             self._last_turn_id.clear()
+            self._early.clear()
             self._seen_turns.clear()
             self._rotated_to.clear()
             self.last_finalized = None

@@ -10,7 +10,7 @@ import {
   flatten,
   fmtDurationMs,
   fmtTokens,
-  isMcpKeepalivePing,
+  isMcpTraffic,
   kindOf,
   liveTreeFromSpans,
   statusCode,
@@ -172,10 +172,15 @@ describe("statusCode / kindOf / formatting", () => {
     expect(fmtTokens(999)).toBe("999");
     expect(fmtTokens("x")).toBeNull();
   });
-  it("hides only successful MCP pings", () => {
-    expect(isMcpKeepalivePing("MCP send ping", false)).toBe(true);
-    expect(isMcpKeepalivePing("MCP send ping", true)).toBe(false);
-    expect(isMcpKeepalivePing("agent", false)).toBe(false);
+  it("hides only successful MCP connection traffic", () => {
+    expect(isMcpTraffic("MCP send ping", false)).toBe(true);
+    expect(isMcpTraffic("MCP send ping", true)).toBe(false);
+    expect(isMcpTraffic("MCP send server/discover", false)).toBe(true);
+    expect(isMcpTraffic("MCP send initialize", false)).toBe(true);
+    expect(isMcpTraffic("MCP send tools/list", false)).toBe(true);
+    expect(isMcpTraffic("MCP send server/discover", true)).toBe(false);
+    expect(isMcpTraffic("MCP send tools/call", false)).toBe(false);
+    expect(isMcpTraffic("agent", false)).toBe(false);
   });
 });
 

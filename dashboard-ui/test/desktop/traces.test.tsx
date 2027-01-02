@@ -49,6 +49,20 @@ async function typeInto(m: Mounted, label: string, value: string, enter = true) 
 }
 
 describe("Traces view, local store", () => {
+  it("reads the local store when the remembered backend is not on this agent", async () => {
+    $source.set("langfuse");
+    const refused = (path: string) => (path.includes("langfuse") ? new Error('400: {"detail":"Unknown backend"}') : STATUS);
+    const { calls } = serve({ ...ROUTES, "/status": refused });
+    view = await mount(<TracesView />);
+    for (let i = 0; i < 40 && !view.text().includes("gpt-4o-mini"); i++) {
+      await act(async () => void (await new Promise((r) => setTimeout(r, 100))));
+      await view.settle();
+    }
+    expect(view.text()).toContain("gpt-4o-mini");
+    expect(calls.some((c) => c.startsWith("/local/traces"))).toBe(true);
+    $source.set("local");
+  });
+
   it("lists a page of turns with their figures, the count and the paging state", async () => {
     serve(ROUTES);
     view = await mount(<TracesView />);
@@ -116,11 +130,14 @@ describe("Traces view, local store", () => {
     expect(view.text()).toContain("session sess-9");
   });
 
-  it("hides keep-alive pings unless asked, and says when they are all that matched", async () => {
-    serve({ ...ROUTES, "/local/traces": { traces: [liveTrace({ rootName: "MCP send ping", rootKind: "other" })], total: 1 } });
+  it("hides MCP pings and handshakes unless asked, and says when they are all that matched", async () => {
+    const traffic = ["MCP send ping", "MCP send server/discover", "MCP send initialize"].map((rootName, i) =>
+      liveTrace({ traceId: `t${i}`, rootName, rootKind: "other" })
+    );
+    serve({ ...ROUTES, "/local/traces": { traces: traffic, total: 3 } });
     view = await mount(<TracesView />);
-    expect(view.text()).toContain("Only keep-alive pings matched");
-    expect(view.text()).toContain("(1 hidden)");
+    expect(view.text()).toContain("Only MCP connection traffic matched");
+    expect(view.text()).toContain("(3 hidden)");
   });
 
   it("says when there is nothing yet, and reads a failed search as an error", async () => {

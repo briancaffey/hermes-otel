@@ -115,7 +115,24 @@ def install_plugin(home: Path) -> None:
     )
 
 
-def hermes_config(home: Path, model: Dict[str, Any], approvals_timeout: int) -> Dict[str, Any]:
+def install_inbox(home: Path) -> None:
+    """The chat platform of ``mode: inbox`` (off in every other run)."""
+    dest = home / "plugins" / "scenario_inbox"
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(
+        Path(__file__).resolve().parent / "inbox_platform",
+        dest,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+
+
+def hermes_config(
+    home: Path,
+    model: Dict[str, Any],
+    approvals_timeout: int,
+    vision: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     cfg = read_yaml(home / "config.yaml")
     cfg["model"] = model
     cfg = merge(
@@ -128,10 +145,11 @@ def hermes_config(home: Path, model: Dict[str, Any], approvals_timeout: int) -> 
             "approvals": {"mode": "manual", "timeout": approvals_timeout},
         },
     )
+    if vision:
+        cfg.setdefault("auxiliary", {})["vision"] = vision
     plugins = cfg.setdefault("plugins", {})
     enabled = list(plugins.get("enabled") or [])
-    if "hermes_otel" not in enabled:
-        enabled.append("hermes_otel")
+    enabled += [p for p in ("hermes_otel", "scenario_inbox") if p not in enabled]
     plugins["enabled"] = enabled
     plugins["disabled"] = [p for p in (plugins.get("disabled") or []) if p != "hermes_otel"]
     return cfg
@@ -208,16 +226,19 @@ def build(
     copy_env: List[str],
     approvals_timeout: int,
     skill_source: Path,
+    vision: Optional[Dict[str, Any]] = None,
 ) -> None:
     home = ensure_profile(name)
-    write_yaml(home / "config.yaml", hermes_config(home, model, approvals_timeout))
+    write_yaml(home / "config.yaml", hermes_config(home, model, approvals_timeout, vision))
     install_plugin(home)
+    install_inbox(home)
     otel, needed = otel_config(project, backends_from)
     write_yaml(home / "hermes_otel.yaml", otel)
     copied = write_env(home, [(backends_from, needed, False), (env_source, copy_env, False)])
     skill = copy_skill(home, skill_source)
     print(f"profile {name}: {home}")
     print(f"  model     {model.get('provider')} / {model.get('default')}")
+    print(f"  vision    {(vision or {}).get('model') or 'what Hermes picks (image scenarios)'}")
     print(f"  plugin    {REPO / 'hermes_otel'} → plugins/hermes_otel")
     backends = [b.get("name") or b.get("type") for b in otel.get("backends") or []]
     print(f"  backends  {', '.join(backends) if backends else 'none (local store only)'}")
@@ -237,6 +258,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--backends-from",
         default=None,
         help="profile whose hermes_otel.yaml backends to copy (default: none, local store only)",
+    )
+    ap.add_argument(
+        "--vision-from",
+        default=None,
+        help="profile whose auxiliary.vision model describes images (default: --model-from)",
     )
     ap.add_argument("--approvals-timeout", type=int, default=20)
     ap.add_argument("--second-profile", default=None, help="also build this sibling profile")
@@ -258,7 +284,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not isinstance(model, dict) or not model.get("default"):
         sys.exit(f"no model: block in {source / 'config.yaml'}")
     backends_from = profile_home(args.backends_from) if args.backends_from else None
+    vision_source = profile_home(args.vision_from) if args.vision_from else source
+    vision = (read_yaml(vision_source / "config.yaml").get("auxiliary") or {}).get("vision") or {}
     common = dict(
+        vision=vision if vision.get("model") else None,
         backends_from=backends_from,
         approvals_timeout=args.approvals_timeout,
         skill_source=source,

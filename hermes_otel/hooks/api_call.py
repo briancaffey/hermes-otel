@@ -21,6 +21,7 @@ from ..genai_messages import (
     system_instructions_json,
 )
 from ..helpers import serialize_full
+from ..images import RequestImages
 from ..semconv import QUERY_SOURCE_MAIN, QUERY_SOURCE_SUBAGENT
 from ._common import as_dict
 from .attributes import (
@@ -218,6 +219,20 @@ def request_attributes(
     attributes.update(full_prompt_attributes(tracer, payload))
     attributes.update(tool_definition_attributes(tracer, payload))
     return attributes
+
+
+def image_attributes(
+    tracer, session_id: Optional[str], kwargs: Mapping[str, Any]
+) -> Dict[str, Any]:
+    """``hermes.request.image_count`` when the request carries images, whoever
+    asks for it; the ones its turn brought are counted on the turn. Counts only,
+    so at every ``content_capture`` setting."""
+    images = RequestImages(HookPayload(kwargs).messages)
+    if not images.count:
+        return {}
+    if session_id:
+        tracer.sessions.get_or_create(session_id).images.update(images.current)
+    return {"hermes.request.image_count": images.count}
 
 
 def tool_definition_attributes(tracer, payload: HookPayload) -> Dict[str, Any]:
@@ -480,6 +495,7 @@ def ensure_span(
     links: Optional[list] = None,
     parent: Any = None,
     family: Optional[str] = None,
+    start_time: Optional[int] = None,
 ) -> Tuple[Any, bool]:
     """The in-flight span for ``key``, or a fresh one carrying the identity
     the start hook would have set. Returns ``(span, created)``.
@@ -505,6 +521,7 @@ def ensure_span(
         parent=parent,
         family=family,
         client=True,
+        start_time=start_time,
     )
     return span, True
 

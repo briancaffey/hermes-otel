@@ -3,13 +3,13 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { host } from "@hermes/plugin-sdk";
 
-import { SessionPane } from "../../src/desktop/surfaces/pane";
+import { pickLiveRow, SessionPane } from "../../src/desktop/surfaces/pane";
 import { StatusItem, StatusTip } from "../../src/desktop/surfaces/statusbar";
 import { rowFromLive } from "../../src/core/lib";
 import { deriveStats } from "../../src/core/live-stats";
 import { $logFilters, $openSession, $openTrace, $prefs, $view, DEFAULT_PREFS } from "../../src/desktop/state";
 import { serve } from "../desktop-harness";
-import { LIVE_STATUS, NOW_NS, liveTrace } from "./fixtures";
+import { LIVE_STATUS, NOW_NS, liveSpan, liveTrace } from "./fixtures";
 import { click, mount, type Mounted } from "./mount";
 
 let m: Mounted | null = null;
@@ -81,6 +81,87 @@ describe("chat pane", () => {
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain("in progress");
     expect(m.el.querySelector(".ho-pane-head")!.textContent).toContain("a turn is in progress");
+  });
+
+  describe("live trace", () => {
+    // The running turn t3, 3 s old: two spans have finished, its root has not.
+    const at = (ms: number) => NOW_NS - 3e9 + ms * 1e6;
+    const spans = [
+      liveSpan({ span_id: "c1", parent_span_id: "root", name: "chat qwen4", start_time_unix_nano: at(0), end_time_unix_nano: at(1000), duration_ms: 1000 }),
+      liveSpan({
+        span_id: "x1",
+        parent_span_id: "root",
+        name: "execute_tool terminal",
+        start_time_unix_nano: at(1000),
+        end_time_unix_nano: at(1500),
+        duration_ms: 500,
+      }),
+    ];
+    const LIVE = { ...ROUTES, "/local/traces/t3": { trace: TURNS[0], spans } };
+
+    it("draws the running turn's finished spans and a bar for the step in flight", async () => {
+      host.state.focusedStoredSessionId.set("sess-1");
+      const { calls } = serve(LIVE);
+      $prefs.set({ ...DEFAULT_PREFS, paneView: "live" });
+      m = await mount(<SessionPane />);
+      expect(calls.some((c) => c.startsWith("/local/traces/t3"))).toBe(true);
+      expect(m.el.querySelector(".ho-pane-live-head")!.textContent).toContain("Turn in progress");
+      expect(m.el.querySelector(".ho-pane-live-head")!.textContent).toContain("2 spans");
+      expect(m.el.querySelector(".ho-wf")!.className).toContain("ho-wf-live");
+      expect([...m.el.querySelectorAll(".ho-wf-rows [data-span]")].map((r) => r.getAttribute("data-span"))).toEqual(["c1", "x1"]);
+      // No filter bar in the pane; the tail stands for the step that has no span yet.
+      expect(m.el.querySelector(".ho-wf-bar-tools")).toBeNull();
+      expect(m.el.querySelector(".ho-wf-tail")!.textContent).toContain("working");
+      expect(m.el.querySelector(".ho-pane-figures")).toBeNull();
+    });
+
+    it("opens the turn on the page from a span", async () => {
+      host.state.focusedStoredSessionId.set("sess-1");
+      serve(LIVE);
+      $prefs.set({ ...DEFAULT_PREFS, paneView: "live" });
+      m = await mount(<SessionPane />);
+      (m.el.querySelector('.ho-wf-rows [data-span="x1"]') as HTMLButtonElement).click();
+      expect($openTrace.get()).toMatchObject({ traceId: "t3", source: "local" });
+    });
+
+    it("shows the newest finished turn, still, when none is running", async () => {
+      host.state.focusedStoredSessionId.set("sess-1");
+      const done = liveTrace({ traceId: "t2", startNs: NOW_NS - 20e9, durationMs: 2000, turn: 2 });
+      const root = liveSpan({
+        span_id: "root",
+        parent_span_id: null,
+        name: "hermes.turn",
+        start_time_unix_nano: NOW_NS - 20e9,
+        end_time_unix_nano: NOW_NS - 18e9,
+        duration_ms: 2000,
+      });
+      serve({ ...ROUTES, "/local/traces": { traces: [done] }, "/local/traces/t2": { trace: done, spans: [root] } });
+      $prefs.set({ ...DEFAULT_PREFS, paneView: "live" });
+      m = await mount(<SessionPane />);
+      expect(m.el.querySelector(".ho-pane-live-head")!.textContent).toContain("Last turn");
+      expect(m.el.querySelector(".ho-wf")!.className).not.toContain("ho-wf-live");
+      expect(m.el.querySelector(".ho-wf-tail")).toBeNull();
+    });
+
+    it("keeps the turn it was drawing once it ends, though a newer trace has arrived", () => {
+      const row = (traceId: string, startNs: number, partial = false) => rowFromLive(liveTrace({ traceId, startNs, partial }));
+      const [naming, ended, older] = [row("t4", NOW_NS + 2e9), row("t3", NOW_NS - 3e9), row("t2", NOW_NS - 20e9)];
+      // The running turn first; then the one that was watched; with none watched, the newest.
+      expect(pickLiveRow([naming, row("t3", NOW_NS - 3e9, true), older], null).traceId).toBe("t3");
+      expect(pickLiveRow([naming, ended, older], "t3").traceId).toBe("t3");
+      expect(pickLiveRow([naming, ended, older], null).traceId).toBe("t4");
+      expect(pickLiveRow([row("t5", NOW_NS + 9e9, true), naming, ended], "t3").traceId).toBe("t5");
+    });
+
+    it("switches between the summary and the live trace", async () => {
+      host.state.focusedStoredSessionId.set("sess-1");
+      serve(LIVE);
+      m = await mount(<SessionPane />);
+      expect(m.el.querySelector(".ho-pane-live")).toBeNull();
+      await click(m, "Live trace");
+      expect($prefs.get().paneView).toBe("live");
+      expect(m.el.querySelector(".ho-pane-live")).not.toBeNull();
+    });
   });
 
   it("opens a turn's trace on the page", async () => {
@@ -173,7 +254,7 @@ describe("status-bar item", () => {
     m = await mount(<StatusTip stats={deriveStats(TURNS.map((t) => rowFromLive(t as any)))} count="3" capped={false} running={false} spans={3} />);
     expect(m.text()).toContain("Last hour: 3 turns");
     expect(m.text()).toContain("1 failed · 192 tokens · $0.0032");
-    expect(m.text()).toContain("3 spans buffered");
+    expect(m.text()).toContain("3 spans in the local store");
   });
 
   it("says running while a turn is in flight", async () => {

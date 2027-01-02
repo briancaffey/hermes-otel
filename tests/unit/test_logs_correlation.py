@@ -76,7 +76,7 @@ def test_a_line_logged_during_a_turn_is_correlated_and_clean(turn):
     lg.info(
         "calling openrouter with Authorization: Bearer "
         + _fake("sk-or-v1-", "abcdefghijklmnopqrstuvwxyz0123"),
-        extra={"hermes_home": "/Users/me/.hermes", "session_tag": " [s-1]"},
+        extra={"hermes_home": plugin.pipeline.log_home, "session_tag": " [s-1]"},
     )
     (rec,) = [
         r for r in log_exporter.get_finished_logs() if r.log_record.body.startswith("calling")

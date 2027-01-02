@@ -44,11 +44,10 @@ def truncate_string(value: Any, max_len: int = 1000) -> str:
     return text
 
 
-def clip_preview(text: Any, max_chars: int) -> Optional[str]:
-    """Strip ANSI, collapse whitespace, and truncate a preview string.
+def strip_ansi(text: Any) -> Optional[str]:
+    """*text* without ANSI escapes, its line breaks and indentation kept.
 
-    Returns None for None / empty / whitespace-only / ANSI-only input so the
-    caller can omit the attribute entirely rather than emitting "".
+    Returns None for None / empty / whitespace-only / ANSI-only input.
     """
     if text is None:
         return None
@@ -56,14 +55,31 @@ def clip_preview(text: Any, max_chars: int) -> Optional[str]:
         s = text if isinstance(text, str) else str(text)
     except Exception:
         return None
-    if not s:
-        return None
     s = _ANSI_RE.sub("", s)
-    s = s.replace("\n", " ").replace("\r", " ").replace("\t", " ")
-    s = _WHITESPACE_RE.sub(" ", s).strip()
-    if not s:
+    return s if s.strip() else None
+
+
+def flatten_text(text: Any) -> Optional[str]:
+    """*text* without ANSI escapes and with whitespace collapsed.
+
+    Returns None for None / empty / whitespace-only / ANSI-only input.
+    """
+    s = strip_ansi(text)
+    if s is None:
         return None
-    if max_chars <= 0:
+    s = s.replace("\n", " ").replace("\r", " ").replace("\t", " ")
+    return _WHITESPACE_RE.sub(" ", s).strip() or None
+
+
+def clip_preview(text: Any, max_chars: int) -> Optional[str]:
+    """Strip ANSI, collapse whitespace, and truncate a preview string.
+
+    Returns None for None / empty / whitespace-only / ANSI-only input so the
+    caller can omit the attribute entirely rather than emitting "". Content
+    that is exported goes through ``redaction.clip_redacted`` instead.
+    """
+    s = flatten_text(text)
+    if s is None or max_chars <= 0:
         return None
     if len(s) <= max_chars:
         return s
@@ -114,6 +130,41 @@ def serialize_full(value: Any) -> Optional[str]:
     except Exception:
         try:
             return str(value)
+        except Exception:
+            return None
+
+
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not JSON")
+
+
+def is_json(text: str) -> bool:
+    """Whether *text* is a JSON document. ``NaN`` and ``Infinity``, which
+    Python's parser accepts, are not JSON and other parsers refuse them."""
+    try:
+        json.loads(text, parse_constant=_reject_constant)
+        return True
+    except (ValueError, RecursionError):
+        return False
+
+
+def result_to_json(value: Any) -> Optional[str]:
+    """A tool result as one JSON document, or None to omit it.
+
+    The GenAI conventions let ``gen_ai.tool.call.result`` be recorded on a
+    span as a JSON string, so a reader needs exactly one ``json.loads``. A str
+    that is already JSON is returned as-is, any other str becomes a JSON
+    string, and a structured value is serialised once.
+    """
+    if value is None or value == "":
+        return None
+    try:
+        if isinstance(value, str):
+            return value if is_json(value) else json.dumps(value, ensure_ascii=False)
+        return json.dumps(value, ensure_ascii=False, default=_json_default, allow_nan=False)
+    except Exception:
+        try:
+            return json.dumps(str(value), ensure_ascii=False)
         except Exception:
             return None
 

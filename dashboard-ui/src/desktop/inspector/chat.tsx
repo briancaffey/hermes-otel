@@ -4,7 +4,17 @@
 // core/values.ts, the same rules the dashboard follows.
 import * as React from "react";
 
-import { SYSTEM_CLAMP_CHARS, fmtCount, messageText, messageTextView, roleLabel, toolResultView, type Message, type ToolCall } from "../../core/values";
+import {
+  SYSTEM_CLAMP_CHARS,
+  fmtCount,
+  imageView,
+  messageText,
+  messageTextView,
+  roleLabel,
+  toolResultView,
+  type Message,
+  type ToolCall,
+} from "../../core/values";
 
 import { JsonTree, TextBlock } from "./json";
 import { Markdown } from "./markdown";
@@ -48,6 +58,18 @@ export function ToolCalls({ calls }: { calls: ToolCall[] }) {
   );
 }
 
+/** An image the model was sent, drawn from the bytes in the message. */
+function ImagePart({ src }: { src: string }) {
+  const v = imageView(src);
+  const [broken, setBroken] = React.useState(false);
+  return (
+    <figure className="ho-v-image">
+      {v.src && !broken ? <img src={v.src} alt="What the model was sent" onError={() => setBroken(true)} /> : null}
+      <figcaption className="ho-muted">{broken ? "An image that cannot be drawn" : v.note}</figcaption>
+    </figure>
+  );
+}
+
 function MessageView({ m }: { m: Message }) {
   const role = m.role.toLowerCase();
   const text = messageText(m);
@@ -74,6 +96,7 @@ function MessageView({ m }: { m: Message }) {
           return view === "markdown" ? <Markdown key={j} text={body} /> : <LongText key={j} text={body} />;
         }
         if (p.type === "tool_call") return <ToolCallView key={j} call={p} />;
+        if (p.type === "image") return <ImagePart key={j} src={p.src} />;
         return (
           <div key={j} className="ho-v-stack">
             <span className="ho-v-chip">{p.label}</span>

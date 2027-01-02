@@ -28,6 +28,14 @@ Agent (report at <https://github.com/nousresearch/hermes-agent>), and the
 docker-compose stacks, which are development conveniences with default
 credentials by design.
 
+## Data handling for reviews
+
+[Data handling and threat model](website/docs/reference/data-handling.md) collects what a
+security or privacy review asks: the data inventory, where data leaves the process and
+where it rests on the host, who can read it, the threat model and short answers to the
+usual questionnaire. It is published at
+<https://briancaffey.github.io/hermes-otel/reference/data-handling>.
+
 ## How credentials are handled today
 
 - Backend credentials come from the config file or the environment

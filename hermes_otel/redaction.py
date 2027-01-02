@@ -25,11 +25,15 @@ place that decides what counts as a credential.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import sys
 import threading
-from typing import Any, Callable, Mapping, MutableMapping, Optional
+from typing import Any, Callable, List, Mapping, MutableMapping, Optional
+
+from .helpers import clip_joined, clip_preview, flatten_text, strip_ansi, truncate_string
 
 _MASK = "***"
 # What the settings report shows in place of a secret value (whole, never partial).
@@ -187,6 +191,53 @@ def redact_key_values(text: str) -> str:
     return _KV_SECRET.sub(_kv_sub, text)
 
 
+# ── Bearer / Basic credentials in free text ───────────────────────────────
+# Hermes's redactor masks these in an ``Authorization`` header only, so
+# ``use Bearer <token>`` in a prompt or a tool result passed. This pass runs
+# after either redactor; the value is judged by its shape so prose survives.
+# The second lookbehind is the ``\\n`` of JSON that was cut and no longer parses.
+_AUTH_VALUE = re.compile(
+    r"(?i)(?:(?<![A-Za-z0-9_])|(?<=\\[nrt]))(bearer|basic)"
+    r"([\"']?[ \t]*:[ \t]*[\"']?|[ \t]+[\"']?)"
+    r"([A-Za-z0-9._~+/=\-]{8,})"
+)
+# What Hermes leaves of a masked token: ``sk-ant...ghij``.
+_HERMES_MASKED = re.compile(r"[^.]{1,8}\.{3}[^.]{4}")
+_TOKEN_SEPARATORS = re.compile(r"[._~+/=\-]+")
+_OPAQUE_WORD = 20  # an unbroken run this long is a token even without a digit
+
+
+def _is_auth_token(scheme: str, value: str) -> bool:
+    """Whether the word after ``Bearer`` / ``Basic`` is a credential.
+
+    A Basic one is base64 of ``user:password``. A Bearer one mixes letters and
+    digits, or holds an unbroken run of 20 characters, so ``Bearer
+    authentication`` and ``Bearer my-access-token`` stay.
+    """
+    if _HERMES_MASKED.fullmatch(value):
+        return False
+    if scheme.lower() == "basic":
+        body = value.rstrip("=.")
+        try:
+            decoded = base64.b64decode(body + "=" * (-len(body) % 4), validate=True).decode("utf-8")
+        except ValueError:
+            return False
+        return ":" in decoded and decoded.isprintable()
+    if any(c.isdigit() for c in value) and any(c.isalpha() for c in value):
+        return True
+    return any(len(run) >= _OPAQUE_WORD for run in _TOKEN_SEPARATORS.split(value))
+
+
+def _auth_sub(m: "re.Match[str]") -> str:
+    scheme, sep, value = m.groups()
+    return f"{scheme}{sep}{mask(value)}" if _is_auth_token(scheme, value) else m.group(0)
+
+
+def redact_auth_values(text: str) -> str:
+    """Mask the token of ``Bearer <token>`` / ``Basic <base64>`` written anywhere."""
+    return _AUTH_VALUE.sub(_auth_sub, text)
+
+
 def _redaction_enabled() -> bool:
     """Hermes's effective switch (per profile) when Hermes is loaded, else the env var."""
     try:
@@ -197,11 +248,33 @@ def _redaction_enabled() -> bool:
         return _fallback_enabled()
 
 
+# A picture written as base64: in a ``data:`` URL anywhere, or as the whole text
+# (Anthropic's ``source.data``). The first characters are the file's own magic
+# number (PNG, JPEG, GIF, WebP), so nothing else passes for one.
+_PICTURE_BYTES = r"(?:iVBORw0KGgo|/9j/|R0lGOD|UklGR)[A-Za-z0-9+/]+={0,2}"
+_PICTURE_URL = re.compile(rf"(data:image/[\w.+*-]+;base64,{_PICTURE_BYTES})(?![\w+/=-])", re.ASCII)
+_PICTURE = re.compile(_PICTURE_BYTES)
+
+
 def redact_text(text: Any) -> Any:
+    """:func:`_redact_plain` around the pictures in *text*.
+
+    A picture's bytes are noise that now and then spells a credential
+    (``eyJ…``), and one masked stretch leaves a picture nothing can open.
+    """
+    if not isinstance(text, str) or "data:image/" not in text:
+        return text if isinstance(text, str) and _PICTURE.fullmatch(text) else _redact_plain(text)
+    parts = _PICTURE_URL.split(text)
+    parts[::2] = [_redact_plain(part) for part in parts[::2]]
+    return "".join(parts)
+
+
+def _redact_plain(text: Any) -> Any:
     """Redact secrets from *text*; non-strings and empty strings pass through unchanged.
 
-    Hermes's redactor (or the built-in fallback), then the key/value pass
-    (:func:`redact_key_values`), both off when redaction is switched off.
+    Hermes's redactor (or the built-in fallback), then the ``Bearer`` / ``Basic``
+    pass (:func:`redact_auth_values`) and the key/value pass
+    (:func:`redact_key_values`), all off when redaction is switched off.
     Never raises: a redactor failure returns the original text, the same
     choice Hermes makes for its own log formatter.
     """
@@ -210,9 +283,13 @@ def redact_text(text: Any) -> Any:
     redactor = _resolve_hermes_redactor()
     try:
         out = redactor(text) if redactor is not None else _fallback(text)
-        if ":" in out or "=" in out:
+        auth = _AUTH_VALUE.search(out) is not None
+        pairs = ":" in out or "=" in out
+        if auth or pairs:
             enabled = _redaction_enabled() if redactor is not None else _fallback_enabled()
-            if enabled:
+            if enabled and auth:
+                out = redact_auth_values(out)
+            if enabled and pairs:
                 out = redact_key_values(out)
         return out
     except Exception:
@@ -222,7 +299,7 @@ def redact_text(text: Any) -> Any:
 # JSON keys whose value is a secret because of the key (``{"password": "…"}``).
 # Only a candidate filter: the redactor still decides, with the key in view.
 _JSON_SECRET_KEY = re.compile(
-    r"(key|secret|token|pass|pwd|\bpw\b|auth|credential|cookie|dsn|signature|session)", re.I
+    r"(key|secret|token|pass|pwd|\bpw\b|auth|credential|cookie|dsn|signature|session|bearer)", re.I
 )
 _NOT_JSON = object()
 
@@ -257,21 +334,58 @@ def _redact_json_tree(node: Any, key: Optional[str], changed: list) -> Any:
     return node
 
 
+# A JSON string, the last one possibly cut off, and the colon that makes it a key.
+_JSON_STRING = re.compile(r'"((?:[^"\\]|\\.)*)(?:"(\s*:)?|\\?\Z)', re.S)
+_CUT_ESCAPE = re.compile(r"\\u[0-9a-fA-F]{0,3}\Z")
+
+
+def _redact_json_strings(text: str) -> str:
+    """Redact the strings of a JSON text that may be cut off anywhere.
+
+    A cut document does not parse, and as raw text its escapes hide secrets:
+    in ``\\nsk-...`` the ``n`` reads as part of the credential's word. So each
+    string is decoded, redacted under its key and encoded again. The rest of
+    the text, and every string with nothing to mask, stays as it was.
+    """
+    key: Optional[str] = None
+    end = 0
+
+    def replace(m: "re.Match[str]") -> str:
+        nonlocal key, end
+        if "}" in text[end : m.start()]:
+            key = None
+        end = m.end()
+        body = _CUT_ESCAPE.sub("", m.group(1)) if m.end() == len(text) else m.group(1)
+        try:
+            value = json.loads(f'"{body}"', strict=False)
+        except ValueError:
+            return m.group(0)
+        if m.group(2):
+            key = value
+            return m.group(0)
+        out = _redact_json_leaf(key, value)
+        return m.group(0) if out == value else json.dumps(out, ensure_ascii=False)
+
+    return _JSON_STRING.sub(replace, text)
+
+
 def redact_content(text: Any) -> Any:
     """:func:`redact_text` that keeps a JSON document valid JSON.
 
     Content attributes are often JSON (``input.value`` with
     ``application/json``, ``gen_ai.*.messages``, a tool result). Redacting the
     serialised text can break it: Hermes's ``KEY=\\S+`` rule runs through an
-    escaped newline and the closing quote. A JSON object or array is therefore
-    parsed and redacted string by string, then serialised again, and only when
-    a string changed, so a document with nothing to mask comes back as the
-    same text. Values under credential-shaped keys keep their key in view.
-    Anything else is redacted as text. Never raises.
+    escaped newline and the closing quote. A JSON object, array or string is
+    therefore parsed and redacted string by string, then serialised again, and
+    only when a string changed, so a document with nothing to mask comes back
+    as the same text. Values under credential-shaped keys keep their key in
+    view. Text that only starts like JSON (a clipped document, JSON lines) has
+    its strings redacted, then the whole. Anything else is redacted as text.
+    Never raises.
     """
     if not isinstance(text, str) or not text:
         return text
-    if text.lstrip()[:1] in ("{", "["):
+    if text.lstrip()[:1] in ("{", "[", '"'):
         try:
             parsed = json.loads(text)
         except ValueError:
@@ -280,7 +394,62 @@ def redact_content(text: Any) -> Any:
             changed = [False]
             out = _redact_json_tree(parsed, None, changed)
             return json.dumps(out, ensure_ascii=False) if changed[0] else text
+        text = _redact_json_strings(text)
     return redact_text(text)
+
+
+# ── Clipping (a cut must not hide a secret from the redactor) ─────────────
+# How far past the cut the text is redacted, so a secret that starts before the
+# cut is seen whole. Longer than an RSA-4096 private key in PEM form.
+_CLIP_MARGIN = 4096
+# Masking can shorten the text; how often the window may grow to make up for it.
+_CLIP_ROUNDS = 3
+
+
+def _masked_prefix(text: str, keep: int) -> str:
+    """The first *keep* characters of *text*, longer than that, with its secrets masked.
+
+    The text is redacted up to a margin past the cut, so the cost follows
+    *keep*, not the size of the text. The margin itself is never shown: a
+    secret may be cut off at its end.
+    """
+    size = keep
+    for _ in range(_CLIP_ROUNDS):
+        window = text[: size + _CLIP_MARGIN]
+        masked = redact_content(window)
+        safe = len(masked) - (_CLIP_MARGIN if len(window) < len(text) else 0)
+        if safe >= keep or len(window) == len(text):
+            break
+        size += keep - safe  # masking shortened the text: take in as much more
+    return masked[: max(0, min(keep, safe))]
+
+
+def clip_redacted(value: Any, max_chars: int, layout: bool = False) -> Optional[str]:
+    """:func:`helpers.clip_preview` for content: secrets are masked before the cut.
+
+    Text that fits is returned as :func:`clip_preview` returns it; the export
+    pass redacts it. ``layout`` keeps the line breaks and the indentation, for
+    a value that is read as code or as a document rather than on one line.
+    """
+    text = strip_ansi(value) if layout else flatten_text(value)
+    if text is None or max_chars <= 3 or len(text) <= max_chars:
+        return text if layout and text and max_chars > 3 else clip_preview(text, max_chars)
+    return f"{_masked_prefix(text, max_chars - 3)}..."
+
+
+def truncate_redacted(value: Any, max_len: int) -> str:
+    """:func:`helpers.truncate_string` for free text (a command, a path, an
+    error): secrets are masked before the cut. Text that fits is unchanged."""
+    text = truncate_string(value, sys.maxsize)
+    return text if len(text) <= max_len else f"{_masked_prefix(text, max_len)}..."
+
+
+def join_redacted(items: List[str], sep: str, limit: int = 500) -> str:
+    """:func:`helpers.clip_joined` for free text: secrets are masked before the cut."""
+    joined = sep.join(items)
+    if limit <= 3 or len(joined) <= limit:
+        return clip_joined(items, sep, limit)
+    return f"{_masked_prefix(joined, limit - 3)}..."
 
 
 # How deep a nested attribute value is followed. An OTel value is a small tree;

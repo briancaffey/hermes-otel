@@ -42,6 +42,7 @@ python3 ${HERMES_SKILL_DIR}/scripts/otel.py <command> [options]
 | `logs` | captured log records and structured events (`logs.capture` / `logs.events.enabled`), filterable by level, logger, text, trace, session, `--event <name>` and `--events-only`; `--follow` keeps printing new local-store records |
 | `sql "<select …>"` | read-only SQL against the local store, for anything the commands above do not cover |
 | `mcp-config` | the `opentelemetry-mcp` server config for a configured Jaeger or Tempo entry: the `mcp_servers:` block, the `hermes mcp add` command, Claude Code and Cursor snippets; `--apply` runs the add (`--force` to replace) |
+| `old-store` | find a store file left by hermes-otel 1.x (`hermes_otel_live.db`), which 2.0 no longer reads or trims; `--delete` removes it, `--path <file>` checks a custom location |
 
 Every command takes `--json` for machine-readable output. All but `sql` and `mcp-config` take `--source <backend name or type>` to query a configured backend instead of the local store, and `--db <path>` to name the local store file (`mcp-config --source` picks which Jaeger or Tempo entry to describe). `traces`, `trace`, `sessions`, `stats`, `metrics` and `logs` take a window: `--since 30m|2h|3d|1w|2026-09-20T10:00` and `--until`. `traces`, `sessions`, `stats`, `logs` and `sql` take `--limit N`. `traces` also takes `--session`, `--status error`, `--model`, `--tool bash`, `--name "hermes.skill foo"`, `--text` and `--min-duration MS`; `stats` takes `--session`. `trace` takes `--attrs` (every attribute under each span) and `--io` (captured input/output under the model-call and tool spans).
 
@@ -152,6 +153,32 @@ complete on its own, and `mcp-config` prints the registration for the user.
   use its `venv/bin/python` instead of `python3`.
 - `backend … has no query adapter`: the backend's own UI is the way to query
   it. `status` shows which backends can be queried from here.
+
+## A button into the OpenTelemetry page (Hermes Desktop)
+
+In Hermes Desktop, a line of this form in your answer is drawn as a button
+that opens the plugin's OpenTelemetry page on what you found:
+
+```
+::otel{view="traces" status="error" range="24h" label="Failed turns today"}
+```
+
+Write it as its own paragraph, with an empty line before and after it (right
+under a sentence it stays plain text), after the evidence, when the user is in Hermes
+Desktop and would want to look for themselves. Elsewhere it shows as plain
+text, so leave it out when you cannot tell. Every attribute is optional:
+
+| Attribute | Values |
+|---|---|
+| `view` | `live`, `traces`, `sessions`, `metrics`, `logs` |
+| `range` | how far back: `15m`, `6h`, `7d` |
+| `status`, `tool`, `model`, `text` | trace filters; `status` is `ok` or `error` |
+| `level`, `text` | log filters; `level` is `debug`, `info`, `warn` or `error` |
+| `session` | a session id: the session itself, or its traces or logs with `view` |
+| `trace` | a trace id: opens that trace; add `full="true"` for full screen |
+| `label` | the button's words |
+
+Use ids the tool printed; never write one from memory.
 
 ## Configuring hermes-otel
 

@@ -13,6 +13,7 @@ banner:
 	@test -n "$(CHROME)" || { echo "no Chrome/Chromium found; set CHROME=/path/to/chrome"; exit 1; }
 	"$(CHROME)" --headless=new --disable-gpu --hide-scrollbars \
 	  --force-device-scale-factor=$(SCALE) --window-size=1200,600 \
+	  --virtual-time-budget=5000 \
 	  --screenshot="$(abspath docs/catalog-banner.png)" "file://$(abspath docs/catalog-banner.html)" >/dev/null 2>&1
 	@python3 -c 'import struct,sys; d=open("docs/catalog-banner.png","rb").read(24); w,h=struct.unpack(">II", d[16:24]); print("docs/catalog-banner.png:", w, "x", h, "px,", len(open("docs/catalog-banner.png","rb").read())//1024, "KB"); sys.exit(0 if w==2*h else 1)'
 
@@ -124,7 +125,7 @@ ci-e2e:
 # tsc/eslint/prettier + vitest, docs site build, wheel build. `make ci-fast`
 # skips the two npm builds when you did not touch dashboard-ui/ or website/.
 #
-# Not run by `make ci` (slow or environment-bound): the Python 3.9 / 3.11
+# Not run by `make ci` (slow or environment-bound): the Python 3.10 / 3.11
 # matrix (this runs the current venv's interpreter only), the suite on
 # Windows (test.yml, test-windows), `make ci-floor`
 # (the suite against the OpenTelemetry 1.35 floor, a fresh venv), `make
@@ -175,7 +176,7 @@ ci-floor:
 ci-newest:
 	uv venv --quiet --python 3.13 .venv-newest
 	uv pip install --quiet --python .venv-newest/bin/python --upgrade -e ".[dev]"
-	.venv-newest/bin/python scripts/otel_versions.py --newer-than-lock
+	.venv-newest/bin/python scripts/otel_versions.py --not-older-than-lock
 	.venv-newest/bin/python -m pytest --tb=short -q
 
 # CI compares the committed bundle with a fresh build. Locally the bundle

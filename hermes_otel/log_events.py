@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 from . import semconv as _sc
-from .helpers import clip_preview
+from .redaction import clip_redacted
 
 SCOPE_NAME = "hermes_otel"
 
@@ -333,7 +333,7 @@ def apply_content_mode(
             if mode == "off":
                 continue
             if mode == "preview" and isinstance(value, str):
-                value = clip_preview(value, preview_chars)
+                value = clip_redacted(value, preview_chars)
         out[key] = value
     return out
 

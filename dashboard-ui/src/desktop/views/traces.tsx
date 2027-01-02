@@ -5,13 +5,12 @@
 import * as React from "react";
 import { Button, useValue } from "@hermes/plugin-sdk";
 
-import { isMcpKeepalivePing } from "../../core/lib";
 import { activeTraceFilters, clearedFilters } from "../../core/params";
 
 import { useLiveStatus, useSourceInfo } from "../data";
 import { TraceInspector } from "../inspector";
 import { TurnRow } from "../rows";
-import { $openTrace, $prefs, $traceFilters, closeTrace, openTrace } from "../state";
+import { $openTrace, $prefs, $traceFilters, closeTrace, hidesMcp, openTrace } from "../state";
 import { FilterBar } from "../traces/filters";
 import { SearchFooter } from "../traces/footer";
 import { sourceNotice } from "../traces/notice";
@@ -28,7 +27,7 @@ function Empty({ search, isLocal, hiddenPings, narrowed }: { search: TraceSearch
   if (search.before) return <Blank title="No older traces" action={back} />;
   if (hiddenPings) {
     return (
-      <Blank title="Only keep-alive pings matched">{`${hiddenPings} MCP keep-alive ping${hiddenPings === 1 ? "" : "s"} hidden: show them with the Pings switch below.`}</Blank>
+      <Blank title="Only MCP connection traffic matched">{`${hiddenPings} MCP ping${hiddenPings === 1 ? "" : "s"} and handshake${hiddenPings === 1 ? "" : "s"} hidden: show them with the MCP traffic switch below.`}</Blank>
     );
   }
   if (isLocal && !narrowed) {
@@ -53,12 +52,12 @@ export function TracesView() {
   const live = useLiveStatus();
   const filters = useValue($traceFilters);
   const open = useValue($openTrace);
-  const { showPings } = useValue($prefs);
+  const mcpPrefs = useValue($prefs);
   const notice = sourceNotice(info, live.data);
   const search = useTraceSearch({ filters, source: info.source, isLocal: info.isLocal, enabled: !notice });
 
   const rows = search.page?.rows || [];
-  const shown = showPings ? rows : rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const shown = rows.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
   const hiddenPings = rows.length - shown.length;
 
   let body: React.ReactNode;

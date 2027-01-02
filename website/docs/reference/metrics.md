@@ -182,6 +182,21 @@ All other instruments are exported in every mode. The local store always records
 - `metric_name_compat_session_id: true` adds `session.id` to the four twins, as Claude Code does. This makes one series per session. No `hermes.*` metric ever carries it.
 - The twins keep `profile` and drop `provider`.
 
+## 1.x metric names {#legacy-metric-names}
+
+2.0 replaced three millisecond histograms with seconds histograms. `legacy_metric_names: true` exports the old three again, beside the new ones, for dashboards and alerts that were built on 1.x. It is off by default.
+
+| 1.x metric (`ms`) | Its 2.0 replacement (`s`) | Labels on the 1.x metric |
+|---|---|---|
+| `hermes.tool.duration` | `gen_ai.execute_tool.duration` | `tool_name`, `gen_ai.tool.name` |
+| `hermes.subagent.duration` | `hermes.subagent.run.duration` | `role` |
+| `hermes.approval.duration` | `hermes.approval.wait.duration` | `choice` |
+
+- The values, buckets and labels are what 1.x exported, so an old query or threshold works unchanged.
+- They are exported only. The local store, Hermes Desktop and `otel.py` use the new names.
+- `disable_metrics` accepts the old names and keeps those histograms off.
+- See [Migrating to 2.0](/guides/migrating-to-2#removed-metrics).
+
 ## Host and GPU metrics
 
 Only with `host_metrics: true`. See [Host & GPU metrics](/configuration/host-metrics).

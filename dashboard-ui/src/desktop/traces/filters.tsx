@@ -22,11 +22,11 @@ import {
   cn,
 } from "@hermes/plugin-sdk";
 
-import { KINDS, LOOKBACKS, activeTraceFilters, clearTraceFilter, clearedFilters, fieldSupport, type FilterSupport, type TraceFilters } from "../../core/params";
+import { KINDS, activeTraceFilters, clearTraceFilter, clearedFilters, fieldSupport, type FilterSupport, type TraceFilters } from "../../core/params";
 
 import type { SourceInfo } from "../data";
 import { openTrace } from "../state";
-import { Pick, Toolbar } from "../ui";
+import { Toolbar } from "../ui";
 
 import { Field, SupportTip, TextField, ignored, useDraft } from "./fields";
 
@@ -185,13 +185,6 @@ export function FilterBar({ filters, onChange, info }: { filters: TraceFilters; 
             </Select>
           </span>
         </SupportTip>
-        <Pick
-          value={String(filters.lookback)}
-          onChange={(v) => set("lookback", Number(v))}
-          options={LOOKBACKS.map((l) => ({ value: String(l.hours), label: `Last ${l.label}` }))}
-          label="Lookback"
-          width={96}
-        />
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="ghost" size="xs" aria-label={inPopover ? `More filters, ${inPopover} set` : "More filters"}>

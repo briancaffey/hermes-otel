@@ -44,7 +44,7 @@ for each backend:
 all processors → one TracerProvider
 ```
 
-Each backend has its own processor, so one slow backend does not delay the others. The local store is one more processor. After the build, a background thread opens one TCP connection per backend endpoint and logs whether it is reachable (`probe_backends`, on by default). The probe never delays an export.
+Each backend has its own processor, so one slow backend does not delay the others. The local store is one more processor. After the build, a background thread probes every backend endpoint and logs whether it is reachable (`probe_backends`, on by default): an `http(s)` endpoint gets one empty unauthenticated `POST` to its OTLP path, so a server that answers only 404/405 on that path is reported as misconfigured rather than reachable; a gRPC target (`host:port`) gets one TCP connect. The probe never delays an export.
 
 ## 3. Hooks to spans
 

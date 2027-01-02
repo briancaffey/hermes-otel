@@ -37,6 +37,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, TypeVar
 
+from . import open_spans as _open_spans
 from . import semconv as _sc
 from . import span_names as SN
 from .buckets import bucketize
@@ -98,6 +99,55 @@ def default_db_path_for(home: Path) -> str:
 
 
 _OLD_STORE_WARNED: Set[str] = set()
+_SIDECARS = ("", "-wal", "-shm")
+
+
+def store_path_in_use(store_path: Optional[str] = None) -> Optional[str]:
+    """The absolute path of the store file this configuration writes, or None
+    for the default file. The 1.x ``HERMES_OTEL_LIVE_DB`` counts when the 2.0
+    variable is unset: 2.0 keeps writing where the user put the file."""
+    from .plugin_config import env_with_old_name
+
+    chosen = env_with_old_name("HERMES_OTEL_LOCAL_STORE_PATH")[0] or store_path or ""
+    return os.path.abspath(os.path.expanduser(chosen)) if chosen else None
+
+
+def old_store_files(
+    home: Any, store_path: Optional[str] = None, extra: Any = ()
+) -> List[Dict[str, Any]]:
+    """The 1.x store files still on disk that 2.0 does not use: the default
+    ``hermes_otel_live.db`` of ``home``, the file ``HERMES_OTEL_LIVE_DB`` names,
+    and any path in ``extra`` (a custom location the user passes). Each is
+    ``{"path", "bytes", "modified"}``, the size counting the ``-wal`` and
+    ``-shm`` files. The file in use is never listed."""
+    in_use = store_path_in_use(store_path)
+    candidates = [os.path.expanduser(str(p)) for p in extra if p]
+    old_env = os.environ.get("HERMES_OTEL_LIVE_DB", "").strip()
+    if old_env:
+        candidates.append(os.path.expanduser(old_env))
+    if home:
+        candidates.append(str(Path(home) / OLD_STORE_FILENAME))
+    found: List[Dict[str, Any]] = []
+    seen: Set[str] = set()
+    for candidate in candidates:
+        path = os.path.abspath(candidate)
+        if path == in_use or path in seen or not os.path.isfile(path):
+            continue
+        seen.add(path)
+        size = sum(os.path.getsize(path + sfx) for sfx in _SIDECARS if os.path.isfile(path + sfx))
+        found.append({"path": path, "bytes": size, "modified": os.path.getmtime(path)})
+    return found
+
+
+def delete_old_store(path: str) -> List[str]:
+    """Delete one 1.x store file and its ``-wal`` / ``-shm`` files; the paths removed."""
+    removed: List[str] = []
+    for sfx in _SIDECARS:
+        target = os.path.abspath(os.path.expanduser(path)) + sfx
+        if os.path.isfile(target):
+            os.remove(target)
+            removed.append(target)
+    return removed
 
 
 def warn_old_store_files(home: Any, store_path: Optional[str] = None) -> None:
@@ -106,21 +156,15 @@ def warn_old_store_files(home: Any, store_path: Optional[str] = None) -> None:
     prompts in it stay until the user deletes it. The plugin does not delete
     it: a 1.x process may still be writing to it. Never raises."""
     try:
-        chosen = os.environ.get("HERMES_OTEL_LOCAL_STORE_PATH", "").strip() or store_path or ""
-        in_use = os.path.abspath(os.path.expanduser(chosen)) if chosen else None
-        old_env = os.environ.get("HERMES_OTEL_LIVE_DB", "").strip()
-        candidates = [os.path.expanduser(old_env)] if old_env else []
-        if home:
-            candidates.append(str(Path(home) / OLD_STORE_FILENAME))
-        for candidate in candidates:
-            path = os.path.abspath(candidate)
-            if path == in_use or path in _OLD_STORE_WARNED or not os.path.isfile(path):
+        for entry in old_store_files(home, store_path):
+            path = entry["path"]
+            if path in _OLD_STORE_WARNED:
                 continue
             _OLD_STORE_WARNED.add(path)
             logger.warning(
                 f"[hermes-otel] ⚠ {path} is left over from 1.x. 2.0 does not read or clean it, and "
-                "it can hold prompts and responses. Stop Hermes, then delete it and its -wal and "
-                "-shm files (see /guides/migrating-to-2#the-local-store)"
+                "it can hold prompts and responses. Stop Hermes, then delete it with "
+                "`otel.py old-store --delete` (see /guides/migrating-to-2#the-old-database)"
             )
     except Exception:  # a notice must never stop the plugin from loading
         pass
@@ -225,6 +269,8 @@ class LocalStore:
         # that no one can observe is a data loss nobody can attribute (#671).
         self.dropped_after_close = 0
         self._last_error_log = 0.0
+        #: The spans running now (``open_spans.py``), written with each commit.
+        self.open_spans = _open_spans.OpenSpans()
         self._init_db()
 
     # ── connection / schema ───────────────────────────────────────────────
@@ -281,6 +327,7 @@ class LocalStore:
                         attempts += 1
                         if attempts >= 3:
                             break
+                    self._forget_open()
                 finally:
                     self._flush_lock.release()
             else:
@@ -312,6 +359,16 @@ class LocalStore:
             self._local.conn = None
             self._closing = False
             return True
+
+    def _forget_open(self) -> None:
+        if self.read_only or not self.open_spans.has_rows():
+            return
+        try:
+            c = self._conn(allow_closed=True)
+            self.open_spans.forget(c)
+            c.commit()
+        except Exception as e:  # the heartbeat expires the rows instead
+            self._log_error(f"local store: running spans not cleared ({type(e).__name__}: {e})")
 
     def _conn(self, *, allow_closed: bool = False) -> sqlite3.Connection:
         if (self._closed or self._closing) and not allow_closed:
@@ -431,6 +488,9 @@ class LocalStore:
                 ("ix_events_kind_ts", "kind, ts"),
             ):
                 c.execute(f"CREATE INDEX IF NOT EXISTS {ix} ON events({cols})")
+            # A table of its own, so a file another version reads or writes
+            # keeps the same ``events`` layout and version stamp.
+            _open_spans.create_table(c)
             if version < SCHEMA_VERSION:
                 # Never re-stamp a file a newer plugin wrote (a downgrade):
                 # it stays readable and the newer plugin finds it intact.
@@ -601,10 +661,11 @@ class LocalStore:
                 return 0
             with self._pending_lock:
                 queued, self._pending = self._pending, []
-            if not queued:
+            live = self.open_spans.take()
+            if not queued and live is None:
                 return 0
             rows = [r for r in (self._materialize(q) for q in queued) if r is not None]
-            if not rows:
+            if not rows and live is None:
                 return 0
             try:
                 c = self._conn(allow_closed=allow_closed)
@@ -617,6 +678,8 @@ class LocalStore:
                     )
                     kinds.add(kind)
                     written += 1
+                if live is not None:
+                    self._write_open(c, live)
                 before, self._writes = self._writes, self._writes + written
                 # Trim every 64 writes (and once per open, see _init_db): per
                 # kind, so a chatty logger cannot evict every span (#100), and
@@ -635,6 +698,8 @@ class LocalStore:
                 except Exception:  # pragma: no cover
                     pass
                 written = 0
+                if live is not None:
+                    self.open_spans.put_back(live)
                 self.last_write_error = f"{type(e).__name__}: {e}"
                 with self._pending_lock:
                     self._pending = (rows + self._pending)[-MAX_PENDING_ROWS:]
@@ -645,6 +710,29 @@ class LocalStore:
                 )
                 self._wake.set()
         return written
+
+    def _write_open(self, c: sqlite3.Connection, live: _open_spans.Batch) -> None:
+        """The running spans' part of a commit, which can never cost it a finished row."""
+        c.execute("SAVEPOINT open_spans")
+        try:
+            self.open_spans.write(c, live)
+        except Exception as e:
+            c.execute("ROLLBACK TO open_spans")
+            self._log_error(f"local store: running spans not written ({type(e).__name__}: {e})")
+        finally:
+            c.execute("RELEASE open_spans")
+
+    def span_started(self, span_id: str, build: Callable[[], Optional[Dict[str, Any]]]) -> None:
+        """Note a span that just started; ``build`` describes it on the writer thread."""
+        if self.read_only or self._closed:
+            return
+        self.open_spans.started(span_id, build)
+        self._ensure_writer()
+
+    def span_ended(self, span_id: str) -> None:
+        """The span is no longer running. Call it after its finished row is queued,
+        so a commit between the two shows it twice rather than not at all."""
+        self.open_spans.ended(span_id)
 
     def add_span(self, span: Dict[str, Any]) -> None:
         if self.read_only:
@@ -762,6 +850,7 @@ class LocalStore:
         try:
             c = self._conn()
             c.execute("DELETE FROM events")
+            c.execute("DELETE FROM open_spans")
             c.execute("DELETE FROM sqlite_sequence WHERE name='events'")
             c.commit()
         except Exception:  # pragma: no cover
@@ -984,6 +1073,22 @@ class LocalStore:
         if not spans:
             return {"trace": None, "spans": []}
         return {"trace": summarize_trace(spans), "spans": spans}
+
+    def running(self, trace_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """The spans running now in every process that writes this file (``open: true``)."""
+        return self._read([], lambda c: _open_spans.read(c, trace_id))
+
+    def trace_since(self, trace_id: str, since: int = 0, limit: int = 600) -> List[Dict[str, Any]]:
+        """The trace's spans that finished after cursor ``since``: the newest ``limit``, oldest first."""
+        rows = self._read(
+            [],
+            lambda c: c.execute(
+                "SELECT seq, data FROM events WHERE kind='span' AND trace_id=? AND seq>? "
+                "ORDER BY seq DESC LIMIT ?",
+                (trace_id, int(since), int(limit)),
+            ).fetchall(),
+        )
+        return self._rows_to_dicts(reversed(rows))
 
     def sessions(
         self,

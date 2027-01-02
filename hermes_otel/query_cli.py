@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -157,8 +158,19 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
                     "logs": bool(getattr(probe, "supports_logs", False)) if cls else False,
                 }
             )
+            # The entry's TLS files, so the reachability probe trusts what the
+            # exporter trusts; present only when the entry names one.
+            tls = tuple(
+                b.get(k) or None
+                for k in ("certificate_file", "client_certificate_file", "client_key_file")
+            )
+            if any(tls):
+                info["backends"][-1]["tls"] = tls
     except Exception as exc:  # adapters need pyyaml; report, don't die
         info["backends_error"] = f"{exc.__class__.__name__}: {exc}"
+    upgrade = _upgrade_notes(info["hermes_home"])
+    if upgrade:  # present only when something is left over from 1.x
+        info["upgrade"] = upgrade
     if args.json:
         _emit_json(info, out)
         return 0
@@ -188,22 +200,70 @@ def cmd_status(args: argparse.Namespace, out: TextIO) -> int:
             q = f"queryable here: {caps}" if b["queryable"] else "no query adapter (use its own UI)"
             out.write(
                 f"  {b['name']:<14} {b['type']:<12} {b['endpoint'] or '-':<48} "
-                f"{_reachability(b['endpoint']):<22} {q}\n"
+                f"{_reachability(b['endpoint'], b.get('tls')):<22} {q}\n"
             )
         if info.get("query_backend_pin"):
             out.write(f"  default --source: {info['query_backend_pin']} (query_backend)\n")
+    if upgrade:
+        out.write("left from 1.x\n")
+        for old, new in upgrade.get("renamed_settings", {}).items():
+            out.write(f"  {old} still takes effect; its 2.0 name is {new}\n")
+        for entry in upgrade.get("old_stores", []):
+            out.write(
+                f"  {entry['path']} ({fmt_num(entry['bytes'])} bytes) is a 1.x store that 2.0 "
+                "no longer trims: `old-store --delete` removes it\n"
+            )
+        out.write("  see /guides/migrating-to-2#the-local-store\n")
     return 0
 
 
-def _reachability(endpoint: Any) -> str:
-    """One TCP connect to the endpoint (#481): ``reachable (3 ms)`` or the error."""
-    from .probe import parse_host_port, probe_tcp
+def _upgrade_notes(home: str) -> Dict[str, Any]:
+    """What this home still carries from 1.x: renamed settings in use (config
+    keys and environment variables, each with its 2.0 name) and 1.x store
+    files 2.0 no longer trims. Empty when there is nothing. Never raises."""
+    notes: Dict[str, Any] = {}
+    try:
+        from . import plugin_config as pc
+        from .local_store import old_store_files
 
-    parsed = parse_host_port(endpoint)
-    if parsed is None:
+        renamed = dict(pc.renamed_env_set())
+        store_path = ""
+        try:
+            cfg_file = pc.resolve_config_path()
+            raw = pc.load_yaml(cfg_file) if cfg_file is not None else {}
+            renamed = {**pc.renamed_keys_in(raw), **renamed}
+            store_path = pc.load_config_with_sources(warn=False)[0].local_store_path
+        except Exception:  # no YAML library in this interpreter: the environment still counts
+            pass
+        if renamed:
+            notes["renamed_settings"] = renamed
+        old = old_store_files(home, store_path)
+        if old:
+            notes["old_stores"] = old
+    except Exception:  # pragma: no cover: a notice never breaks status
+        return {}
+    return notes
+
+
+def _reachability(endpoint: Any, tls: Any = None) -> str:
+    """Probe the endpoint (#481, #595): ``reachable (HTTP 401, 3 ms)``, a
+    misconfigured OTLP path (HTTP 404/405), ``reachable (3 ms)`` for a gRPC
+    target, or the error."""
+    from .probe import probe_endpoint
+
+    if endpoint is None or not str(endpoint).strip():
         return "-"
-    ok, ms, error = probe_tcp(parsed[0], parsed[1], timeout_s=1.0)
-    return f"reachable ({ms:.0f} ms)" if ok else f"unreachable: {error}"
+    files = tuple(os.path.expanduser(str(f)) if f else None for f in (tls or (None, None, None)))
+    result = probe_endpoint(endpoint, timeout_s=1.0, tls=files)
+    if result.ok and result.status:
+        return f"reachable (HTTP {result.status}, {result.ms:.0f} ms)"
+    if result.ok:
+        return f"reachable ({result.ms:.0f} ms)"
+    if result.redirected:
+        return f"misconfigured: HTTP {result.status} redirect at {result.path}"
+    if result.misconfigured:
+        return f"misconfigured: HTTP {result.status} at {result.path}"
+    return f"unreachable: {result.error}"
 
 
 def cmd_traces(args: argparse.Namespace, out: TextIO) -> int:
@@ -758,7 +818,7 @@ def cmd_sql(args: argparse.Namespace, out: TextIO) -> int:
             cols = [d[0] for d in cur.description or []]
             rows = cur.fetchmany(args.limit) if args.limit else cur.fetchall()
         except (sqlite3.Error, sqlite3.Warning) as exc:
-            # Python 3.9 raises sqlite3.Warning (not an Error) for a second
+            # Python before 3.12 raises sqlite3.Warning (not an Error) for a second
             # statement in the string; newer versions raise ProgrammingError.
             raise CliError(f"sqlite: {exc}")
     finally:
@@ -774,6 +834,55 @@ def cmd_sql(args: argparse.Namespace, out: TextIO) -> int:
         + (f" (limit {args.limit})" if args.limit and len(rows) >= args.limit else "")
         + "\n"
     )
+    return 0
+
+
+def cmd_old_store(args: argparse.Namespace, out: TextIO) -> int:
+    """``old-store``: find, and with ``--delete`` remove, a 1.x store file.
+
+    2.0 writes ``hermes_otel_local.db`` and never opens the 1.x
+    ``hermes_otel_live.db``, so nothing trims that file any more and the
+    prompts in it stay until it is deleted."""
+    from .hermes_home import resolve_hermes_home
+    from .local_store import delete_old_store, old_store_files, store_path_in_use
+    from .plugin_config import load_config_with_sources
+
+    home = resolve_hermes_home()
+    try:
+        store_path = load_config_with_sources(warn=False)[0].local_store_path
+    except Exception:  # pragma: no cover: the search still covers the default file
+        store_path = ""
+    extra = list(getattr(args, "path", None) or [])
+    in_use = store_path_in_use(store_path) or _default_db_path()
+    for given in extra:
+        if os.path.abspath(os.path.expanduser(given)) == os.path.abspath(in_use):
+            raise CliError(f"{given} is the store this configuration writes; it is not a 1.x file")
+    files = old_store_files(home, store_path, extra)
+    deleted: List[str] = []
+    if args.delete:
+        for entry in files:
+            try:
+                deleted.extend(delete_old_store(entry["path"]))
+            except OSError as exc:
+                raise CliError(f"cannot delete {entry['path']}: {exc}")
+    if args.json:
+        _emit_json({"hermes_home": str(home), "files": files, "deleted": deleted}, out)
+        return 0
+    if not files:
+        out.write(f"no 1.x store file found (looked in {home}")
+        out.write("".join(f", {p}" for p in extra) + ")\n")
+        return 0
+    for entry in files:
+        when = datetime.fromtimestamp(entry["modified"], tz=timezone.utc).strftime(
+            "%Y-%m-%d %H:%M UTC"
+        )
+        state = "deleted" if args.delete else "found"
+        out.write(f"{state}  {entry['path']}  {entry['bytes']} bytes, last written {when}\n")
+    if not args.delete:
+        out.write(
+            "2.0 does not read or trim these files; they can hold prompts and responses.\n"
+            "Stop Hermes, then run this command with --delete to remove them.\n"
+        )
     return 0
 
 
@@ -1019,6 +1128,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--force", action="store_true", help="with --apply: replace an existing server of that name"
     )
+    s = sub.add_parser(
+        "old-store", help="find (and with --delete remove) a store file left by hermes-otel 1.x"
+    )
+    s.add_argument("--json", action="store_true")
+    s.add_argument(
+        "--path",
+        action="append",
+        help="also check this file: a custom location 1.x wrote to (HERMES_OTEL_LIVE_DB); repeatable",
+    )
+    s.add_argument(
+        "--delete", action="store_true", help="delete the files found, with their -wal and -shm"
+    )
     s = sub.add_parser("sql", help="read-only SQL against the local store (table `events`)")
     s.add_argument("query")
     s.add_argument("--json", action="store_true")
@@ -1037,6 +1158,7 @@ _COMMANDS = {
     "metrics": cmd_metrics,
     "logs": cmd_logs,
     "sql": cmd_sql,
+    "old-store": cmd_old_store,
     "mcp-config": cmd_mcp_config,
 }
 

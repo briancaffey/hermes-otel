@@ -69,6 +69,15 @@ These select one backend, and only when the file has no `backends:` list. The `O
 | `OTEL_HONEYCOMB_ENDPOINT` | Honeycomb | Single-backend mode: Honeycomb OTLP URL |
 | `OTEL_HONEYCOMB_API_KEY` | Honeycomb | Honeycomb API key (preferred name) |
 | `HONEYCOMB_API_KEY` | Honeycomb | Honeycomb API key fallback |
+| `OTEL_LOGFIRE_ENDPOINT` | Pydantic Logfire | Single-backend mode: Logfire OTLP URL |
+| `OTEL_LOGFIRE_API_KEY` | Pydantic Logfire | Logfire write token (preferred name; enables Logfire in env-var mode) |
+| `LOGFIRE_TOKEN` | Pydantic Logfire | Logfire write token fallback |
+| `OTEL_NEWRELIC_ENDPOINT` | New Relic | Single-backend mode: New Relic OTLP URL |
+| `OTEL_NEWRELIC_LICENSE_KEY` | New Relic | New Relic license key (preferred name; enables New Relic in env-var mode) |
+| `NEW_RELIC_LICENSE_KEY` | New Relic | New Relic license key fallback |
+| `OTEL_DATADOG_ENDPOINT` | Datadog | Single-backend mode: Datadog OTLP URL |
+| `OTEL_DATADOG_API_KEY` | Datadog | Datadog API key (preferred name; enables Datadog in env-var mode) |
+| `DD_API_KEY` | Datadog | Datadog API key fallback |
 | `OTEL_ELASTIC_ENDPOINT` | Elastic | Single-backend mode: Elastic OTLP URL (mOTLP or EDOT Collector) |
 | `OTEL_ELASTIC_API_KEY` | Elastic | Elastic API key (preferred name; needs the endpoint too) |
 | `ELASTIC_API_KEY` | Elastic | Elastic API key fallback |
@@ -185,6 +194,7 @@ These select one backend, and only when the file has no `backends:` list. The `O
 | `HERMES_OTEL_METRICS_HISTOGRAM` | `metrics_histogram` | string | `"explicit"` |
 | `HERMES_OTEL_METRICS_LABEL_LIMIT` | `metrics_label_limit` | int | `100` |
 | `HERMES_OTEL_METRIC_NAME_COMPAT` | `metric_name_compat` | string | `"off"` |
+| `HERMES_OTEL_LEGACY_METRIC_NAMES` | `legacy_metric_names` | bool | `false` |
 | `HERMES_OTEL_METRIC_NAME_COMPAT_SESSION_ID` | `metric_name_compat_session_id` | bool | `false` |
 | `HERMES_OTEL_DISABLE_METRICS` | `disable_metrics` | comma-separated strings | `[]` |
 | `HERMES_OTEL_DISABLE_SPANS` | `disable_spans` | comma-separated strings | `[]` |
@@ -202,6 +212,7 @@ These select one backend, and only when the file has no `backends:` list. The `O
 | `HERMES_OTEL_HOST_METRICS_GPU` | `host_metrics_gpu` | string | `"auto"` |
 | `HERMES_OTEL_HOST_METRICS_INTERVAL_MS` | `host_metrics_interval_ms` | int | `1000` |
 | `HERMES_OTEL_SUPPRESS_MCP_PING_SPANS` | `suppress_mcp_ping_spans` | bool | `true` |
+| `HERMES_OTEL_SUPPRESS_MCP_TRAFFIC_SPANS` | `suppress_mcp_traffic_spans` | bool | `false` |
 
 [//]: # (generated:env-overrides:end)
 
@@ -222,7 +233,7 @@ These select one backend, and only when the file has no `backends:` list. The `O
 
 ## Renamed in 2.0
 
-Each is ignored, with one warning at startup that names its replacement. See [Migrating to 2.0](/guides/migrating-to-2).
+Each is still read when its replacement is unset, with one warning at startup that names the replacement. The replacement wins when both are set. See [Migrating to 2.0](/guides/migrating-to-2#the-local-store).
 
 | Old variable | Use instead |
 |---|---|

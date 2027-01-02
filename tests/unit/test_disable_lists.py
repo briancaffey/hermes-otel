@@ -83,11 +83,21 @@ class TestDisableMetricsParsing:
             (" Hermes.Approval.Duration ", "hermes.approval.wait.duration"),
         ],
     )
-    def test_a_name_removed_in_2_0_warns_with_its_replacement(self, caplog, spelling, replacement):
+    def test_a_name_2_0_replaced_stays_off_and_names_its_replacement(
+        self, caplog, spelling, replacement
+    ):
         with caplog.at_level(logging.WARNING, logger="hermes_otel"):
-            assert validate_disable_metrics([spelling, "token_usage"]) == ("hermes.token.usage",)
+            kept = validate_disable_metrics([spelling, "token_usage"])
+        # the old name stays in the list, so legacy_metric_names cannot bring it back
+        assert len(kept) == 2 and kept[1] == "hermes.token.usage"
+        assert kept[0] in (
+            "hermes.tool.duration",
+            "hermes.subagent.duration",
+            "hermes.approval.duration",
+        )
+        assert replacement not in kept
         text = _warnings(caplog)
-        assert "removed in 2.0" in text and replacement in text
+        assert "2.0 replaced" in text and replacement in text and "stays off" in text
         assert "Valid:" not in text  # not the unknown-name warning
 
     def test_disabled_names_expands_all(self):

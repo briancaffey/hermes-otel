@@ -106,6 +106,7 @@ Hermes also calls models on the agent's behalf: session titles, context compress
 
 - With a turn open, they are children of that turn.
 - With no turn open (the kanban dispatcher), they get an `invoke_agent hermes.session` span of their own.
+- A call Hermes makes for a message before its turn starts opens the turn: see [Images](#images).
 - A call that starts after its turn ended (title generation can) also gets its own session span, with `hermes.span.after_turn=true` and a span link (`hermes.link=turn_root`) to that turn. No turn counts its usage.
 
 ```text
@@ -121,6 +122,31 @@ hermes.turn
 ```
 
 The turn counts auxiliary usage as `hermes.turn.auxiliary.*`, beside its `gen_ai.usage.*` totals and not inside them. The main-loop `chat` span already carries what the MoA facade returned. Main-loop spans have `hermes.query_source=main`, or `subagent` inside a sub-agent.
+
+### Images {#images}
+
+A model can see an image in three ways. All three are in the trace of the turn the image belongs to:
+
+| How the image is read | In the trace |
+|---|---|
+| The chat model cannot read images, so the `vision` model describes a picture before the turn starts | an auxiliary `vision` call, the first step of the turn, with `hermes.span.before_turn=true` |
+| The chat model reads images itself | the turn's own `chat <model>` span |
+| The agent opens an image during the turn, including one it made (`vision_analyze`) | an auxiliary `vision` call beside the `execute_tool vision_analyze` span, or the next `chat` span when the tool hands the image to the chat model |
+
+- `hermes.request.image_count` is on every `chat <model>` span whose request carries images, so it tells these calls from text-only ones. It counts images in the history too.
+- In the Desktop page and the dashboard, these calls have a magenta bar, apart from the cyan of other model calls. The Desktop page also shows a picture icon and keeps the cyan square, because the call is still a model call.
+- `hermes.turn.image_count` is on the turn: how many different images were sent with the prompt or opened by a tool.
+- Both are counts, not content. They are set at every [`content_capture`](/configuration/conversation-capture) setting.
+
+```text
+hermes.turn                   hermes.turn.image_count=1
+├── hermes.logical_llm_call   hermes.call_role=auxiliary:vision
+│   └── chat vision-model     hermes.request.image_count=1  hermes.span.before_turn=true
+└── hermes.logical_llm_call   hermes.call_role=primary
+    └── chat main-model
+```
+
+The turn starts when the image call starts, so its duration includes the wait for the description. The call's tokens are in `hermes.turn.auxiliary.*`. If no turn follows within two minutes, the next turn does not take it over: the early one ends with `hermes.turn.exit_reason=turn_not_started`. One case still gives two traces: [a CLI whose turns run in the gateway](/reference/limitations#an-image-passed-to-a-cli-that-uses-the-gateway).
 
 ## `execute_tool <name>`
 

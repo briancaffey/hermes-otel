@@ -41,6 +41,7 @@ python3 ${HERMES_SKILL_DIR}/scripts/otel.py trace last
 | `logs` | 日志记录和结构化事件（`⚡` 标记事件）。筛选：级别、logger、文本、trace、会话、`--event <name>`、`--events-only`。`--follow` 打印本地存储中的新记录 |
 | `sql "<select …>"` | 对本地存储运行只读 SQL |
 | `mcp-config` | 针对 Jaeger 或 Tempo 条目的 [opentelemetry-mcp](/configuration/mcp-query-server) 配置：`mcp_servers:` 块、`hermes mcp add` 命令、Claude Code 和 Cursor 的配置片段。`--apply` 会运行 `hermes mcp add`（`--force` 覆盖已有配置） |
+| `old-store` | 查找 hermes-otel 1.x 留下的存储文件（`hermes_otel_live.db`），2.0 不再读取或清理它；`--delete` 删除它，`--path <file>` 检查自定义位置 |
 
 常用选项：
 

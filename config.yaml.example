@@ -287,6 +287,15 @@
 # dashboards count sessions by `session.id`; opt in to that label below.
 # metric_name_compat: off
 # metric_name_compat_session_id: false
+#
+# 1.x metric names. 2.0 replaced three millisecond histograms with seconds
+# ones (hermes.tool.duration -> gen_ai.execute_tool.duration,
+# hermes.subagent.duration -> hermes.subagent.run.duration,
+# hermes.approval.duration -> hermes.approval.wait.duration). `true` exports
+# the 1.x names again, with their 1.x unit (ms) and labels, beside the new
+# ones, so dashboards and alerts built on 1.x keep their data while you move
+# them. Off by default; the local store only ever records the new names.
+# legacy_metric_names: false
 
 # ── Disabling metrics and span families (#479) ────────────────────────────────
 #
@@ -344,6 +353,9 @@
 #   gen_ai.execute_tool.duration         tool.duration.s / tool_duration_s
 #   hermes.approval.wait.duration        approval.wait.duration / approval.wait.s / approval_wait_s
 #   hermes.subagent.run.duration         subagent.run.duration / subagent.run.s / subagent_run_s
+#   hermes.tool.duration                 tool.duration / tool_duration
+#   hermes.approval.duration             approval.duration / approval_duration
+#   hermes.subagent.duration             subagent.duration / subagent_duration
 #   gen_ai.client.token.usage
 #   gen_ai.client.operation.duration
 #   gen_ai.client.operation.time_to_first_chunk
@@ -385,11 +397,13 @@
 
 # ── Reachability probe (#481) ─────────────────────────────────────────────────
 #
-# At init the plugin opens one TCP connection to each backend endpoint on a
-# background thread and logs "reachable" or "unreachable" per backend, so a
-# backend that is down is said so at startup instead of 30 s later inside the
-# export worker. Once, never periodic; no bytes are sent; exports never wait
-# for it. Also settable via HERMES_OTEL_PROBE_BACKENDS.
+# At init the plugin probes each backend endpoint on a background thread and
+# logs "reachable", "unreachable" or a wrong path per backend, so a backend
+# that is down is said so at startup instead of 30 s later inside the export
+# worker. An http(s) endpoint gets one empty POST to its OTLP path, with no
+# credentials and no telemetry; a gRPC target gets one TCP connect. Once,
+# never periodic; exports never wait for it. Also settable via
+# HERMES_OTEL_PROBE_BACKENDS.
 # probe_backends: true
 
 # ── Telemetry discovery prompt (opt-in) ───────────────────────────────────────
@@ -452,6 +466,17 @@
 # debugging MCP connectivity. Set false to see every ping.
 # Also settable via HERMES_OTEL_SUPPRESS_MCP_PING_SPANS.
 # suppress_mcp_ping_spans: true
+
+# The same SDK records the rest of the connection traffic too: the handshake
+# (`initialize`, or `server/discover` on the newer protocol) on every
+# reconnect, and the `tools/list` that follows it. A server that does not speak
+# the newer protocol fails `server/discover` on every reconnect, by design.
+# True drops all of it (pings, handshakes and tool listings, failed ones
+# included) when it is sent outside a turn, before it reaches any backend or
+# the local store. The same requests made during a turn are kept. Off by
+# default, because a failed handshake is how a broken MCP server shows up.
+# Also settable via HERMES_OTEL_SUPPRESS_MCP_TRAFFIC_SPANS.
+# suppress_mcp_traffic_spans: false
 
 # ── Lifecycle / cleanup ───────────────────────────────────────────────────────
 
@@ -540,6 +565,12 @@
 #                docs: website/docs/backends/parseable.md
 #   honeycomb    Honeycomb — traces + metrics + logs; env-var mode needs OTEL_HONEYCOMB_API_KEY or OTEL_HONEYCOMB_ENDPOINT; export only (no dashboard adapter)
 #                docs: website/docs/backends/honeycomb.md
+#   logfire      Pydantic Logfire — traces + metrics + logs; env-var mode needs OTEL_LOGFIRE_API_KEY or OTEL_LOGFIRE_ENDPOINT; export only (no dashboard adapter)
+#                docs: website/docs/backends/logfire.md
+#   newrelic     New Relic — traces + metrics + logs; env-var mode needs OTEL_NEWRELIC_LICENSE_KEY or OTEL_NEWRELIC_ENDPOINT; export only (no dashboard adapter)
+#                docs: website/docs/backends/newrelic.md
+#   datadog      Datadog — traces + metrics + logs; env-var mode needs OTEL_DATADOG_API_KEY or OTEL_DATADOG_ENDPOINT; export only (no dashboard adapter)
+#                docs: website/docs/backends/datadog.md
 #   elastic      Elastic — traces + metrics + logs; env-var mode needs OTEL_ELASTIC_ENDPOINT; export only (no dashboard adapter)
 #                docs: website/docs/backends/elastic.md
 #   openlit      OpenLIT — traces + metrics + logs; env-var mode needs OTEL_OPENLIT_ENDPOINT; export only (no dashboard adapter)
@@ -763,6 +794,50 @@
 #     # "Metrics" dataset (verified live). Only Honeycomb Classic keys need it
 #     # (required for every signal). See website/docs/backends/honeycomb.md.
 #     # dataset: hermes
+#     # endpoint:                             # optional; overrides the region default
+# capture_logs: true
+
+# ── Pydantic Logfire quickstart ───────────────────────────────────────────────
+#
+# Pydantic Logfire (SaaS, OTLP/HTTP) — traces + metrics + logs. Its LLMs view
+# reads the gen_ai.* conventions the plugin emits.
+# See website/docs/backends/logfire.md.
+# Not tested against a live account by the plugin's author.
+# Trace export also works via a plain `type: otlp` entry; the dedicated
+# `logfire` type just fills in the region's ingest URL and the Authorization
+# header (the bare write token, no Bearer prefix) for you.
+#
+# backends:
+#   - type: logfire
+#     region: us                              # us (default) or eu
+#     api_key_env: LOGFIRE_TOKEN              # or inline api_key: (discouraged)
+# ── New Relic quickstart ──────────────────────────────────────────────────────
+#
+# New Relic (SaaS, OTLP/HTTP) — traces + metrics + logs; AI Monitoring reads the
+# gen_ai.* attributes the plugin emits.
+# See website/docs/backends/newrelic.md.
+# Not tested against a live account by the plugin's author.
+# New Relic rejects a payload over 1 MB: with content_capture: full a batch of
+# chat spans carrying whole prompts can cross it. Use content_capture: preview
+# or a smaller span_batch_max_export_batch_size for this backend.
+#
+# backends:
+#   - type: newrelic
+#     region: us                              # us (default), eu, jp or gov
+#     license_key_env: NEW_RELIC_LICENSE_KEY  # or inline license_key: (discouraged)
+# ── Datadog quickstart ────────────────────────────────────────────────────────
+#
+# Datadog (SaaS, agentless OTLP/HTTP) — traces + metrics + logs. Traces carry
+# `dd-otlp-source: llmobs` and land in Agent Observability (LLM Observability).
+# Metrics are exported with DELTA temporality (the type preset): Datadog's
+# metric intake rejects cumulative points.
+# See website/docs/backends/datadog.md.
+# Not tested against a live account by the plugin's author.
+#
+# backends:
+#   - type: datadog
+#     region: us1                             # us1 (default), us3, us5, eu, ap1, ap2, uk1, gov
+#     api_key_env: DD_API_KEY                 # or inline api_key: (discouraged)
 #     # endpoint:                             # optional; overrides the region default
 # capture_logs: true
 

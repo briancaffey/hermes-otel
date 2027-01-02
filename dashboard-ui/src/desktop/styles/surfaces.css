@@ -46,6 +46,59 @@
   white-space: nowrap;
 }
 
+/* Summary or the live trace. */
+.ho-pane-switch {
+  flex-shrink: 0;
+  padding: 8px 12px 0;
+}
+
+/* ── chat pane, live trace ──────────────────────────────────────────────── */
+
+.ho-pane-live {
+  --ho-wf-tree-w: clamp(96px, 42%, 220px);
+  --ho-wf-row-h: 22px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ho-pane-live-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 6px 12px;
+}
+
+.ho-pane-live-title {
+  font-weight: 600;
+}
+
+/* The waterfall takes the pane's height and scrolls inside it. */
+.ho-pane-live .ho-wf {
+  flex: 1 1 auto;
+  max-height: none;
+  border-top: 1px solid var(--ho-line);
+}
+
+/* Names get the room: no note beside them. */
+.ho-pane-live .ho-wf-note {
+  display: none;
+}
+
+.ho-pane-live .ho-wf-tail .ho-state-dot {
+  flex-shrink: 0;
+  margin-right: 6px;
+}
+
+.ho-pane-live .ho-wf-row.ho-row,
+.ho-pane-live .ho-wf-axis,
+.ho-pane-live .ho-ctx-layer {
+  padding-left: 8px;
+  padding-right: 10px;
+}
+
 .ho-pane-label {
   color: var(--ho-text-3);
   font-size: 11px;

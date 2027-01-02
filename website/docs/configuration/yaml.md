@@ -147,6 +147,9 @@ disable_spans:                      # Env: HERMES_OTEL_DISABLE_SPANS=approval,sk
 | `gen_ai.execute_tool.duration` | `tool.duration.s`, `tool_duration_s` |
 | `hermes.approval.wait.duration` | `approval.wait.duration`, `approval.wait.s`, `approval_wait_s` |
 | `hermes.subagent.run.duration` | `subagent.run.duration`, `subagent.run.s`, `subagent_run_s` |
+| `hermes.tool.duration` | `tool.duration`, `tool_duration` |
+| `hermes.approval.duration` | `approval.duration`, `approval_duration` |
+| `hermes.subagent.duration` | `subagent.duration`, `subagent_duration` |
 | `gen_ai.client.token.usage` | — |
 | `gen_ai.client.operation.duration` | — |
 | `gen_ai.client.operation.time_to_first_chunk` | — |
@@ -185,6 +188,7 @@ The plugin logs both lists at startup.
 ```yaml
 skill_spans: true                   # a hermes.skill <name> span from skill load to turn end; the attribute and counter are recorded either way
 suppress_mcp_ping_spans: true       # drop successful MCP keepalive ping spans; failed pings are kept
+suppress_mcp_traffic_spans: false   # true drops every MCP connection span sent outside a turn (ping, handshake, tool listing), failed ones included
 ```
 
 See [Span hierarchy → `hermes.skill`](/architecture/span-hierarchy#skill).
@@ -193,7 +197,7 @@ See [Span hierarchy → `hermes.skill`](/architecture/span-hierarchy#skill).
 
 ```yaml
 remote_parent: true                 # parent every turn root under HERMES_OTEL_TRACEPARENT when it is set
-probe_backends: true                # at startup, one TCP connect per backend; logs reachable or unreachable; sends no data
+probe_backends: true                # at startup, one empty POST per http(s) endpoint path (TCP connect for gRPC); logs reachable, unreachable or a wrong path; sends no data
 discovery_prompt: false             # add a system-prompt section about telemetry and the observability skill
 ```
 

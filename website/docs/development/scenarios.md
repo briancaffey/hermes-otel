@@ -40,17 +40,18 @@ Your own profiles are never changed. A scenario's config overlays apply to the `
 | `cli` | `hermes -p scenarios chat -Q --yolo -q "<prompt>"` from a scratch working directory | one turn: session → turn → logical call → `chat`, `execute_tool` spans, logs, events |
 | `resume` | turn 1 as `cli`, every later turn as `chat -r <session>` in a new process | turn numbering across processes, one trace per turn, one session id |
 | `gateway` | one `hermes gateway run` per scenario. Its `sessions` × `turns` are sent over `POST /v1/runs`, `concurrency` sessions at a time. `approval:` answers `/v1/runs/{id}/approval` with `once` or `deny`; `timeout` leaves it unanswered | many sessions in one long-lived process, approvals over HTTP |
+| `inbox` | one gateway per scenario, reached through the harness's own chat platform (`inbox_platform/`): messages are files, so no account is needed. `sessions` × `turns` messages, each with its `images:` | the path only a messaging platform takes: a picture described before its turn starts |
 | `cron` | `cron create` a one-shot job, then `cron run` it, then `cron rm` it | a cron turn (`hermes.span_kind=cron`), `hermes.turn.trigger=cron`, `hermes.cron.job_id` |
 | `kanban` | one card per profile on a scratch board, worked by `kanban dispatch` passes until each card finishes | `kanban.*` spans, one trace per run, workers in two profiles |
 
-Every prompt carries a **marker**: `<token>-<id>`, or `<token>-<id>-s<session>t<turn>` for several turns. It replaces `{marker}` and is appended as `(scenario marker: …)`, so each turn can be found by text in any backend. `{token}` and `{workdir}` are also available.
+Every prompt carries a **marker**: `<token>-<id>`, or `<token>-<id>-s<session>t<turn>` for several turns. It replaces `{marker}` and is appended as `(scenario marker: …)`, so each turn can be found by text in any backend. `{token}`, `{workdir}`, `{image:<name>}` (the path of a picture of `scripts/scenarios/images/`) and `{images}` (that folder) are also available.
 
 ## Suites
 
 | suite | what runs | needs |
 |---|---|---|
 | `quick` | the nine one-turn shapes (shell echo, no tools, file round-trip, failing tool, non-zero exit, several tools, long output, web fetch, skill load), plus parallel tool calls, a `git commit` through the terminal (`cli-git-commit`), a three-turn resumed session, events-only logs, the three content-capture modes and redaction | a model the profile can call |
-| `full` | quick, plus `gateway-five-sessions`, the approval trio (granted, denied, timed out), `cron-job`, `kanban-two-profiles`, `delegate-one` and `api-error-fatal` | the second profile for kanban |
+| `full` | quick, plus `gateway-five-sessions`, the approval trio (granted, denied, timed out), `cron-job`, `kanban-two-profiles`, `delegate-one`, `api-error-fatal` and the five image scenarios: a picture described before the turn (`image-before-turn`), two chats sending two each at once (`image-two-chats`), a chat model that reads images (`image-native`), a picture opened between two commands (`image-in-the-middle`) and one the agent draws and then looks at in a longer chat (`image-self-made`) | the second profile for kanban; a vision model for the image scenarios (`setup_profile.py --vision-from <profile>` copies that profile's `auxiliary.vision`) |
 | `extra` | `delegation-batch`, `delegation-nested`, `moa-turn` | more tokens. `moa-turn` needs `NVIDIA_API_KEY` |
 
 ## Reading the report

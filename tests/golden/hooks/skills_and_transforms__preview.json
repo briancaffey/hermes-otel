@@ -479,6 +479,8 @@
     "gen_ai.tool.type": "function",
     "hermes.preview.output.original_chars": 30031,
     "hermes.preview.output.truncated": true,
+    "hermes.preview.result.original_chars": 30031,
+    "hermes.preview.result.truncated": true,
     "hermes.terminal.env_type": "local",
     "hermes.terminal.output.chars": 200000,
     "hermes.terminal.output.truncated": false,

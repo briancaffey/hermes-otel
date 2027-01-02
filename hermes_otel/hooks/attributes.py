@@ -19,6 +19,7 @@ from ..helpers import (
     package_version,
     truncate_string,
 )
+from ..redaction import join_redacted
 from ..session_state import TurnSummary
 
 _DEFAULT_AGENT_NAME = DEFAULT_SERVICE_NAME
@@ -444,8 +445,11 @@ def _turn_attributes(tracer, session_id: Optional[str]) -> Dict[str, int]:
     """Return ``hermes.turn.number`` for the session's current user turn.
 
     Empty until ``pre_llm_call`` has numbered the turn, so spans that can fire
-    before it (the session root on ``on_session_start``) simply omit it.
+    before it (the session root on ``on_session_start``) simply omit it, and so
+    does a turn opened early: the number still held is the previous turn's.
     """
+    if session_id and tracer.sessions.is_early(session_id):
+        return {}
     turn = tracer.sessions.turn_number(session_id) if session_id else 0
     return {"hermes.turn.number": turn} if turn else {}
 
@@ -471,9 +475,9 @@ def _summary_attributes(summary: TurnSummary) -> Dict[str, Any]:
         attrs["hermes.turn.tool_count"] = len(summary.tool_names)
         attrs["hermes.turn.tools"] = clip_joined(sorted(summary.tool_names), ",")
     if summary.tool_targets:
-        attrs["hermes.turn.tool_targets"] = clip_joined(summary.tool_targets, "|")
+        attrs["hermes.turn.tool_targets"] = join_redacted(summary.tool_targets, "|")
     if summary.tool_commands:
-        attrs["hermes.turn.tool_commands"] = clip_joined(summary.tool_commands, "|")
+        attrs["hermes.turn.tool_commands"] = join_redacted(summary.tool_commands, "|")
     if summary.tool_outcomes:
         attrs["hermes.turn.tool_outcomes"] = clip_joined(sorted(summary.tool_outcomes), ",")
     if summary.skill_names:

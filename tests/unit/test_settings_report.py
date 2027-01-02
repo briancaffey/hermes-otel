@@ -871,7 +871,8 @@ class TestDestinationsAndAbout:
         deprecated = build_settings_report()["config"]["deprecated_keys"]
         assert {
             "key": "dashboard_live",
-            "note": "renamed in 2.0 and ignored; use local_store.enabled",
+            "note": "renamed in 2.0; still takes effect unless local_store.enabled is set. "
+            "Use local_store.enabled",
         } in deprecated
 
     def test_effective_yaml_renders_the_local_store_block(self, home):
@@ -983,7 +984,7 @@ class TestAboutFallbacks:
         ]
         assert sr.config_path_source(None) == "none"
 
-    def test_renamed_env_var_is_listed_as_ignored(self, monkeypatch):
+    def test_renamed_env_var_is_listed_with_its_replacement(self, monkeypatch):
         old, new = next(iter(pc.RENAMED_ENV.items()))
         monkeypatch.setenv(old, "1")
         row = next(r for r in env_inventory() if r["name"] == old)

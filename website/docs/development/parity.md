@@ -56,6 +56,7 @@ Each report goes to `parity/reports/<date>-<short sha>.json`, with a Markdown ta
 | Log rows | `ui.relay_log_rows_have_text`, `ui.logs_stream_default` |
 | Query tools | `tools.otel_py_tree_renders`, `tools.dashboard_verify_pass` |
 | Compatibility table | `ui.compat_table_all_pass` |
+| Documentation | `docs.parity_page_matches_report`, `docs.migration_names_complete`, `docs.no_v1_names_outside_migration`, `docs.site_builds` |
 
 The `ui.*`, `cli.*`, `tools.*` and `live.*` checks score the plugin's readers (the backend adapters, the local store, `otel.py`). They run the same check on hermes-otel's data and on Relay's.
 

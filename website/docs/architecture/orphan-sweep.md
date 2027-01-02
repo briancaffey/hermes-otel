@@ -15,7 +15,7 @@ The sweep runs at the start of these hooks: `on_session_start`, `pre_llm_call`, 
 A swept turn:
 
 1. has its open children ended first ([below](#children-the-turn-left-open));
-2. gets `hermes.turn.final_status = "timed_out"` and status `OK`;
+2. gets `hermes.turn.final_status = "timed_out"`, `hermes.turn.exit_reason = "swept_idle"` and status `OK`;
 3. ends and is exported.
 
 Exceptions:
@@ -57,7 +57,7 @@ A child span can miss its own end hook: a tool whose `post_tool_call` never fire
 | Attribute | Value |
 |---|---|
 | `hermes.span.ended_by` | `sweep` |
-| `hermes.span.sweep_reason` | `turn_end` (open at `on_session_end`) · `session_end` (open at finalize or reset) · `turn_failed` (every API attempt failed and the next turn closed it) · `ttl` (the orphan sweep) · `shutdown` (process exit) |
+| `hermes.span.sweep_reason` | `turn_end` (open at `on_session_end`) · `session_end` (open at finalize or reset) · `turn_failed` (every API attempt failed and the next turn closed it) · `ttl` (the orphan sweep) · `shutdown` (process exit) · `turn_not_started` (an image was described for a message whose turn never began) |
 
 Each one adds one to `hermes.span.swept.count{span_kind, reason}`, so a dashboard can alert when turns leave work behind. `span_kind` is the tool's name for an `execute_tool` span, `api` for `chat`, `llm` for `hermes.logical_llm_call`, `aux` for an auxiliary call's spans, and `approval`, `skill`, … for the rest.
 

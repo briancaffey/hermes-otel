@@ -42,6 +42,10 @@ Basic Auth 请求头需要公钥和私钥。只有其中一个的 `backends:` �
 
 Hermes 在同一进程中运行委派的子智能体，因此子智能体的会话 span 嵌套在父轮次之下。如果子智能体在另一个进程中运行，它的根 span 会得到一个指向委派 span 的 span link 以及 `hermes.subagent.parent_session_id`，并成为单独的 trace。trace context 不跨进程传播。
 
+## 向使用网关的 CLI 传入图像 {#an-image-passed-to-a-cli-that-uses-the-gateway}
+
+较新的 Hermes 版本在网关进程中运行 `hermes chat` 的轮次。使用 `hermes chat --image` 且聊天模型不能读取图像时，由 CLI 进程描述图像，由网关进程运行轮次。Hermes 在两者之间不传递任何能指明轮次的信息，因此该描述是一个没有会话 id 的独立 trace。通过 Hermes Desktop 或消息平台发送的图像、聊天模型自己读取的图像以及工具打开的图像都在轮次的 trace 中。在 Hermes 1.1.3 上观察到。
+
 ## 委派 span 可能比其轮次存活更久 {#delegation-spans-can-outlive-their-turn}
 
 对于后台 `delegate_task`，Hermes 在父轮次结束之后才触发 `subagent_stop`。子智能体 span 因此在父轮次之后结束；这是它的真实时长。没有 stop 的委派会在 `subagent_span_ttl_ms`（24 小时）后以 `hermes.subagent.swept=true` 关闭。超时时，`subagent_stop` 不携带 Hermes 的 `timeout_phase` 或 `last_event_age`，因此 span 上只有 `hermes.subagent.status=timeout`。
@@ -58,6 +62,10 @@ Hermes 在同一进程中运行委派的子智能体，因此子智能体的会�
 失败的提供方调用通过 `api_request_error` 钩子以 `ERROR` 结束其 `chat` span。当一个轮次的每次尝试都失败时，Hermes 跳过 `on_session_end`。根 span 随后由 finalize、清扫或下一个轮次以 `failed` 关闭。在没有下一条消息的网关中，这最多可能需要 `root_span_ttl_ms`（10 分钟）。
 
 只有 API 失败是 `ERROR`。工具的 `timeout` 和 `blocked` 结果保持 `OK`，因此不会抬高错误率。
+
+## 提供商 SDK 内部的重试不可见 {#retries-inside-the-provider-sdk-are-not-visible}
+
+提供商的 SDK 可能自行重试失败的请求，例如在收到 502 之后。Hermes 把整个过程报告为一次调用，因此 trace 只显示一个没有错误的 `chat` span，其时长包含失败的那次尝试。Hermes 自己发起的重试各有自己的 span。
 
 ## 采样是头部采样 {#sampling-is-head-based}
 
@@ -101,6 +109,6 @@ Hermes 在同一进程中运行委派的子智能体，因此子智能体的会�
 - 对于只向已认证请求公布价格的端点，插件使用匹配的 `providers:` 条目上 `key_env` 指定的密钥。该密钥只发往那个端点，且从不被记录。存放在其他任何地方的密钥都不会被使用。见[隐私](/configuration/privacy#provider-keys)。
 - 辅助调用在它们自己的 span 上计价，并在根 span 上汇总为 `hermes.turn.auxiliary.*`，与轮次总额并列。
 
-## Python 3.9 或更高版本 {#python-39-or-later}
+## Python 3.10 或更高版本 {#python-310-or-later}
 
-插件需要 Python 3.9 或更高版本。
+插件需要 Python 3.10 或更高版本。

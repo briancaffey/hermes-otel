@@ -9,6 +9,7 @@ import logs from "./logs.css";
 import metrics from "./metrics.css";
 import setup from "./setup.css";
 import surfaces from "./surfaces.css";
+import theater from "./theater.css";
 
 export const STYLE_ID = "hermes-otel-desktop-style";
-export const CSS = [base, lists, inspector, logs, metrics, setup, surfaces].join("\n");
+export const CSS = [base, lists, inspector, logs, metrics, setup, surfaces, theater].join("\n");

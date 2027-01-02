@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import types
 
@@ -229,3 +230,106 @@ def test_settings_report_uses_the_one_redaction_engine():
     assert redaction.mask_header_pairs("Authorization=Bearer abc,x-team=blue") == (
         f"Authorization={redaction.REPORT_MASK},x-team=blue"
     )
+
+
+OPAQUE = "aB3dE5gH7jK9" + "mN1pQ2rS4tU6vW8x"
+BASIC = "YWRtaW46aHVu" + "dGVyMmh1bnRlcjI="
+
+
+class TestBareBearerInsideHermes:
+    """Hermes masks a Bearer value in an ``Authorization`` header only; our pass does the rest."""
+
+    @pytest.fixture(autouse=True)
+    def _hermes_that_masks_nothing(self, monkeypatch):
+        monkeypatch.setattr(r, "_hermes_resolved", True)
+        monkeypatch.setattr(r, "_hermes_redactor", lambda t: t)
+        monkeypatch.setattr(r, "_redaction_enabled", lambda: True)
+
+    @pytest.mark.parametrize(
+        "text, secret",
+        [
+            (f"use Bearer {OPAQUE} now", OPAQUE),
+            (f"sent bearer {OPAQUE}.", OPAQUE),
+            (f'"Bearer {OPAQUE}"', OPAQUE),
+            (f"bearer: {OPAQUE}", OPAQUE),
+            (f"Bearer '{OPAQUE}'", OPAQUE),
+            ("Bearer 9f86d081-884c-7d65-9a2f-eaa0c55ad015", "884c-7d65"),
+            ("Bearer " + "qwertyuiopas" + "dfghjklzxcvb", "dfghjkl"),
+            ("Bearer eyJhbGciOiJI" + ".eyJzdWIiOiIx.c2lnbmF0dXJl", "eyJzdWIi"),
+            (f"sent Basic {BASIC}", BASIC),
+            ('{"log": "a\\nBearer ' + OPAQUE + " cut he", OPAQUE),
+        ],
+    )
+    def test_a_token_is_masked_once(self, text, secret):
+        out = r.redact_content(text)
+        assert secret not in out
+        assert "***" in out
+        assert r.redact_content(out) == out
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "The bearer certificates expired",
+            "Bearer authentication is required",
+            "Bearer YOUR_API_TOKEN",
+            "Bearer my-access-token",
+            "Bearer <your-token>",
+            "Bearer ${API_TOKEN}",
+            "bearer of bad-news-yesterday",
+            '{"token_type": "Bearer", "expires_in": 3600}',
+            "Token type: Bearer\n2026-01-05T10:00:00Z next line",
+            "Basic understanding of it",
+            "basic authentication/authorization",
+            "Basic Programming101",
+            "Basic HTTP/1.1-compatible",
+            "Authorization: Bearer sk-ant...ghij",  # already masked by Hermes
+        ],
+    )
+    def test_prose_and_placeholders_stay(self, text):
+        assert r.redact_text(text) == text
+
+    def test_values_inside_json_and_mappings(self):
+        assert OPAQUE not in str(r.redact_content('{"x": "Bearer ' + OPAQUE + '", "n": 1}'))
+        assert OPAQUE not in str(r.redact_value({"note": f"Bearer {OPAQUE}"}))
+
+    def test_the_switch_turns_it_off(self, monkeypatch):
+        monkeypatch.setattr(r, "_redaction_enabled", lambda: False)
+        assert r.redact_text(f"use Bearer {OPAQUE}") == f"use Bearer {OPAQUE}"
+
+
+class TestPictures:
+    """A picture's bytes are never masked; what is written around it still is."""
+
+    TOKEN = "".join(
+        ("AKIA", "IOSFODNN7EXAMPLE")
+    )  # AWS's documentation key: letters base64 can spell
+    PNG = f"iVBORw0KGgoAAAA+{TOKEN}/AAAA=="
+
+    @pytest.fixture(autouse=True)
+    def _eager(self, monkeypatch):
+        """A redactor that masks the token wherever it is, as Hermes's does with ``eyJ…``."""
+        monkeypatch.setattr(
+            r,
+            "_resolve_hermes_redactor",
+            lambda: lambda t: t.replace(self.TOKEN, "AKIA..."),
+        )
+
+    def test_bytes_stay_and_the_text_around_is_masked(self):
+        url = f"data:image/png;base64,{self.PNG}"
+        out = r.redact_text(f"{self.TOKEN} {url} {self.TOKEN}")
+        assert out == f"AKIA... {url} AKIA..."
+
+    def test_inside_messages(self):
+        url = f"data:image/png;base64,{self.PNG}"
+        text = json.dumps([{"content": [{"image_url": {"url": url}}, {"text": self.TOKEN}]}])
+        for value in (text, text[:-3]):  # whole, and cut so it no longer parses
+            out = r.redact_content(value)
+            assert url in out and out.count(self.TOKEN) == 1
+
+    def test_bytes_without_a_url(self):
+        text = json.dumps({"source": {"type": "base64", "data": self.PNG}})
+        assert r.redact_content(text) == text
+
+    def test_only_a_picture_passes(self):
+        for text in (f"data:image/png;base64,{self.TOKEN}", f"data:text/plain;base64,{self.PNG}"):
+            assert self.TOKEN not in r.redact_text(text)

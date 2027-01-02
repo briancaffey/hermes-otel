@@ -53,7 +53,18 @@ function AgentTable({ b }: { b: AgentBreakdown }) {
   );
 }
 
-export function InspectorHeader({ detail, uiLabel, onClose }: { detail: TraceDetail; uiLabel: string | null; onClose: () => void }) {
+export function InspectorHeader({
+  detail,
+  uiLabel,
+  onClose,
+  onWatch,
+}: {
+  detail: TraceDetail;
+  uiLabel: string | null;
+  onClose: () => void;
+  /** Put the turn in the theater; absent for a source the theater cannot read. */
+  onWatch?: () => void;
+}) {
   const f = React.useMemo(() => headerFacts(detail.rootAttrs, detail.named), [detail.rootAttrs, detail.named]);
   const breakdown = React.useMemo(() => agentBreakdown(detail.rootAttrs, detail.named), [detail.rootAttrs, detail.named]);
   const state = traceState(detail);
@@ -82,6 +93,7 @@ export function InspectorHeader({ detail, uiLabel, onClose }: { detail: TraceDet
         <span className="ho-num">{fmtDurationMs(detail.durationMs)}</span>
         <Id value={detail.traceId} label="Copy trace id" />
         <span className="ho-spacer" />
+        {onWatch ? <IconButton codicon="play-circle" label={detail.partial ? "Watch in the theater" : "Replay in the theater"} onClick={onWatch} /> : null}
         {detail.uiUrl ? <IconButton codicon="link-external" label={`Open in ${uiLabel || "the backend"}`} onClick={() => openExternal(detail.uiUrl!)} /> : null}
         <IconButton codicon="output" label="Show this trace's logs" onClick={() => showLogsFor({ traceId: detail.traceId })} />
         <IconButton codicon="copy" label="Copy a summary of this trace" onClick={copySummary} />
@@ -122,6 +134,7 @@ export function InspectorHeader({ detail, uiLabel, onClose }: { detail: TraceDet
               value: f.cost != null ? fmtCostExact(f.cost) : f.costUnknown ? <span className="ho-muted">no pricing data</span> : null,
             },
             { label: "tools", value: f.tools.length ? f.tools.join(", ") : null },
+            { label: "images", value: f.images ? fmtInt(f.images) : null },
             { label: "outcome", value: outcomeText(f) },
             {
               label: "session",

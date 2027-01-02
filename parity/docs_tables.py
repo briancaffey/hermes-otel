@@ -226,8 +226,8 @@ def _first_trace(spans: List[Span], scenario: str) -> List[Span]:
     return [s for s in mine if s.trace_id == tid]
 
 
-def block_tree(scenario: str) -> str:
-    ours, relay = load_fixture(FIXTURE)
+def block_tree(scenario: str, fixture: Path = FIXTURE) -> str:
+    ours, relay = load_fixture(fixture)
     left = _render_tree(_first_trace(ours.spans, scenario))
     right = _render_tree(_first_trace(relay.spans, scenario))
     width = max([len(x) for x in left] + [len("hermes-otel 2.0")]) + 4
@@ -242,8 +242,8 @@ def block_tree(scenario: str) -> str:
 # ── splice ──────────────────────────────────────────────────────────────
 
 
-def blocks() -> Dict[str, str]:
-    final = final_report()
+def blocks(reports: Path = REPORTS, fixture: Path = FIXTURE) -> Dict[str, str]:
+    final = final_report(reports)
     rep = _load(final)
     variants = newest_variants(final)
     out = {
@@ -255,7 +255,7 @@ def blocks() -> Dict[str, str]:
         "parity-differences": block_differences(rep),
     }
     for scenario, _what in TREE_SCENARIOS:
-        out[f"parity-tree-{scenario}"] = block_tree(scenario)
+        out[f"parity-tree-{scenario}"] = block_tree(scenario, fixture)
     return out
 
 
@@ -268,8 +268,8 @@ def splice(text: str, name: str, body: str) -> str:
     return pat.sub(lambda _m: f"{start}\n\n{body}\n\n{end}", text)
 
 
-def render_page(text: str) -> str:
-    for name, body in blocks().items():
+def render_page(text: str, reports: Path = REPORTS, fixture: Path = FIXTURE) -> str:
+    for name, body in blocks(reports, fixture).items():
         text = splice(text, name, body)
     return text
 

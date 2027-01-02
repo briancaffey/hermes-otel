@@ -25,6 +25,7 @@ import {
   findRoot,
   SubagentTotals,
 } from "./core/lib";
+import { imageCall, spanColor, spanLabel } from "./core/activity";
 import { kindIcon, IconChevronRight } from "./icons";
 import { LOCAL } from "./core/params";
 import { TraceHeader, TraceTabs, SpanSummary, AttrGroups } from "./detail";
@@ -59,6 +60,7 @@ function SpanSection({
 }) {
   const kind = kindOf(span.name, span._attrs);
   const hex = KIND_COLOR[kind];
+  const image = (kind === "api" || kind === "llm") && imageCall(span._attrs) ? spanLabel({ name: span.name, attributes: span._attrs, status: "OK" }) : null;
   const isErr = statusCode(span.status) === "error";
   const cost = span._attrs["hermes.cost.usage"];
   const tokens = span._attrs["gen_ai.usage.total_tokens"] || span._attrs["llm.token_count.total"];
@@ -68,7 +70,7 @@ function SpanSection({
     <div className={cn("otel-card-bg otel-hoverable overflow-hidden border transition-colors", isErr ? "border-destructive/40" : "border-border")}>
       {/* flamegraph line: full-width track + a coloured segment (offset → duration) */}
       <div className="otel-track relative h-1.5 w-full" title={`+${fmtDurationMs(startMs)} · ${fmtDurationMs(span.durationMs)}`}>
-        <div className="absolute inset-y-0" style={{ left: `${offsetPct}%`, width: `${width}%`, minWidth: 2, background: hex }} />
+        <div className="absolute inset-y-0" style={{ left: `${offsetPct}%`, width: `${width}%`, minWidth: 2, background: spanColor(span.name, span._attrs) }} />
       </div>
       <Clickable
         onActivate={onToggle}
@@ -84,6 +86,7 @@ function SpanSection({
         <span className="truncate font-mono text-sm" title={span.name}>
           {span.name}
         </span>
+        {image ? <span className="otel-c-image shrink-0 text-[11px]">{image}</span> : null}
         {span.note ? (
           <span
             className="shrink-0 font-mono text-[10px] text-muted-foreground"

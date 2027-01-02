@@ -70,7 +70,7 @@ describe("Sessions view, local store", () => {
     const text = view.text();
     for (const s of ["sess-1", "cli", "gpt-4o-mini", "2 turns", "5 spans", "3 tool calls", "+300 sub-agents", "$0.0042", "1 error", "more available"])
       expect(text).toContain(s);
-    expect(lastCall(calls, "/local/sessions")).toMatchObject({ lookback_hours: "24", limit: "50" });
+    expect(lastCall(calls, "/local/sessions")).toMatchObject({ lookback_hours: "1", limit: "50" });
     await click(view, "Show more sessions");
     expect(lastCall(calls, "/local/sessions").limit).toBe("100");
   });
@@ -125,7 +125,7 @@ describe("Sessions view, local store", () => {
   it("says when there are no sessions", async () => {
     serve({ ...ROUTES, "/local/sessions": { sessions: [] } });
     view = await mount(<SessionsView />);
-    expect(view.text()).toContain("No sessions in the last 24h");
+    expect(view.text()).toContain("No sessions in the last 1h");
   });
 });
 

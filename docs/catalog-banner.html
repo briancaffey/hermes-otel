@@ -1,79 +1,110 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <title>hermes-otel catalog banner (1200x600)</title>
-<style>
-  /* Palette from marketing/DESIGN.md. Flat colors, no gradients, radius <= 8px. */
-  :root {
-    --bg: #0d1117;
-    --surface: #161b22;
-    --blue: #58a6ff;
-    --green: #3fb950;
-    --green-dark: #238636;
-    --blue-dark: #1f6feb;
-    --text: #c9d1d9;
-    --muted: #8b949e;
-    --mono: Menlo, "SF Mono", "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace;
-    --sans: Inter, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  }
-  html, body { margin: 0; width: 1200px; height: 600px; background: var(--bg); overflow: hidden; }
-  body { font-family: var(--mono); color: var(--text); position: relative; }
-  .grid {
-    position: absolute; inset: 0; opacity: .55;
-    background-image: linear-gradient(var(--surface) 1px, transparent 1px),
-                      linear-gradient(90deg, var(--surface) 1px, transparent 1px);
-    background-size: 40px 40px;
-  }
-  .wrap { position: absolute; left: 72px; top: 64px; right: 72px; bottom: 56px; }
-  .tag { font-size: 20px; color: var(--muted); letter-spacing: .08em; }
-  .tag b { color: var(--green); font-weight: normal; }
-  h1 { margin: 14px 0 0; font-size: 92px; font-weight: bold; letter-spacing: -.03em; line-height: 1; color: var(--text); }
-  h1 span { color: var(--blue); }
-  .sub { margin-top: 18px; font-family: var(--sans); font-size: 27px; font-weight: 400; color: var(--muted); }
-  .sub b { color: var(--text); font-weight: 500; }
-  .corner { position: absolute; right: 72px; top: 70px; text-align: right; font-size: 15px; line-height: 1.75; color: var(--muted); }
-  .corner em { font-style: normal; color: var(--blue); }
+<!--
+  The right-hand panel is the plugin's own Hermes Desktop trace view: it links the page's real
+  stylesheets (dashboard-ui/src/desktop/styles) and uses the markup of inspector/waterfall.tsx, so
+  a style change there shows here on the next `make banner`. The search field, the All/Errors
+  control and the two icons are Hermes SDK components, drawn here by hand.
 
-  /* Trace waterfall: one row per span, bars positioned as % of the turn. */
-  .wf { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 300px 1fr; row-gap: 9px; font-size: 16px; }
-  .wf .n { color: var(--muted); white-space: nowrap; }
-  .wf .n i { font-style: normal; color: var(--green); }
-  .wf .t { position: relative; height: 22px; background: var(--surface); border-radius: 3px; }
-  .wf .t div { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
-  .wf .t span { position: absolute; right: 0; top: 1px; font-size: 15px; color: var(--muted); }
-  .session { background: var(--blue); }
-  .turn { background: var(--green); }
-  .logical { background: transparent; border: 2px solid var(--green-dark); box-sizing: border-box; }
-  .chat { background: var(--green-dark); }
-  .tool { background: var(--blue-dark); }
-</style>
-</head>
+  The rows are a recorded turn, not invented: trace 05a35a309ba5a6fc3c2fb3eceeef965b, run in
+  Hermes Desktop on 2026-12-20 (25 spans, 42.02 s, no errors). 15 of its spans are shown, in
+  trace order, with their real names, offsets and durations; each hermes.logical_llm_call is
+  folded into its chat span, as the page does.
+-->
+<link rel="stylesheet" href="../dashboard-ui/src/desktop/styles/base.css"><link rel="stylesheet" href="../dashboard-ui/src/desktop/styles/inspector.css">
+<style>
+  /* The mono face Hermes Desktop bundles. The render needs the network for it; without it the stack falls back to Menlo. */
+  @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=block");
+  /* Hermes Desktop's theme tokens, as the app resolves them for this theme. */
+  :root { --pane:#0e0e19; --dt-background:#070719; --dt-primary:#8b80e8;
+    --dt-font-sans:-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; --dt-font-mono:"JetBrains Mono", Menlo, monospace;
+    --ui-text-primary:#f2f2f2; --ui-text-secondary:#adadb1; --ui-text-tertiary:#a0a0a4; --ui-text-quaternary:#62626c;
+    --ui-stroke-tertiary:#25252f; --ui-stroke-secondary:#26262f; --ui-row-hover-background:#151520; --ui-row-active-background:#191924;
+    --ui-bg-quaternary:#1a1a25; --ui-green:#4c995e; --ui-cyan:#789aa4; --ui-blue:#789aa4; --ui-yellow:#b78742;
+    --ui-orange:#db704b; --ui-purple:#9e94d5; --ui-red:#e75e78; }
+  /* Palette: Hermes Desktop's built-in "Hermes Desktop" theme. Flat colors, no gradients. */
+  :root { --bg:#070719; --card:#0e0e19; --line:#25252f; --text:#f2f2f2; --muted:#9c9cab;
+    --accent:#8b80e8; --agent:#4c995e; --llm:#789aa4; --tool:#b78742; --sub:#9e94d5; --bad:#e75e78; --appr:#db704b; --skill:var(--otel-kind-skill);
+    --mono: "JetBrains Mono", Menlo, "SF Mono", "DejaVu Sans Mono", monospace;
+    --sans: Inter, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  html, body { margin:0; width:1200px; height:600px; background:var(--bg); overflow:hidden; }
+  body { font-family:var(--sans); color:var(--text); position:relative; }
+  .left { position:absolute; left:56px; top:54px; width:452px; }
+  .tag { font-family:var(--mono); font-size:15px; color:var(--muted); letter-spacing:.02em; }
+  .tag b { color:var(--accent); font-weight:500; }
+  h1 { margin:18px 0 0; font-family:var(--mono); font-size:66px; font-weight:700; letter-spacing:-.04em; line-height:1; }
+  h1 span { color:var(--accent); }
+  .sub { margin-top:14px; font-size:24px; color:var(--muted); letter-spacing:-.01em; }
+  .sub b { color:var(--text); font-weight:600; }
+  ul { list-style:none; margin:22px 0 0; padding:0; }
+  li { position:relative; padding-left:22px; margin-bottom:9px; font-size:17px; line-height:1.34; color:var(--muted); }
+  li::before { content:""; position:absolute; left:0; top:8px; width:8px; height:8px; border-radius:2px; background:var(--accent); }
+  li:nth-child(2)::before { background:var(--agent); }
+  li:nth-child(3)::before { background:var(--tool); }
+  li:nth-child(4)::before { background:var(--skill); }
+  li:nth-child(5)::before { background:var(--appr); }
+  li:nth-child(6)::before { background:var(--llm); }
+  li b { color:var(--text); font-weight:600; }
+  .foot { position:absolute; left:56px; bottom:44px; font-family:var(--mono); font-size:13.5px; color:var(--muted); }
+  .foot em { font-style:normal; color:var(--text); }
+
+  /* The Desktop panel. Its rules are the plugin's own stylesheets (linked above); only the app's
+     theme tokens and the three SDK controls (search field, segmented control, icon buttons) are set here. */
+  .win { position:absolute; left:548px; top:44px; right:40px; bottom:44px; background:var(--pane);
+         border:1px solid var(--ui-stroke-secondary); border-radius:10px; overflow:hidden; }
+  .scale { zoom:1.1; display:flex; height:100%; font-family:var(--dt-font-sans); font-size:12px; color:var(--ho-text); }
+  .scale, .scale * { box-sizing:border-box; }
+  .ho-wf { flex:1; max-height:none; }
+  .ho-wf-rows { overflow:hidden; }
+  .ho-insp { --ho-wf-tree-w:46%; }
+  .sdk-search { display:flex; align-items:center; gap:6px; color:var(--ho-text-4); font-size:12px; }
+  .sdk-seg { display:flex; padding:2px; border-radius:6px; background:var(--ui-bg-quaternary); font-size:11.5px; color:var(--ho-text-2); }
+  .sdk-seg span { padding:2px 8px; border-radius:4px; border:1px solid transparent; }
+  .sdk-seg .on { background:var(--dt-background); border-color:var(--ui-stroke-secondary); color:var(--ho-text); font-weight:600; }
+  .sdk-ico { display:inline-grid; width:20px; height:20px; place-items:center; color:var(--ho-text-2); }
+</style></head>
 <body>
-<div class="grid"></div>
-<div class="corner">OTLP/HTTP · gRPC<br>traces · metrics · logs<br><em>any backend</em><br>the NeMo Relay span tree</div>
-<div class="wrap">
+<div class="left">
   <div class="tag">$ hermes plugins install <b>hermes_otel</b></div>
   <h1>hermes<span>-otel</span></h1>
-  <div class="sub">OpenTelemetry for <b>Hermes Agent</b> — every turn becomes one trace</div>
-  <div class="wf">
-    <div class="n">invoke_agent hermes.session</div>
-    <div class="t"><div class="session" style="left:0;width:80%"></div></div>
-    <div class="n">└ hermes.turn</div>
-    <div class="t"><div class="turn" style="left:1%;width:78%"></div></div>
-    <div class="n">&nbsp;&nbsp;├ hermes.logical_llm_call</div>
-    <div class="t"><div class="logical" style="left:2%;width:25%"></div></div>
-    <div class="n">&nbsp;&nbsp;│ └ chat <i>model</i></div>
-    <div class="t"><div class="chat" style="left:3%;width:23%"></div><span>tokens · cost</span></div>
-    <div class="n">&nbsp;&nbsp;├ hermes.approval <i>rm</i></div>
-    <div class="t"><div class="tool" style="left:28%;width:7%"></div><span>once</span></div>
-    <div class="n">&nbsp;&nbsp;├ execute_tool <i>bash</i></div>
-    <div class="t"><div class="tool" style="left:36%;width:15%"></div><span>completed</span></div>
-    <div class="n">&nbsp;&nbsp;└ hermes.logical_llm_call</div>
-    <div class="t"><div class="logical" style="left:52%;width:26%"></div></div>
-    <div class="n">&nbsp;&nbsp;&nbsp;&nbsp;└ chat <i>model</i></div>
-    <div class="t"><div class="chat" style="left:53%;width:24%"></div><span>finish: stop</span></div>
-  </div>
+  <div class="sub">OpenTelemetry for <b>Hermes Agent</b></div>
+  <ul><li><b>Traces, metrics and logs</b> to and from your configured <b>OTLP</b> backends, with async fan-out</li><li>Compatible with <b>NVIDIA NeMo Relay</b>’s trace structure, plus metrics and 35 lifecycle hooks</li><li>A rich view of every turn in <b>Hermes Desktop</b></li><li><b>26 backend types</b>, several at once, or none: a local <b>SQLite</b> store works out of the box</li><li><b>34 metrics</b> and Hermes’s <b>logs</b>, wherever supported</li><li><b>Configurable</b> per backend and per signal, with secret redaction and content controls</li></ul>
 </div>
-</body>
-</html>
+<div class="foot"><em>OTLP</em> HTTP · gRPC &nbsp;·&nbsp; <em>v2.1.0</em> &nbsp;·&nbsp; Apache-2.0</div>
+<div class="win"><div class="scale"><div class="ho-insp">
+  <header class="ho-insp-head">
+    <div class="ho-insp-title-row"><span class="ho-state-dot ho-state-ok"></span><h2 class="ho-insp-title">invoke_agent hermes.session</h2>
+      <span class="ho-muted">ok</span><span class="ho-num">42.02s</span></div>
+    <div class="ho-insp-more"><span class="ho-twisty"></span><span class="ho-insp-more-label">Turn details:</span>
+      <span class="ho-insp-brief ho-mono">qwen/qwen4-35b-a3b-fp8 · 87.0k (in 86.2k · out 820 · reasoning 465)</span></div>
+  </header>
+  <section class="ho-wf">
+    <div class="ho-wf-bar-tools">
+      <span class="sdk-search"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>Filter spans</span>
+      <span class="sdk-seg"><span class="on">All 25</span><span>Errors 0</span></span>
+      <span class="ho-spacer"></span>
+      <span class="sdk-ico"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="2" width="9.5" height="9.5" rx="1.5"/><path d="M4.6 6.75h4.3M6.75 4.6v4.3M13.5 5v7a1.5 1.5 0 0 1-1.5 1.5H5"/></svg></span>
+      <span class="sdk-ico"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="2" width="9.5" height="9.5" rx="1.5"/><path d="M4.6 6.75h4.3M13.5 5v7a1.5 1.5 0 0 1-1.5 1.5H5"/></svg></span>
+    </div>
+    <div class="ho-wf-axis"><span class="ho-wf-tree"></span><span class="ho-wf-time"><span class="ho-wf-tick ho-wf-tick-first" style="left:0%">0µs</span><span class="ho-wf-tick" style="left:20%">8.40s</span><span class="ho-wf-tick" style="left:40%">16.81s</span><span class="ho-wf-tick" style="left:60%">25.21s</span><span class="ho-wf-tick" style="left:80%">33.61s</span><span class="ho-wf-tick ho-wf-tick-last" style="left:100%">42.02s</span></span></div>
+    <div class="ho-wf-rows">
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-twisty"><span class="ho-twisty ho-twisty-open"></span></span><span class="ho-kind-dot" style="background:var(--otel-kind-agent)"></span><span class="ho-wf-name ho-mono">invoke_agent hermes.session</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:0.000%;width:100.000%;background:var(--otel-kind-agent)"></span><span class="ho-wf-dur ho-num ho-wf-dur-over" style="right:0.000%">42.02s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-twisty"><span class="ho-twisty ho-twisty-open"></span></span><span class="ho-kind-dot" style="background:var(--otel-kind-agent)"></span><span class="ho-wf-name ho-mono">hermes.turn</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:0.000%;width:100.000%;background:var(--otel-kind-agent)"></span><span class="ho-wf-dur ho-num ho-wf-dur-over" style="right:0.000%">42.02s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-api)"></span><span class="ho-wf-name ho-mono">chat qwen/qwen4-35b-a3b-fp8</span><span class="ho-muted ho-mono ho-wf-note">primary</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:0.279%;width:20.714%;background:var(--otel-kind-api)"></span><span class="ho-wf-dur ho-num" style="left:20.994%;padding-left:4px">8.70s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-tool)"></span><span class="ho-wf-name ho-mono">execute_tool skill_view</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:21.064%;width:0.280%;background:var(--otel-kind-tool)"></span><span class="ho-wf-dur ho-num" style="left:21.344%;padding-left:4px">118ms</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-skill)"></span><span class="ho-wf-name ho-mono">hermes.skill observability</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:21.344%;width:78.656%;background:var(--otel-kind-skill)"></span><span class="ho-wf-dur ho-num ho-wf-dur-over" style="right:0.000%">33.05s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-tool)"></span><span class="ho-wf-name ho-mono">execute_tool terminal</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:30.460%;width:2.238%;background:var(--otel-kind-tool)"></span><span class="ho-wf-dur ho-num" style="left:32.699%;padding-left:4px">941ms</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-tool)"></span><span class="ho-wf-name ho-mono">execute_tool delegate_task</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:51.057%;width:0.243%;background:var(--otel-kind-tool)"></span><span class="ho-wf-dur ho-num" style="left:51.301%;padding-left:4px">102ms</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"><span class="ho-twisty ho-twisty-open"></span></span><span class="ho-kind-dot" style="background:var(--otel-kind-subagent)"></span><span class="ho-wf-name ho-mono">invoke_agent hermes.session</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:51.278%;width:27.114%;background:var(--otel-kind-subagent)"></span><span class="ho-wf-dur ho-num ho-wf-dur-over" style="right:21.608%">11.39s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"><span class="ho-twisty ho-twisty-open"></span></span><span class="ho-kind-dot" style="background:var(--otel-kind-agent)"></span><span class="ho-wf-name ho-mono">hermes.turn</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:51.857%;width:22.857%;background:var(--otel-kind-agent)"></span><span class="ho-wf-dur ho-num" style="left:74.715%;padding-left:4px">9.60s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-api)"></span><span class="ho-wf-name ho-mono">chat qwen/qwen4-35b-a3b-fp8</span><span class="ho-muted ho-mono ho-wf-note">primary</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:52.135%;width:8.831%;background:var(--otel-kind-api)"></span><span class="ho-wf-dur ho-num" style="left:60.966%;padding-left:4px">3.71s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-tool)"></span><span class="ho-wf-name ho-mono">execute_tool terminal</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:60.981%;width:0.416%;background:var(--otel-kind-tool)"></span><span class="ho-wf-dur ho-num" style="left:61.397%;padding-left:4px">175ms</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-api)"></span><span class="ho-wf-name ho-mono">chat qwen/qwen4-35b-a3b-fp8</span><span class="ho-muted ho-mono ho-wf-note">primary</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:61.423%;width:13.243%;background:var(--otel-kind-api)"></span><span class="ho-wf-dur ho-num" style="left:74.666%;padding-left:4px">5.56s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-tool)"></span><span class="ho-wf-name ho-mono">execute_tool terminal</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:60.838%;width:31.492%;background:var(--otel-kind-tool)"></span><span class="ho-wf-dur ho-num ho-wf-dur-over" style="right:7.670%">13.23s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="true"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-approval)"></span><span class="ho-wf-name ho-mono">hermes.approval delete in root path</span><span class="ho-muted ho-mono ho-wf-note">once</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:60.863%;width:31.217%;background:var(--otel-kind-approval)"></span><span class="ho-wf-dur ho-num ho-wf-dur-over" style="right:7.920%">13.12s</span></span></div>
+<div class="ho-row ho-wf-row" aria-selected="false"><span class="ho-wf-tree"><span class="ho-wf-guide"></span><span class="ho-wf-guide"></span><span class="ho-wf-twisty"></span><span class="ho-kind-dot" style="background:var(--otel-kind-api)"></span><span class="ho-wf-name ho-mono">chat qwen/qwen4-35b-a3b-fp8</span><span class="ho-muted ho-mono ho-wf-note">primary</span></span><span class="ho-wf-time"><span class="ho-wf-bar" style="left:92.420%;width:7.563%;background:var(--otel-kind-api)"></span><span class="ho-wf-dur ho-num ho-wf-dur-over" style="right:0.017%">3.18s</span></span></div>
+    </div>
+  </section>
+</div></div></div>
+</body></html>

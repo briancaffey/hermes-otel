@@ -1,0 +1,140 @@
+{
+ "adapter": null,
+ "display_name": "Datadog",
+ "entry": {
+  "api_key": "<secret>",
+  "metrics_temporality": "delta",
+  "name": "datadog-entry",
+  "root_usage": false,
+  "type": "datadog"
+ },
+ "log_targets": {
+  "count": 1,
+  "exporters": [
+   {
+    "endpoint": "https://otlp.datadoghq.com/v1/logs",
+    "headers": {
+     "dd-api-key": "<secret>",
+     "x-global": "g"
+    }
+   }
+  ]
+ },
+ "mcp": {
+  "backend_type": "datadog",
+  "name": "datadog-entry",
+  "reason": "traces are not served over a Jaeger or Tempo query API"
+ },
+ "path": "metric_overrides",
+ "preset_temporality": "delta",
+ "resolved": {
+  "certificate_file": null,
+  "client_certificate_file": null,
+  "client_key_file": null,
+  "display_name": "datadog-entry",
+  "endpoint": "https://otlp.datadoghq.com/v1/traces",
+  "headers": {
+   "dd-api-key": "<secret>",
+   "dd-otlp-source": "llmobs"
+  },
+  "insecure": null,
+  "log_overrides": null,
+  "logs_endpoint": null,
+  "logs_headers": {
+   "dd-api-key": "<secret>"
+  },
+  "metrics_endpoint": null,
+  "metrics_headers": {
+   "dd-api-key": "<secret>"
+  },
+  "metrics_temporality": "delta",
+  "modes": {
+   "logs": "read_write",
+   "metrics": "read_write",
+   "traces": "read_write"
+  },
+  "protocol": "http/protobuf",
+  "resource_attributes": null,
+  "root_usage": false,
+  "supports_logs": true,
+  "supports_metrics": true,
+  "supports_traces": true,
+  "type": "datadog"
+ },
+ "settings_card": {
+  "credentials": [
+   {
+    "field": "api_key",
+    "set": true,
+    "source": "file (inline)",
+    "value": "••••••"
+   }
+  ],
+  "display_type": "Datadog",
+  "docs_path": "/backends/datadog",
+  "fields": {},
+  "headers": null,
+  "known_type": true,
+  "log_overrides": null,
+  "metrics_temporality": {
+   "source": "entry",
+   "value": "delta"
+  },
+  "mode": "read_write",
+  "mode_source": "top-level mode",
+  "name": "datadog-entry",
+  "query_fields": {},
+  "signals": {
+   "logs": {
+    "configured": "auto",
+    "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
+    "supported": true
+   },
+   "metrics": {
+    "configured": "auto",
+    "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
+    "supported": true
+   },
+   "traces": {
+    "configured": "auto",
+    "exported": true,
+    "mode": "read_write",
+    "override": null,
+    "readable": true,
+    "supported": true
+   }
+  },
+  "type": "datadog",
+  "ui": {
+   "note": "the Datadog UI for region us",
+   "source": "derived",
+   "url": "https://app.datadoghq.com"
+  }
+ },
+ "signal_support": {
+  "logs": true,
+  "metrics": true,
+  "traces": true
+ },
+ "status": {
+  "backends": [
+   {
+    "endpoint": null,
+    "logs": false,
+    "metrics": false,
+    "name": "datadog-entry",
+    "queryable": false,
+    "type": "datadog"
+   }
+  ],
+  "error": null,
+  "rc": 0
+ },
+ "type": "datadog"
+}

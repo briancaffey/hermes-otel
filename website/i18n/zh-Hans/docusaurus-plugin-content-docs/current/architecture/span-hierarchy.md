@@ -106,6 +106,7 @@ Hermes 还会代表智能体调用模型：会话标题、上下文压缩、Mixt
 
 - 有打开的轮次时，它们是该轮次的子 span。
 - 没有打开的轮次时（kanban 调度器），它们有自己的 `invoke_agent hermes.session` span。
+- Hermes 在轮次开始之前为一条消息发起的调用会打开该轮次：见[图像](#images)。
 - 在所属轮次结束后才开始的调用（标题生成可能如此）也有自己的会话 span，带 `hermes.span.after_turn=true`，并通过 span 链接（`hermes.link=turn_root`）指向该轮次。没有轮次计入它的用量。
 
 ```text
@@ -121,6 +122,31 @@ hermes.turn
 ```
 
 轮次把辅助用量记为 `hermes.turn.auxiliary.*`，与 `gen_ai.usage.*` 合计并列，不计入其中。主循环的 `chat` span 已经带有 MoA 外观层返回的内容。主循环 span 带 `hermes.query_source=main`，在子智能体内为 `subagent`。
+
+### 图像 {#images}
+
+模型看到图像有三种方式。三种都在图像所属轮次的 trace 中：
+
+| 图像如何被读取 | 在 trace 中 |
+|---|---|
+| 聊天模型不能读取图像，由 `vision` 模型在轮次开始之前描述图片 | 一次辅助 `vision` 调用，是轮次的第一步，带有 `hermes.span.before_turn=true` |
+| 聊天模型自己读取图像 | 轮次自己的 `chat <model>` span |
+| 智能体在轮次中打开图像，包括它自己生成的图像（`vision_analyze`） | `execute_tool vision_analyze` span 旁边的一次辅助 `vision` 调用；当工具把图像交给聊天模型时，则是下一个 `chat` span |
+
+- `hermes.request.image_count` 位于请求中带有图像的每个 `chat <model>` span 上，因此可以把这些调用与纯文本调用区分开。历史中的图像也计算在内。
+- 在 Desktop 页面和仪表板中，这类调用的条形为洋红色，与其他模型调用的青色区分开。Desktop 页面还会显示图片图标，并保留青色方块，因为它仍然是一次模型调用。
+- `hermes.turn.image_count` 位于轮次上：随提示发送或由工具打开的不同图像的数量。
+- 两者都是计数，不是内容。在任何 [`content_capture`](/configuration/conversation-capture) 设置下都会写入。
+
+```text
+hermes.turn                   hermes.turn.image_count=1
+├── hermes.logical_llm_call   hermes.call_role=auxiliary:vision
+│   └── chat vision-model     hermes.request.image_count=1  hermes.span.before_turn=true
+└── hermes.logical_llm_call   hermes.call_role=primary
+    └── chat main-model
+```
+
+轮次从图像调用开始时开始，因此其时长包含等待描述的时间。该调用的 token 计入 `hermes.turn.auxiliary.*`。如果两分钟内没有轮次开始，之后的轮次不会接管它：提前打开的轮次以 `hermes.turn.exit_reason=turn_not_started` 结束。仍有一种情况会产生两个 trace：[轮次在网关中运行的 CLI](/reference/limitations#an-image-passed-to-a-cli-that-uses-the-gateway)。
 
 ## `execute_tool <name>` {#execute_tool-name}
 

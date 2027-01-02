@@ -39,7 +39,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, Iterator, List, NamedTuple, Optional, Set
+from typing import Any, Callable, Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 from parity.model import Export, Span, canon
 
@@ -1498,3 +1498,207 @@ def measures(ours: Export, relay: Export) -> Dict[str, Any]:
             sid: {"hermes-otel": o.get(sid), "relay": r.get(sid)} for sid in sorted(set(o) | set(r))
         },
     }
+
+
+# ── the documentation (#750, #751, #752) ────────────────────────────────
+
+
+#: A 1.x span family as the 2.0 sweep wrote it in prose (#752): the wildcard
+#: and placeholder spellings only. Attribute namespaces (``llm.model_name``,
+#: ``tool.name``) did not change in 2.0, and ``llm.*`` is the OpenInference
+#: attribute prefix in 2.0 as it was in 1.x, so neither is matched.
+V1_SPAN_TOKEN = re.compile(
+    r"`(?:llm\.(?:<[^`>]+>|\{[^`}]+\})"
+    r"|(?:api|tool|skill|approval|subagent)\.(?:<[^`>]+>|\{[^`}]+\}|\*))`"
+)
+#: A line within this many lines above says the text describes 1.x: a dated
+#: measurement kept as recorded, a name map, a "coming from 1.x" note.
+V1_CONTEXT_LINES = 12
+V1_CONTEXT = re.compile(
+    r"\b1\.x\b|hermes-otel 1\.|version 1\.|\b1\.3\d\b|before 2\.0|pre-2\.0|in 1\.|as then",
+    re.I,
+)
+MIGRATION_GUIDE = "website/docs/guides/migrating-to-2.md"
+PARITY_GUIDE = "website/docs/guides/nemo-relay.md"
+PARITY_FIXTURE = "parity/fixtures/2026-12-14-2.0"
+#: Every 1.x span name and its 2.0 counterpart (#751): the migration guide has
+#: to show each pair on one line.
+V1_TO_2 = (
+    ("`agent`", "`hermes.turn`"),
+    ("`cron`", "`hermes.turn`"),
+    ("`llm.<model>`", "`hermes.logical_llm_call`"),
+    ("`api.<model>`", "`chat <model>`"),
+    ("`tool.<name>`", "`execute_tool <name>`"),
+    ("`skill.<name>`", "`hermes.skill <name>`"),
+    ("`approval.<pattern>`", "`hermes.approval <pattern>`"),
+    ("`subagent.<role>`", "`invoke_agent hermes.session`"),
+    ("`human_input.<kind>`", "`human_input.<kind>`"),
+    ("`kanban.*`", "`kanban.*`"),
+)
+
+
+def docs_files(repo: Path) -> List[Path]:
+    """Every document the 1.x sweep covers (#752), the migration guide aside:
+    the site's pages, the READMEs, the compose READMEs, the plugin's own skill
+    and the manifest and example config."""
+    roots = [
+        repo / "website" / "docs",
+        repo / "docker-compose",
+        repo / "hermes_otel" / "skills",
+    ]
+    files = [p for root in roots if root.exists() for p in root.rglob("*.md")]
+    files += [
+        repo / name
+        for name in ("README.md", "after-install.md", "plugin.yaml", "config.yaml.example")
+    ]
+    keep = [p for p in files if p.exists() and p.relative_to(repo).as_posix() != MIGRATION_GUIDE]
+    return sorted(keep)
+
+
+def v1_doc_hits(repo: Path) -> List[Tuple[str, int, str]]:
+    """``(file, line, token)`` for every 1.x span family named as if it were
+    current: matched outside a passage that says it describes 1.x (#752)."""
+    hits: List[Tuple[str, int, str]] = []
+    for path in docs_files(repo):
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        for i, line in enumerate(lines):
+            for match in V1_SPAN_TOKEN.finditer(line):
+                window = "\n".join(lines[max(0, i - V1_CONTEXT_LINES) : i + 1])
+                if not V1_CONTEXT.search(window):
+                    hits.append((path.relative_to(repo).as_posix(), i + 1, match.group(0)))
+    return hits
+
+
+@check(
+    "docs.no_v1_names_outside_migration",
+    752,
+    "No doc names a 1.x span family as current; the migration guide and 1.x passages may",
+    source="repo",
+)
+def docs_no_v1_names_outside_migration(ours: Export, relay: Export) -> Outcome:
+    scanned = len(docs_files(REPO))
+    hits = v1_doc_hits(REPO)
+    obs = dict(
+        scanned=scanned,
+        hits=len(hits),
+        files=sorted({f for f, _n, _t in hits}),
+        examples=[f"{f}:{n} {t}" for f, n, t in hits[:10]],
+    )
+    if not scanned:
+        return failed("no documents found under the repository root", **obs)
+    if hits:
+        return failed(
+            f"{len(hits)} 1.x span name(s) in {len(obs['files'])} doc(s) outside a 1.x passage",
+            **obs,
+        )
+    return passed(f"no 1.x span family named as current in {scanned} documents", **obs)
+
+
+@check(
+    "docs.migration_names_complete",
+    751,
+    "The migration guide maps every 1.x span name to its 2.0 counterpart on one line",
+    source="repo",
+)
+def docs_migration_names_complete(ours: Export, relay: Export) -> Outcome:
+    guide = REPO / MIGRATION_GUIDE
+    if not guide.exists():
+        return failed(f"{MIGRATION_GUIDE} is missing", pairs=len(V1_TO_2))
+    lines = guide.read_text(encoding="utf-8", errors="replace").splitlines()
+    missing = [
+        f"{old} -> {new}"
+        for old, new in V1_TO_2
+        if not any(old in line and new in line for line in lines)
+    ]
+    obs = dict(pairs=len(V1_TO_2), mapped=len(V1_TO_2) - len(missing), missing=missing)
+    if missing:
+        return failed(f"{len(missing)} 1.x span name(s) not mapped in {MIGRATION_GUIDE}", **obs)
+    return passed(f"all {len(V1_TO_2)} 1.x span names mapped to their 2.0 counterparts", **obs)
+
+
+def parity_guide_drift(repo: Path) -> Tuple[str, List[str]]:
+    """``(report file, drifted block names)`` for the parity guide under
+    ``repo``; the report is "" when no full-run report is committed there."""
+    from parity import docs_tables
+
+    page = repo / PARITY_GUIDE
+    reports = repo / "parity" / "reports"
+    fixture = repo / PARITY_FIXTURE
+    if not page.exists():
+        return "", ["(the parity guide is missing)"]
+    try:
+        final = docs_tables.final_report(reports)
+    except SystemExit:
+        return "", ["(no <date>-<sha>.json report in parity/reports)"]
+    current = page.read_text(encoding="utf-8")
+    drifted: List[str] = []
+    for name, body in docs_tables.blocks(reports, fixture).items():
+        try:
+            if docs_tables.splice(current, name, body) != current:
+                drifted.append(name)
+        except SystemExit:
+            drifted.append(f"{name} (markers missing)")
+    return final.name, drifted
+
+
+@check(
+    "docs.parity_page_matches_report",
+    750,
+    "Every generated block of guides/nemo-relay.md matches the newest committed report",
+    source="repo",
+)
+def docs_parity_page_matches_report(ours: Export, relay: Export) -> Outcome:
+    report, drifted = parity_guide_drift(REPO)
+    obs = dict(report=report or None, drifted=drifted)
+    if drifted:
+        return failed(
+            f"{len(drifted)} block(s) of {PARITY_GUIDE} drifted from {report or 'the report'}; "
+            "run `make parity-docs`",
+            **obs,
+        )
+    return passed(f"{PARITY_GUIDE} matches {report} block for block", **obs)
+
+
+def website_build(repo: Path) -> Outcome:
+    """Run the docs site's production build when its dependencies are
+    installed, else report skipped with the reason (#752)."""
+    import shutil
+    import subprocess
+
+    site = repo / "website"
+    if not (site / "package.json").exists():
+        return failed("website/package.json is missing")
+    if not (site / "node_modules").exists():
+        return skipped(
+            "website/node_modules is not installed; run `cd website && npm ci` to score it",
+            site="website",
+        )
+    npm = shutil.which("npm")
+    if npm is None:
+        return skipped("npm is not on PATH", site="website")
+    try:
+        proc = subprocess.run(
+            [npm, "run", "build"],
+            cwd=str(site),
+            capture_output=True,
+            text=True,
+            timeout=600,
+            shell=os.name == "nt",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return failed(f"`npm run build` could not run: {exc}", site="website")
+    tail = "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-5:])
+    obs = dict(site="website", exit_code=proc.returncode, tail=tail[:500])
+    if proc.returncode != 0:
+        return failed(f"`cd website && npm run build` exited {proc.returncode}", **obs)
+    return passed("the docs site builds (exit 0)", **obs)
+
+
+@check(
+    "docs.site_builds",
+    752,
+    "The Docusaurus site builds with no broken links",
+    source="repo",
+)
+def docs_site_builds(ours: Export, relay: Export) -> Outcome:
+    return website_build(REPO)

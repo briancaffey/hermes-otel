@@ -76,12 +76,13 @@ description: "完整的 hermes_otel.yaml schema，逐字段说明。"
 | `metrics_histogram` | string | `"explicit"` | Histogram aggregation: `explicit` (spec bucket boundaries) or `exponential` (base-2, for backends that accept it) |
 | `metrics_label_limit` | int | `100` | Distinct values a metric label such as `model` may take per process before the rest fold into `other` (0 = no cap). Bounds: ≥ 0 |
 | `metric_name_compat` | string | `"off"` | `off` · `claude_code` · `both` — export session count, token usage, cost and active time under Claude Code's metric names, units and labels (`claude_code.*`) instead of (`claude_code`) or beside (`both`) the `hermes.*` twins, so dashboards built for Claude Code read Hermes; see [Claude Code dashboards](/guides/claude-code-dashboards) |
+| `legacy_metric_names` | bool | `false` | Also export the three duration histograms 2.0 replaced, under their 1.x names, units (`ms`) and labels: `hermes.tool.duration`, `hermes.subagent.duration`, `hermes.approval.duration`. For dashboards and alerts built on 1.x while they are moved to the new names; see [Migrating to 2.0](/guides/migrating-to-2#removed-metrics) |
 | `metric_name_compat_session_id` | bool | `false` | Also put `session.id` on the `claude_code.*` instruments, as Claude Code does by default (per-session panels need it; one series per session) |
 | `disable_metrics` | list of strings (env: comma-separated) | `[]` | Instruments never created, recorded or exported: hook keys (`model_usage`), dotted (`model.usage`) or OTLP names (`hermes.model.usage`), or `all`; an unknown name warns at load. See [Disabling metrics and span families](/configuration/yaml#disable) |
 | `disable_spans` | list of strings (env: comma-separated) | `[]` | Span families never recorded (`tool`, `api`, `llm`, `approval`, `skill`, `subagent`, `kanban`, `auxiliary`, `human_input`); a child of a disabled span parents to the nearest recording ancestor. `all` is refused (use a backend's `traces: false`) |
 | `skill_spans` | bool | `true` | Open a `hermes.skill <name>` span on each successful skill load, closed at turn end |
 | `remote_parent` | bool | `true` | Parent the turn root under the span named by `HERMES_OTEL_TRACEPARENT` (+ `HERMES_OTEL_TRACESTATE`) when an outer process exported them; `false` ignores the variables. The kanban worker hand-off (`TRACEPARENT`) is separate |
-| `probe_backends` | bool | `true` | At init, open one TCP connection to each backend endpoint on a background thread and log reachable / unreachable per backend; once, never periodic, no bytes sent, exports never wait for it |
+| `probe_backends` | bool | `true` | At init, probe each backend endpoint on a background thread and log reachable, unreachable or misconfigured per backend: an http(s) endpoint gets one empty unauthenticated POST to its OTLP path (404/405 = wrong path), a gRPC target one TCP connect; once, never periodic, exports never wait for it |
 | `discovery_prompt` | bool | `false` | Register a system-prompt section advertising `hermes_otel:observability` (changes what the model sees every turn; opt-in) |
 | `local_store_enabled` | bool | `true` | Keep recent spans, metrics and logs in a SQLite file on this machine for Hermes Desktop, the web dashboard and `otel.py`; `false` opens and writes no file. `local_store.enabled`, or `local_store: false`; see [Local store](/configuration/local-store) |
 | `local_store_path` | string | `""` | The local store file; empty = `$HERMES_HOME/hermes_otel_local.db`; `local_store.path` |
@@ -93,6 +94,7 @@ description: "完整的 hermes_otel.yaml schema，逐字段说明。"
 | `host_metrics_gpu` | string | `"auto"` | `auto` · `amd` · `nvidia` · `off` — which GPU SDK to probe |
 | `host_metrics_interval_ms` | int | `1000` | Host sampling cadence (floor 50 ms). Bounds: ≥ 1 |
 | `suppress_mcp_ping_spans` | bool | `true` | Drop successful MCP keepalive `ping` spans before export |
+| `suppress_mcp_traffic_spans` | bool | `false` | Drop every MCP connection span sent outside a turn (ping, handshake, tool listing), failed ones included |
 | `backends` | list | *(unset)* | Multi-backend fan-out list; see the `backends[]` section |
 
 [//]: # (generated:config-fields:end)

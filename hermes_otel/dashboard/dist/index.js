@@ -205,9 +205,9 @@
   function fmtInt(n) {
     return n == null ? "\u2014" : n.toLocaleString("en-US");
   }
-  function clip(s, max) {
-    if (s == null) return null;
-    const str = (typeof s === "string" ? s : String(s)).replace(/\s+/g, " ").trim();
+  function clip(s2, max) {
+    if (s2 == null) return null;
+    const str = (typeof s2 === "string" ? s2 : String(s2)).replace(/\s+/g, " ").trim();
     if (!str) return null;
     return str.length <= max ? str : str.slice(0, max - 1) + "\u2026";
   }
@@ -237,15 +237,16 @@
     cron: "var(--otel-kind-cron)",
     other: "var(--otel-kind-other)"
   };
+  var IMAGE_COLOR = "var(--otel-image)";
   function traceAttrs(trace) {
     const out = {};
     const spanSets = trace.spanSets || (trace.spanSet ? [trace.spanSet] : []);
     if (!spanSets.length) return out;
     const spans = spanSets[0].spans || [];
     const order = { api: 0, tool: 1, llm: 2 };
-    const priority = (s) => {
+    const priority = (s2) => {
       var _a;
-      return (_a = order[kindOf(s.name || "")]) != null ? _a : 3;
+      return (_a = order[kindOf(s2.name || "")]) != null ? _a : 3;
     };
     for (const sp of spans.slice().sort((a, b) => priority(a) - priority(b))) {
       for (const a of sp.attributes || []) {
@@ -254,7 +255,7 @@
         if (d !== null && d !== void 0 && d !== "") out[a.key] = d;
       }
     }
-    const root = spans.find((s) => priority(s) === 3);
+    const root = spans.find((s2) => priority(s2) === 3);
     if (root && spans.length > 1) {
       for (const a of root.attributes || []) {
         if (!a.key || !TURN_TOTAL_KEYS2.has(a.key)) continue;
@@ -334,9 +335,32 @@
           return { ...n, children: numbered, note: `${attempts.length} attempts${role != null ? ` \xB7 ${role}` : ""}` };
         }
       }
-      return { ...n, children: kids };
+      return { ...n, children: betweenAttempts(kids) };
     };
     return roots.map(walk);
+  }
+  var isHelperCall = (s2) => {
+    var _a;
+    return String((_a = s2._attrs["hermes.call_role"]) != null ? _a : "").startsWith("auxiliary");
+  };
+  function betweenAttempts(kids) {
+    var _a;
+    const retried = kids.filter((k) => k.name === SPAN_LOGICAL_CALL && k.children.filter((c) => kindOf(c.name, c._attrs) === "api").length > 1);
+    if (!retried.length) return kids;
+    const home = /* @__PURE__ */ new Map();
+    const rest = [];
+    for (const k of kids) {
+      const into = isHelperCall(k) ? retried.find((r) => {
+        const attempts = r.children.filter((c) => kindOf(c.name, c._attrs) === "api");
+        return attempts.some((a, i) => i + 1 < attempts.length && k.startNs >= a.endNs && k.endNs > 0 && k.endNs <= attempts[i + 1].startNs);
+      }) : void 0;
+      if (into) home.set(into, [...(_a = home.get(into)) != null ? _a : [], k]);
+      else rest.push(k);
+    }
+    return rest.map((k) => {
+      const more = home.get(k);
+      return more ? { ...k, children: [...k.children, ...more].sort((a, b) => a.startNs - b.startNs) } : k;
+    });
   }
   function buildSpanTree(batches) {
     if (!batches || !batches.length) return { roots: [], all: [] };
@@ -365,15 +389,15 @@
   }
   function linkTree(all) {
     const byId = {};
-    all.forEach((s) => byId[s.spanId] = s);
+    all.forEach((s2) => byId[s2.spanId] = s2);
     const roots = [];
-    all.forEach((s) => {
-      if (s.parentSpanId && byId[s.parentSpanId]) byId[s.parentSpanId].children.push(s);
-      else roots.push(s);
+    all.forEach((s2) => {
+      if (s2.parentSpanId && byId[s2.parentSpanId]) byId[s2.parentSpanId].children.push(s2);
+      else roots.push(s2);
     });
-    const sortRec = (list) => {
-      list.sort((a, b) => a.startNs - b.startNs);
-      list.forEach((n) => sortRec(n.children));
+    const sortRec = (list2) => {
+      list2.sort((a, b) => a.startNs - b.startNs);
+      list2.forEach((n) => sortRec(n.children));
     };
     sortRec(roots);
     return { roots, all };
@@ -411,13 +435,13 @@
     return null;
   }
   function findRoot(spans) {
-    const ids = new Set(spans.map((s) => {
+    const ids = new Set(spans.map((s2) => {
       var _a;
-      return (_a = s.span_id) != null ? _a : s.spanId;
+      return (_a = s2.span_id) != null ? _a : s2.spanId;
     }));
-    return spans.find((s) => {
+    return spans.find((s2) => {
       var _a, _b;
-      return !((_a = s.parent_span_id) != null ? _a : s.parentSpanId) || !ids.has((_b = s.parent_span_id) != null ? _b : s.parentSpanId);
+      return !((_a = s2.parent_span_id) != null ? _a : s2.parentSpanId) || !ids.has((_b = s2.parent_span_id) != null ? _b : s2.parentSpanId);
     }) || null;
   }
   function rowFromLive(t) {
@@ -519,10 +543,10 @@
   function sumApiSpans(spans, ...keys) {
     let sum = 0;
     let seen = false;
-    for (const s of spans) {
-      if (kindOf(s.name || "", s.attributes) !== "api") continue;
-      if ((s.attributes || {})["hermes.query_source"] === "auxiliary") continue;
-      const v = attrNum(s.attributes || {}, ...keys);
+    for (const s2 of spans) {
+      if (kindOf(s2.name || "", s2.attributes) !== "api") continue;
+      if ((s2.attributes || {})["hermes.query_source"] === "auxiliary") continue;
+      const v = attrNum(s2.attributes || {}, ...keys);
       if (v != null) {
         sum += v;
         seen = true;
@@ -533,20 +557,20 @@
   function rollup(v) {
     return v ? v : null;
   }
-  var MCP_PING_NAME = "MCP send ping";
-  function isMcpKeepalivePing(rootName, error) {
-    return rootName === MCP_PING_NAME && !error;
+  var MCP_TRAFFIC_NAMES = ["MCP send ping", "MCP send initialize", "MCP send server/discover", "MCP send tools/list"];
+  function isMcpTraffic(rootName, error) {
+    return !error && !!rootName && MCP_TRAFFIC_NAMES.includes(rootName);
   }
   function liveTreeFromSpans(spans) {
-    const all = spans.map((s) => ({
-      spanId: s.span_id,
-      parentSpanId: s.parent_span_id || null,
-      name: s.name,
-      startNs: s.start_time_unix_nano || 0,
-      endNs: s.end_time_unix_nano || s.start_time_unix_nano || 0,
-      durationMs: s.duration_ms || 0,
-      status: s.status === "ERROR" ? { code: 2 } : null,
-      _attrs: s.attributes || {},
+    const all = spans.map((s2) => ({
+      spanId: s2.span_id,
+      parentSpanId: s2.parent_span_id || null,
+      name: s2.name,
+      startNs: s2.start_time_unix_nano || 0,
+      endNs: s2.end_time_unix_nano || s2.start_time_unix_nano || 0,
+      durationMs: s2.duration_ms || 0,
+      status: s2.status === "ERROR" ? { code: 2 } : null,
+      _attrs: s2.attributes || {},
       children: []
     }));
     return linkTree(all);
@@ -610,12 +634,12 @@
     else if (typeof toolsRaw === "string" && toolsRaw.trim()) {
       try {
         const parsed = JSON.parse(toolsRaw);
-        tools = Array.isArray(parsed) ? parsed.map(String) : toolsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+        tools = Array.isArray(parsed) ? parsed.map(String) : toolsRaw.split(",").map((s2) => s2.trim()).filter(Boolean);
       } catch {
-        tools = toolsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+        tools = toolsRaw.split(",").map((s2) => s2.trim()).filter(Boolean);
       }
     }
-    const firstCall = a["gen_ai.request.model"] || a["llm.model_name"] ? null : spans.find((s) => kindOf(s.name || "", s.attributes) === "api" && firstAttr(s.attributes || {}, MODEL_KEYS));
+    const firstCall = a["gen_ai.request.model"] || a["llm.model_name"] ? null : spans.find((s2) => kindOf(s2.name || "", s2.attributes) === "api" && firstAttr(s2.attributes || {}, MODEL_KEYS));
     const requestModel = a["gen_ai.request.model"] || a["llm.model_name"] || (firstCall ? String(firstAttr(firstCall.attributes, MODEL_KEYS)) : null);
     const responseModel = a["gen_ai.response.model"] || null;
     return {
@@ -633,20 +657,21 @@
       finalStatus: a["hermes.turn.final_status"] || null,
       session: a["hermes.session_id"] || a["session.id"] || a["session_id"] || null,
       turn: num("hermes.turn.number"),
-      platform: a["hermes.platform"] || null
+      platform: a["hermes.platform"] || null,
+      images: num("hermes.turn.image_count")
     };
   }
   function topLevelSubagents(spans) {
-    const subs = spans.filter((s) => kindOf(s.name || "", s.attributes) === "subagent");
+    const subs = spans.filter((s2) => kindOf(s2.name || "", s2.attributes) === "subagent");
     const children = new Set(
-      subs.map((s) => {
+      subs.map((s2) => {
         var _a;
-        return (_a = s.attributes) == null ? void 0 : _a["hermes.subagent.child_session_id"];
+        return (_a = s2.attributes) == null ? void 0 : _a["hermes.subagent.child_session_id"];
       }).filter((v) => v != null && v !== "").map(String)
     );
-    return subs.filter((s) => {
+    return subs.filter((s2) => {
       var _a, _b;
-      return !children.has(String((_b = (_a = s.attributes) == null ? void 0 : _a["hermes.subagent.parent_session_id"]) != null ? _b : ""));
+      return !children.has(String((_b = (_a = s2.attributes) == null ? void 0 : _a["hermes.subagent.parent_session_id"]) != null ? _b : ""));
     });
   }
   var SUBAGENT_ERROR_STATUSES = /* @__PURE__ */ new Set(["error", "errored", "failed", "failure", "cancelled", "canceled", "timeout", "timed_out", "stalled"]);
@@ -667,8 +692,8 @@
       cost: f.cost,
       error: false
     };
-    const subs = top.map((s) => {
-      const a = s.attributes || {};
+    const subs = top.map((s2) => {
+      const a = s2.attributes || {};
       const role = a["hermes.subagent.role"] || a["gen_ai.agent.name"] || "";
       return {
         label: role ? String(role) : "subagent",
@@ -697,7 +722,7 @@
     const toks = base2.split("_");
     const out = [];
     for (let i = 0; i < toks.length; ) {
-      const seg = UNDERSCORE_SEGMENTS.find((s) => toks.slice(i, i + s.split("_").length).join("_") === s);
+      const seg = UNDERSCORE_SEGMENTS.find((s2) => toks.slice(i, i + s2.split("_").length).join("_") === s2);
       out.push(seg || toks[i]);
       i += seg ? seg.split("_").length : 1;
     }
@@ -768,9 +793,9 @@
       const one = { startNs: lo, total: 0, errors: 0, warns: 0 };
       for (const r of rows) {
         one.total += 1;
-        const s = severityOf(r.level);
-        if (s === "ERROR") one.errors += 1;
-        else if (s === "WARN") one.warns += 1;
+        const s2 = severityOf(r.level);
+        if (s2 === "ERROR") one.errors += 1;
+        else if (s2 === "WARN") one.warns += 1;
       }
       return [one];
     }
@@ -783,9 +808,9 @@
       if (i >= n) i = n - 1;
       if (i < 0) i = 0;
       out[i].total += 1;
-      const s = severityOf(r.level);
-      if (s === "ERROR") out[i].errors += 1;
-      else if (s === "WARN") out[i].warns += 1;
+      const s2 = severityOf(r.level);
+      if (s2 === "ERROR") out[i].errors += 1;
+      else if (s2 === "WARN") out[i].warns += 1;
     }
     return out;
   }
@@ -902,9 +927,10 @@
   function lookbackLabel(hours) {
     const l = LOOKBACKS.find((x) => x.hours === hours);
     if (l) return l.label;
-    if (hours < 1) return `${Math.round(hours * 60)}m`;
-    if (hours % 24 === 0) return `${hours / 24}d`;
-    return `${hours}h`;
+    const round = (n) => String(Math.round(n * 100) / 100);
+    if (hours < 1) return `${round(hours * 60)}m`;
+    if (hours >= 24 && hours % 24 === 0) return `${hours / 24}d`;
+    return `${round(hours)}h`;
   }
   var KINDS = ["agent", "cron", "subagent", "tool", "llm", "api", "approval", "human_input", "skill", "session", "other"];
   var firstName = (kind) => {
@@ -1112,16 +1138,23 @@
     { label: "30d", hours: 720, bucket: 3600 * 12 }
   ];
   var AGGS = ["sum", "count", "avg", "max", "last"];
+  var RANGE_GROUPS = [
+    { label: "Minutes", hours: [5 / 60, 0.25, 0.5] },
+    { label: "Hours", hours: [1, 3, 6, 12, 24] },
+    { label: "Days", hours: [48, 72, 168, 336, 720, 2160] }
+  ];
+  var RANGE_STEPS = RANGE_GROUPS.flatMap((g) => g.hours);
+  var MIN_RANGE_HOURS = 1 / 60;
   function explorerFromNav(nav) {
     const range = RANGES.find((r) => String(r.hours) === nav.range) || RANGES[1];
     return { range, instrument: nav.inst || "", groupBy: nav.group || "", agg: nav.agg && AGGS.includes(nav.agg) ? nav.agg : "sum" };
   }
-  function navFromExplorer(s) {
+  function navFromExplorer(s2) {
     return {
-      range: s.range.hours !== RANGES[1].hours ? String(s.range.hours) : "",
-      inst: s.instrument,
-      group: s.groupBy,
-      agg: s.agg !== "sum" ? s.agg : ""
+      range: s2.range.hours !== RANGES[1].hours ? String(s2.range.hours) : "",
+      inst: s2.instrument,
+      group: s2.groupBy,
+      agg: s2.agg !== "sum" ? s2.agg : ""
     };
   }
 
@@ -1184,6 +1217,10 @@
       },
       /** One live trace: `{trace, spans}`. */
       liveTrace: (traceId) => api2(`/local/traces/${encodeURIComponent(traceId)}`),
+      /** Every span running at this moment: `{live, open, now_ns}` (the theater's list of running turns). */
+      localNow: () => api2("/local/now"),
+      /** One trace as it runs: what finished after `since`, what is running, and the cursor for the next call. */
+      theater: (traceId, since) => api2(`/local/theater/${encodeURIComponent(traceId)}`, { since }),
       /** Session aggregates from the local store: `{sessions, has_more}`. */
       liveSessions: (lookbackHours, limit) => api2("/local/sessions", { lookback_hours: lookbackHours, limit }),
       // ── backend adapters ──────────────────────────────────────────────────
@@ -1337,7 +1374,7 @@
     if (!(max > 0)) return [0];
     const raw = max / n;
     const pow = Math.pow(10, Math.floor(Math.log10(raw)));
-    const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) || raw;
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s2) => s2 >= raw) || raw;
     const out = [];
     for (let v = 0; ; v += step) {
       out.push(Number(v.toFixed(10)));
@@ -1367,7 +1404,7 @@
   }
   function yScale(series) {
     let raw = 0;
-    for (const s of series) for (const v of s) if (v != null && v > raw) raw = v;
+    for (const s2 of series) for (const v of s2) if (v != null && v > raw) raw = v;
     const ticks = yTicks(raw);
     return { ticks, max: Math.max(ticks[ticks.length - 1] || 0, raw) || 1 };
   }
@@ -1636,8 +1673,8 @@
     var _a;
     const [hover, setHover] = useState(null);
     const box = useRef(null);
-    const n = Math.max(1, ...series.map((s) => s.points.length));
-    const { ticks, max } = yScale(series.map((s) => s.points));
+    const n = Math.max(1, ...series.map((s2) => s2.points.length));
+    const { ticks, max } = yScale(series.map((s2) => s2.points));
     const fmtY = fmt || fmtAxis;
     const W = 100;
     const PAD = 3;
@@ -1656,12 +1693,12 @@
         preserveAspectRatio: "none",
         style: { width: "100%", height },
         role: "img",
-        "aria-label": `${series.map((s) => s.label).join(", ")} over time`
+        "aria-label": `${series.map((s2) => s2.label).join(", ")} over time`
       },
       ticks.map((t) => /* @__PURE__ */ React.createElement("line", { key: t, x1: 0, x2: W, y1: y(t), y2: y(t), stroke: "var(--color-border)", strokeWidth: 0.3, vectorEffect: "non-scaling-stroke" })),
-      series.map((s) => /* @__PURE__ */ React.createElement("path", { key: s.label, d: linePath(s.points, x, y), fill: "none", stroke: s.color, strokeWidth: 1.2, vectorEffect: "non-scaling-stroke" })),
+      series.map((s2) => /* @__PURE__ */ React.createElement("path", { key: s2.label, d: linePath(s2.points, x, y), fill: "none", stroke: s2.color, strokeWidth: 1.2, vectorEffect: "non-scaling-stroke" })),
       series.map(
-        (s) => isolatedPoints(s.points).map((i) => /* @__PURE__ */ React.createElement("circle", { key: `${s.label}-${i}`, cx: x(i), cy: y(s.points[i]), r: 1.2, fill: s.color }))
+        (s2) => isolatedPoints(s2.points).map((i) => /* @__PURE__ */ React.createElement("circle", { key: `${s2.label}-${i}`, cx: x(i), cy: y(s2.points[i]), r: 1.2, fill: s2.color }))
       ),
       hover != null ? /* @__PURE__ */ React.createElement(
         "line",
@@ -1677,9 +1714,9 @@
         }
       ) : null,
       hover != null ? series.map(
-        (s) => s.points[hover] != null ? /* @__PURE__ */ React.createElement("circle", { key: s.label, cx: x(hover), cy: y(s.points[hover]), r: 1.4, fill: s.color }) : null
+        (s2) => s2.points[hover] != null ? /* @__PURE__ */ React.createElement("circle", { key: s2.label, cx: x(hover), cy: y(s2.points[hover]), r: 1.4, fill: s2.color }) : null
       ) : null
-    ), hover != null ? /* @__PURE__ */ React.createElement("div", { className: "otel-chart-tip", style: { left: `${hover / Math.max(1, n - 1) * 100}%` } }, /* @__PURE__ */ React.createElement("div", { className: "text-muted-foreground" }, (_a = bucketLabels == null ? void 0 : bucketLabels[hover]) != null ? _a : `bucket ${hover + 1}`), series.map((s) => /* @__PURE__ */ React.createElement("div", { key: s.label, className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "otel-w-2 inline-block h-2 rounded-full", style: { background: s.color } }), /* @__PURE__ */ React.createElement("span", { className: "truncate" }, s.label), /* @__PURE__ */ React.createElement("span", { className: "ml-auto tabular-nums" }, s.points[hover] == null ? "no data" : fmtY(s.points[hover]))))) : null), /* @__PURE__ */ React.createElement("div", { className: "otel-chart-x" }, labels && labels.length ? labels.map((l, i) => /* @__PURE__ */ React.createElement("span", { key: i }, l)) : null), /* @__PURE__ */ React.createElement("div", { className: "mt-1 flex flex-wrap items-center gap-3" }, series.map((s) => /* @__PURE__ */ React.createElement("span", { key: s.label, className: "inline-flex items-center gap-1.5 text-[11px] text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", { className: "otel-w-2 inline-block h-2 rounded-full", style: { background: s.color } }), s.label))));
+    ), hover != null ? /* @__PURE__ */ React.createElement("div", { className: "otel-chart-tip", style: { left: `${hover / Math.max(1, n - 1) * 100}%` } }, /* @__PURE__ */ React.createElement("div", { className: "text-muted-foreground" }, (_a = bucketLabels == null ? void 0 : bucketLabels[hover]) != null ? _a : `bucket ${hover + 1}`), series.map((s2) => /* @__PURE__ */ React.createElement("div", { key: s2.label, className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "otel-w-2 inline-block h-2 rounded-full", style: { background: s2.color } }), /* @__PURE__ */ React.createElement("span", { className: "truncate" }, s2.label), /* @__PURE__ */ React.createElement("span", { className: "ml-auto tabular-nums" }, s2.points[hover] == null ? "no data" : fmtY(s2.points[hover]))))) : null), /* @__PURE__ */ React.createElement("div", { className: "otel-chart-x" }, labels && labels.length ? labels.map((l, i) => /* @__PURE__ */ React.createElement("span", { key: i }, l)) : null), /* @__PURE__ */ React.createElement("div", { className: "mt-1 flex flex-wrap items-center gap-3" }, series.map((s2) => /* @__PURE__ */ React.createElement("span", { key: s2.label, className: "inline-flex items-center gap-1.5 text-[11px] text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", { className: "otel-w-2 inline-block h-2 rounded-full", style: { background: s2.color } }), s2.label))));
   }
   function Pager({
     page,
@@ -1725,6 +1762,956 @@
   }) {
     const id = useRef(`otel-sw-${Math.random().toString(36).slice(2, 8)}`);
     return /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1.5 text-[11px] text-muted-foreground", title }, Switch ? /* @__PURE__ */ React.createElement(Switch, { checked, onCheckedChange: onChange, id: id.current }) : /* @__PURE__ */ React.createElement("input", { id: id.current, type: "checkbox", checked, onChange: (e) => onChange(e.target.checked) }), /* @__PURE__ */ React.createElement("label", { htmlFor: id.current, className: "cursor-pointer" }, label));
+  }
+
+  // src/core/values.ts
+  function parseJsonish(raw) {
+    if (typeof raw !== "string") return raw;
+    const t = raw.trim();
+    if (!(t.startsWith("[") || t.startsWith("{"))) return raw;
+    try {
+      return JSON.parse(t);
+    } catch {
+      return raw;
+    }
+  }
+  function parseCutJson(text) {
+    const s2 = text.trim();
+    if (!/^[[{]/.test(s2)) return null;
+    let i = 0;
+    let cut = false;
+    const BAD = new Error("not JSON");
+    const ws = () => {
+      while (i < s2.length && /\s/.test(s2[i])) i++;
+    };
+    const str = () => {
+      let j = i + 1;
+      while (j < s2.length && s2[j] !== '"') j += s2[j] === "\\" ? 2 : 1;
+      if (j >= s2.length) {
+        const body = s2.slice(i + 1).replace(/\\(u[0-9a-fA-F]{0,3})?$/, "");
+        i = s2.length;
+        cut = true;
+        try {
+          return `${JSON.parse(`"${body}"`)}\u2026`;
+        } catch {
+          return `${body}\u2026`;
+        }
+      }
+      const lit = s2.slice(i, j + 1);
+      i = j + 1;
+      try {
+        return JSON.parse(lit);
+      } catch {
+        throw BAD;
+      }
+    };
+    const val = () => {
+      ws();
+      if (i >= s2.length) {
+        cut = true;
+        return void 0;
+      }
+      const c = s2[i];
+      if (c === "{") {
+        i++;
+        const o = {};
+        for (; ; ) {
+          ws();
+          if (i >= s2.length) {
+            cut = true;
+            return o;
+          }
+          if (s2[i] === "}") {
+            i++;
+            return o;
+          }
+          if (s2[i] === ",") {
+            i++;
+            continue;
+          }
+          if (s2[i] !== '"') throw BAD;
+          const k = str();
+          ws();
+          if (i >= s2.length) {
+            cut = true;
+            return o;
+          }
+          if (s2[i] !== ":") throw BAD;
+          i++;
+          const v = val();
+          if (v !== void 0) o[k] = v;
+        }
+      }
+      if (c === "[") {
+        i++;
+        const a = [];
+        for (; ; ) {
+          ws();
+          if (i >= s2.length) {
+            cut = true;
+            return a;
+          }
+          if (s2[i] === "]") {
+            i++;
+            return a;
+          }
+          if (s2[i] === ",") {
+            i++;
+            continue;
+          }
+          const v = val();
+          if (v !== void 0) a.push(v);
+        }
+      }
+      if (c === '"') return str();
+      const m = /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?![\w.])/.exec(s2.slice(i, i + 64));
+      if (m) {
+        i += m[0].length;
+        return JSON.parse(m[0]);
+      }
+      if (/^[-+.\w]*$/.test(s2.slice(i))) {
+        i = s2.length;
+        cut = true;
+        return void 0;
+      }
+      throw BAD;
+    };
+    try {
+      const value2 = val();
+      ws();
+      if (i < s2.length || !value2 || typeof value2 !== "object") return null;
+      return { value: value2, cut };
+    } catch {
+      return null;
+    }
+  }
+  function parseLoose(raw) {
+    var _a, _b;
+    const v = parseJsonish(raw);
+    if (typeof v !== "string") return v;
+    return (_b = (_a = parseCutJson(v)) == null ? void 0 : _a.value) != null ? _b : v;
+  }
+  function isCutJson(raw) {
+    return typeof raw === "string" && typeof parseJsonish(raw) === "string" && !!parseCutJson(raw);
+  }
+  function parsePyRepr(raw) {
+    if (typeof raw !== "string") return raw;
+    const t = raw.trim();
+    if (!(t.startsWith("[") && t.endsWith("]") || t.startsWith("{") && t.endsWith("}"))) return raw;
+    if (!t.includes("'")) return raw;
+    try {
+      return JSON.parse(
+        t.replace(/'/g, '"').replace(/\bTrue\b/g, "true").replace(/\bFalse\b/g, "false").replace(/\bNone\b/g, "null")
+      );
+    } catch {
+      return raw;
+    }
+  }
+  function toolCallOf(tc) {
+    var _a, _b, _c, _d, _e;
+    if (!tc || typeof tc !== "object") return null;
+    const fn = tc.function && typeof tc.function === "object" ? tc.function : tc;
+    const name = (_a = fn.name) != null ? _a : tc.name;
+    if (typeof name !== "string" || !name) return null;
+    let args = (_e = (_d = (_c = (_b = fn.arguments) != null ? _b : tc.arguments) != null ? _c : tc.args) != null ? _d : tc.input) != null ? _e : null;
+    if (typeof args === "string") args = parseJsonish(args);
+    return { id: tc.id != null ? String(tc.id) : null, name, args };
+  }
+  function parseToolCalls(raw) {
+    const v = parseJsonish(raw);
+    if (!Array.isArray(v) || !v.length) return null;
+    const calls = v.map(toolCallOf);
+    return calls.every((c) => c !== null) ? calls : null;
+  }
+  function imageSrc(p) {
+    var _a;
+    if (!p || typeof p !== "object") return null;
+    let src = null;
+    if (p.type === "uri" && p.modality === "image") src = p.uri;
+    else if (p.type === "image_url" || p.type === "input_image") src = typeof p.image_url === "string" ? p.image_url : (_a = p.image_url) == null ? void 0 : _a.url;
+    else if (p.type === "image" && p.source) src = p.source.data ? `data:${p.source.media_type || "image/png"};base64,${p.source.data}` : p.source.url;
+    return typeof src === "string" && src ? src : null;
+  }
+  function imageView(src) {
+    const m = /^data:image\/([a-z0-9.+*-]+);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(src);
+    if (m) {
+      const bytes = Math.floor(m[2].length * 3 / 4);
+      const size = bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+      return { src, note: `${m[1] === "*" ? "" : `${m[1].replace(/\+.*/, "").toUpperCase()} `}image, ${size}` };
+    }
+    return src.startsWith("data:") ? { src: null, note: "An image, not recorded in full" } : { src: null, note: `Image at ${src}` };
+  }
+  function partsOfContent(c) {
+    if (c == null || c === "") return [];
+    if (typeof c === "string") return [{ type: "text", text: c }];
+    if (Array.isArray(c)) {
+      const out = [];
+      for (const p of c) {
+        if (typeof p === "string") out.push({ type: "text", text: p });
+        else if (p && typeof p === "object" && typeof p.text === "string") out.push({ type: "text", text: p.text });
+        else if (p && typeof p === "object" && (p.type === "text" || p.type === "reasoning") && typeof p.content === "string")
+          out.push({ type: "text", text: p.content });
+        else if (p && typeof p === "object" && p.type === "tool_call_response")
+          out.push({ type: "text", text: typeof p.response === "string" ? p.response : JSON.stringify(p.response) });
+        else if (p && typeof p === "object" && (p.type === "tool_use" || p.type === "tool_call")) {
+          const tc = toolCallOf(p);
+          if (tc) out.push({ type: "tool_call", ...tc });
+        } else if (imageSrc(p)) out.push({ type: "image", src: imageSrc(p) });
+        else out.push({ type: "other", label: p && p.type || "part", value: p });
+      }
+      return out;
+    }
+    return [{ type: "other", label: "content", value: c }];
+  }
+  function parseChat(raw) {
+    var _a, _b, _c, _d;
+    const v = parseJsonish(raw);
+    const list2 = Array.isArray(v) ? v : v && typeof v === "object" && (v.role || v["message.role"]) ? [v] : null;
+    if (!list2 || !list2.length) return null;
+    const out = [];
+    for (const m of list2) {
+      if (!m || typeof m !== "object") return null;
+      const role = (_a = m.role) != null ? _a : m["message.role"];
+      if (typeof role !== "string") return null;
+      const parts2 = partsOfContent((_c = (_b = m.content) != null ? _b : m["message.content"]) != null ? _c : m.parts);
+      const response = Array.isArray(m.parts) ? m.parts.find((p) => p && p.type === "tool_call_response") : null;
+      const tcs = (_d = m.tool_calls) != null ? _d : m["message.tool_calls"];
+      if (Array.isArray(tcs)) {
+        for (const tc of tcs) {
+          const call2 = toolCallOf(tc);
+          if (call2) parts2.push({ type: "tool_call", ...call2 });
+        }
+      }
+      out.push({
+        role,
+        parts: parts2,
+        toolCallId: m.tool_call_id != null ? String(m.tool_call_id) : response && response.id != null ? String(response.id) : null,
+        name: typeof m.name === "string" ? m.name : null
+      });
+    }
+    return out;
+  }
+  var MD_CUES = /(^|\n)(#{1,6} |\s*[-*] |\s*\d+\. |```|> )|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)/;
+  function looksLikeCode(text) {
+    const t = text.trim();
+    return /^[[{]/.test(t) || /\\n.*\\n/.test(t);
+  }
+  function looksLikeMarkdown(text) {
+    return typeof text === "string" && text.length > 0 && MD_CUES.test(text);
+  }
+  var COMMAND_KEYS = /* @__PURE__ */ new Set(["hermes.tool.command", "hermes.approval.command", "hermes.turn.tool_commands"]);
+  var PATH_KEYS = /* @__PURE__ */ new Set(["hermes.skill.path", "hermes.tool.target", "hermes.turn.tool_targets", "code.file.path"]);
+  var ID_KEYS = /* @__PURE__ */ new Set([
+    "hermes.session_id",
+    "session.id",
+    "session_id",
+    "gen_ai.conversation.id",
+    "wandb.thread_id",
+    "gen_ai.tool.call.id",
+    "gen_ai.response.id",
+    "hermes.session.previous_id",
+    "hermes.subagent.child_session_id",
+    "hermes.subagent.child_id",
+    "hermes.subagent.parent_session_id",
+    "hermes.subagent.parent_turn_id",
+    "hermes.subagent.parent_id",
+    "hermes.cron.job_id",
+    "correlation.id"
+  ]);
+  var PROSE_KEYS = /* @__PURE__ */ new Set([
+    "gen_ai.system_instructions",
+    "hermes.subagent.goal",
+    "hermes.subagent.summary",
+    "hermes.approval.description",
+    "llm.output.content",
+    "error.message"
+  ]);
+  var LIST_KEYS = {
+    "hermes.turn.tools": ",",
+    "hermes.turn.tool_outcomes": ",",
+    "hermes.turn.tool_targets": "|",
+    "hermes.turn.skills": ",",
+    "hermes.turn.tool_commands": "|",
+    "hermes.approval.pattern_keys": ",",
+    "gen_ai.request.stop_sequences": ","
+  };
+  function splitList(key, value2) {
+    if (typeof value2 !== "string") return Array.isArray(value2) ? value2.map(String) : null;
+    const sep = LIST_KEYS[key];
+    const py = parsePyRepr(value2);
+    if (Array.isArray(py)) return py.map(String);
+    if (!sep) return null;
+    return value2.split(sep).map((s2) => s2.trim()).filter(Boolean);
+  }
+  function textParts(raw) {
+    const v = parseJsonish(raw);
+    if (!Array.isArray(v) || !v.length) return null;
+    if (!v.every((p) => p && typeof p === "object" && p.type === "text" && typeof p.content === "string")) return null;
+    return v.map((p) => p.content).join("\n\n");
+  }
+  function classify(key, raw) {
+    if (raw == null || raw === "") return { kind: "empty", value: raw, text: "" };
+    const text = typeof raw === "string" ? raw : JSON.stringify(raw);
+    const k = key.toLowerCase();
+    if (typeof raw === "boolean" || /^(true|false)$/i.test(text.trim())) {
+      return { kind: "bool", value: /^true$/i.test(text.trim()) || raw === true, text };
+    }
+    if (COMMAND_KEYS.has(key) && key !== "hermes.turn.tool_commands") return { kind: "command", value: text, text };
+    const list2 = splitList(key, raw);
+    const isRepr = typeof raw === "string" && Array.isArray(parsePyRepr(raw));
+    if (list2 && (list2.length > 1 || key in LIST_KEYS || isRepr)) return { kind: "list", value: list2, text };
+    if (ID_KEYS.has(key)) return { kind: "id", value: text, text };
+    if (PATH_KEYS.has(key)) return { kind: "path", value: text, text };
+    if (/^https?:\/\/\S+$/.test(text.trim())) return { kind: "url", value: text.trim(), text };
+    const num = typeof raw === "number" ? raw : /^-?\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : null;
+    if (num != null && Number.isFinite(num)) {
+      if (/(_ms|\.ms|duration_ms|latency_ms)$/.test(k)) return { kind: "duration", value: num, text };
+      if (/duration_s$/.test(k)) return { kind: "duration", value: num * 1e3, text };
+      return { kind: "count", value: num, text };
+    }
+    const instructions = textParts(raw);
+    if (instructions != null) return { kind: "markdown", value: instructions, text };
+    const chat = parseChat(raw);
+    if (chat) return { kind: "messages", value: chat, text };
+    const calls = parseToolCalls(raw);
+    if (calls) return { kind: "tool_calls", value: calls, text };
+    const parsed = parseLoose(raw);
+    if (parsed && typeof parsed === "object") return { kind: "json", value: parsed, text };
+    if (looksLikeCode(text)) return { kind: "code", value: text, text };
+    if (PROSE_KEYS.has(key) || looksLikeMarkdown(text)) return { kind: "markdown", value: text, text };
+    return { kind: "text", value: text, text };
+  }
+  function pretty(raw) {
+    if (raw == null) return "";
+    const v = parseLoose(raw);
+    return typeof v === "string" ? v : JSON.stringify(v, null, 2);
+  }
+  function fmtCount(n) {
+    return Number.isInteger(n) ? n.toLocaleString("en-US") : String(n);
+  }
+  function splitToolResult(raw) {
+    var _a, _b, _c, _d;
+    const v = parseLoose(raw);
+    if (!v || typeof v !== "object" || Array.isArray(v)) return { output: typeof v === "string" ? v : null, rest: null, error: null };
+    const out = (_d = (_c = (_b = (_a = v.output) != null ? _a : v.result) != null ? _b : v.content) != null ? _c : v.stdout) != null ? _d : null;
+    const rest = {};
+    for (const [k, val] of Object.entries(v)) {
+      if (k === "output" || k === "result" || k === "content" || k === "stdout") continue;
+      rest[k] = val;
+    }
+    const err = typeof v.error === "string" ? v.error : v.success === false ? "failed" : null;
+    return {
+      output: typeof out === "string" ? out : out == null ? null : JSON.stringify(out, null, 2),
+      rest: Object.keys(rest).length ? rest : null,
+      error: err
+    };
+  }
+  function turnTools(a) {
+    return {
+      tools: splitList("hermes.turn.tools", a["hermes.turn.tools"]) || [],
+      outcomes: splitList("hermes.turn.tool_outcomes", a["hermes.turn.tool_outcomes"]) || [],
+      commands: splitList("hermes.turn.tool_commands", a["hermes.turn.tool_commands"]) || [],
+      targets: splitList("hermes.turn.tool_targets", a["hermes.turn.tool_targets"]) || []
+    };
+  }
+  var CLAMP_CHARS = 1600;
+  var HUGE_CHARS = 2e5;
+  var SYSTEM_CLAMP_CHARS = 400;
+  function isRich(kind) {
+    return kind === "messages" || kind === "tool_calls" || kind === "json" || kind === "markdown";
+  }
+  function isBadStatus(value2) {
+    return /error|fail|denied|timed?_?out|cancel/.test(String(value2).toLowerCase());
+  }
+  var ROLE_LABEL = { system: "system", user: "user", assistant: "assistant", tool: "tool result", developer: "developer" };
+  function roleLabel(role) {
+    return ROLE_LABEL[role] || role;
+  }
+  function messageText(m) {
+    return m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+  }
+  function messageTextView(role, text) {
+    if (role === "tool") return "tool_result";
+    return looksLikeMarkdown(text) || role === "assistant" ? "markdown" : "prose";
+  }
+  function toolResultView(raw) {
+    const v = parseLoose(raw);
+    if (Array.isArray(v)) return { t: "list", value: v };
+    if (v && typeof v === "object") {
+      const { output, rest } = splitToolResult(raw);
+      return { t: "fields", output, markdown: output != null && looksLikeMarkdown(output), rest };
+    }
+    const text = String(v != null ? v : "");
+    return { t: "text", text, markdown: looksLikeMarkdown(text) && !looksLikeCode(text) };
+  }
+  var MODE_KEY = "hermes_otel.attr_view";
+  function readViewMode() {
+    try {
+      return localStorage.getItem(MODE_KEY) === "raw" ? "raw" : "structured";
+    } catch {
+      return "structured";
+    }
+  }
+  function writeViewMode(m) {
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+    }
+  }
+  var NUMBERED_LINE = /^\s*(\d+)\|(.*)$/;
+  function textView(text) {
+    const t = text.trim();
+    if (/^https?:\/\/\S+$/.test(t)) return { t: "url" };
+    const parsed = parseJsonish(text);
+    if (parsed && typeof parsed === "object") return { t: "json", value: parsed };
+    const lines = text.split("\n");
+    if (/^(--- |diff --git )/.test(t) && /\n\+\+\+ /.test(t) && /\n@@ /.test(t)) {
+      return {
+        t: "diff",
+        lines: lines.map((l) => {
+          const sign = /^(---|\+\+\+|diff --git|index )/.test(l) ? "h" : l.startsWith("@@") ? "@" : l.startsWith("+") ? "+" : l.startsWith("-") ? "-" : " ";
+          return { sign, text: l };
+        })
+      };
+    }
+    const filled = lines.filter((l) => l.trim());
+    if (filled.length >= 2 && filled.every((l) => NUMBERED_LINE.test(l))) {
+      return {
+        t: "numbered",
+        lines: lines.filter((l, i) => l.trim() || i < lines.length - 1).map((l) => {
+          const m = NUMBERED_LINE.exec(l);
+          return m ? { n: m[1], text: m[2] } : { n: "", text: l };
+        })
+      };
+    }
+    if (looksLikeMarkdown(text) && !looksLikeCode(text)) return { t: "markdown" };
+    return { t: "text", block: text.length > 120 || text.includes("\n") };
+  }
+
+  // src/core/activity.ts
+  var s = (v) => typeof v === "string" && v.trim() ? v : null;
+  var list = (v) => Array.isArray(v) ? v : [];
+  var count = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+  var firstLine = (t) => t.trim().split("\n")[0].trim();
+  var ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/g;
+  var stripAnsi = (t) => t.replace(ANSI, "");
+  function shortPath(path) {
+    const parts2 = path.replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean);
+    return parts2.length <= 2 ? path : parts2.slice(-2).join("/");
+  }
+  function hostOf(url) {
+    try {
+      return new URL(url).host.replace(/^www\./, "");
+    } catch {
+      return url;
+    }
+  }
+  function shortenPaths(text) {
+    return text.replace(/(^|[\s"'=(:])((?:~|[A-Za-z]:)?(?:[\\/][\w.@+-]+){4,})/g, (_m, before, path) => `${before}\u2026/${shortPath(path)}`);
+  }
+  function shortCommand(command) {
+    const bare = command.trim().replace(/^cd\s+("[^"]*"|'[^']*'|\S+)\s*(&&|;)\s*/, "");
+    return shortenPaths(firstLine(bare || command)) + (bare.trim().includes("\n") ? " \u2026" : "");
+  }
+  function diffScreen(text, path) {
+    const view = textView(text);
+    let lines;
+    if (view.t === "diff") lines = view.lines.filter((l) => l.sign !== "h");
+    else {
+      lines = text.split("\n").map((l) => ({ sign: l.startsWith("@@") ? "@" : l.startsWith("+") ? "+" : l.startsWith("-") ? "-" : " ", text: l }));
+      lines = lines.filter((l) => !/^\*\*\* |^(---|\+\+\+) /.test(l.text));
+    }
+    while (lines.length && !lines[lines.length - 1].text.trim()) lines.pop();
+    const added = lines.filter((l) => l.sign === "+").length;
+    const removed = lines.filter((l) => l.sign === "-").length;
+    return added || removed ? { t: "diff", path, lines, added, removed } : null;
+  }
+  function editScreen(path, before, after) {
+    if (before != null && after != null) {
+      const a = before.split("\n");
+      const b = after.split("\n");
+      let head = 0;
+      while (head < Math.min(a.length, b.length) && a[head] === b[head]) head++;
+      let tail = 0;
+      while (tail < Math.min(a.length, b.length) - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+      const as = (sign, lines2) => lines2.map((l) => ({ sign, text: sign + l }));
+      const minus = as("-", a.slice(head, a.length - tail));
+      const plus = as("+", b.slice(head, b.length - tail));
+      if (!minus.length && !plus.length) return null;
+      return {
+        t: "diff",
+        path,
+        lines: [...as(" ", a.slice(0, head)), ...minus, ...plus, ...as(" ", a.slice(a.length - tail))],
+        added: plus.length,
+        removed: minus.length
+      };
+    }
+    const side = (sign, text) => text == null ? [] : text.split("\n").map((l) => ({ sign, text: sign + l }));
+    const lines = [...side("-", before), ...side("+", after)];
+    if (!lines.length) return null;
+    return { t: "diff", path, lines, added: side("+", after).length, removed: side("-", before).length };
+  }
+  function codeScreen(text, path) {
+    const view = textView(text);
+    if (view.t === "numbered") return { t: "code", path, lines: view.lines };
+    return {
+      t: "code",
+      path,
+      lines: text.replace(/\n$/, "").split("\n").map((l, i) => ({ n: String(i + 1), text: l }))
+    };
+  }
+  function checks(v) {
+    return list(v).map((i) => {
+      var _a, _b, _c, _d;
+      return { text: (_c = (_b = (_a = s(i == null ? void 0 : i.content)) != null ? _a : s(i == null ? void 0 : i.text)) != null ? _b : s(i == null ? void 0 : i.title)) != null ? _c : "", state: (_d = i == null ? void 0 : i.status) != null ? _d : "pending" };
+    }).filter((i) => i.text);
+  }
+  var pathOf = (a) => {
+    var _a, _b;
+    return (_b = (_a = s(a.path)) != null ? _a : s(a.file_path)) != null ? _b : s(a.filename);
+  };
+  var isMap = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  var READERS = {
+    terminal(a, r, text) {
+      var _a, _b, _c, _d;
+      const command = (_b = (_a = s(a.command)) != null ? _a : s(a.cmd)) != null ? _b : "";
+      const exit = typeof (r == null ? void 0 : r.exit_code) === "number" ? r.exit_code : null;
+      const output = (_d = (_c = s(r == null ? void 0 : r.output)) != null ? _c : s(r == null ? void 0 : r.stdout)) != null ? _d : text;
+      return {
+        doing: "Running",
+        did: "Ran",
+        object: shortCommand(command) || null,
+        mono: true,
+        outcome: exit == null ? null : exit === 0 ? "exit 0" : `exit ${exit}`,
+        bad: exit != null && exit !== 0,
+        screen: { t: "terminal", command: command.trim(), output: output == null ? r ? "" : null : stripAnsi(output).replace(/\s+$/, ""), exit }
+      };
+    },
+    execute_code(a, r, text) {
+      var _a, _b, _c;
+      const code = (_a = s(a.code)) != null ? _a : "";
+      const output = (_c = (_b = s(r == null ? void 0 : r.output)) != null ? _b : s(r == null ? void 0 : r.stdout)) != null ? _c : text;
+      return {
+        doing: "Running",
+        did: "Ran",
+        object: "Python code",
+        screen: output != null ? { t: "terminal", command: code.trim(), output: stripAnsi(output).replace(/\s+$/, ""), exit: null } : code ? codeScreen(code, null) : null
+      };
+    },
+    process_manage(a, r) {
+      var _a, _b, _c, _d;
+      const action = (_a = s(a.action)) != null ? _a : "check";
+      const output = (_b = s(r == null ? void 0 : r.output)) != null ? _b : s(r == null ? void 0 : r.output_preview);
+      const words = {
+        wait: ["Waiting for", "Waited for"],
+        poll: ["Checking", "Checked"],
+        log: ["Reading the log of", "Read the log of"],
+        kill: ["Stopping", "Stopped"],
+        write: ["Typing into", "Typed into"],
+        submit: ["Typing into", "Typed into"],
+        list: ["Listing", "Listed"]
+      };
+      const [doing, did] = (_c = words[action]) != null ? _c : ["Checking", "Checked"];
+      return {
+        doing,
+        did,
+        object: action === "list" ? "background processes" : "a background process",
+        outcome: s(r == null ? void 0 : r.status),
+        screen: output ? {
+          t: "terminal",
+          command: (_d = s(r == null ? void 0 : r.command)) != null ? _d : "",
+          output: stripAnsi(output).replace(/\s+$/, ""),
+          exit: typeof (r == null ? void 0 : r.exit_code) === "number" ? r.exit_code : null
+        } : null
+      };
+    },
+    read_file(a, r, text) {
+      var _a;
+      const path = pathOf(a);
+      const content = (_a = s(r == null ? void 0 : r.content)) != null ? _a : text;
+      return {
+        doing: "Reading",
+        did: "Read",
+        object: path && shortPath(path),
+        mono: true,
+        outcome: typeof (r == null ? void 0 : r.total_lines) === "number" && content ? count(r.total_lines, "line") : null,
+        screen: content ? codeScreen(content, path) : null
+      };
+    },
+    write_file(a, r) {
+      const path = pathOf(a);
+      const content = s(a.content);
+      return {
+        doing: "Writing",
+        did: "Wrote",
+        object: path && shortPath(path),
+        mono: true,
+        outcome: content && r ? count(content.replace(/\n$/, "").split("\n").length, "line") : null,
+        counted: true,
+        screen: content ? codeScreen(content, path) : null
+      };
+    },
+    patch(a, r) {
+      var _a, _b;
+      const path = (_a = pathOf(a)) != null ? _a : s(list(r == null ? void 0 : r.files_modified)[0]);
+      const diff = (_b = s(r == null ? void 0 : r.diff)) != null ? _b : s(a.patch);
+      const screen = diff && diffScreen(diff, path) || editScreen(path, s(a.old_string), s(a.new_string));
+      return {
+        doing: "Editing",
+        did: "Edited",
+        object: path && shortPath(path),
+        mono: true,
+        outcome: r && (screen == null ? void 0 : screen.t) === "diff" ? `+${screen.added} \u2212${screen.removed}` : null,
+        counted: true,
+        screen
+      };
+    },
+    search_files(a, r) {
+      var _a;
+      const pattern = (_a = s(a.pattern)) != null ? _a : s(a.query);
+      const names = a.target === "files";
+      const matches = list(r == null ? void 0 : r.matches);
+      const files = list(r == null ? void 0 : r.files);
+      const items = matches.length ? matches.map((m) => {
+        var _a2, _b, _c, _d, _e, _f;
+        return {
+          title: (_d = clip((_c = (_b = (_a2 = s(m == null ? void 0 : m.content)) != null ? _a2 : s(m == null ? void 0 : m.text)) != null ? _b : s(m == null ? void 0 : m.line)) != null ? _c : "", 240)) != null ? _d : "",
+          detail: (m == null ? void 0 : m.path) ? `${shortPath(String(m.path))}${((_e = m.line_number) != null ? _e : m.line) ? `:${(_f = m.line_number) != null ? _f : m.line}` : ""}` : null,
+          url: null
+        };
+      }) : files.map((f) => {
+        var _a2;
+        return { title: shortPath(String((_a2 = f == null ? void 0 : f.path) != null ? _a2 : f)), detail: null, url: null };
+      });
+      const total = typeof (r == null ? void 0 : r.total_count) === "number" ? r.total_count : r ? items.length : null;
+      return {
+        doing: names ? "Looking for files like" : "Searching for",
+        did: names ? "Looked for files like" : "Searched for",
+        object: pattern,
+        mono: true,
+        outcome: total == null ? null : total === 0 ? "nothing found" : count(total, names ? "file" : "match", names ? "files" : "matches"),
+        counted: typeof (r == null ? void 0 : r.total_count) !== "number",
+        screen: items.length ? { t: "list", items } : null
+      };
+    },
+    web_search(a, r) {
+      var _a, _b, _c;
+      const hits = list((_c = (_b = (_a = r == null ? void 0 : r.data) == null ? void 0 : _a.web) != null ? _b : r == null ? void 0 : r.results) != null ? _c : r == null ? void 0 : r.web);
+      return {
+        doing: "Searching the web for",
+        did: "Searched the web for",
+        object: s(a.query),
+        outcome: r ? count(hits.length, "result") : null,
+        counted: true,
+        screen: hits.length ? {
+          t: "list",
+          items: hits.map((h) => {
+            var _a2, _b2, _c2, _d;
+            return {
+              title: (_c2 = clip((_b2 = (_a2 = s(h == null ? void 0 : h.title)) != null ? _a2 : s(h == null ? void 0 : h.url)) != null ? _b2 : "", 160)) != null ? _c2 : "",
+              detail: clip((_d = s(h == null ? void 0 : h.description)) != null ? _d : s(h == null ? void 0 : h.snippet), 280),
+              url: s(h == null ? void 0 : h.url)
+            };
+          })
+        } : null
+      };
+    },
+    web_extract(a, r) {
+      var _a;
+      const urls = list(a.urls).map(String);
+      const pages = list(r == null ? void 0 : r.results);
+      const only = pages.length === 1 ? s((_a = pages[0]) == null ? void 0 : _a.content) : null;
+      return {
+        doing: "Reading",
+        did: "Read",
+        object: urls.length === 1 ? hostOf(urls[0]) : urls.length ? count(urls.length, "web page") : "a web page",
+        outcome: r && pages.length > 1 ? count(pages.length, "page") : null,
+        counted: true,
+        screen: only ? { t: "prose", text: only } : pages.length || urls.length ? {
+          t: "list",
+          items: pages.length ? pages.map((p) => {
+            var _a2, _b, _c, _d;
+            return {
+              title: (_c = clip((_b = (_a2 = s(p == null ? void 0 : p.title)) != null ? _a2 : s(p == null ? void 0 : p.url)) != null ? _b : "", 160)) != null ? _c : "",
+              detail: clip((_d = s(p == null ? void 0 : p.content)) != null ? _d : s(p == null ? void 0 : p.error), 240),
+              url: s(p == null ? void 0 : p.url)
+            };
+          }) : urls.map((u) => ({ title: hostOf(u), detail: null, url: u }))
+        } : null
+      };
+    },
+    todo_list(a, r) {
+      var _a;
+      const written = Array.isArray(a.todos);
+      const items = checks((_a = r == null ? void 0 : r.todos) != null ? _a : a.todos);
+      const done = items.filter((i) => i.state === "completed").length;
+      return {
+        doing: written ? "Updating" : "Checking",
+        did: written ? "Updated" : "Checked",
+        object: "the plan",
+        outcome: items.length ? `${done} of ${items.length} done` : null,
+        counted: true,
+        screen: items.length ? { t: "checks", items } : null
+      };
+    },
+    delegate_task(a, r) {
+      const tasks = list(a.tasks).length ? list(a.tasks) : s(a.goal) ? [a] : [];
+      const results = list(r == null ? void 0 : r.results);
+      const items = tasks.map((t, i) => {
+        var _a, _b, _c, _d;
+        const done = (_a = results.find((x) => (x == null ? void 0 : x.task_index) === i)) != null ? _a : tasks.length === 1 ? results[0] : void 0;
+        return { goal: (_c = (_b = s(t == null ? void 0 : t.goal)) != null ? _b : s(t)) != null ? _c : "", status: s(done == null ? void 0 : done.status), summary: (_d = s(done == null ? void 0 : done.summary)) != null ? _d : s(done == null ? void 0 : done.error) };
+      });
+      const one = items.length === 1;
+      const object = items.length ? count(items.length, "subagent") : "a subagent";
+      if (s(r == null ? void 0 : r.error) && !results.length)
+        return { doing: "Working with", did: "Could not start", object, bad: true, screen: { t: "prose", text: s(r.error) } };
+      return {
+        doing: "Working with",
+        did: "Delegated to",
+        object,
+        outcome: results.length < items.length || !results.length ? null : results.every((x) => (x == null ? void 0 : x.status) === "completed") ? one ? "finished" : "all finished" : "not all finished",
+        bad: !!r && results.some((x) => (x == null ? void 0 : x.status) && x.status !== "completed"),
+        screen: items.length ? { t: "agents", items } : null
+      };
+    },
+    skills_list(_a, r) {
+      const skills = list(r == null ? void 0 : r.skills);
+      return {
+        doing: "Looking through",
+        did: "Looked through",
+        object: "its skills",
+        outcome: r ? count(typeof r.count === "number" ? r.count : skills.length, "skill") : null,
+        counted: typeof (r == null ? void 0 : r.count) !== "number",
+        screen: skills.length ? { t: "list", items: skills.map((k) => {
+          var _a2;
+          return { title: String((_a2 = k == null ? void 0 : k.name) != null ? _a2 : ""), detail: clip(s(k == null ? void 0 : k.description), 200), url: null };
+        }) } : null
+      };
+    },
+    skill_view(a, r) {
+      const text = s(r == null ? void 0 : r.content);
+      return {
+        doing: "Opening the skill",
+        did: "Opened the skill",
+        object: s(a.name),
+        mono: true,
+        screen: text ? { t: "prose", text: text.replace(/^---\n[\s\S]*?\n---\n/, "") } : null
+      };
+    },
+    skill_manage(a) {
+      var _a, _b, _c, _d;
+      const op = (_a = list(a.operations)[0]) != null ? _a : a;
+      const text = (_c = (_b = s(op == null ? void 0 : op.content)) != null ? _b : s(op == null ? void 0 : op.file_content)) != null ? _c : s(op == null ? void 0 : op.new_string);
+      return { doing: "Changing the skill", did: "Changed the skill", object: (_d = s(op == null ? void 0 : op.name)) != null ? _d : s(a.name), mono: true, screen: text ? { t: "prose", text } : null };
+    },
+    memory(a) {
+      const ops = list(a.operations).length ? list(a.operations) : [a];
+      const removing = ops.every((o) => (o == null ? void 0 : o.action) === "remove");
+      const items = ops.map((o) => {
+        var _a;
+        return (_a = s(o == null ? void 0 : o.content)) != null ? _a : s(o == null ? void 0 : o.old_text);
+      }).filter((t) => !!t);
+      return {
+        doing: removing ? "Forgetting" : "Remembering",
+        did: removing ? "Forgot" : "Remembered",
+        object: items.length === 1 ? clip(items[0], 120) : items.length ? count(items.length, "thing") : null,
+        screen: items.length ? { t: "list", items: items.map((t) => ({ title: t, detail: null, url: null })) } : null
+      };
+    },
+    session_search(a, r) {
+      var _a, _b;
+      const hits = list((_a = r == null ? void 0 : r.results) != null ? _a : r == null ? void 0 : r.sessions);
+      return {
+        doing: "Looking back for",
+        did: "Looked back for",
+        object: (_b = s(a.query)) != null ? _b : "earlier chats",
+        outcome: r ? count(hits.length, "chat") : null,
+        counted: true
+      };
+    },
+    clarify(a, r) {
+      var _a, _b, _c, _d, _e, _f, _g, _h;
+      const qs = list(a.questions).length ? list(a.questions) : [a];
+      const q = (_a = qs[0]) != null ? _a : {};
+      const question = (_c = (_b = s(q.question)) != null ? _b : s(q)) != null ? _c : "a question";
+      const answer = (_h = (_f = (_d = s(r == null ? void 0 : r.user_response)) != null ? _d : s(r == null ? void 0 : r.answer)) != null ? _f : s((_e = list(r == null ? void 0 : r.answers)[0]) == null ? void 0 : _e.answer)) != null ? _h : s((_g = list(r == null ? void 0 : r.responses)[0]) == null ? void 0 : _g.user_response);
+      return {
+        doing: "Asking:",
+        did: "Asked:",
+        object: clip(question, 160),
+        outcome: answer && clip(answer, 80),
+        screen: {
+          t: "ask",
+          question,
+          command: null,
+          choices: list(q.choices).map((c) => {
+            var _a2, _b2;
+            return (_b2 = (_a2 = s(c)) != null ? _a2 : s(c == null ? void 0 : c.label)) != null ? _b2 : "";
+          }).filter(Boolean)
+        }
+      };
+    },
+    vision_analyze(a, r, text) {
+      var _a;
+      const answer = (_a = s(r == null ? void 0 : r.analysis)) != null ? _a : text;
+      return {
+        doing: "Looking at",
+        did: "Looked at",
+        object: "an image",
+        screen: answer ? { t: "prose", text: answer } : s(a.question) ? { t: "prose", text: a.question } : null
+      };
+    },
+    image_generate: (a) => {
+      var _a;
+      return { doing: "Drawing", did: "Drew", object: (_a = clip(s(a.prompt), 140)) != null ? _a : "an image" };
+    },
+    text_to_speech: (a) => ({ doing: "Speaking", did: "Spoke", object: clip(s(a.text), 140) }),
+    cronjob_manage: (a) => {
+      var _a, _b;
+      return { doing: "Scheduling", did: "Scheduled", object: (_b = (_a = s(a.name)) != null ? _a : s(a.schedule)) != null ? _b : "a job" };
+    },
+    tool_describe: (a) => ({ doing: "Looking up", did: "Looked up", object: list(a.names).join(", ") || "a tool", mono: true }),
+    tool_search: (a) => {
+      var _a;
+      return { doing: "Looking for a tool for", did: "Looked for a tool for", object: (_a = s(a.query)) != null ? _a : list(a.queries).join(", ") };
+    },
+    browser_navigate: (a) => ({ doing: "Opening", did: "Opened", object: s(a.url) && hostOf(a.url) }),
+    browser_click: () => ({ doing: "Clicking", did: "Clicked", object: "on the page" }),
+    browser_type: () => ({ doing: "Typing", did: "Typed", object: "into the page" }),
+    browser_snapshot: () => ({ doing: "Reading", did: "Read", object: "the page" }),
+    browser_scroll: () => ({ doing: "Scrolling", did: "Scrolled", object: "the page" })
+  };
+  var ALIASES = { todo: "todo_list", process: "process_manage", cronjob: "cronjob_manage", shell: "terminal", bash: "terminal" };
+  var NAMING = ["command", "path", "file_path", "url", "query", "pattern", "name", "title", "goal", "prompt", "text"];
+  function mcpWords(name) {
+    const m = /^mcp_+([^_]+)_+(.+)$/.exec(name);
+    return m ? `${m[2].replace(/_+/g, " ")} (${m[1]})` : null;
+  }
+  function unknownTool(name, a, r, text) {
+    var _a, _b, _c, _d;
+    const key = NAMING.find((k) => s(a[k]));
+    const words = (_a = mcpWords(name)) != null ? _a : name.replace(/_/g, " ");
+    const body = (_d = (_c = (_b = s(r == null ? void 0 : r.output)) != null ? _b : s(r == null ? void 0 : r.result)) != null ? _c : s(r == null ? void 0 : r.content)) != null ? _d : text;
+    return {
+      doing: "Using",
+      did: "Used",
+      object: key ? `${words}: ${clip(a[key], 100)}` : words,
+      screen: body ? { t: "prose", text: stripAnsi(body) } : null
+    };
+  }
+  var SHORTENED = /… [\d,]+ characters left out …/;
+  var isPart = (v) => isCutJson(v) || typeof v === "string" && SHORTENED.test(v);
+  function describeTool(name, args, result, error = null, failed = false) {
+    var _a, _b, _c;
+    const a = parseLoose(args);
+    const parsed = result == null ? null : parseLoose(result);
+    const r = parsed && typeof parsed === "object" ? parsed : null;
+    const text = typeof parsed === "string" ? unquote(parsed) : null;
+    const argsMap = isMap(a) ? a : {};
+    const read = READERS[(_a = ALIASES[name]) != null ? _a : name];
+    const { counted, ...parts2 } = read ? read(argsMap, r, text) : unknownTool(name, argsMap, r, text);
+    if (counted && (isPart(args) || isPart(result))) parts2.outcome = null;
+    const message = error != null ? error : s(r == null ? void 0 : r.error);
+    const bad = failed || !!parts2.bad || !!s(r == null ? void 0 : r.error) || (r == null ? void 0 : r.success) === false;
+    const outcome = bad && message && !/^exit \d/.test((_b = parts2.outcome) != null ? _b : "") ? clip(shortenPaths(firstLine(message)), 140) : (_c = parts2.outcome) != null ? _c : bad ? "failed" : null;
+    const stopped = refused(r, message);
+    if (stopped) return { object: null, mono: false, screen: null, ...parts2, did: `Was not allowed: ${parts2.doing.toLowerCase()}`, outcome: null, bad: true };
+    const did = bad && message && !/^exit \d/.test(outcome != null ? outcome : "") && !parts2.bad ? `Failed ${parts2.doing.toLowerCase()}` : parts2.did;
+    return { object: null, mono: false, screen: null, ...parts2, did, outcome, bad };
+  }
+  var refused = (r, message) => (r == null ? void 0 : r.status) === "blocked" || (r == null ? void 0 : r.status) === "denied" || /^\s*(BLOCKED|DENIED)\b/i.test(message != null ? message : "");
+  function unquote(t) {
+    const v = t.startsWith('"') ? safeParse(t) : t;
+    return typeof v === "string" ? v : t;
+  }
+  function safeParse(t) {
+    try {
+      return JSON.parse(t);
+    } catch {
+      return t;
+    }
+  }
+  var OUTCOMES_BAD = /* @__PURE__ */ new Set(["error", "timeout", "blocked", "denied", "failed"]);
+  var toolOf = (span) => String(span.attributes["gen_ai.tool.name"] || span.attributes["tool.name"] || span.name.replace(/^(execute_tool |tool\.)/, ""));
+  function toolActivity(span) {
+    var _a, _b, _c, _d, _e, _f, _g;
+    const a = span.attributes;
+    const args = (_a = a["gen_ai.tool.call.arguments"]) != null ? _a : a["input.value"];
+    const result = (_c = (_b = a["gen_ai.tool.call.result"]) != null ? _b : a["output.value"]) != null ? _c : null;
+    const outcome = String((_d = a["hermes.tool.outcome"]) != null ? _d : "");
+    const act = describeTool(toolOf(span), args, result, s(a["error.message"]), span.status === "ERROR" || OUTCOMES_BAD.has(outcome));
+    const code = a["hermes.terminal.returncode"];
+    if (((_e = act.screen) == null ? void 0 : _e.t) === "terminal" && act.screen.exit == null && typeof code === "number") {
+      act.screen = { ...act.screen, exit: code };
+      (_f = act.outcome) != null ? _f : act.outcome = `exit ${code}`;
+      act.bad || (act.bad = code !== 0);
+    }
+    if (args == null) {
+      if (result == null) act.screen = null;
+      const named = (_g = s(a["hermes.tool.command"])) != null ? _g : s(a["hermes.tool.target"]);
+      if (named && (!act.object || !act.mono)) return { ...act, object: a["hermes.tool.command"] ? shortCommand(named) : shortPath(named), mono: true };
+    }
+    return act;
+  }
+  function approvalActivity(span) {
+    var _a;
+    const a = span.attributes;
+    const command = (_a = s(a["hermes.approval.command"])) != null ? _a : s(a["input.value"]);
+    const why = s(a["hermes.approval.description"]);
+    const choice = s(a["hermes.approval.choice"]);
+    const granted = a["hermes.approval.granted"];
+    const timedOut = a["hermes.approval.timed_out"] === true;
+    const refused2 = granted === false || timedOut;
+    return {
+      doing: "Waiting for approval of",
+      did: timedOut ? "No answer about" : refused2 ? "Refused" : "Approved",
+      object: command && shortCommand(command),
+      mono: true,
+      outcome: timedOut ? "timed out" : choice,
+      bad: refused2,
+      screen: { t: "ask", question: why ? `Flagged: ${why}` : "May the agent do this?", command, choices: [] }
+    };
+  }
+  function humanInputActivity(span) {
+    var _a, _b, _c;
+    const a = span.attributes;
+    const question = (_a = s(a["hermes.human_input.prompt"])) != null ? _a : s(a["input.value"]);
+    const outcome = s(a["hermes.human_input.outcome"]);
+    const kind = ((_b = s(a["hermes.human_input.kind"])) != null ? _b : span.name.replace(/^human_input\./, "")).replace(/_/g, " ");
+    return {
+      doing: "Waiting for an answer",
+      did: "Asked:",
+      object: (_c = clip(question, 160)) != null ? _c : kind,
+      mono: false,
+      outcome,
+      bad: !!outcome && /timeout|cancel|denied/.test(outcome),
+      screen: question ? { t: "ask", question, command: null, choices: [] } : null
+    };
+  }
+  function imageCall(attributes) {
+    const n = Number(attributes["hermes.request.image_count"]);
+    const helper = attributes["hermes.auxiliary.task"] === "vision";
+    if (!helper && !(n > 0)) return null;
+    const count2 = n > 1 ? `${n} images` : "an image";
+    const before = attributes["hermes.span.before_turn"] === true || attributes["hermes.span.before_turn"] === "true";
+    return { object: before ? `${count2} sent with the message` : count2, helper, before };
+  }
+  function spanColor(name, attributes) {
+    const kind = kindOf(name, attributes);
+    return (kind === "api" || kind === "llm") && imageCall(attributes) ? IMAGE_COLOR : KIND_COLOR[kind];
+  }
+  function spanLabel(span) {
+    var _a;
+    const kind = kindOf(span.name, span.attributes);
+    const act = kind === "tool" ? toolActivity(span) : kind === "approval" ? approvalActivity(span) : kind === "human_input" ? humanInputActivity(span) : null;
+    if (act) return act.object;
+    if (kind === "api" || kind === "llm") {
+      const image = imageCall(span.attributes);
+      if (image) return image.helper ? `looks at ${image.object}` : `sent ${image.object}`;
+    }
+    if (kind === "subagent") return clip((_a = s(span.attributes["hermes.subagent.goal"])) != null ? _a : s(span.attributes["input.value"]), 160);
+    return null;
   }
 
   // src/core/md.ts
@@ -1919,379 +2906,6 @@
     return /* @__PURE__ */ React.createElement("div", { className: "otel-md" }, blocks.map((b, i) => /* @__PURE__ */ React.createElement(BlockView, { key: i, b })));
   }
 
-  // src/core/values.ts
-  function parseJsonish(raw) {
-    if (typeof raw !== "string") return raw;
-    const t = raw.trim();
-    if (!(t.startsWith("[") || t.startsWith("{"))) return raw;
-    try {
-      return JSON.parse(t);
-    } catch {
-      return raw;
-    }
-  }
-  function parseCutJson(text) {
-    const s = text.trim();
-    if (!/^[[{]/.test(s)) return null;
-    let i = 0;
-    let cut = false;
-    const BAD = new Error("not JSON");
-    const ws = () => {
-      while (i < s.length && /\s/.test(s[i])) i++;
-    };
-    const str = () => {
-      let j = i + 1;
-      while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1;
-      if (j >= s.length) {
-        const body = s.slice(i + 1).replace(/\\(u[0-9a-fA-F]{0,3})?$/, "");
-        i = s.length;
-        cut = true;
-        try {
-          return `${JSON.parse(`"${body}"`)}\u2026`;
-        } catch {
-          return `${body}\u2026`;
-        }
-      }
-      const lit = s.slice(i, j + 1);
-      i = j + 1;
-      try {
-        return JSON.parse(lit);
-      } catch {
-        throw BAD;
-      }
-    };
-    const val = () => {
-      ws();
-      if (i >= s.length) {
-        cut = true;
-        return void 0;
-      }
-      const c = s[i];
-      if (c === "{") {
-        i++;
-        const o = {};
-        for (; ; ) {
-          ws();
-          if (i >= s.length) {
-            cut = true;
-            return o;
-          }
-          if (s[i] === "}") {
-            i++;
-            return o;
-          }
-          if (s[i] === ",") {
-            i++;
-            continue;
-          }
-          if (s[i] !== '"') throw BAD;
-          const k = str();
-          ws();
-          if (i >= s.length) {
-            cut = true;
-            return o;
-          }
-          if (s[i] !== ":") throw BAD;
-          i++;
-          const v = val();
-          if (v !== void 0) o[k] = v;
-        }
-      }
-      if (c === "[") {
-        i++;
-        const a = [];
-        for (; ; ) {
-          ws();
-          if (i >= s.length) {
-            cut = true;
-            return a;
-          }
-          if (s[i] === "]") {
-            i++;
-            return a;
-          }
-          if (s[i] === ",") {
-            i++;
-            continue;
-          }
-          const v = val();
-          if (v !== void 0) a.push(v);
-        }
-      }
-      if (c === '"') return str();
-      const m = /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?![\w.])/.exec(s.slice(i, i + 64));
-      if (m) {
-        i += m[0].length;
-        return JSON.parse(m[0]);
-      }
-      if (/^[-+.\w]*$/.test(s.slice(i))) {
-        i = s.length;
-        cut = true;
-        return void 0;
-      }
-      throw BAD;
-    };
-    try {
-      const value2 = val();
-      ws();
-      if (i < s.length || !value2 || typeof value2 !== "object") return null;
-      return { value: value2, cut };
-    } catch {
-      return null;
-    }
-  }
-  function parseLoose(raw) {
-    var _a, _b;
-    const v = parseJsonish(raw);
-    if (typeof v !== "string") return v;
-    return (_b = (_a = parseCutJson(v)) == null ? void 0 : _a.value) != null ? _b : v;
-  }
-  function parsePyRepr(raw) {
-    if (typeof raw !== "string") return raw;
-    const t = raw.trim();
-    if (!(t.startsWith("[") && t.endsWith("]") || t.startsWith("{") && t.endsWith("}"))) return raw;
-    if (!t.includes("'")) return raw;
-    try {
-      return JSON.parse(
-        t.replace(/'/g, '"').replace(/\bTrue\b/g, "true").replace(/\bFalse\b/g, "false").replace(/\bNone\b/g, "null")
-      );
-    } catch {
-      return raw;
-    }
-  }
-  function toolCallOf(tc) {
-    var _a, _b, _c, _d, _e;
-    if (!tc || typeof tc !== "object") return null;
-    const fn = tc.function && typeof tc.function === "object" ? tc.function : tc;
-    const name = (_a = fn.name) != null ? _a : tc.name;
-    if (typeof name !== "string" || !name) return null;
-    let args = (_e = (_d = (_c = (_b = fn.arguments) != null ? _b : tc.arguments) != null ? _c : tc.args) != null ? _d : tc.input) != null ? _e : null;
-    if (typeof args === "string") args = parseJsonish(args);
-    return { id: tc.id != null ? String(tc.id) : null, name, args };
-  }
-  function parseToolCalls(raw) {
-    const v = parseJsonish(raw);
-    if (!Array.isArray(v) || !v.length) return null;
-    const calls = v.map(toolCallOf);
-    return calls.every((c) => c !== null) ? calls : null;
-  }
-  function partsOfContent(c) {
-    if (c == null || c === "") return [];
-    if (typeof c === "string") return [{ type: "text", text: c }];
-    if (Array.isArray(c)) {
-      const out = [];
-      for (const p of c) {
-        if (typeof p === "string") out.push({ type: "text", text: p });
-        else if (p && typeof p === "object" && typeof p.text === "string") out.push({ type: "text", text: p.text });
-        else if (p && typeof p === "object" && (p.type === "text" || p.type === "reasoning") && typeof p.content === "string")
-          out.push({ type: "text", text: p.content });
-        else if (p && typeof p === "object" && p.type === "tool_call_response")
-          out.push({ type: "text", text: typeof p.response === "string" ? p.response : JSON.stringify(p.response) });
-        else if (p && typeof p === "object" && (p.type === "tool_use" || p.type === "tool_call")) {
-          const tc = toolCallOf(p);
-          if (tc) out.push({ type: "tool_call", ...tc });
-        } else out.push({ type: "other", label: p && p.type || "part", value: p });
-      }
-      return out;
-    }
-    return [{ type: "other", label: "content", value: c }];
-  }
-  function parseChat(raw) {
-    var _a, _b, _c, _d;
-    const v = parseJsonish(raw);
-    const list = Array.isArray(v) ? v : v && typeof v === "object" && (v.role || v["message.role"]) ? [v] : null;
-    if (!list || !list.length) return null;
-    const out = [];
-    for (const m of list) {
-      if (!m || typeof m !== "object") return null;
-      const role = (_a = m.role) != null ? _a : m["message.role"];
-      if (typeof role !== "string") return null;
-      const parts2 = partsOfContent((_c = (_b = m.content) != null ? _b : m["message.content"]) != null ? _c : m.parts);
-      const response = Array.isArray(m.parts) ? m.parts.find((p) => p && p.type === "tool_call_response") : null;
-      const tcs = (_d = m.tool_calls) != null ? _d : m["message.tool_calls"];
-      if (Array.isArray(tcs)) {
-        for (const tc of tcs) {
-          const call2 = toolCallOf(tc);
-          if (call2) parts2.push({ type: "tool_call", ...call2 });
-        }
-      }
-      out.push({
-        role,
-        parts: parts2,
-        toolCallId: m.tool_call_id != null ? String(m.tool_call_id) : response && response.id != null ? String(response.id) : null,
-        name: typeof m.name === "string" ? m.name : null
-      });
-    }
-    return out;
-  }
-  var MD_CUES = /(^|\n)(#{1,6} |\s*[-*] |\s*\d+\. |```|> )|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)/;
-  function looksLikeCode(text) {
-    const t = text.trim();
-    return /^[[{]/.test(t) || /\\n.*\\n/.test(t);
-  }
-  function looksLikeMarkdown(text) {
-    return typeof text === "string" && text.length > 0 && MD_CUES.test(text);
-  }
-  var COMMAND_KEYS = /* @__PURE__ */ new Set(["hermes.tool.command", "hermes.approval.command", "hermes.turn.tool_commands"]);
-  var PATH_KEYS = /* @__PURE__ */ new Set(["hermes.skill.path", "hermes.tool.target", "hermes.turn.tool_targets", "code.file.path"]);
-  var ID_KEYS = /* @__PURE__ */ new Set([
-    "hermes.session_id",
-    "session.id",
-    "session_id",
-    "gen_ai.conversation.id",
-    "wandb.thread_id",
-    "gen_ai.tool.call.id",
-    "gen_ai.response.id",
-    "hermes.session.previous_id",
-    "hermes.subagent.child_session_id",
-    "hermes.subagent.child_id",
-    "hermes.subagent.parent_session_id",
-    "hermes.subagent.parent_turn_id",
-    "hermes.subagent.parent_id",
-    "hermes.cron.job_id",
-    "correlation.id"
-  ]);
-  var PROSE_KEYS = /* @__PURE__ */ new Set([
-    "gen_ai.system_instructions",
-    "hermes.subagent.goal",
-    "hermes.subagent.summary",
-    "hermes.approval.description",
-    "llm.output.content",
-    "error.message"
-  ]);
-  var LIST_KEYS = {
-    "hermes.turn.tools": ",",
-    "hermes.turn.tool_outcomes": ",",
-    "hermes.turn.tool_targets": "|",
-    "hermes.turn.skills": ",",
-    "hermes.turn.tool_commands": "|",
-    "hermes.approval.pattern_keys": ",",
-    "gen_ai.request.stop_sequences": ","
-  };
-  function splitList(key, value2) {
-    if (typeof value2 !== "string") return Array.isArray(value2) ? value2.map(String) : null;
-    const sep = LIST_KEYS[key];
-    const py = parsePyRepr(value2);
-    if (Array.isArray(py)) return py.map(String);
-    if (!sep) return null;
-    return value2.split(sep).map((s) => s.trim()).filter(Boolean);
-  }
-  function textParts(raw) {
-    const v = parseJsonish(raw);
-    if (!Array.isArray(v) || !v.length) return null;
-    if (!v.every((p) => p && typeof p === "object" && p.type === "text" && typeof p.content === "string")) return null;
-    return v.map((p) => p.content).join("\n\n");
-  }
-  function classify(key, raw) {
-    if (raw == null || raw === "") return { kind: "empty", value: raw, text: "" };
-    const text = typeof raw === "string" ? raw : JSON.stringify(raw);
-    const k = key.toLowerCase();
-    if (typeof raw === "boolean" || /^(true|false)$/i.test(text.trim())) {
-      return { kind: "bool", value: /^true$/i.test(text.trim()) || raw === true, text };
-    }
-    if (COMMAND_KEYS.has(key) && key !== "hermes.turn.tool_commands") return { kind: "command", value: text, text };
-    const list = splitList(key, raw);
-    const isRepr = typeof raw === "string" && Array.isArray(parsePyRepr(raw));
-    if (list && (list.length > 1 || key in LIST_KEYS || isRepr)) return { kind: "list", value: list, text };
-    if (ID_KEYS.has(key)) return { kind: "id", value: text, text };
-    if (PATH_KEYS.has(key)) return { kind: "path", value: text, text };
-    if (/^https?:\/\/\S+$/.test(text.trim())) return { kind: "url", value: text.trim(), text };
-    const num = typeof raw === "number" ? raw : /^-?\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : null;
-    if (num != null && Number.isFinite(num)) {
-      if (/(_ms|\.ms|duration_ms|latency_ms)$/.test(k)) return { kind: "duration", value: num, text };
-      if (/duration_s$/.test(k)) return { kind: "duration", value: num * 1e3, text };
-      return { kind: "count", value: num, text };
-    }
-    const instructions = textParts(raw);
-    if (instructions != null) return { kind: "markdown", value: instructions, text };
-    const chat = parseChat(raw);
-    if (chat) return { kind: "messages", value: chat, text };
-    const calls = parseToolCalls(raw);
-    if (calls) return { kind: "tool_calls", value: calls, text };
-    const parsed = parseLoose(raw);
-    if (parsed && typeof parsed === "object") return { kind: "json", value: parsed, text };
-    if (looksLikeCode(text)) return { kind: "code", value: text, text };
-    if (PROSE_KEYS.has(key) || looksLikeMarkdown(text)) return { kind: "markdown", value: text, text };
-    return { kind: "text", value: text, text };
-  }
-  function pretty(raw) {
-    if (raw == null) return "";
-    const v = parseLoose(raw);
-    return typeof v === "string" ? v : JSON.stringify(v, null, 2);
-  }
-  function fmtCount(n) {
-    return Number.isInteger(n) ? n.toLocaleString("en-US") : String(n);
-  }
-  function splitToolResult(raw) {
-    var _a, _b, _c, _d;
-    const v = parseLoose(raw);
-    if (!v || typeof v !== "object" || Array.isArray(v)) return { output: typeof v === "string" ? v : null, rest: null, error: null };
-    const out = (_d = (_c = (_b = (_a = v.output) != null ? _a : v.result) != null ? _b : v.content) != null ? _c : v.stdout) != null ? _d : null;
-    const rest = {};
-    for (const [k, val] of Object.entries(v)) {
-      if (k === "output" || k === "result" || k === "content" || k === "stdout") continue;
-      rest[k] = val;
-    }
-    const err = typeof v.error === "string" ? v.error : v.success === false ? "failed" : null;
-    return {
-      output: typeof out === "string" ? out : out == null ? null : JSON.stringify(out, null, 2),
-      rest: Object.keys(rest).length ? rest : null,
-      error: err
-    };
-  }
-  function turnTools(a) {
-    return {
-      tools: splitList("hermes.turn.tools", a["hermes.turn.tools"]) || [],
-      outcomes: splitList("hermes.turn.tool_outcomes", a["hermes.turn.tool_outcomes"]) || [],
-      commands: splitList("hermes.turn.tool_commands", a["hermes.turn.tool_commands"]) || [],
-      targets: splitList("hermes.turn.tool_targets", a["hermes.turn.tool_targets"]) || []
-    };
-  }
-  var CLAMP_CHARS = 1600;
-  var HUGE_CHARS = 2e5;
-  var SYSTEM_CLAMP_CHARS = 400;
-  function isRich(kind) {
-    return kind === "messages" || kind === "tool_calls" || kind === "json" || kind === "markdown";
-  }
-  function isBadStatus(value2) {
-    return /error|fail|denied|timed?_?out|cancel/.test(String(value2).toLowerCase());
-  }
-  var ROLE_LABEL = { system: "system", user: "user", assistant: "assistant", tool: "tool result", developer: "developer" };
-  function roleLabel(role) {
-    return ROLE_LABEL[role] || role;
-  }
-  function messageText(m) {
-    return m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
-  }
-  function messageTextView(role, text) {
-    if (role === "tool") return "tool_result";
-    return looksLikeMarkdown(text) || role === "assistant" ? "markdown" : "prose";
-  }
-  function toolResultView(raw) {
-    const v = parseLoose(raw);
-    if (Array.isArray(v)) return { t: "list", value: v };
-    if (v && typeof v === "object") {
-      const { output, rest } = splitToolResult(raw);
-      return { t: "fields", output, markdown: output != null && looksLikeMarkdown(output), rest };
-    }
-    const text = String(v != null ? v : "");
-    return { t: "text", text, markdown: looksLikeMarkdown(text) && !looksLikeCode(text) };
-  }
-  var MODE_KEY = "hermes_otel.attr_view";
-  function readViewMode() {
-    try {
-      return localStorage.getItem(MODE_KEY) === "raw" ? "raw" : "structured";
-    } catch {
-      return "structured";
-    }
-  }
-  function writeViewMode(m) {
-    try {
-      localStorage.setItem(MODE_KEY, m);
-    } catch {
-    }
-  }
-
   // src/render.tsx
   var ViewModeContext = createContext ? createContext(null) : null;
   function useViewMode() {
@@ -2323,7 +2937,7 @@
     return /* @__PURE__ */ React.createElement("dl", { className: "otel-attr-table otel-kv-table text-xs" }, entries.map(([k, v]) => /* @__PURE__ */ React.createElement(React.Fragment, { key: k }, /* @__PURE__ */ React.createElement("dt", { className: "text-muted-foreground" }, k), /* @__PURE__ */ React.createElement("dd", { className: "min-w-0 break-words" }, v && typeof v === "object" ? /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-pre-inline" }, JSON.stringify(v, null, 2)) : typeof v === "string" && v.includes("\n") ? /* @__PURE__ */ React.createElement(LongText, { text: v, mono: true }) : /* @__PURE__ */ React.createElement(Scalar, { v })))));
   }
   function Chips({ items, mono }) {
-    return /* @__PURE__ */ React.createElement("span", { className: "otel-chips" }, items.map((s, i) => /* @__PURE__ */ React.createElement("span", { key: i, className: cn("otel-chip", mono ? "font-mono" : "") }, s)));
+    return /* @__PURE__ */ React.createElement("span", { className: "otel-chips" }, items.map((s2, i) => /* @__PURE__ */ React.createElement("span", { key: i, className: cn("otel-chip", mono ? "font-mono" : "") }, s2)));
   }
   function ToolCallCard({ call: call2 }) {
     const args = call2.args;
@@ -2347,6 +2961,10 @@
           return view === "markdown" ? /* @__PURE__ */ React.createElement(Markdown, { key: j, text: body }) : /* @__PURE__ */ React.createElement("pre", { key: j, className: "otel-pre otel-prose" }, body);
         }
         if (p.type === "tool_call") return /* @__PURE__ */ React.createElement(ToolCallCard, { key: j, call: p });
+        if (p.type === "image") {
+          const image = imageView(p.src);
+          return /* @__PURE__ */ React.createElement("figure", { key: j, className: "text-[11px] text-muted-foreground" }, image.src ? /* @__PURE__ */ React.createElement("img", { src: image.src, alt: "What the model was sent", style: { maxWidth: "100%", maxHeight: 280 } }) : null, /* @__PURE__ */ React.createElement("figcaption", null, image.note));
+        }
         return /* @__PURE__ */ React.createElement("div", { key: j, className: "text-[11px] text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", { className: "otel-chip" }, p.label), /* @__PURE__ */ React.createElement("pre", { className: "otel-pre otel-pre-inline" }, JSON.stringify(p.value, null, 2)));
       }));
     }));
@@ -2715,8 +3333,8 @@
       if (v) q.set(k, v);
       else q.delete(k);
     }
-    const s = q.toString();
-    return s ? `?${s}` : "";
+    const s2 = q.toString();
+    return s2 ? `?${s2}` : "";
   }
   function clearOtherTabs(tab) {
     const out = {};
@@ -2873,9 +3491,9 @@
     useEffect(() => {
       if (enabled) refresh();
     }, [refresh, enabled]);
-    const setSource = useCallback((s) => {
-      writeSource(s);
-      setSourceState(s);
+    const setSource = useCallback((s2) => {
+      writeSource(s2);
+      setSourceState(s2);
     }, []);
     const isLocal = source === LOCAL;
     const entry = ((_a = status2 == null ? void 0 : status2.available) == null ? void 0 : _a.find((b) => b.name === source)) || null;
@@ -3428,12 +4046,13 @@
   }) {
     const kind = kindOf(span.name, span._attrs);
     const hex = KIND_COLOR[kind];
+    const image = (kind === "api" || kind === "llm") && imageCall(span._attrs) ? spanLabel({ name: span.name, attributes: span._attrs, status: "OK" }) : null;
     const isErr = statusCode(span.status) === "error";
     const cost = span._attrs["hermes.cost.usage"];
     const tokens = span._attrs["gen_ai.usage.total_tokens"] || span._attrs["llm.token_count.total"];
     const approval2 = span._attrs["hermes.approval.choice"];
     const width = Math.min(100 - offsetPct, Math.max(0.8, durPct));
-    return /* @__PURE__ */ React.createElement("div", { className: cn("otel-card-bg otel-hoverable overflow-hidden border transition-colors", isErr ? "border-destructive/40" : "border-border") }, /* @__PURE__ */ React.createElement("div", { className: "otel-track relative h-1.5 w-full", title: `+${fmtDurationMs(startMs)} \xB7 ${fmtDurationMs(span.durationMs)}` }, /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0", style: { left: `${offsetPct}%`, width: `${width}%`, minWidth: 2, background: hex } })), /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: cn("otel-card-bg otel-hoverable overflow-hidden border transition-colors", isErr ? "border-destructive/40" : "border-border") }, /* @__PURE__ */ React.createElement("div", { className: "otel-track relative h-1.5 w-full", title: `+${fmtDurationMs(startMs)} \xB7 ${fmtDurationMs(span.durationMs)}` }, /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0", style: { left: `${offsetPct}%`, width: `${width}%`, minWidth: 2, background: spanColor(span.name, span._attrs) } })), /* @__PURE__ */ React.createElement(
       Clickable,
       {
         onActivate: onToggle,
@@ -3445,6 +4064,7 @@
       /* @__PURE__ */ React.createElement("span", { className: "w-3 shrink-0 text-xs text-muted-foreground", "aria-hidden": true }, open ? "\u25BE" : "\u25B8"),
       /* @__PURE__ */ React.createElement("span", { className: "otel-w-2 inline-block h-2 shrink-0 rounded-full", style: { background: hex }, "aria-hidden": true }),
       /* @__PURE__ */ React.createElement("span", { className: "truncate font-mono text-sm", title: span.name }, span.name),
+      image ? /* @__PURE__ */ React.createElement("span", { className: "otel-c-image shrink-0 text-[11px]" }, image) : null,
       span.note ? /* @__PURE__ */ React.createElement(
         "span",
         {
@@ -3496,11 +4116,11 @@
       }
     ))));
   }
-  function SubagentChip({ s }) {
+  function SubagentChip({ s: s2 }) {
     const parts2 = [
-      s.tokens != null ? `+${fmtTokens(s.tokens)} tok` : null,
-      s.cost != null ? `+${fmtCostExact(s.cost)}` : null,
-      `${s.count} sub-agent${s.count === 1 ? "" : "s"}`
+      s2.tokens != null ? `+${fmtTokens(s2.tokens)} tok` : null,
+      s2.cost != null ? `+${fmtCostExact(s2.cost)}` : null,
+      `${s2.count} sub-agent${s2.count === 1 ? "" : "s"}`
     ].filter(Boolean);
     return /* @__PURE__ */ React.createElement("span", { className: "tabular-nums", title: "the turn's top-level delegations, on top of its own tokens and cost (each delegation's whole subtree)" }, parts2.join(" \xB7 "));
   }
@@ -3531,8 +4151,8 @@
   }) {
     const spans = trace.spans || [];
     const root = findRoot(spans) || spans[0];
-    const startNs = spans.length ? Math.min(...spans.map((s) => s.start_time_unix_nano || 0)) : trace.startNs;
-    const endNs = spans.length ? Math.max(...spans.map((s) => s.end_time_unix_nano || s.start_time_unix_nano || 0)) : trace.endNs;
+    const startNs = spans.length ? Math.min(...spans.map((s2) => s2.start_time_unix_nano || 0)) : trace.startNs;
+    const endNs = spans.length ? Math.max(...spans.map((s2) => s2.end_time_unix_nano || s2.start_time_unix_nano || 0)) : trace.endNs;
     return /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardHeader, { className: "otel-space-y-0" }, /* @__PURE__ */ React.createElement(
       TraceHeader,
       {
@@ -3541,7 +4161,7 @@
         service: trace.service,
         durationMs: trace.durationMs,
         rootAttrs: (root == null ? void 0 : root.attributes) || {},
-        spans: spans.map((s) => ({ name: s.name, attributes: s.attributes || {} })),
+        spans: spans.map((s2) => ({ name: s2.name, attributes: s2.attributes || {} })),
         error: trace.error,
         partial: !!trace.partial || spans.length > 0 && !findRoot(spans),
         source,
@@ -3634,7 +4254,7 @@
       setDetailSpans(null);
       loadDetail(selected.traceId).then((r) => {
         setDetailSpans(r.spans || []);
-        if (r.trace) setSelected((s) => s && s.traceId === selected.traceId ? { ...s, ...r.trace } : s);
+        if (r.trace) setSelected((s2) => s2 && s2.traceId === selected.traceId ? { ...s2, ...r.trace } : s2);
       }).catch(() => setDetailSpans([]));
     }, [selected == null ? void 0 : selected.traceId, loadDetail]);
     const refreshDetail = useCallback(() => {
@@ -3654,7 +4274,7 @@
       writeNav({ trace: selected ? String(selected.traceId) : "" });
     }, [selected, active]);
     const allRows = rows;
-    const shown = showPings ? allRows : allRows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+    const shown = showPings ? allRows : allRows.filter((t) => !isMcpTraffic(t.rootName, t.error));
     const hiddenPings = allRows.length - shown.length;
     const stats = deriveStats(shown);
     const buckets = activityBuckets(shown);
@@ -3683,7 +4303,7 @@
       {
         checked: showPings,
         onChange: setShowPings,
-        label: `show MCP keepalive pings${hiddenPings ? ` (${hiddenPings} hidden)` : ""}`,
+        label: `show MCP pings and handshakes${hiddenPings ? ` (${hiddenPings} hidden)` : ""}`,
         Switch: Checkbox
       }
     ), /* @__PURE__ */ React.createElement("span", null, "open a turn to see its span waterfall"))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, shown.length === 0 && loaded ? /* @__PURE__ */ React.createElement(Empty, { title: "Waiting for activity\u2026" }, "Run a Hermes turn (CLI, Telegram, anything). Each turn appears here as a card \u2014 open it to see every span, timing and attribute. No backend required.") : shown.map((t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: (r) => setSelected(r.raw) }))));
@@ -3936,7 +4556,7 @@
       setDetailSpans(null);
       loadDetail(selected.traceId).then((r) => {
         setDetailSpans(r.spans || []);
-        if (r.trace) setSelected((s) => s && s.traceId === selected.traceId ? { ...s, ...r.trace } : s);
+        if (r.trace) setSelected((s2) => s2 && s2.traceId === selected.traceId ? { ...s2, ...r.trace } : s2);
       }).catch(() => setDetailSpans([]));
     }, [selected == null ? void 0 : selected.traceId, loadDetail]);
     const refreshDetail = useCallback(() => {
@@ -3971,8 +4591,8 @@
         }
       ));
     }
-    const pingCount = page.rows.filter((t) => isMcpKeepalivePing(t.rootName, t.error)).length;
-    const shown = showPings ? page.rows : page.rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+    const pingCount = page.rows.filter((t) => isMcpTraffic(t.rootName, t.error)).length;
+    const shown = showPings ? page.rows : page.rows.filter((t) => !isMcpTraffic(t.rootName, t.error));
     const oldest = shown.length ? shown[shown.length - 1] : null;
     const newestRow = shown.length ? shown[0] : null;
     return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-3 pt-4" }, /* @__PURE__ */ React.createElement(
@@ -3986,7 +4606,15 @@
         support: null,
         hide: view === "sessions" ? ["status", "kind", "tool", "model", "minDurationMs", "text", "traceId", "q", "service", "rootsOnly"] : void 0
       }
-    ))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error }) : null, view === "sessions" ? /* @__PURE__ */ React.createElement(LiveSessions, { filters: applied, wantedSession: wanted.session || "", onSelectTrace: setSelected, active }) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3 text-xs text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", null, shown.length, page.total != null ? ` of ${page.total}` : "", " trace", page.total === 1 ? "" : "s", isDefaultFilters({ ...applied, lookback: DEFAULT_FILTERS.lookback }) ? "" : " matching", " in the last ", lookbackLabel(applied.lookback), before ? " \xB7 older page, not following" : paused ? " \xB7 paused" : " \xB7 following"), /* @__PURE__ */ React.createElement(Toggle, { checked: showPings, onChange: setShowPings, label: `show MCP keepalive pings${pingCount ? ` (${pingCount})` : ""}`, Switch: Checkbox }), /* @__PURE__ */ React.createElement(
+    ))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error }) : null, view === "sessions" ? /* @__PURE__ */ React.createElement(LiveSessions, { filters: applied, wantedSession: wanted.session || "", onSelectTrace: setSelected, active }) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3 text-xs text-muted-foreground" }, /* @__PURE__ */ React.createElement("span", null, shown.length, page.total != null ? ` of ${page.total}` : "", " trace", page.total === 1 ? "" : "s", isDefaultFilters({ ...applied, lookback: DEFAULT_FILTERS.lookback }) ? "" : " matching", " in the last ", lookbackLabel(applied.lookback), before ? " \xB7 older page, not following" : paused ? " \xB7 paused" : " \xB7 following"), /* @__PURE__ */ React.createElement(
+      Toggle,
+      {
+        checked: showPings,
+        onChange: setShowPings,
+        label: `show MCP pings and handshakes${pingCount ? ` (${pingCount})` : ""}`,
+        Switch: Checkbox
+      }
+    ), /* @__PURE__ */ React.createElement(
       Button,
       {
         variant: "outline",
@@ -4031,12 +4659,12 @@
     const rootSpan = tree.roots[0] || null;
     const rootAttrs = rootSpan ? rootSpan._attrs : traceAttrs(row.raw);
     const durationMs = rootSpan ? rootSpan.durationMs : row.durationMs;
-    const isError = tree.all.some((s) => {
+    const isError = tree.all.some((s2) => {
       var _a2, _b, _c;
-      return ((_c = (_a2 = s.status) == null ? void 0 : _a2.code) != null ? _c : (_b = s.status) == null ? void 0 : _b.statusCode) === 2;
+      return ((_c = (_a2 = s2.status) == null ? void 0 : _a2.code) != null ? _c : (_b = s2.status) == null ? void 0 : _b.statusCode) === 2;
     }) || row.error;
-    const startNs = tree.all.length ? Math.min(...tree.all.map((s) => s.startNs)) : row.startNs;
-    const endNs = tree.all.length ? Math.max(...tree.all.map((s) => s.endNs)) : row.endNs;
+    const startNs = tree.all.length ? Math.min(...tree.all.map((s2) => s2.startNs)) : row.startNs;
+    const endNs = tree.all.length ? Math.max(...tree.all.map((s2) => s2.endNs)) : row.endNs;
     return /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardHeader, { className: "otel-space-y-0" }, /* @__PURE__ */ React.createElement(
       TraceHeader,
       {
@@ -4045,7 +4673,7 @@
         service: row.service,
         durationMs,
         rootAttrs,
-        spans: tree.all.map((s) => ({ name: s.name, attributes: s._attrs })),
+        spans: tree.all.map((s2) => ({ name: s2.name, attributes: s2._attrs })),
         error: isError,
         truncated: !!(detail == null ? void 0 : detail.truncated),
         spanCount: (_a = detail == null ? void 0 : detail.span_count) != null ? _a : row.spanCount,
@@ -4165,8 +4793,8 @@
         }
       );
     const rows = (page == null ? void 0 : page.rows) || [];
-    const pingCount = rows.filter((t) => isMcpKeepalivePing(t.rootName, t.error)).length;
-    const shown = showPings ? rows : rows.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+    const pingCount = rows.filter((t) => isMcpTraffic(t.rootName, t.error)).length;
+    const shown = showPings ? rows : rows.filter((t) => !isMcpTraffic(t.rootName, t.error));
     return /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-3 pt-4" }, /* @__PURE__ */ React.createElement(StatusBar, { status: status2, onRefresh }), /* @__PURE__ */ React.createElement(
       FilterBar,
       {
@@ -4179,14 +4807,22 @@
         support,
         hide: view === "sessions" ? ["traceId"] : void 0
       }
-    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, page == null ? "Searching\u2026" : `${shown.length} trace${shown.length === 1 ? "" : "s"} on this page`, (page == null ? void 0 : page.ignored.length) ? /* @__PURE__ */ React.createElement("span", { title: "fields this backend's adapter does not honour" }, " \xB7 ignored: ", page.ignored.join(", ")) : null), /* @__PURE__ */ React.createElement(Toggle, { checked: showPings, onChange: setShowPings, label: `show MCP keepalive pings${pingCount ? ` (${pingCount})` : ""}`, Switch: Checkbox })))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Search" }) : null, page && shown.length > 0 ? view === "sessions" ? /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs text-muted-foreground" }, page == null ? "Searching\u2026" : `${shown.length} trace${shown.length === 1 ? "" : "s"} on this page`, (page == null ? void 0 : page.ignored.length) ? /* @__PURE__ */ React.createElement("span", { title: "fields this backend's adapter does not honour" }, " \xB7 ignored: ", page.ignored.join(", ")) : null), /* @__PURE__ */ React.createElement(
+      Toggle,
+      {
+        checked: showPings,
+        onChange: setShowPings,
+        label: `show MCP pings and handshakes${pingCount ? ` (${pingCount})` : ""}`,
+        Switch: Checkbox
+      }
+    )))), error ? /* @__PURE__ */ React.createElement(ErrorBanner, { error, prefix: "Search" }) : null, page && shown.length > 0 ? view === "sessions" ? /* @__PURE__ */ React.createElement(
       BackendSessions,
       {
         rows: shown,
         wantedSession: wanted.session || "",
         renderTrace: (t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: setSelected })
       }
-    ) : /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, shown.map((t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: setSelected }))) : page && shown.length === 0 && !error ? /* @__PURE__ */ React.createElement(Empty, { title: before ? "No older traces" : "No traces matched" }, pingCount ? `Only MCP keepalive pings matched (${pingCount} hidden): show them with the switch above.` : before ? /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: paging.newer }, "\u2190 Back to the newer page") : "Widen the lookback or run a turn.") : null, page && (shown.length || before) ? /* @__PURE__ */ React.createElement(Pager, { page: paging.page, hasMore: page.hasMore, onNewest: paging.newest, onNewer: paging.newer, onOlder: () => paging.older(page.nextBefore) }) : null);
+    ) : /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2" }, shown.map((t) => /* @__PURE__ */ React.createElement(TraceCard, { key: t.traceId, row: t, onSelect: setSelected }))) : page && shown.length === 0 && !error ? /* @__PURE__ */ React.createElement(Empty, { title: before ? "No older traces" : "No traces matched" }, pingCount ? `Only MCP pings and handshakes matched (${pingCount} hidden): show them with the switch above.` : before ? /* @__PURE__ */ React.createElement(Button, { variant: "outline", size: "sm", onClick: paging.newer }, "\u2190 Back to the newer page") : "Widen the lookback or run a turn.") : null, page && (shown.length || before) ? /* @__PURE__ */ React.createElement(Pager, { page: paging.page, hasMore: page.hasMore, onNewest: paging.newest, onNewer: paging.newer, onOlder: () => paging.older(page.nextBefore) }) : null);
   }
   function TracesPage() {
     const { source, setSource, status: status2, refresh, isLocal, filters } = useSource();
@@ -4341,7 +4977,7 @@
       query: "tokens",
       chart: "line",
       title: () => "Tokens over time",
-      sub: (_l, _b, s) => `by token_type \xB7 ${per(s)}`,
+      sub: (_l, _b, s2) => `by token_type \xB7 ${per(s2)}`,
       unit: "tokens",
       rows: () => "total"
     },
@@ -4350,7 +4986,7 @@
       query: "cost",
       chart: "line",
       title: () => "Cost over time",
-      sub: (_l, b, s) => b && b.points ? `USD \xB7 ${per(s)}` : "no pricing data for the models used",
+      sub: (_l, b, s2) => b && b.points ? `USD \xB7 ${per(s2)}` : "no pricing data for the models used",
       unit: "USD",
       fmt: fmtCost,
       rows: () => "total",
@@ -4510,7 +5146,7 @@
     if (error) return /* @__PURE__ */ React.createElement(ErrorBanner, { error });
     if (!b || !Object.keys(b.series).length) return /* @__PURE__ */ React.createElement("div", { className: "py-3 text-xs text-muted-foreground" }, (b == null ? void 0 : b.note) || "No data in this range.");
     const { series: shown, total } = chartSeries(b);
-    const series = shown.map((s, i) => ({ ...s, color: PALETTE[i % PALETTE.length] }));
+    const series = shown.map((s2, i) => ({ ...s2, color: PALETTE[i % PALETTE.length] }));
     return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(LineChart, { series, labels: bucketAxisLabels(b), fmt, bucketLabels: bucketTimes(b) }), total > series.length ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-muted-foreground" }, "showing ", series.length, " of ", total, " series") : null);
   }
   function MetricsPage() {
@@ -4540,14 +5176,14 @@
     const load = useCallback(async () => {
       if (!canQuery) return;
       try {
-        const list = await client.metricNames(source, range.hours);
-        setNames(list);
+        const list2 = await client.metricNames(source, range.hours);
+        setNames(list2);
         setError(null);
         const out = {};
         const errs = {};
         await Promise.all(
           PANEL_QUERIES.map(async (def) => {
-            const req = panelRequest(list, def, isLocal);
+            const req = panelRequest(list2, def, isLocal);
             if (!req) {
               out[def.key] = null;
               return;
@@ -4599,7 +5235,7 @@
       Select,
       {
         value: String(range.hours),
-        onValueChange: (v) => setEx((s) => ({ ...s, range: RANGES.find((r) => String(r.hours) === v) || RANGES[1] })),
+        onValueChange: (v) => setEx((s2) => ({ ...s2, range: RANGES.find((r) => String(r.hours) === v) || RANGES[1] })),
         className: "otel-w-56 h-8",
         "aria-label": "range"
       },
@@ -4618,16 +5254,16 @@
         className: "otel-search-grid",
         onSubmit: (e) => {
           e.preventDefault();
-          setEx((s) => ({ ...s, groupBy: customGroup.trim() || s.groupBy }));
+          setEx((s2) => ({ ...s2, groupBy: customGroup.trim() || s2.groupBy }));
           runExplore();
         }
       },
-      /* @__PURE__ */ React.createElement(Select, { value: ex.instrument, onValueChange: (v) => setEx((s) => ({ ...s, instrument: v })), className: "h-8", "aria-label": "instrument" }, /* @__PURE__ */ React.createElement(SelectOption, { value: "" }, "pick an instrument\u2026"), names.map((n) => /* @__PURE__ */ React.createElement(SelectOption, { key: n.name, value: n.name }, instrumentLabel(n)))),
+      /* @__PURE__ */ React.createElement(Select, { value: ex.instrument, onValueChange: (v) => setEx((s2) => ({ ...s2, instrument: v })), className: "h-8", "aria-label": "instrument" }, /* @__PURE__ */ React.createElement(SelectOption, { value: "" }, "pick an instrument\u2026"), names.map((n) => /* @__PURE__ */ React.createElement(SelectOption, { key: n.name, value: n.name }, instrumentLabel(n)))),
       /* @__PURE__ */ React.createElement(
         Select,
         {
           value: GROUP_KEYS.includes(ex.groupBy) ? ex.groupBy : "",
-          onValueChange: (v) => setEx((s) => ({ ...s, groupBy: v })),
+          onValueChange: (v) => setEx((s2) => ({ ...s2, groupBy: v })),
           className: "h-8",
           "aria-label": "group by"
         },
@@ -4643,26 +5279,26 @@
           "aria-label": "custom group by"
         }
       ),
-      /* @__PURE__ */ React.createElement(Select, { value: ex.agg, onValueChange: (v) => setEx((s) => ({ ...s, agg: v })), className: "h-8", "aria-label": "aggregation" }, AGGS.map((a) => /* @__PURE__ */ React.createElement(SelectOption, { key: a, value: a }, a))),
+      /* @__PURE__ */ React.createElement(Select, { value: ex.agg, onValueChange: (v) => setEx((s2) => ({ ...s2, agg: v })), className: "h-8", "aria-label": "aggregation" }, AGGS.map((a) => /* @__PURE__ */ React.createElement(SelectOption, { key: a, value: a }, a))),
       /* @__PURE__ */ React.createElement(Button, { type: "submit", size: "sm", disabled: !ex.instrument || exploring }, exploring ? "Querying\u2026" : "Query")
     ), ex.instrument ? /* @__PURE__ */ React.createElement("div", { className: "mt-3 space-y-3" }, /* @__PURE__ */ React.createElement(Chart, { b: explore, error: exploreError }), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-muted-foreground" }, explore ? explorerSummary(explore, ex.instrument) : exploreError ? "" : "press Query"), /* @__PURE__ */ React.createElement(BarList, { rows: breakdown(explore, ex.agg === "avg" ? "mean" : "total") })) : null)));
   }
 
   // src/core/settings-lib.ts
   var SIGNALS = ["traces", "metrics", "logs"];
-  function signalPill(signal, s, typeName) {
-    const how = s.configured === "auto" ? "by default" : `${signal}: ${s.configured === "on"} in the config file`;
-    if (s.exported && s.supported) {
+  function signalPill(signal, s2, typeName) {
+    const how = s2.configured === "auto" ? "by default" : `${signal}: ${s2.configured === "on"} in the config file`;
+    if (s2.exported && s2.supported) {
       return { label: `${signal} on`, cls: "on", title: `${typeName} accepts OTLP ${signal}; exported (${how})` };
     }
-    if (s.exported) {
+    if (s2.exported) {
       return {
         label: `${signal} forced`,
         cls: "forced",
         title: `${typeName} does not accept OTLP ${signal}, but the entry sets ${signal}: true; exports fail unless a collector fronts it`
       };
     }
-    if (s.supported) {
+    if (s2.supported) {
       return { label: `${signal} off`, cls: "off", title: `${typeName} accepts OTLP ${signal}; not exported (${how})` };
     }
     return { label: `${signal} n/a`, cls: "na", title: `${typeName} does not accept OTLP ${signal}; not exported` };
@@ -4963,18 +5599,18 @@
   // src/core/about.ts
   var SIGNALS2 = ["traces", "metrics", "logs"];
   function writtenText(d) {
-    const s = SIGNALS2.filter((x) => {
+    const s2 = SIGNALS2.filter((x) => {
       var _a;
       return (_a = d.signals[x]) == null ? void 0 : _a.written;
     });
-    return s.length ? s.join(", ") : "nothing";
+    return s2.length ? s2.join(", ") : "nothing";
   }
   function readableText(d) {
-    const s = SIGNALS2.filter((x) => {
+    const s2 = SIGNALS2.filter((x) => {
       var _a;
       return (_a = d.signals[x]) == null ? void 0 : _a.readable;
     });
-    return s.length ? s.join(", ") : "nothing";
+    return s2.length ? s2.join(", ") : "nothing";
   }
   function modeText(mode) {
     switch (mode) {

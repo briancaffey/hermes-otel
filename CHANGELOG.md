@@ -1,5 +1,69 @@
 # Changelog
 
+## [2.3.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.2.0...hermes-otel-v2.3.0) (2026-12-26)
+
+
+### Features
+
+* hide all MCP connection traffic, failed requests included ([#839](https://github.com/briancaffey/hermes-otel/issues/839)) ([4e1d322](https://github.com/briancaffey/hermes-otel/commit/4e1d3227f7d2ea0ba0b47b47c214963c151f0892))
+
+## [2.2.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.1.1...hermes-otel-v2.2.0) (2026-12-26)
+
+
+### Features
+
+* **desktop:** name the agent on the page and let it be held on another ([#837](https://github.com/briancaffey/hermes-otel/issues/837)) ([dcee42a](https://github.com/briancaffey/hermes-otel/commit/dcee42a8c20750364bd9b941d087de639935a687))
+* **desktop:** show wait, thinking and answer on a model call's bar ([#836](https://github.com/briancaffey/hermes-otel/issues/836)) ([4b5aad1](https://github.com/briancaffey/hermes-otel/commit/4b5aad183d95a12229c5ad3739c7cc3d6af6bb15))
+
+
+### Bug Fixes
+
+* **logs:** keep one log handler per Hermes home in a shared process ([#838](https://github.com/briancaffey/hermes-otel/issues/838)) ([71d7992](https://github.com/briancaffey/hermes-otel/commit/71d7992442545c920e49a80fd4ef2afba99cf639))
+* **otel:** swept_idle exit reason + structured tool-result JSON ([#830](https://github.com/briancaffey/hermes-otel/issues/830)) ([a46abde](https://github.com/briancaffey/hermes-otel/commit/a46abdecf1f050f0501dfbfcded81b44622e1041))
+* **redaction:** mask bare Bearer and Basic credentials inside Hermes ([#834](https://github.com/briancaffey/hermes-otel/issues/834)) ([b78d0d9](https://github.com/briancaffey/hermes-otel/commit/b78d0d9f050d0005f79cbe53b49062b40255fd87))
+* **redaction:** mask commands, paths and errors before cutting them ([#833](https://github.com/briancaffey/hermes-otel/issues/833)) ([d21e929](https://github.com/briancaffey/hermes-otel/commit/d21e929445aa44534be43e977628e4b901cca6b6))
+* **redaction:** mask secrets before cutting content to a preview ([#831](https://github.com/briancaffey/hermes-otel/issues/831)) ([cc50d0c](https://github.com/briancaffey/hermes-otel/commit/cc50d0c5ef03e59e24e62d36ab92840aa5014abb))
+
+
+### Documentation
+
+* **hooks:** describe the six new Hermes 1.1.0 hooks ([#835](https://github.com/briancaffey/hermes-otel/issues/835)) ([47db88b](https://github.com/briancaffey/hermes-otel/commit/47db88b79bb7e3c4459830695ef1721b9f692fcf))
+
+## [2.1.1](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.1.0...hermes-otel-v2.1.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **desktop:** keep the span bar visible under its duration label ([#828](https://github.com/briancaffey/hermes-otel/issues/828)) ([1da844f](https://github.com/briancaffey/hermes-otel/commit/1da844f56c981737bb957eca8832a46f7625d9ce))
+
+## [2.1.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.0.2...hermes-otel-v2.1.0) (2026-12-20)
+
+
+### Features
+
+* **backends:** explicit Datadog backend (type: datadog) ([#815](https://github.com/briancaffey/hermes-otel/issues/815)) ([4154ef6](https://github.com/briancaffey/hermes-otel/commit/4154ef65f371099e68ff4a8a82eb6db387bdef1f))
+* **backends:** explicit New Relic backend (type: newrelic) ([#814](https://github.com/briancaffey/hermes-otel/issues/814)) ([97860c3](https://github.com/briancaffey/hermes-otel/commit/97860c345bb56cb71726e0b0ae133e9f39ddae32))
+* **backends:** explicit Pydantic Logfire backend (type: logfire) ([#813](https://github.com/briancaffey/hermes-otel/issues/813)) ([1e763a9](https://github.com/briancaffey/hermes-otel/commit/1e763a90954624156d895d39c74bd8c4bee39317))
+* **upgrade:** opt-in 1.x metric names and a 1.x leftovers notice in status ([#824](https://github.com/briancaffey/hermes-otel/issues/824)) ([f620275](https://github.com/briancaffey/hermes-otel/commit/f6202755b1d9b54a6d8d3eaaddf44a5079d6d109))
+
+
+### Bug Fixes
+
+* **local-store:** keep 1.x opt-outs, limits and path after upgrading to 2.x ([#823](https://github.com/briancaffey/hermes-otel/issues/823)) ([d7a3adc](https://github.com/briancaffey/hermes-otel/commit/d7a3adc8be4e8d039ebbde486d6c5f991d5e6ac9))
+* **probe:** probe the OTLP path over HTTP, not just the TCP port ([#811](https://github.com/briancaffey/hermes-otel/issues/811)) ([4103fd3](https://github.com/briancaffey/hermes-otel/commit/4103fd357da4c42381cc0aa2e7ed0944fb97817f))
+
+
+### Documentation
+
+* one data-handling and threat-model page for security reviews ([#816](https://github.com/briancaffey/hermes-otel/issues/816)) ([2a8b710](https://github.com/briancaffey/hermes-otel/commit/2a8b71006784f562c35883ae2c15bfd7c3446923))
+
+## [2.0.2](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.0.1...hermes-otel-v2.0.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** drop Python 3.9 so the locked dependencies can take their security fixes ([#818](https://github.com/briancaffey/hermes-otel/issues/818)) ([87dc375](https://github.com/briancaffey/hermes-otel/commit/87dc3759263d1900b584f4dc97a4c2afae8dcc7d))
+
 ## [2.0.1](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.0.0...hermes-otel-v2.0.1) (2026-12-18)
 
 

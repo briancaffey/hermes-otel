@@ -49,7 +49,7 @@ At startup the plugin logs:
 
 ## Tool commands, targets and error text {#tool-commands-targets-and-error-text}
 
-`content_capture: off` does **not** remove three kinds of text, because they make a trace debuggable: the shell command (`hermes.tool.command`), the file path or URL (`hermes.tool.target`) and error text. They are clipped to 500 characters and pass through secret redaction. They can still name a customer or quote their data. Three settings remove them, in any `content_capture` mode:
+`content_capture: off` does **not** remove three kinds of text, because they make a trace debuggable: the shell command (`hermes.tool.command`), the file path or URL (`hermes.tool.target`) and error text. They pass through secret redaction and are clipped to 500 characters. They can still name a customer or quote their data. Three settings remove them, in any `content_capture` mode:
 
 ```yaml
 capture_tool_command: false    # HERMES_OTEL_CAPTURE_TOOL_COMMAND
@@ -83,9 +83,11 @@ Whatever `content_capture` lets through is redacted before it leaves the process
 |---|---|
 | Redactor | Hermes's own `agent.redact` when running inside Hermes. Otherwise a built-in set: key prefixes (`sk-…`, `ghp_…`, `AKIA…`), `Bearer` / `Basic` credentials, `Authorization`, `x-api-key`, `password=` assignments, and the password in `scheme://user:password@host`. |
 | Key/value pass | Runs after the redactor. Catches pairs in free text: `password=…`, `Password: …`, `api_key: …`, `client_secret = "…"`, `?token=…`, `x-api-key: …`. |
-| Switch | `security.redact_secrets: false` or `HERMES_REDACT_SECRETS=false` turns both off. This is the same switch Hermes uses for its own logs. |
+| Bearer / Basic pass | Runs after the redactor. Catches `Bearer <token>` and `Basic <base64>` anywhere in text, not only in an `Authorization` header. A Bearer value counts as a token when it has 8 or more characters and mixes letters and digits, or has an unbroken run of 20. A Basic value counts when it decodes to `user:password`. This pass leaves phrases such as "Bearer authentication" alone; the built-in set, used outside Hermes, masks them too. |
+| Switch | `security.redact_secrets: false` or `HERMES_REDACT_SECRETS=false` turns all of them off. This is the same switch Hermes uses for its own logs. |
 | Attributes | The free-text attributes in `SENSITIVE_ATTRIBUTES` (`hermes_otel/semconv.py`): `input.value`, `output.value`, `gen_ai.*.messages`, `gen_ai.system_instructions`, `gen_ai.tool.call.arguments` / `.result`, `hermes.tool.command` / `.target`, the turn roll-ups, approval, human-input, sub-agent and kanban text, `error.message`, `exception.*` and the status description. Ids, model names, counts and enums are never changed. |
 | JSON | A JSON value is parsed and redacted string by string, so it stays valid JSON. A value under a credential-like key (`{"api_key": "…"}`) is always checked. |
+| Previews | Text longer than its preview limit is redacted before it is cut, so a cut cannot hide a secret. Commands, paths, URLs and error text, cut at 500 characters, work the same way. |
 
 How the key/value pass decides:
 
@@ -95,7 +97,7 @@ How the key/value pass decides:
 
 **Limits.** Redaction matches patterns. Personal data, internal hostnames and secrets with no known shape still pass. Only `content_capture: off` guarantees that prompt and tool text stays on the machine. Only the [three settings above](#tool-commands-targets-and-error-text) guarantee it for commands, targets and error text.
 
-**Cost.** The pass runs once per finished span, shared by the local store and all backends. With Hermes's redactor on a `chat` span with both attribute conventions, it measured about 6 ms at 30 KB of content, 23 ms at 120 KB and 180 ms at 0.9 MB. A span with no content attributes costs nothing.
+**Cost.** The pass runs once per finished span, shared by the local store and all backends. With Hermes's redactor on a `chat` span with both attribute conventions, it measured about 6 ms at 30 KB of content, 23 ms at 120 KB and 180 ms at 0.9 MB. A span with no content attributes costs nothing. A value longer than its preview limit is also redacted before the cut, only as far as the preview reaches plus 4,096 characters: 2 to 8 ms per value at the default 1,200 characters, whatever its size.
 
 ## Provider keys {#provider-keys}
 
@@ -119,3 +121,8 @@ See [Logs and events](/configuration/logs#what-never-leaves-the-machine).
 ## Verifying
 
 Run a turn that uses a tool and open the trace. Every `input.value`, `output.value`, `gen_ai.input.messages` and `gen_ai.output.messages` must be **absent**, not empty. Token counts and tool names must still be there. Check the startup log for the banner above.
+
+## See also
+
+- [Data handling and threat model](/reference/data-handling): the inventory of every content attribute from `semconv.py`, what rests on the host, who can read it, the threat model and the questionnaire FAQ.
+- [Conversation capture](/configuration/conversation-capture) · [Logs and events](/configuration/logs#what-never-leaves-the-machine) · [Local store](/configuration/local-store)

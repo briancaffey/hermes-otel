@@ -165,6 +165,35 @@ def _redact_attrs(attrs: Any, omit: frozenset = frozenset()) -> Optional[Dict[st
     return out
 
 
+def _span_id(span: Any) -> str:
+    return format(span.get_span_context().span_id, "016x")
+
+
+#: The conversation a model call was sent. It is on the finished span; a
+#: running one is described without it, because it can be megabytes that would
+#: be redacted and written again for every call while nobody reads them.
+_CONVERSATION_ATTRIBUTES = frozenset(
+    {
+        "input.value",
+        "gen_ai.input.messages",
+        "gen_ai.system_instructions",
+        "gen_ai.tool.definitions",
+    }
+)
+
+
+def serialize_open_span(span: Any, omit: frozenset = frozenset()) -> Dict[str, Any]:
+    """A span that has not ended, as the local store keeps it, redacted like a
+    finished one. Never cached: its attributes are still being set."""
+    out = _serialize_span(span)
+    if out["name"].startswith("chat "):
+        omit = omit | _CONVERSATION_ATTRIBUTES
+    attrs = _redact_attrs(out["attributes"], omit)
+    if attrs is not None:
+        out["attributes"] = attrs
+    return out
+
+
 def _redact_status(status: Any, omit: frozenset) -> Any:
     """*status* with its description redacted, or emptied when error text is
     omitted (the description is the same text as ``error.message``)."""
@@ -306,6 +335,28 @@ def is_mcp_keepalive_ping(span: Any) -> bool:
     return getattr(code, "name", None) != "ERROR"
 
 
+#: The requests an MCP client sends a server to keep a connection up, not to do
+#: an agent's work: the keepalive, the handshake (``server/discover`` on the
+#: newer protocol) and the tool listing.
+MCP_TRAFFIC_METHODS = frozenset({"ping", "initialize", "server/discover", "tools/list"})
+
+
+def is_mcp_connection_traffic(span: Any) -> bool:
+    """True for a finished MCP connection request sent outside a turn, failed or not.
+
+    Outside a turn means the span has no parent: the same request made while
+    an agent is working sits under that work and is kept.
+    """
+    if getattr(span, "parent", None) is not None:
+        return False
+    attrs = getattr(span, "attributes", None) or {}
+    method = attrs.get("mcp.method.name")
+    if method is None:
+        name = getattr(span, "name", None) or ""
+        method = name[len("MCP send ") :] if name.startswith("MCP send ") else None
+    return method in MCP_TRAFFIC_METHODS
+
+
 class _DelegatingExporter:
     """Base for the per-backend exporter wrappers: ``shutdown`` and
     ``force_flush`` go to the wrapped exporter, subclasses own ``export``."""
@@ -387,14 +438,28 @@ if _OTEL_AVAILABLE:
             return self._inner.export(strip_root_usage(spans))
 
     class _LocalStoreSpanProcessor(SpanProcessor):
-        """SpanProcessor that mirrors finished spans into the in-process LocalStore."""
+        """SpanProcessor that mirrors spans into the in-process LocalStore: what
+        is running now when they start, the finished span when they end."""
 
         def __init__(self, store: Any, omit: frozenset = frozenset()) -> None:
             self._store = store
             self._omit = omit
 
         def on_start(self, span: Any, parent_context: Any = None) -> None:  # noqa: D401
-            pass
+            try:
+                self._store.span_started(_span_id(span), functools.partial(self._build_open, span))
+            except Exception:  # pragma: no cover — never break span creation
+                pass
+
+        def on_drop(self, span: Any) -> None:
+            """The span ended and a filter kept it out: it is only no longer running."""
+            try:
+                self._store.span_ended(_span_id(span))
+            except Exception:  # pragma: no cover
+                pass
+
+        def _build_open(self, span: Any) -> Dict[str, Any]:
+            return serialize_open_span(span, self._omit)
 
         def _build(self, span: Any) -> Optional[Dict[str, Any]]:
             redacted = redact_span(span, self._omit)
@@ -407,6 +472,7 @@ if _OTEL_AVAILABLE:
                 # finished span is read-only, so building it later sees the
                 # same values.
                 self._store.add_span_deferred(functools.partial(self._build, span))
+                self._store.span_ended(_span_id(span))
                 if getattr(span, "parent", None) is None:
                     # A root span ending is the end of a turn. Commit now rather
                     # than on the writer thread's next tick: a one-shot process
@@ -441,14 +507,23 @@ if _OTEL_AVAILABLE:
         passed through — that is the one case where the span is diagnostic.
         """
 
-        def __init__(self, inner: SpanProcessor) -> None:
+        def __init__(self, inner: SpanProcessor, pings: bool = True, traffic: bool = False) -> None:
             self._inner = inner
+            self._pings = pings
+            #: ``suppress_mcp_traffic_spans``: every connection request sent
+            #: outside a turn goes, failed ones included.
+            self._traffic = traffic
 
         def on_start(self, span: Any, parent_context: Any = None) -> None:
             self._inner.on_start(span, parent_context=parent_context)
 
         def on_end(self, span: Any) -> None:
-            if is_mcp_keepalive_ping(span):
+            if (self._pings and is_mcp_keepalive_ping(span)) or (
+                self._traffic and is_mcp_connection_traffic(span)
+            ):
+                drop = getattr(self._inner, "on_drop", None)
+                if drop is not None:
+                    drop(span)
                 return
             self._inner.on_end(span)
 
@@ -682,6 +757,8 @@ class Pipeline:
     instruments: Dict[str, Any] = field(default_factory=dict)
     logger_provider: Any = None
     log_processors: List[Any] = field(default_factory=list)
+    #: The resolved Hermes home the log handler serves (``install_handler``'s ``home``).
+    log_home: Optional[str] = None
     local_store_active: bool = False
     local_store: Any = None
     # Reachability probe (#481): the thread and its results, filled shortly
@@ -758,7 +835,7 @@ class Pipeline:
             with contextlib.suppress(Exception):
                 from . import log_handler
 
-                log_handler.uninstall_handler(attach_logger)
+                log_handler.uninstall_handler(attach_logger, self.log_home)
         return self.release_local_store()
 
     def release_local_store(self) -> bool:
@@ -880,8 +957,12 @@ def build_pipeline(
         # Every processor sits behind the same MCP keepalive filter so
         # the OTLP backends and the local store agree on what a
         # trace list looks like. See _MCPPingFilterProcessor.
-        if config.suppress_mcp_ping_spans:
-            processor = _MCPPingFilterProcessor(processor)
+        if config.suppress_mcp_ping_spans or config.suppress_mcp_traffic_spans:
+            processor = _MCPPingFilterProcessor(
+                processor,
+                pings=config.suppress_mcp_ping_spans,
+                traffic=config.suppress_mcp_traffic_spans,
+            )
         provider.add_span_processor(processor)
 
     # ``common_attributes`` go on before any processor sees a span, so the
@@ -1048,6 +1129,16 @@ def create_instruments(meter: Any, config: Any) -> Dict[str, Any]:
 # ── logs ───────────────────────────────────────────────────────────────
 
 
+def _resolved_home() -> Optional[str]:
+    """The Hermes home in force, spelled as Hermes stamps it on a log record."""
+    try:
+        from .hermes_home import resolve_hermes_home
+
+        return str(resolve_hermes_home().expanduser().resolve())
+    except Exception:  # pragma: no cover: a home that cannot be resolved takes every record
+        return None
+
+
 def init_logs_pipeline(
     pipeline: Pipeline,
     config: Any,
@@ -1127,6 +1218,9 @@ def init_logs_pipeline(
     # default) so Hermes's DEBUG firehose cannot evict useful lines from
     # the bounded buffer; OTLP keeps ``log_level``.
     local_level = max(level, python_level(config.local_store_log_min_level))
+    # One process can serve several homes: each home's handler takes the
+    # records logged under it, and leaves the other homes' handlers in place.
+    pipeline.log_home = _resolved_home()
     pipeline.logger_provider = log_handler.install_handler(
         resource=pipeline.resource,
         processors=processors,
@@ -1140,6 +1234,7 @@ def init_logs_pipeline(
         max_attribute_length=config.log_max_attribute_length,
         attach_handler=capture,
         common_attributes=config.common_attributes,
+        home=pipeline.log_home,
     )
     if pipeline.logger_provider is None:
         return

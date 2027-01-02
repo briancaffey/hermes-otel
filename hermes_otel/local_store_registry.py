@@ -72,7 +72,7 @@ def _home_db_path() -> str:
 
 def configured_path(path: Optional[str]) -> str:
     """``path`` when given, else where this home's config puts the file."""
-    chosen = (path or "").strip() or os.environ.get("HERMES_OTEL_LOCAL_STORE_PATH", "").strip()
+    chosen = (path or "").strip()
     if not chosen:
         try:
             from .plugin_config import load_config_with_sources

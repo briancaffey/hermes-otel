@@ -689,7 +689,7 @@ def env_inventory(reveal: bool = False) -> List[Dict[str, Any]]:
         add(name, group, description)
     for old, new in pc.RENAMED_ENV.items():
         if os.environ.get(old, "").strip():
-            add(old, "other", f"Renamed in 2.0 and ignored: use `{new}`")
+            add(old, "other", f"Renamed in 2.0; still read when `{new}` is unset. Use `{new}`")
     for name in sorted(os.environ):
         if name.startswith(("HERMES_OTEL_", "OTEL_")) and name not in seen:
             add(name, "other", "Set in the environment but not read by this plugin version")
@@ -891,7 +891,7 @@ def build_settings_report(reveal: bool = False) -> Dict[str, Any]:
     # The flat spellings of the ``logs:`` block are read from the file as
     # written (normalisation folds the block onto them).
     deprecated = _deprecated_keys(raw_yaml) + [
-        {"key": old, "note": f"renamed in 2.0 and ignored; use {new}"}
+        {"key": old, "note": f"renamed in 2.0; still takes effect unless {new} is set. Use {new}"}
         for old, new in pc.renamed_keys_in(raw_yaml).items()
     ]
     # Counts are of values written somewhere; a field derived from another

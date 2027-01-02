@@ -89,6 +89,8 @@ except ImportError:  # pragma: no cover - exercised only when SDK missing
 # Marker attribute stamped on handlers we install so idempotent reinstalls
 # can locate and remove prior copies without affecting unrelated handlers.
 _HANDLER_MARKER = "_hermes_otel_log_handler"
+# The resolved Hermes home a handler serves (None: every record).
+_HANDLER_HOME_ATTR = "_hermes_otel_log_home"
 # Logger level before install_handler lowered it, stamped on the handler.
 _PREVIOUS_LEVEL_ATTR = "_hermes_otel_previous_level"
 # ``(previous, lifted)`` ``logging.disable`` thresholds, stamped when install lifted one.
@@ -232,6 +234,26 @@ class _LoggerRulesFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:  # noqa: D401
         return self._rules.accepts_logger(record.name, otel_severity(record.levelno))
+
+
+class _HomeFilter(logging.Filter):
+    """Handler-side filter: keep the records logged under one Hermes home.
+
+    One Hermes process can serve several homes (the default one and each
+    profile), each with its own copy of the plugin, its own backends and its
+    own local store. Hermes stamps the home a record was logged under on the
+    record (``hermes_home``); a record from another home belongs to that
+    home's handler. A record with no home on it (logging outside Hermes's
+    record factory) is kept.
+    """
+
+    def __init__(self, home: Optional[str]) -> None:
+        super().__init__()
+        self._home = home or ""
+
+    def filter(self, record: logging.LogRecord) -> bool:  # noqa: D401
+        logged = getattr(record, "hermes_home", "") or ""
+        return not logged or not self._home or logged == self._home
 
 
 @dataclasses.dataclass(frozen=True)
@@ -739,12 +761,15 @@ def install_handler(
     max_attribute_length: Optional[int] = None,
     attach_handler: bool = True,
     common_attributes: Optional[Dict[str, Any]] = None,
+    home: Optional[str] = None,
 ) -> Optional["LoggerProvider"]:
     """Wire a :class:`LoggerProvider` + :class:`LoggingHandler` onto Python logging.
 
-    Idempotent — any handler previously installed by this function on the
-    same target logger is removed first, so repeated calls (plugin reload,
-    tests) don't stack handlers.
+    Idempotent per *home*: the handler this function installed earlier for the
+    same home on the same target logger is removed first, so repeated calls
+    (plugin reload, tests) don't stack handlers. Handlers of other homes stay:
+    one process can serve several homes, and each keeps its own handler, which
+    takes only the records logged under its home.
 
     Args:
         resource: OTel ``Resource`` shared with traces/metrics so every
@@ -775,6 +800,8 @@ def install_handler(
             (``logs.events.enabled`` with ``logs.capture: false``, #267).
         common_attributes: The config's ``common_attributes``, stamped on
             every record by :class:`HermesLogProcessor` (#480).
+        home: The resolved Hermes home this handler serves. ``None`` takes
+            every record and replaces the earlier handler installed with no home.
 
     Returns the ``LoggerProvider`` so the pipeline can keep a reference for
     ``force_flush`` / ``shutdown``. Returns ``None`` when logs are
@@ -804,23 +831,35 @@ def install_handler(
         provider.add_log_record_processor(proc)
 
     target = logging.getLogger(attach_logger) if attach_logger else logging.getLogger()
-    _remove_prior_handlers(target)
+    _remove_prior_handlers(target, home)
     if not attach_handler:
         debug_log(f"log_handler: provider only (events), backends={len(processors)}")
         return provider
 
     handler = LoggingHandler(level=level, logger_provider=provider, **_HANDLER_KWARGS)
     handler.addFilter(_LoggerRulesFilter(rules))
+    if home:
+        handler.addFilter(_HomeFilter(home))
     setattr(handler, _HANDLER_MARKER, True)
+    setattr(handler, _HANDLER_HOME_ATTR, home or None)
+    others = _own_handlers(target)
     target.addHandler(handler)
     # Ensure records actually reach the handler — Python filters at the
     # logger level before dispatching to handlers, so a root logger left
     # at WARNING would silently drop INFO/DEBUG even with a DEBUG handler.
     # The previous level is remembered on the handler so ``uninstall_handler``
     # can put it back (lowering the root logger is a process-wide side effect).
-    setattr(handler, _PREVIOUS_LEVEL_ATTR, target.level)
+    # With another home's handler already here, the level to put back is the
+    # one that handler found, not the one it set.
+    found = getattr(others[0], _PREVIOUS_LEVEL_ATTR, None) if others else None
+    setattr(handler, _PREVIOUS_LEVEL_ATTR, target.level if found is None else found)
     if target.level == logging.NOTSET or target.level > level:
         target.setLevel(level)
+    for other in others:
+        lifted = getattr(other, _PREVIOUS_DISABLE_ATTR, None)
+        if lifted is not None:
+            setattr(handler, _PREVIOUS_DISABLE_ATTR, lifted)
+            break
     _lift_global_disable(handler, level)
 
     debug_log(
@@ -848,33 +887,53 @@ def _lift_global_disable(handler: logging.Handler, level: int) -> None:
         return
     lifted = max(level - 1, logging.NOTSET)
     logging.disable(lifted)
-    setattr(handler, _PREVIOUS_DISABLE_ATTR, (previous, lifted))
+    # Another home's handler may have lifted it part of the way already: the
+    # threshold to put back is still the one that was there before either.
+    earlier = getattr(handler, _PREVIOUS_DISABLE_ATTR, None)
+    setattr(handler, _PREVIOUS_DISABLE_ATTR, (earlier[0] if earlier else previous, lifted))
     debug_log(
         f"log_handler: lifted logging.disable({previous}) to {lifted} so records "
         f"at {logging.getLevelName(level)}+ reach the handler"
     )
 
 
-def _remove_prior_handlers(target: logging.Logger) -> None:
-    """Strip any marker-tagged handlers we installed previously.
+def _own_handlers(target: logging.Logger) -> List[logging.Handler]:
+    """The handlers this module installed on *target*, for any home."""
+    return [h for h in target.handlers if getattr(h, _HANDLER_MARKER, False)]
+
+
+def _remove_prior_handlers(
+    target: logging.Logger, home: Optional[str] = None, every: bool = False
+) -> None:
+    """Strip the marker-tagged handler installed earlier for *home*.
 
     Only touches handlers we own — leaves the consumer's own handlers
-    (stderr, file, syslog, ...) alone. Restores the logger level (and any
-    ``logging.disable`` threshold) the handler recorded at install time.
+    (stderr, file, syslog, ...) alone — and only the one for the same home:
+    another home served by this process keeps its handler. When the last of
+    our handlers goes, restores the logger level (and any ``logging.disable``
+    threshold) recorded at install time. *every* strips the handlers of all
+    homes.
     """
-    for h in list(target.handlers):
-        if getattr(h, _HANDLER_MARKER, False):
-            target.removeHandler(h)
-            previous = getattr(h, _PREVIOUS_LEVEL_ATTR, None)
-            if previous is not None:
-                target.setLevel(previous)
-            disable = getattr(h, _PREVIOUS_DISABLE_ATTR, None)
-            # Only restore if nobody changed the threshold since we lifted it.
-            if disable is not None and logging.root.manager.disable == disable[1]:
-                logging.disable(disable[0])
+    key = home or None
+    for h in _own_handlers(target):
+        if not every and getattr(h, _HANDLER_HOME_ATTR, None) != key:
+            continue
+        target.removeHandler(h)
+        if _own_handlers(target):
+            continue
+        previous = getattr(h, _PREVIOUS_LEVEL_ATTR, None)
+        if previous is not None:
+            target.setLevel(previous)
+        disable = getattr(h, _PREVIOUS_DISABLE_ATTR, None)
+        # Only restore if nobody changed the threshold since we lifted it.
+        if disable is not None and logging.root.manager.disable <= disable[1]:
+            logging.disable(disable[0])
 
 
-def uninstall_handler(attach_logger: Optional[str] = None) -> None:
-    """Remove the handler :func:`install_handler` attached (tracer shutdown)."""
+def uninstall_handler(attach_logger: Optional[str] = None, home: Optional[str] = None) -> None:
+    """Remove the handler :func:`install_handler` attached for *home* (tracer shutdown).
+
+    With no *home*, every handler this module installed on the logger goes.
+    """
     target = logging.getLogger(attach_logger) if attach_logger else logging.getLogger()
-    _remove_prior_handlers(target)
+    _remove_prior_handlers(target, home, every=not home)

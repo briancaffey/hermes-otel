@@ -54,6 +54,10 @@ class InstrumentSpec:
     # exclusive mode stops exporting.
     compat: str = ""
     compat_of: str = ""
+    # A 1.x instrument that 2.0 replaced (name, unit and labels as 1.x had
+    # them). It exists only with ``legacy_metric_names: true``, is exported
+    # beside its replacement, and never reaches the local store.
+    legacy: bool = False
 
     def enabled(self, config: Any) -> bool:
         """Whether this instrument exists at all under ``config``.
@@ -64,6 +68,8 @@ class InstrumentSpec:
         does. ``create_instruments`` creates exactly the enabled ones.
         """
         if self.name in disabled_names(config.disable_metrics):
+            return False
+        if self.legacy and not getattr(config, "legacy_metric_names", False):
             return False
         return not self.compat or config.metric_name_compat in (self.compat, "both")
 
@@ -140,6 +146,10 @@ _B_TOKENS = (
     67108864,
 )
 _B_HUMAN_SECONDS = (1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200)
+# The 1.x millisecond buckets, for the ``legacy_metric_names`` instruments.
+_B_TOOL_MS = (1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000)
+_B_WAIT_MS = (100, 500, 1000, 5000, 10000, 30000, 60000, 300000, 600000)
+_B_RUN_MS = (1000, 5000, 10000, 30000, 60000, 120000, 300000, 600000, 1800000)
 _B_SMALL_COUNTS = (1, 2, 4, 8, 16, 32, 64, 128)
 _MODEL_LABELS = ("model", "provider")
 _GENAI_LABELS = (
@@ -397,6 +407,39 @@ _INSTRUMENTS: Dict[str, InstrumentSpec] = {
         boundaries=_B_HUMAN_SECONDS,
         labels=("role",),
     ),
+    # The three histograms 2.0 replaced, as 1.x exported them. Off unless
+    # ``legacy_metric_names`` is on, so panels and alerts built on the old
+    # names keep their data while they are moved to the new ones.
+    "tool_duration": InstrumentSpec(
+        "hermes.tool.duration",
+        "histogram",
+        "ms",
+        "1.x name of gen_ai.execute_tool.duration; only with legacy_metric_names",
+        "record",
+        boundaries=_B_TOOL_MS,
+        labels=("tool_name", "gen_ai.tool.name"),
+        legacy=True,
+    ),
+    "approval_duration": InstrumentSpec(
+        "hermes.approval.duration",
+        "histogram",
+        "ms",
+        "1.x name of hermes.approval.wait.duration; only with legacy_metric_names",
+        "record",
+        boundaries=_B_WAIT_MS,
+        labels=("choice",),
+        legacy=True,
+    ),
+    "subagent_duration": InstrumentSpec(
+        "hermes.subagent.duration",
+        "histogram",
+        "ms",
+        "1.x name of hermes.subagent.run.duration; only with legacy_metric_names",
+        "record",
+        boundaries=_B_RUN_MS,
+        labels=("role",),
+        legacy=True,
+    ),
     # OTel GenAI semantic-convention instruments, emitted alongside the
     # hermes.* ones so generic GenAI dashboards work without per-user config.
     # Units follow the spec: {token} for tokens, s for durations.
@@ -517,8 +560,9 @@ CLAUDE_CODE_TOKEN_TYPES = ("input", "output", "cacheRead", "cacheCreation")
 # instrument.
 DISABLE_ALL = "all"
 
-# Instruments removed in 2.0, by OTLP name, with the one that replaces each.
-# A ``disable_metrics`` entry naming one is ignored with a warning that says so.
+# Instruments 2.0 replaced, by OTLP name, with the one that replaces each. They
+# are exported only with ``legacy_metric_names: true``. A ``disable_metrics``
+# entry naming one keeps it off either way, with a notice naming the replacement.
 REMOVED_INSTRUMENTS: Dict[str, str] = {
     "hermes.tool.duration": "gen_ai.execute_tool.duration",
     "hermes.subagent.duration": "hermes.subagent.run.duration",

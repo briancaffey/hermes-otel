@@ -27,13 +27,22 @@ local_store:
 - `local_store: false` is short for `enabled: false`.
 - Each key has an env var: `HERMES_OTEL_LOCAL_STORE_ENABLED`, `_PATH`, `_MAX_ROWS`, `_RETENTION_HOURS`, `_MODE`, `_LOG_MIN_LEVEL`.
 - `mode` follows [read and write modes](/configuration/read-write-modes). `read_only` lets the readers open the file while nothing is written.
-- The 1.x `dashboard_live*` keys and `HERMES_OTEL_DASHBOARD_LIVE*` variables are ignored with a warning. See [migrating to 2.0](/guides/migrating-to-2#the-local-store).
+- The 1.x `dashboard_live*` keys and `HERMES_OTEL_DASHBOARD_LIVE*` variables still take effect, with a warning that names the replacement; the 2.0 name wins when both are set. A 1.x database left on disk is not trimmed: see [the old database](/guides/migrating-to-2#the-old-database).
 
 ## Where the file is
 
 The default is `$HERMES_HOME/hermes_otel_local.db`, one file per Hermes home. Each profile has its own. The file is created with mode `0600`, because it can hold full prompts and responses.
 
 The gateway writes the file. The process that serves the plugin API opens the same file to read it.
+
+## What is running now
+
+A span is normally known only when it ends. The store also keeps one row per span that is running, in a table of its own (`open_spans`), so that [the theater](/desktop#the-theater) and **Running now** in Live can show a step while it happens.
+
+- A row is written with the next commit after the span starts and removed when the span ends. A span shorter than one commit interval never gets a row.
+- Rows are redacted like finished ones. The conversation sent to a model is left out until the call ends.
+- The process refreshes its rows every 5 seconds. Rows not refreshed for 20 seconds are ignored, so a crashed turn is not shown as running.
+- Backends are not affected: each span is exported once, when it ends.
 
 ## Limits
 

@@ -5,22 +5,50 @@
 import * as React from "react";
 import { Switch, useValue } from "@hermes/plugin-sdk";
 
-import { fmtCost, fmtInt, isMcpKeepalivePing, type Kind } from "../../core/lib";
+import { clip, fmtCost, fmtInt, type Kind } from "../../core/lib";
+import { clock, type Channel } from "../../core/theater";
 import { BUCKETS, BUCKET_S, activityBuckets, deriveStats } from "../../core/live-stats";
-import { LOCAL } from "../../core/params";
+import { LOCAL, lookbackLabel } from "../../core/params";
 
-import { RECENT_HOURS, RECENT_TURNS, fault, useLiveStatus, useRecentTurns } from "../data";
+import { RECENT_TURNS, fault, useLiveStatus, useRecentTurns } from "../data";
 import { TraceInspector } from "../inspector";
 import { TurnRow } from "../rows";
-import { $openTrace, $prefs, closeTrace, openTrace, setPref } from "../state";
+import { $openTrace, $prefs, $range, $paused, closeTrace, hidesMcp, openTrace, setPref, watch } from "../state";
+import { useChannels } from "../theater/tape";
 import { Bars, Blank, Busy, Fault, KindDot, Split, Stat } from "../ui";
+
+/** A process reports its running spans every few seconds; after this long without one it is gone. */
+const LOST_AFTER_NS = 25e9;
+
+/** What the agents are doing at this moment, one line each, each a way into the theater. */
+function RunningNow({ channels, nowNs, compact }: { channels: Channel[]; nowNs: number; compact: boolean }) {
+  return (
+    <section className="ho-now" aria-label="Running now">
+      {channels.map((c) => (
+        <button key={c.traceId} type="button" className="ho-now-row" data-tone={c.tone} onClick={() => watch(c.traceId)}>
+          <span className="ho-now-time ho-num">{clock(nowNs - c.start)}</span>
+          <span className="ho-now-main">
+            <span className="ho-now-doing">{clip(c.doing, 160)}</span>
+            <span className="ho-now-prompt">{clip(c.prompt, 200) || "No recorded prompt"}</span>
+          </span>
+          {compact ? null : <span className="ho-now-watch">Watch</span>}
+        </button>
+      ))}
+    </section>
+  );
+}
 
 export function LiveView() {
   const status = useLiveStatus();
   const storeOff = status.data?.live === false;
-  const turns = useRecentTurns(!storeOff);
+  const hours = useValue($range);
+  const turns = useRecentTurns(!storeOff, hours);
   const open = useValue($openTrace);
-  const { showPings } = useValue($prefs);
+  const mcpPrefs = useValue($prefs);
+  const { showPings } = mcpPrefs;
+  const paused = useValue($paused);
+  const now = useChannels(1000, !storeOff && !paused);
+  const channels = now.data?.channels ?? [];
 
   if (storeOff) {
     return (
@@ -32,7 +60,13 @@ export function LiveView() {
   }
 
   const all = turns.data || [];
-  const rows = showPings ? all : all.filter((t) => !isMcpKeepalivePing(t.rootName, t.error));
+  const rows = all.filter((t) => !hidesMcp(mcpPrefs, t.rootName, t.error));
+  // A running turn is in the strip above with what it is doing; the list has those that ended.
+  // One that is in neither, and has been silent for a while, lost its process.
+  const nowNs = now.data?.nowNs;
+  const ended = rows
+    .filter((t) => !channels.some((c) => c.traceId === t.traceId))
+    .map((t) => (t.partial && nowNs && nowNs - t.endNs > LOST_AFTER_NS ? { ...t, lost: true } : t));
   const hiddenPings = all.length - rows.length;
   const stats = deriveStats(rows);
   const kinds = (Object.keys(stats.byKind) as Kind[]).sort((a, b) => (stats.byKind[b] || 0) - (stats.byKind[a] || 0)).slice(0, 7);
@@ -62,29 +96,30 @@ export function LiveView() {
           </div>
         </div>
       )}
+      {channels.length ? <RunningNow channels={channels} nowNs={now.data?.nowNs ?? 0} compact={!!open} /> : null}
       {error ? <Fault error={error} onRetry={() => void turns.refetch()} /> : null}
       {status.data?.write_error ? (
         <Fault error={{ status: null, kind: "config", text: "The local store could not be written", detail: String(status.data.write_error), hint: null }} />
       ) : null}
       <div className="ho-list-caption">
         <span>
-          Last {RECENT_HOURS} h, newest {RECENT_TURNS} turns
+          Last {lookbackLabel(hours)}, newest {RECENT_TURNS} turns
         </span>
         <span className="ho-spacer" />
         <label className="ho-inline-toggle">
-          <Switch size="xs" checked={showPings} onCheckedChange={(on: boolean) => setPref("showPings", on)} aria-label="Show MCP keep-alive pings" />
-          MCP keep-alive pings{hiddenPings ? ` (${hiddenPings} hidden)` : ""}
+          <Switch size="xs" checked={showPings} onCheckedChange={(on: boolean) => setPref("showPings", on)} aria-label="Show MCP connection traffic" />
+          MCP traffic{hiddenPings ? ` (${hiddenPings} hidden)` : ""}
         </label>
       </div>
       {turns.isLoading ? (
         <Busy />
-      ) : rows.length === 0 ? (
+      ) : ended.length === 0 && channels.length ? null : ended.length === 0 ? (
         <Blank title="Waiting for activity">
           Send a message in any chat. Each turn appears here as it runs; open one to see every span, its timing and its attributes.
         </Blank>
       ) : (
         <div className="ho-rows">
-          {rows.map((row) => (
+          {ended.map((row) => (
             <TurnRow key={row.traceId} row={row} compact={!!open} selected={open?.traceId === row.traceId} onOpen={(r) => openTrace(r.traceId, r, LOCAL)} />
           ))}
         </div>

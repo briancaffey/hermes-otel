@@ -587,7 +587,7 @@ class HermesOTelPlugin:
         if spec.compat and session_label and self.config.metric_name_compat_session_id:
             attributes[COMPAT_SESSION_LABEL] = str(session_label)
         attributes = self._bound_labels(attributes)
-        if pipeline.local_store_active and not spec.compat:
+        if pipeline.local_store_active and not spec.compat and not spec.legacy:
             with contextlib.suppress(Exception):  # never break the hot path
                 # This tracer's own store: a process can hold one per home (#720).
                 store = pipeline.local_store
@@ -618,6 +618,7 @@ class HermesOTelPlugin:
         sweep_with_turn: bool = True,
         family: Optional[str] = None,
         client: bool = False,
+        start_time: Optional[int] = None,
     ):
         """Create and track a new span.
 
@@ -641,6 +642,8 @@ class HermesOTelPlugin:
                     auxiliary call's spans, a sub-agent's session span).
             client: OTel span kind ``CLIENT`` (a provider request, #729);
                     every other span is ``INTERNAL``.
+            start_time: When the operation began (epoch ns), for one learned
+                    of only when it ended; now when ``None``.
             parent: Explicit parent span to nest under, overriding the
                     session-keyed parent stack. Used for sub-agent delegation,
                     where a child's root span must nest under the delegation
@@ -697,6 +700,7 @@ class HermesOTelPlugin:
                     context=span_ctx,
                     links=links,
                     kind=SpanKind.CLIENT if client else SpanKind.INTERNAL,
+                    start_time=start_time,
                 )
                 debug_log(f"start_span: {name} (key={key}, kind={kind})")
             self.spans.start_span(key, span)
@@ -907,6 +911,13 @@ class HermesOTelPlugin:
                 if ps.stop_reason
                 else ps.api_failure_close("timed_out")
             )
+            # Hermes reported no turn_exit_reason, so the plugin says how the
+            # root was closed. The turn may only be quiet and resume later, so
+            # the value does not claim that it ended.
+            if attributes.get("hermes.turn.final_status") == "timed_out":
+                attributes["hermes.turn.exit_reason"] = (
+                    "turn_not_started" if self.sessions.is_early(session_id) else "swept_idle"
+                )
             self.end_turn(
                 session_id, attributes=attributes, status=status, error_message=error_message
             )
@@ -920,6 +931,7 @@ class HermesOTelPlugin:
         # belongs to whichever session runs in the *calling* context (#105).
         self.spans.drop_session(session_id)
         self.sessions.pop(session_id)
+        self.sessions.clear_early(session_id)
 
     # ── The turn's scopes: session, turn, logical call (#728) ─────────────
 

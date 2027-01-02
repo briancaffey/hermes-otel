@@ -123,7 +123,7 @@ Examples: `tests/unit/test_backends_honeycomb.py`, `tests/integration/test_multi
 |---|---|
 | `lint` | `uv lock --check`, ruff, black, `scripts/gen_semconv.py --check` |
 | `plugin-scan` | `scripts/scan_plugin_artifact.py`: the Hermes plugin scanner on the install artifact and the repository |
-| `test` | unit + integration with the 85% coverage gate on Python 3.9, 3.11 and 3.13, then the per-module floors |
+| `test` | unit + integration with the 85% coverage gate on Python 3.10, 3.11 and 3.13, then the per-module floors |
 | `test-windows` | the suite on Windows, Python 3.11 and 3.13, without the coverage gate |
 | `test-otel-floor` | the suite with the OpenTelemetry packages pinned to the declared floor (1.35) |
 | `test-otel-newest` | the suite without `uv.lock`, so OpenTelemetry resolves to the newest release the `<2` pins allow |

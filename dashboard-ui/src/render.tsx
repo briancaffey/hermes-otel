@@ -23,6 +23,7 @@ import {
   toolResultView,
   ViewMode,
   writeViewMode,
+  imageView,
 } from "./core/values";
 
 // One structured / raw preference for the whole tab, held by
@@ -189,6 +190,15 @@ export function Chat({ messages }: { messages: Message[] }) {
                 );
               }
               if (p.type === "tool_call") return <ToolCallCard key={j} call={p} />;
+              if (p.type === "image") {
+                const image = imageView(p.src);
+                return (
+                  <figure key={j} className="text-[11px] text-muted-foreground">
+                    {image.src ? <img src={image.src} alt="What the model was sent" style={{ maxWidth: "100%", maxHeight: 280 }} /> : null}
+                    <figcaption>{image.note}</figcaption>
+                  </figure>
+                );
+              }
               return (
                 <div key={j} className="text-[11px] text-muted-foreground">
                   <span className="otel-chip">{p.label}</span>
