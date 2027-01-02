@@ -108,7 +108,7 @@ services:
       # - ./common/clickhouse/storage.xml:/etc/clickhouse-server/config.d/storage.xml
   signoz:
     !!merge <<: *db-depend
-    image: signoz/signoz:v0.157.2
+    image: signoz/signoz:v0.158.0
     container_name: signoz
     ports:
       # SigNoz UI — upstream default is 8080, changed here to avoid the
@@ -134,7 +134,7 @@ services:
       retries: 3
   otel-collector:
     !!merge <<: *db-depend
-    image: signoz/signoz-otel-collector:v0.166.0
+    image: signoz/signoz-otel-collector:v0.166.1
     container_name: signoz-otel-collector
     entrypoint:
       - /bin/sh
@@ -165,7 +165,7 @@ services:
       - "${SIGNOZ_OTLP_HTTP_PORT:-4328}:4318" # OTLP HTTP receiver
   signoz-telemetrystore-migrator:
     !!merge <<: *db-depend
-    image: signoz/signoz-otel-collector:v0.166.0
+    image: signoz/signoz-otel-collector:v0.166.1
     container_name: signoz-telemetrystore-migrator
     environment:
       - SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_DSN=tcp://clickhouse:9000
