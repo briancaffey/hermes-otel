@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.1](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.4.0...hermes-otel-v2.4.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **lifecycle:** keep a running turn's spans open across a plugin reload ([#857](https://github.com/briancaffey/hermes-otel/issues/857)) ([dda18a5](https://github.com/briancaffey/hermes-otel/commit/dda18a592a3437ecd7af0a4806bbb45f27bc3850))
+
 ## [2.4.0](https://github.com/briancaffey/hermes-otel/compare/hermes-otel-v2.3.0...hermes-otel-v2.4.0) (2027-01-02)
 
 
